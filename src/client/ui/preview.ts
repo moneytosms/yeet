@@ -42,7 +42,8 @@ const players: Player[] = names.map((name, i) => ({
   grounded: true, sliding: false, hp: i ? 100 : 72, alive: !(isRespawn && i === 0),
   weapon: i === 0 && scopeWeapon ? scopeWeapon : i === 0 ? 'shotgun' : 'rifle',
   ammo: { rifle: 18, shotgun: 4, sniper: 5, burst: 21, pistol: 12 },
-  reloading: false,
+  guns: ['rifle', 'pistol', i === 0 ? 'shotgun' : 'sniper'],
+  reloading: false, reload: 0,
   vehicle: null, seat: 0, kills: 12 - i, deaths: 3 + i, score: 12 - i, lastSeq: 0,
 }))
 

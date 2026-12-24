@@ -65,7 +65,7 @@ function makePlayer(i: number): Player {
   const cls = CLS[i % CLS.length], weapon = CLASSES[cls].guns[0]
   return {
     id: i + 1, name: NAMES[i], team: TEAMS[i], cls, weapon, hook: null, zip: null, hookWait: 0, abilityWait: 0, bot: i > 0, pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0,
-    grounded: true, sliding: false, hp: 100, alive: true, ammo: { [weapon]: 20 }, reloading: false, vehicle: null, seat: 0, kills: 0, deaths: i, score: 0, lastSeq: 0,
+    grounded: true, sliding: false, hp: 100, alive: true, guns: [...CLASSES[cls].guns], ammo: { [weapon]: 20 }, reloading: false, reload: 0, vehicle: null, seat: 0, kills: 0, deaths: i, score: 0, lastSeq: 0,
   }
 }
 

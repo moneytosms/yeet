@@ -3,6 +3,7 @@ import { DEFAULT_RULES, SIM, type Sim } from '../../server/sim.ts'
 import { decodeSnap, type Self } from '../../shared/codec.ts'
 import { INPUT_RATE, INTERP_MS, TICK_RATE } from '../../shared/constants.ts'
 import type { MovingPlayer } from '../../shared/sim.ts'
+import { switched } from '../../shared/guns.ts'
 import { BATCH_MAX, CLOSE_ABUSE, CLOSE_LEAVE, PROTOCOL, type ClientMsg, type ServerMsg } from '../../shared/protocol.ts'
 import type { MapPick } from '../../shared/maps.ts'
 import type { ClassId, GameEvent, Input, ModeId, Player, Rules, Snapshot, Vec3, Vehicle } from '../../shared/types.ts'
@@ -66,6 +67,8 @@ export class NetSession implements Session {
   /** Server time minus our clock, ms. */
   private offset = 0
   private self: State | null = null
+  /** Buttons of the last input the server has applied: what counts as pressed since. */
+  private acked = 0
   private previous: State | null = null
   /** How far the last snapshot moved our prediction, m. */
   private corrected = 0
@@ -201,12 +204,15 @@ export class NetSession implements Session {
     return s.player.alive && (s.player.vehicle === null || s.buggy !== null)
   }
 
-  private predict(state: State, input: Input): State {
+  /** `held` is what was down in the input before. */
+  private predict(state: State, input: Input, held: number): State {
     if (!this.predicted(state)) return state
     const { player, buggy } = state
     if (!buggy) {
       const next: MovingPlayer = { ...player, pos: { ...player.pos }, vel: { ...player.vel }, hook: player.hook && { ...player.hook }, move: player.move && { ...player.move } }
       this.sim.movePlayer(next, input, this.map(), this.snaps.at(-1)!.chaos?.kind)
+      next.weapon = switched(next.guns, next.weapon, input.buttons & ~held)
+      if (next.weapon !== player.weapon) next.reloading = false
       return { player: next, buggy: null }
     }
     const next = { ...buggy, pos: { ...buggy.pos }, vel: { ...buggy.vel } }
@@ -220,11 +226,12 @@ export class NetSession implements Session {
     if (!this.snaps.length) return
     const input: Input = { ...partial, seq: ++this.seq, viewTick: Math.max(0, Math.round(this.renderTick())) }
     this.outbox.push(input)
+    const held = this.pending.at(-1)?.buttons ?? this.acked
     this.pending.push(input)
     if (this.pending.length > TICK_RATE * 2) this.pending.shift()
     if (!this.self) return
     this.previous = this.self
-    this.self = this.predict(this.self, input)
+    this.self = this.predict(this.self, input, held)
     this.predictedAt = performance.now()
   }
 
@@ -256,16 +263,17 @@ export class NetSession implements Session {
     if (!server) return
     const before = this.self
     const shown = before && this.selfPosition()
-    while (this.pending.length && this.pending[0].seq <= server.lastSeq) this.pending.shift()
+    while (this.pending.length && this.pending[0].seq <= server.lastSeq) this.acked = this.pending.shift()!.buttons
     const mine = self.buggy && s.vehicles.find((v) => v.id === server.vehicle)
     let state: State = {
       player: { ...server, pos: self.pos, vel: self.vel, move: self.move, hook: self.hook, hookWait: self.hookWait, abilityWait: self.abilityWait },
       buggy: mine ? { ...mine, ...self.buggy } : null,
     }
-    let previous = state
+    let previous = state, held = this.acked
     for (const input of this.pending) {
       previous = state
-      state = this.predict(state, input)
+      state = this.predict(state, input, held)
+      held = input.buttons
     }
     this.self = state
     this.previous = previous
@@ -308,9 +316,9 @@ export class NetSession implements Session {
     if (server && this.self) {
       const n = out.players.findIndex((p) => p.id === this.selfId)
       const { player, buggy } = this.self
-      // The grapple comes from prediction too, so that it feels instant.
-      const { pos, vel, grounded, sliding, hook, zip, hookWait, abilityWait } = player
-      const me: Player = { ...server, pos, vel, grounded, sliding, hook, zip, hookWait, abilityWait, ...this.look }
+      // The grapple and the gun in hand come from prediction too, so that they feel instant.
+      const { pos, vel, grounded, sliding, hook, zip, hookWait, abilityWait, weapon, reloading } = player
+      const me: Player = { ...server, pos, vel, grounded, sliding, hook, zip, hookWait, abilityWait, weapon, reloading, ...this.look }
       if (buggy) {
         const from = this.previous?.buggy ?? buggy
         const car = { ...buggy, pos: this.selfPosition(), yaw: lerpAngle(from.yaw, buggy.yaw, this.progress()) }

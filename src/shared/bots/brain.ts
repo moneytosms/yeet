@@ -1,6 +1,7 @@
 // One bot: looks, remembers, decides where to go, moves, aims and shoots. It only ever returns an Input.
 import { PLANS } from './plans.ts'
-import { BUGGY, CLASSES, DT, ROCKET, TICK_RATE, WEAPONS } from '../constants.ts'
+import { BUGGY, CARRY, CLASSES, DT, ROCKET, SCOPE, TICK_RATE, WEAPONS } from '../constants.ts'
+import { pickupInReach } from '../guns.ts'
 import { random } from '../rng.ts'
 import { aimDir, canSee, eyeOf, rayWorld, type Bot, type World } from '../sim.ts'
 import { Button, type Input, type Player, type Vec3, type Vehicle, type WeaponId } from '../types.ts'
@@ -42,6 +43,9 @@ interface Goal extends Vec3 { why: Why; until: number }
 const trip = (g: Goal | null) => g?.why === 'buggy' || g?.why === 'ride'
 /** Goals worth running for past an enemy. */
 const ERRANDS: Why[] = ['cover', 'health', 'flag', 'zone', 'buggy', 'ride', 'flee', 'flank']
+
+/** How gladly each found gun is carried: a better one is worth a swap. */
+const WORTH: Record<WeaponId, number> = { rocket: 6, duck: 6, blower: 5, sniper: 4, lmg: 4, shotgun: 4, burst: 3, rifle: 3, smg: 2, pistol: 1, claws: 0 }
 
 const NOWHERE: Vec3 = { x: 0, y: 0, z: 0 }
 const far = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
@@ -224,7 +228,7 @@ export class Brain implements Bot {
   // ---- senses ----
 
   private look(w: World, p: Player) {
-    const eye = eyeOf(p), scoped = WEAPONS[p.weapon].zoom !== undefined
+    const eye = eyeOf(p), scoped = (WEAPONS[p.weapon].zoom ?? 1) >= SCOPE
     this.foes = []
     for (const q of w.players) if (q !== p && q.alive && (p.team === 0 || q.team !== p.team))
       this.foes.push({ id: q.id, pos: q.pos, vel: q.vel, low: q.sliding, ammo: q.ammo[q.weapon] ?? 0 })
@@ -390,8 +394,8 @@ export class Brain implements Bot {
       const pal = this.pal(w, p)
       if (pal && far(pal.pos, p.pos) > 7) { this.setGoal(w, pal.pos, 'friend', 3); return }
     }
-    const gun = p.cls === 'sniper' ? null : this.closest(w, p, ['shotgun', 'sniper'], w.map.radius >= 110 ? 12 : 25)
-    if (gun && (!p.ammo.shotgun || !p.ammo.sniper)) { this.setGoal(w, gun, 'gun', 10); return }
+    const gun = p.cls === 'sniper' ? null : this.closest(w, p, ['shotgun', 'sniper', 'lmg', 'burst', 'rifle', 'smg'], w.map.radius >= 110 ? 14 : 25)
+    if (gun) { this.setGoal(w, gun, 'gun', 10); return }
     if (!this.goal || this.goal.why === 'hunt') this.roam(w, p)
   }
 
@@ -406,6 +410,11 @@ export class Brain implements Bot {
     return best
   }
 
+  /** A gun it does not have, and would rather carry than the one it found before. */
+  private wants(w: World, p: Player, k: WeaponId): boolean {
+    return p.ammo[k] === undefined && w.chaos?.kind !== 'rockets' && (p.guns.length < CARRY || WORTH[k] > WORTH[p.guns[CARRY - 1]])
+  }
+
   /** The closest pickup of some kinds that is there and that we could use. */
   private closest(w: World, p: Player, kinds: string[], within: number): Vec3 | null {
     let best: Vec3 | null = null, near = within
@@ -413,7 +422,7 @@ export class Brain implements Bot {
     // Stay with the one it is after: on stairs another looks closer on every floor.
     if (g && (g.why === 'gun' || g.why === 'health')) for (const k of w.pickups) if (k.available && kinds.includes(k.kind) && far(k.pos, g) < 0.5 && !zone) return k.pos
     for (const k of w.pickups) {
-      if (!k.available || !kinds.includes(k.kind) || (k.kind !== 'health' && ((p.ammo[k.kind] ?? 0) > 0 || w.chaos?.kind === 'rockets'))) continue
+      if (!k.available || !kinds.includes(k.kind) || (k.kind !== 'health' && !this.wants(w, p, k.kind))) continue
       if (zone && Math.hypot(k.pos.x - zone.x, k.pos.z - zone.z) > zone.radius * 0.8) continue
       if (this.spurned.some(s => w.tick < s.until && far(s.at, k.pos) < 1)) continue
       // Other floors are further than they look.
@@ -887,7 +896,8 @@ export class Brain implements Bot {
 
   private weapons(w: World, p: Player, out: Input) {
     if ((p.vehicle !== null && p.seat === 0) || this.legs.busy) return
-    const t = this.target, def = WEAPONS[p.weapon], left = p.ammo[p.weapon] ?? 0
+    const t = this.target, def = WEAPONS[p.weapon], left = p.ammo[p.weapon] ?? 0, lying = pickupInReach(w, p)
+    if (lying && lying.kind !== 'health' && this.wants(w, p, lying.kind) && this.legs.tap(w)) { out.buttons |= Button.Use; return }
     if (left < this.rounds) this.shots++
     this.rounds = left
     const d = t ? far(p.pos, t.pos) : 30

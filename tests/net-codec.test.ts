@@ -7,7 +7,7 @@ const v = (x: number, y: number, z: number) => ({ x, y, z })
 const player = (id: number): Player => ({
   id, name: `Sixteen chars ${id}`.padEnd(16, 'x').slice(0, 16), bot: id % 2 === 0, team: (id % 3) as 0 | 1 | 2, cls: 'medic', hook: id === 3 ? v(4, 20.5, -80) : null, zip: id === 4 ? 2 : null, hookWait: 1.5, abilityWait: 12.3,
   pos: v(-89.25, 3.5, 77.01), vel: v(12, -8.6, 0.33), yaw: -1.5, pitch: 0.7, grounded: true, sliding: id === 1,
-  hp: 63, alive: true, weapon: 'sniper', ammo: { rifle: 30, shotgun: 0, sniper: 5, rocket: 2 }, reloading: true,
+  hp: 63, alive: true, weapon: 'sniper', guns: ['sniper', 'pistol', 'shotgun'], ammo: { sniper: 5, pistol: 12, shotgun: 0 }, reloading: true, reload: 0.6,
   vehicle: id === 2 ? 0 : null, seat: 1, kills: 300, deaths: 2, score: 12.5, lastSeq: 100000,
 })
 const snap: Snapshot = {
@@ -17,7 +17,7 @@ const snap: Snapshot = {
   players: Array.from({ length: 8 }, (_, i) => player(i)),
   vehicles: [0, 1, 2, 3].map((id) => ({ id, pos: v(1, 0, 2), yaw: 2.5, vel: v(-3, 0, 4), hp: 250, alive: true, seats: [2, null] })),
   projectiles: Array.from({ length: 16 }, (_, id) => ({ id, kind: 'duck' as const, owner: 3, pos: v(1, 2, 3), vel: v(34, 0, -1) })),
-  pickups: Array.from({ length: 24 }, (_, id) => ({ id, kind: 'rocket' as const, pos: v(5, 1, -5), available: id % 2 === 0 })),
+  pickups: Array.from({ length: 24 }, (_, id) => ({ id, kind: 'rocket' as const, pos: v(5, 1, -5), available: id % 2 === 0, ...(id > 20 && { kind: 'lmg' as const, rounds: 41 }) })),
   objective: {
     hill: { pos: v(4, 0, 4), radius: 6, team: 2, contested: true },
     flags: [{ pos: v(-40, 0, 0), carrier: null, home: true }, { pos: v(40, 0, 0), carrier: 5, home: false }],
@@ -68,7 +68,7 @@ test('pieces can be left out when they have not changed', () => {
 })
 
 test('empty objective, draw and missing weapons survive', () => {
-  const s: Snapshot = { ...snap, mode: 'ffa', phase: 'playing', winner: null, objective: {}, players: [{ ...player(1), ammo: { rifle: 3 } }] }
+  const s: Snapshot = { ...snap, mode: 'ffa', phase: 'playing', winner: null, objective: {}, players: [{ ...player(1), guns: ['rifle'], ammo: { rifle: 3 }, reloading: false, reload: 0 }] }
   close(decodeSnap(encodeSnap(s, [])).s, s)
   close(decodeSnap(encodeSnap({ ...s, winner: {} }, [])).s.winner, {})
   close(decodeSnap(encodeSnap({ ...s, winner: { player: 7 } }, [])).s.winner, { player: 7 })
