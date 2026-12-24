@@ -24,7 +24,7 @@ const shot = async (page, name) => { await page.screenshot({ path: `shots/play-$
 async function solo(tag, phone) {
   const page = await open(tag, '/', phone)
   await page.waitForTimeout(700); await shot(page, `${tag}-menu`)
-  await page.getByRole('button', { name: /solo/i }).click()
+  await page.getByRole('button', { name: /play now/i }).click()
   await page.getByRole('button', { name: /scout/i }).first().click()
   await page.waitForTimeout(1500)
   if (!phone) { await page.mouse.click(640, 360); await page.keyboard.down('KeyW'); await page.mouse.down() }
@@ -35,7 +35,8 @@ async function solo(tag, phone) {
 }
 async function pair() {
   const a = await open('Asha', '/')
-  await a.getByRole('button', { name: /create/i }).click()
+  await a.getByRole('button', { name: /play with friends/i }).click()
+  await a.getByRole('button', { name: /create room/i }).click()
   await a.waitForURL(/room=/, { timeout: 15000 })
   await a.waitForTimeout(500); await shot(a, 'room')
   const b = await open('Bo', new URL(a.url()).search, true)

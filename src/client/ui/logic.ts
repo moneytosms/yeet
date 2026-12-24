@@ -1,8 +1,9 @@
 // The parts of the interface that need no page.
-import { CLASSES, OPEN_MODES, WEAPONS } from '../../shared/constants.ts'
+import { CLASSES, MODES, OPEN_MODES, WEAPONS } from '../../shared/constants.ts'
 import { MAPS, READY, type MapPick } from '../../shared/maps.ts'
 import { CODE_RE, NAME_MAX } from '../../shared/protocol.ts'
 import type { ClassId, GadgetKind, MapId, ModeId, Player, Rules, Snapshot, Team, Vec3, WeaponId } from '../../shared/types.ts'
+import { CONTROL_DEFAULTS, parseControls } from '../input/keys.ts'
 import type { Settings } from './deps.ts'
 
 export const MODE_IDS = OPEN_MODES
@@ -31,7 +32,7 @@ export const MAP_THUMBS: Partial<Record<MapId, string>> = {
 /** Short punchy line (<= 6 words) for every mode card, ready for all nine modes. */
 export const MODE_LINES: Record<ModeId, string> = {
   ffa: 'Everyone out for themselves',
-  tdm: 'Two teams, first to 50',
+  tdm: `Two teams, first to ${MODES.tdm.target}`,
   koth: 'Hold the hill to score',
   ctf: 'Steal the flag, run home',
   zone: 'One life, shrinking circle',
@@ -145,7 +146,7 @@ export function explain(reason: string): string {
   return reason
 }
 
-export const DEFAULT_SETTINGS: Settings = { sensitivity: 1, volume: 0.8, quality: 'auto', camera: 'third', leftHanded: false }
+export const DEFAULT_SETTINGS: Settings = { sensitivity: 1, volume: 0.8, quality: 'auto', camera: 'third', leftHanded: false, ...CONTROL_DEFAULTS }
 
 export function parseSettings(raw: string | null): Settings {
   let v: Partial<Settings> = {}
@@ -159,6 +160,7 @@ export function parseSettings(raw: string | null): Settings {
     quality: one(v.quality, ['auto', 'low', 'medium', 'high'], d.quality),
     camera: one(v.camera, ['third', 'first', 'top'], d.camera),
     leftHanded: v.leftHanded === true,
+    ...parseControls(v),
   }
 }
 

@@ -80,6 +80,7 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
     input.sensitivity = s.sensitivity
     input.camera.mode = s.camera
     input.leftHanded = s.leftHanded
+    input.configure?.(s)
     audio.setVolume(s.volume)
     audio.setMuted(s.volume === 0)
     renderer.setQuality?.(s.quality)
@@ -320,6 +321,7 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
       onPause: showPause,
       onScores: () => hud.toggle(),
       onPickClass: pickClass,
+      onPickSlot: (n) => input.slot?.(n),
     })
     const loop = createLoop(
       { renderer, input, audio },
@@ -376,6 +378,7 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
     if (document.pointerLockElement && down) return document.exitPointerLock()
     if (!document.pointerLockElement && !down && match && !match.loadingMap && overlay === 'none' && input.camera.mode !== 'top') showPause()
   })
+  input.onPause = () => { if (match && !match.loadingMap) overlay === 'none' ? showPause() : resume() }
   const unlock = () => audio.unlock()
   addEventListener('pointerdown', unlock)
   addEventListener('keydown', unlock)
@@ -425,7 +428,8 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
       hud.setScopeDistance(null)
     }
 
-    hud.update(view, session.selfId, cam, session.ping(), innerHeight, !touch && !down && !document.pointerLockElement && overlay === 'none')
+    hud.update(view, session.selfId, cam, session.ping(), innerHeight, !touch && !down && input.device !== 'pad' && !document.pointerLockElement && overlay === 'none')
+    input.usable = hud.usable
     room?.update(view.mode, session.mapPick, view.players, session.selfId, session.host, session.rules)
     // The camera can also be switched from the keyboard: keep the choice.
     if (cam.mode !== settings.camera && overlay === 'none') { settings = { ...settings, camera: cam.mode }; write(local, 'prefs', JSON.stringify(settings)) }

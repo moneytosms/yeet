@@ -45,7 +45,7 @@ export class CameraRig {
   private dist = 3.8
   private side = 0.65
   /** How far out the camera is now, along its shoulder and behind it. */
-  private out = { side: 0.65, back: 3.8, wait: 0, yaw: 0, head: 1.9 }
+  private out = { side: 0.65, back: 3.8, wait: 0, yaw: 0, head: 1.9, way: 1 }
   /** Where the feet were drawn last, and how much of a stair is still to be climbed by the view. */
   private stair = { y: 0, left: 0 }
   private fov = 65
@@ -232,7 +232,9 @@ export class CameraRig {
       if (fresh) { out.side = this.side * this.clear(head, shoulder); out.back = this.dist }
       // What the line itself hits is a hard stop. Lines fanned out beside it see corners coming, so
       // that the view is already closing in when it gets there.
-      const right = { x: Math.cos(cam.yaw), y: 0, z: -Math.sin(cam.yaw) }, reach = Math.abs(this.side)
+      const way = cam.shoulder ?? 1
+      if (way !== out.way) { out.way = way; out.side = -out.side }
+      const right = { x: Math.cos(cam.yaw) * way, y: 0, z: -Math.sin(cam.yaw) * way }, reach = Math.abs(this.side)
       const beside = this.open(head, right, reach + 0.6)
       out.side = Math.min(this.ease(out.side, Math.min(reach, Math.max(0, beside - 0.15)), dt), beside)
       const pivot = new THREE.Vector3(head.x + right.x * out.side, head.y, head.z + right.z * out.side)

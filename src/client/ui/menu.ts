@@ -221,6 +221,8 @@ function modeCardStrip(initial: ModeId, onPick: (m: ModeId) => void, compact = f
   }
 }
 
+/** Turn on when players can really build. */
+const BUILD_READY = false
 /** Shared rule switches: Bot level (easy/normal/hard) and Building allowed (off/on). */
 function rulesBar(initial: Rules, onChange: (r: Rules) => void, compact = false) {
   let rules: Rules = { ...initial }
@@ -244,7 +246,7 @@ function rulesBar(initial: Rules, onChange: (r: Rules) => void, compact = false)
     h('div', { class: 'm-rule-group' },
       h('span', { class: 'm-rule-lbl' }, 'Bots'),
       h('div', { class: 'm-mini-seg', role: 'group', 'aria-label': 'Bot level' }, ...skillBtns)),
-    h('div', { class: 'm-rule-group' },
+    BUILD_READY && h('div', { class: 'm-rule-group' },
       h('span', { class: 'm-rule-lbl' }, 'Building'),
       buildBtn))
 

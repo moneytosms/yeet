@@ -393,6 +393,7 @@ export function createHud(o: HudOptions) {
     down, tools, board, results)
 
   const kills = createKillTracker(now)
+  let usable = false
   const awards = createAwardTracker()
   let usedGrapple = o.hints?.grapple ?? false
   let usedAbility = o.hints?.ability ?? false
@@ -764,6 +765,7 @@ export function createHud(o: HudOptions) {
       abilitySlot.update(me.abilityWait, cDef.cooldown, cDef.ability)
 
       // Key strip on laptop: fades each key after 3 uses; contextual F always shows when usable; all return in pause.
+      usable = alive && (buggy === 'exit' || buggy === 'enter' || (!!pickup && pickup.kind !== 'health'))
       show(keyStrip, !o.touch && (alive || paused) && !scoped)
       if (!o.touch) {
         text(ksItems.ability.lbl, cDef.ability)
@@ -893,6 +895,8 @@ export function createHud(o: HudOptions) {
         hookTy = y
       }
     },
+    /** Something here answers to the use button. */
+    get usable() { return usable },
     /** Returns faded key hints while paused. */
     setPaused(on: boolean) { paused = on },
     /** Distance under the crosshair for the scope readout. */
