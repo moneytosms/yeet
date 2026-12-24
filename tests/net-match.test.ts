@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { Match, type Conn, type Saved } from '../src/server/match.ts'
-import { originAllowed } from '../src/server/room.ts'
+import { originAllowed, worker } from '../src/server/room.ts'
 import { SIM } from '../src/server/sim.ts'
 import { decodeSnap } from '../src/shared/codec.ts'
+import { mapAfter, type MapPick } from '../src/shared/maps.ts'
+import type { MapId } from '../src/shared/types.ts'
 import { CLOSE_ABUSE, CLOSE_LEAVE, CODE_RE } from '../src/shared/protocol.ts'
 
 vi.mock('cloudflare:workers', () => ({ DurableObject: class {} }))
@@ -19,9 +21,9 @@ function client() {
   }
   return c satisfies Conn
 }
-function room(saved?: Saved[]) {
+function room(saved?: Saved[], pick: MapPick = 'shuffle', mapId?: MapId) {
   const empty = vi.fn<(s: Saved[]) => void>()
-  const match = new Match(SIM, { code: 'ABCDE', mode: 'ffa', seed: 1, saved, onEmpty: empty })
+  const match = new Match(SIM, { code: 'ABCDE', mode: 'ffa', seed: 1, pick, mapId, saved, onEmpty: empty })
   return { match, empty }
 }
 const input = (seq: number) => ({ seq, moveX: 0, moveZ: 1, yaw: 0, pitch: 0, buttons: 0, viewTick: 0 })
@@ -143,4 +145,88 @@ test('codes and origins', () => {
     expect(originAllowed(ok, url), String(ok)).toBe(true)
   for (const bad of ['https://evil.example', 'https://game.example.evil.com', 'app://other', 'garbage'])
     expect(originAllowed(bad, url), bad).toBe(false)
+})
+
+/** Runs out the current phase. */
+async function finish(match: Match) {
+  ;(match.world as unknown as { phaseEnds: number }).phaseEnds = match.world.tick + 1
+  await vi.advanceTimersByTimeAsync(70)
+}
+
+test('shuffle goes through the maps in turn, one pick stays', async () => {
+  for (const pick of ['shuffle', 'volcano'] as const) {
+    const { match } = room(undefined, pick)
+    const a = client()
+    match.join(a, 'Ana')
+    const seen = [match.world.mapId]
+    for (let n = 0; n < 4; n++) {
+      await finish(match)
+      expect(a.last.phase).toBe('results')
+      expect(a.last.mapId).toBe(seen.at(-1))
+      await finish(match)
+      expect(a.last.phase).toBe('playing')
+      seen.push(a.last.mapId)
+    }
+    let want = seen[0]
+    for (const id of seen) { expect(id).toBe(want); want = mapAfter(want, pick) }
+    match.stop()
+  }
+})
+
+test('only the host picks the map, and a new one starts at once', async () => {
+  const { match } = room(undefined, 'island')
+  const a = client(), b = client()
+  match.join(a, 'Ana')
+  match.join(b, 'Bo')
+  expect(a.hi.map).toBe('island')
+  send(match, b, { t: 'map', map: 'city' })
+  send(match, a, { t: 'map', map: 'moon' })
+  send(match, a, { t: 'map', map: 'toString' })
+  expect(match.world.mapId).toBe('island')
+  match.world.players.find((p) => p.id === a.hi.id)!.score = 5
+  // Shuffle, or the map we are on, keeps the match going.
+  send(match, a, { t: 'map', map: 'shuffle' })
+  send(match, a, { t: 'map', map: 'island' })
+  expect(match.world.players.find((p) => p.id === a.hi.id)!.score).toBe(5)
+  send(match, a, { t: 'map', map: 'city' })
+  expect(match.world.mapId).toBe('city')
+  expect(match.world.players.find((p) => p.id === a.hi.id)!.score).toBe(0)
+  expect([a.hi.map, b.hi.map, b.hi.host]).toEqual(['city', 'city', false])
+  // Changing the pick during the results changes where the next match is.
+  send(match, a, { t: 'map', map: 'shuffle' })
+  await finish(match)
+  send(match, a, { t: 'map', map: 'city' })
+  await finish(match)
+  expect(a.last).toMatchObject({ phase: 'playing', mapId: 'city' })
+  match.stop()
+})
+
+test('classes are checked, and survive the room emptying', async () => {
+  const { match, empty } = room()
+  const a = client()
+  match.join(a, 'Ana', null, 'nonsense')
+  const me = () => match.world.players.find((p) => p.id === a.hi.id)!
+  expect(me().cls).toBe('trooper')
+  send(match, a, { t: 'class', cls: 'constructor' })
+  send(match, a, { t: 'class', cls: 'engineer' })
+  const { token } = a.hi
+  match.leave(a, 1001)
+  const saved = empty.mock.calls[0][0]
+  expect(saved[0].cls).toBe('engineer')
+  const next = room(saved, 'shuffle', 'canyon').match
+  const back = client()
+  next.join(back, 'Ana', token)
+  expect(next.world.mapId).toBe('canyon')
+  expect(next.world.players.find((p) => p.id === back.hi.id)).toMatchObject({ cls: 'engineer', weapon: 'shotgun' })
+  next.stop()
+})
+
+test('a room is created with a checked map pick', async () => {
+  const made: unknown[][] = []
+  const env = { ROOM: { idFromName: (n: string) => n, get: () => ({ create: async (...args: unknown[]) => (made.push(args), true) }) } }
+  const post = (body: unknown) => worker.fetch(new Request('https://game.example/api/rooms', { method: 'POST', body: JSON.stringify(body) }), env as never)
+  expect((await post({ mode: 'ffa' })).status).toBe(200)
+  expect((await post({ mode: 'tdm', map: 'city' })).status).toBe(200)
+  expect((await post({ mode: 'ffa', map: 'mars' })).status).toBe(400)
+  expect(made).toEqual([['ffa', 'shuffle'], ['tdm', 'city']])
 })

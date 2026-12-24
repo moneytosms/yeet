@@ -1,11 +1,13 @@
 // One running room: who is connected, bots, the 30 Hz loop. No Cloudflare APIs, so it runs in tests.
 import { addSelf, encodeSnap } from '../shared/codec.ts'
+import { soloDifficulties } from '../shared/bots.ts'
 import { MAX_PLAYERS, MODES, SNAPSHOT_RATE, TICK_RATE } from '../shared/constants.ts'
+import type { MapPick } from '../shared/maps.ts'
 import { BATCH_MAX, CLOSE_ABUSE, CLOSE_LEAVE, MESSAGE_MAX, NAME_MAX, PROTOCOL, REJOIN_MS, type ServerMsg } from '../shared/protocol.ts'
 import { ZERO_MOVE } from '../shared/movement.ts'
 import { snapshot, type Bot, type MovingPlayer, type World } from '../shared/sim.ts'
-import { Button, type GameEvent, type Input, type ModeId } from '../shared/types.ts'
-import { BOT_NAMES, botInput, idleInput, makeBot, type Sim } from './sim.ts'
+import { Button, type ClassId, type GameEvent, type Input, type MapId, type ModeId } from '../shared/types.ts'
+import { advance, BOT_NAMES, botInput, chooseClass, firstMap, idleInput, isClass, isMapPick, makeBot, pickMap, randomClass, type Sim } from './sim.ts'
 
 export interface Conn {
   send(data: string | ArrayBuffer): void
@@ -13,11 +15,13 @@ export interface Conn {
 }
 
 /** What survives of a dropped player. */
-export interface Saved { token: string; name: string; kills: number; deaths: number; score: number; until: number }
+export interface Saved { token: string; name: string; cls?: ClassId; kills: number; deaths: number; score: number; until: number }
 
 interface Seat {
   token: string
   name: string
+  /** Chosen class; none yet means the simulation's default. */
+  cls?: ClassId
   id: number
   /** Null while dropped and waiting to rejoin. */
   conn: Conn | null
@@ -85,28 +89,36 @@ export class Match {
   private host: Seat | null = null
   private botCount = 0
   private seed: number
+  private dice: { rng: number }
+  /** What the host chose to play. */
+  pick: MapPick
 
   constructor(
     private sim: Sim,
     private o: {
       code: string; mode: ModeId; seed: number; saved?: Saved[]
+      /** Defaults to 'shuffle'. */
+      pick?: MapPick
+      /** The map a stored room was on; otherwise the pick decides. */
+      mapId?: MapId
       /** The last person left and the loop has stopped. A later join starts it again. */
       onEmpty(saved: Saved[]): void
-      onMode?(mode: ModeId): void
     },
   ) {
     this.seed = o.seed
-    this.world = sim.createWorld({ mode: o.mode, seed: o.seed, map: sim.map })
+    this.dice = { rng: o.seed | 0 }
+    this.pick = o.pick ?? 'shuffle'
+    this.world = sim.createWorld({ mode: o.mode, seed: o.seed, map: sim.getMap(o.mapId ?? firstMap(this.pick, o.seed)) })
     for (const s of o.saved ?? []) if (s.until > Date.now()) this.seats.push(this.seat(s.token, s.name, -1, null, s))
   }
 
   private seat(token: string, name: string, id: number, conn: Conn | null, kept?: Saved): Seat & Partial<Saved> {
-    return { token, name, id, conn, until: kept?.until ?? 0, queue: [], seq: 0, applied: 0, drift: 0, silent: 0, budget: BURST, refilled: Date.now(), refused: 0, ...(kept && { kills: kept.kills, deaths: kept.deaths, score: kept.score }) }
+    return { token, name, id, conn, until: kept?.until ?? 0, queue: [], seq: 0, applied: 0, drift: 0, silent: 0, budget: BURST, refilled: Date.now(), refused: 0, ...(kept && { cls: kept.cls, kills: kept.kills, deaths: kept.deaths, score: kept.score }) }
   }
 
   get people() { return this.seats.filter((s) => s.conn).length }
 
-  join(conn: Conn, rawName: unknown, token?: string | null): boolean {
+  join(conn: Conn, rawName: unknown, token?: string | null, cls?: string | null): boolean {
     this.expire()
     let seat: (Seat & Partial<Saved>) | undefined = token ? this.seats.find((s) => s.token === token) : undefined
     if (seat) {
@@ -124,7 +136,9 @@ export class Match {
       seat = this.seat(crypto.randomUUID(), cleanName(rawName), -1, conn)
       this.seats.push(seat)
     }
+    if (isClass(cls)) seat.cls = cls
     if (seat.id < 0) this.enter(seat)
+    else if (seat.cls) chooseClass(this.world, seat.id, seat.cls)
     this.host ??= seat
     this.fill()
     this.greet(seat)
@@ -139,6 +153,7 @@ export class Match {
       this.sim.removePlayer(this.world, id)
     }
     seat.id = this.sim.addPlayer(this.world, { name: seat.name, bot: false })
+    if (seat.cls) chooseClass(this.world, seat.id, seat.cls, true)
     const p = this.world.players.find((p) => p.id === seat.id)
     if (p && seat.score !== undefined) Object.assign(p, { kills: seat.kills, deaths: seat.deaths, score: seat.score })
   }
@@ -147,12 +162,13 @@ export class Match {
     while (this.world.players.length < MAX_PLAYERS) {
       const n = this.botCount++
       const id = this.sim.addPlayer(this.world, { name: BOT_NAMES[n % BOT_NAMES.length], bot: true })
-      this.bots.set(id, makeBot(this.sim, this.seed + n + 1))
+      chooseClass(this.world, id, randomClass(this.dice), true)
+      this.bots.set(id, makeBot(this.sim, this.seed + n + 1, soloDifficulties()[n % 7]))
     }
   }
 
   private greet(seat: Seat) {
-    if (seat.conn) this.send(seat.conn, { t: 'hi', protocol: PROTOCOL, id: seat.id, code: this.o.code, host: seat === this.host, token: seat.token })
+    if (seat.conn) this.send(seat.conn, { t: 'hi', protocol: PROTOCOL, id: seat.id, code: this.o.code, host: seat === this.host, token: seat.token, map: this.pick })
   }
 
   private send(conn: Conn, msg: ServerMsg) { this.raw(conn, JSON.stringify(msg)) }
@@ -188,7 +204,14 @@ export class Match {
     } else if (m?.t === 'mode' && isMode(m.mode)) {
       if (seat !== this.host || m.mode === this.world.mode) return
       this.sim.setMode(this.world, m.mode)
-      this.o.onMode?.(m.mode)
+    } else if (m?.t === 'map' && isMapPick(m.map)) {
+      if (seat !== this.host) return
+      this.pick = m.map
+      pickMap(this.sim, this.world, m.map)
+      for (const s of this.seats) this.greet(s)
+    } else if (m?.t === 'class' && isClass(m.cls)) {
+      seat.cls = m.cls
+      chooseClass(this.world, seat.id, m.cls)
     } else this.refuse(seat)
   }
 
@@ -241,7 +264,7 @@ export class Match {
     this.stop()
     this.o.onEmpty(this.seats.map((s) => {
       const p: Partial<Saved> = this.world.players.find((p) => p.id === s.id) ?? (s as Partial<Saved>)
-      return { token: s.token, name: s.name, kills: p.kills ?? 0, deaths: p.deaths ?? 0, score: p.score ?? 0, until: s.until }
+      return { token: s.token, name: s.name, cls: s.cls, kills: p.kills ?? 0, deaths: p.deaths ?? 0, score: p.score ?? 0, until: s.until }
     }))
   }
 
@@ -296,7 +319,7 @@ export class Match {
       const input = this.take(s)
       if (input) inputs.set(s.id, input)
     }
-    this.events.push(...this.sim.step(this.world, inputs))
+    this.events.push(...advance(this.sim, this.world, inputs, this.pick))
     for (const s of this.seats) {
       const p = this.world.players.find((p) => p.id === s.id)
       if (p) p.lastSeq = Math.max(0, s.applied + s.drift)
