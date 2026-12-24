@@ -93,7 +93,7 @@ test('no prop floats or is buried', () => {
     // Stepping stones and legs stand in the lava.
     if (p.model === 'trestle' || p.model === 'basalt_b' && flat(p.pos, lava[0].pos) < lava[0].radius) { expect.soft(p.pos.y, label).toBeLessThan(lava[0].pos.y + 0.4); continue }
     // Small things may lean over an edge as long as their middle rests on something.
-    expect.soft(p.pos.y - (p.model === 'zip_post' || own.length === 1 && Math.max(...xs) - Math.min(...xs) < 2 ? heightAt(p.pos.x, p.pos.z) : Math.min(...corners)), `${label} floats`).toBeLessThan(0.15)
+    expect.soft(p.pos.y - (p.model === 'zip_step' || own.length === 1 && Math.max(...xs) - Math.min(...xs) < 2 ? heightAt(p.pos.x, p.pos.z) : Math.min(...corners)), `${label} floats`).toBeLessThan(0.15)
     const top = Math.max(...own.map(b => b.max.y), p.pos.y + 1)
     expect.soft((top - heightAt(p.pos.x, p.pos.z)) / (top - p.pos.y), `${label} is buried`).toBeGreaterThan(0.45)
   }

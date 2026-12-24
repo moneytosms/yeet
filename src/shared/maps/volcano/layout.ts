@@ -174,7 +174,7 @@ export function layOut(): { props: Prop[]; boxes: Box[] } {
   ring(both, [['ember_rock', CHUTE - 5, 126], ['ember_rock', CHUTE + 5, 126.4], ['torch', CHUTE - 3.2, 136], ['torch', CHUTE + 3.2, 136], ['warning', CHUTE - 5, 112, 1], ['palm', CHUTE - 1.6, 158], ['palm', CHUTE + 1.8, 157]])
 
   // ---- Cable ends ---------------------------------------------------------------------------------------------
-  for (const z of ZIPS) for (const e of [z.a, z.b]) if (!e.top) add('zip_post', e.x, heightAt(e.x, e.z) - 0.1, e.z)
+  for (const z of ZIPS) for (const e of [z.a, z.b]) if (!e.top) add('zip_step', e.x, heightAt(e.x, e.z) - 0.1, e.z)
 
   // ---- Rules from here on: road cover, then planting ------------------------------------------------------------
   const KEEP: [number, number, number][] = [
