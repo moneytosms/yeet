@@ -38,7 +38,7 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
   const touch = params.has('touch') || matchMedia('(pointer: coarse)').matches
   document.body.classList.toggle('is-touch', touch)
 
-  let settings = parseSettings(read(local, 'settings'))
+  let settings = parseSettings(read(local, 'prefs'))
   let name = read(local, 'name') ?? ''
   let mode: ModeId = 'ffa'
 
@@ -53,7 +53,7 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
 
   const apply = (s: Settings) => {
     settings = s
-    write(local, 'settings', JSON.stringify(s))
+    write(local, 'prefs', JSON.stringify(s))
     input.sensitivity = s.sensitivity
     input.camera.mode = s.camera
     input.leftHanded = s.leftHanded
@@ -253,7 +253,7 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
     hud.update(view, session.selfId, cam, session.ping(), innerHeight, !touch && !document.pointerLockElement && overlay === 'none')
     room?.update(view.mode, view.players, session.selfId, session.host)
     // The camera can also be switched from the keyboard: keep the choice.
-    if (cam.mode !== settings.camera && overlay === 'none') { settings = { ...settings, camera: cam.mode }; write(local, 'settings', JSON.stringify(settings)) }
+    if (cam.mode !== settings.camera && overlay === 'none') { settings = { ...settings, camera: cam.mode }; write(local, 'prefs', JSON.stringify(settings)) }
   }
   requestAnimationFrame(draw)
 

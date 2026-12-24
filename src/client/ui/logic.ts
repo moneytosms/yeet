@@ -29,7 +29,7 @@ export function explain(reason: string): string {
   return reason
 }
 
-export const DEFAULT_SETTINGS: Settings = { sensitivity: 1, volume: 0.8, quality: 'medium', camera: 'third', leftHanded: false }
+export const DEFAULT_SETTINGS: Settings = { sensitivity: 1, volume: 0.8, quality: 'auto', camera: 'third', leftHanded: false }
 
 export function parseSettings(raw: string | null): Settings {
   let v: Partial<Settings> = {}
@@ -40,7 +40,7 @@ export function parseSettings(raw: string | null): Settings {
   return {
     sensitivity: num(v.sensitivity, 0.2, 3, d.sensitivity),
     volume: num(v.volume, 0, 1, d.volume),
-    quality: one(v.quality, ['low', 'medium', 'high'], d.quality),
+    quality: one(v.quality, ['auto', 'low', 'medium', 'high'], d.quality),
     camera: one(v.camera, ['third', 'first', 'top'], d.camera),
     leftHanded: v.leftHanded === true,
   }

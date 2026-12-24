@@ -4,7 +4,7 @@ import type { CameraMode, CameraState, GameRenderer } from '../render/api.ts'
 import type { Session } from '../session.ts'
 
 export type Intent = Omit<Input, 'seq' | 'viewTick'>
-export type Quality = 'low' | 'medium' | 'high'
+export type Quality = 'auto' | 'low' | 'medium' | 'high'
 export interface Settings { sensitivity: number; volume: number; quality: Quality; camera: CameraMode; leftHanded: boolean }
 
 /** The input module's Controls. */
