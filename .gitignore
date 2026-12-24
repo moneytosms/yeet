@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.wrangler/
+shots/
+release/
+.dev.vars
+.env*
+*.log
