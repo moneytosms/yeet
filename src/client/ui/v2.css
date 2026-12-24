@@ -5,14 +5,6 @@
 .start-slab-wrap { position: relative; width: min(504px, 100%); padding-top: 44px; flex: 0 1 auto; }
 .start .slab { width: 100%; gap: 10px; padding: 16px 18px; }
 .title-lockup { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; pointer-events: none; }
-.title-kicker {
-  display: inline-block; padding: 3px 10px;
-  background: var(--terracotta); color: var(--plaster-light);
-  border: 2px solid var(--ink); border-radius: 2px;
-  box-shadow: 0 3px 0 var(--ink);
-  font-size: 14px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase;
-  transform: rotate(-2deg);
-}
 .start h1 {
   display: flex; flex-direction: column; align-items: flex-start;
   font-size: clamp(50px, 13.5vh, 110px); line-height: .88; letter-spacing: .01em;
@@ -113,33 +105,8 @@
 #ui .stepper button { width: 44px; height: 44px; flex: none; font-size: 28px; }
 
 /* Map picture placeholder: solid painted terrain bands, swaps automatically when /maps/<id>.webp lands. */
-.map-thumb {
-  position: relative; height: 50px; width: 100%; overflow: hidden;
-  border: 2px solid var(--ink); border-radius: 3px;
-  background: #8aa8a1;
-}
-.map-thumb[data-map='volcano'] { background: #c59b7c; }
-.map-thumb[data-map='canyon'] { background: #ccab86; }
-.map-thumb[data-map='city'] { background: #364e4a; }
-.map-thumb[data-map='shuffle'] { background: #5a7b73; }
-.map-thumb-hill { position: absolute; bottom: 0; border-top: 2px solid rgb(23 38 31 / .35); }
-.map-thumb-hill.a { left: -8%; width: 68%; height: 62%; background: #5f7e69; transform: skewX(-18deg); }
-.map-thumb-hill.b { right: -10%; width: 58%; height: 46%; background: #486552; transform: skewX(16deg); }
-.map-thumb[data-map='volcano'] .map-thumb-hill.a { background: #6b4e43; }
-.map-thumb[data-map='volcano'] .map-thumb-hill.b { background: #b0502f; }
-.map-thumb[data-map='canyon'] .map-thumb-hill.a { background: #a86d48; }
-.map-thumb[data-map='canyon'] .map-thumb-hill.b { background: #8c5534; }
-.map-thumb[data-map='city'] .map-thumb-hill.a { background: #1f3b2f; transform: none; width: 28%; left: 10%; height: 74%; }
-.map-thumb[data-map='city'] .map-thumb-hill.b { background: #26483e; transform: none; width: 32%; right: 8%; height: 58%; }
-.map-thumb-water { position: absolute; left: 0; right: 0; bottom: 0; height: 10px; background: #3c7871; }
-.map-thumb[data-map='volcano'] .map-thumb-water { background: #d05c2c; }
-.map-thumb-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
-.map-thumb-tag {
-  position: absolute; right: 6px; top: 5px;
-  padding: 1px 6px; border-radius: 2px;
-  background: rgb(23 38 31 / .74); color: var(--plaster-light);
-  font-size: 10px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase;
-}
+.map-thumb { display: block; width: 100%; height: 64px; object-fit: cover; border: 2px solid var(--ink, #17261f); border-radius: 4px; box-sizing: border-box; }
+.map-thumb[hidden] { display: none; }
 
 /* Class picker sheet: portraits break boldly out of the top border, plain words only. */
 .class-sheet { padding: var(--top) var(--right) var(--bottom) var(--left); overflow: auto; }
@@ -522,7 +489,6 @@
   #ui .menu-duck { width: 44px; height: 44px; }
   #ui .menu-duck svg { width: 34px; height: 34px; }
   .title-lockup { position: absolute; right: calc(var(--right) + 6px); bottom: calc(var(--bottom) + 6px); align-items: flex-end; }
-  .title-kicker { font-size: 11px; padding: 2px 7px; transform: rotate(2deg); }
   .start h1 { position: static; align-items: flex-end; font-size: 40px; -webkit-text-stroke: 2px var(--ink); text-shadow: 0 4px 0 var(--ink), 3px 5px 0 var(--terracotta); transform: rotate(-1deg); }
   .start h1 .t-bot { margin-left: 0; }
   .map-thumb { height: 34px; }

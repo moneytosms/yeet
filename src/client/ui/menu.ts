@@ -29,37 +29,14 @@ function modePicker(mode: ModeId, pick: (m: ModeId) => void) {
   return { el, show(m: ModeId) { mode = m; text(name, MODES[m].name) } }
 }
 
-/** Picture slot ready for future /maps/<id>.webp assets without issuing 404s today. */
+/** A picture of the map, once there is one. */
 function mapThumb(initial: MapPick) {
-  const img = h('img', { class: 'map-thumb-img', alt: '', decoding: 'async' }) as HTMLImageElement
-  const tag = h('span', { class: 'map-thumb-tag' })
-  const el = h('div', { class: 'map-thumb', 'aria-hidden': 'true' },
-    h('i', { class: 'map-thumb-hill a' }),
-    h('i', { class: 'map-thumb-hill b' }),
-    h('i', { class: 'map-thumb-water' }),
-    img,
-    tag)
-
+  const el = h('img', { class: 'map-thumb', alt: '', decoding: 'async' }) as HTMLImageElement
   const show = (pick: MapPick) => {
-    el.dataset.map = pick
     const src = pick === 'shuffle' ? undefined : MAP_THUMBS[pick]
-    if (src) {
-      img.hidden = false
-      if (img.getAttribute('src') !== src) img.src = src
-      text(tag, '')
-      tag.hidden = true
-    } else {
-      img.hidden = true
-      img.removeAttribute('src')
-      tag.hidden = false
-      text(tag, pick === 'shuffle' ? 'All four maps' : 'Preview soon')
-    }
+    el.hidden = !src
+    if (src) el.src = src
   }
-  img.addEventListener('error', () => {
-    img.hidden = true
-    tag.hidden = false
-    text(tag, 'Preview soon')
-  })
   show(initial)
   return { el, show }
 }
@@ -305,7 +282,6 @@ export function startScreen(o: StartOptions) {
       o.rejoin && button(`Rejoin room ${o.rejoin}`, named((n) => o.onJoin(n, o.rejoin!)))))
 
   const title = h('div', { class: 'title-lockup' },
-    h('span', { class: 'title-kicker' }, 'Six kits · No fall damage'),
     h('h1', {},
       h('span', { class: 't-top' }, 'Island'),
       h('span', { class: 't-bot' }, 'shooter')))
