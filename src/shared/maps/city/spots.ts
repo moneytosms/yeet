@@ -3,10 +3,10 @@ import type { PickupKind, Team } from '../../types.ts'
 /** x, floor height, z, and the point to face. */
 export type Spot = [x: number, y: number, z: number, faceX: number, faceZ: number]
 /** Team 1 starts west, team 2 in the same places mirrored. All out of sight of the other side and of the streets. */
-const HOME: Spot[] = [
+export const HOME: Spot[] = [
   [-94, 8, -57, -99, -59], [-98, 12, -6, -96, -11], [-88, 4, 38, -88, 43], [-88, 4, 9, -88, 4], [-88, 4, 57, -88, 52], [-88, 4, -39, -88, -44], [-75, 8, 34, -71, 38], [-108, 1, 39, -108, 44],
 ]
-const FREE: Spot[] = [
+export const FREE: Spot[] = [
   [94, 12, -102, 99, -100], [-100, 12, -101, -105, -99], [48, 20, -97, 52, -101], [-57, 16, -102, -53, -106], [-38, 8, -81, -38, -76], [30, 12, -80, 34, -76], [57, 8, 5, 59, 10], [56, 8, 49, 56, 54],
   [-13, 8, -4, -9, -8], [-8, 8, -50, -10, -55], [-44, 4, -7, -44, -12], [58, 8, 79, 56, 74], [-46, 8, -54, -44, -49], [14, 8, -37, 10, -33], [-89, 4, 92, -87, 97], [37, 12, -54, 37, -49],
 ]

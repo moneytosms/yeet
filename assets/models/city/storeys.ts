@@ -151,7 +151,7 @@ const base = () => {
       for (let y = 3; y < 24; y += 4) f.box(u, y, -3, 32, 1, 1, c.trim)
       if ((n + k) % 3 === 0) f.box(u + 10, 25, 0, 12, 2, 1, c.amber)
     })
-    if (s === 'front') f.text(47, 12, -3, 'NO', c.paper, 2)
+    if (s === 'front') f.box(42, 8, -3, 28, 12, 1, c.trim).text(49, 9, -3, 'NO', c.paper, 2)
   })
   m.box(deck, 0, 3.88, 0, 14, 0.12, 14)
   return m.done()

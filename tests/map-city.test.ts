@@ -5,8 +5,8 @@ import { getMap } from '../src/shared/maps.ts'
 import { STREETS } from '../src/shared/maps/city/terrain.ts'
 import { blocked, movePlayer, type Mover } from '../src/shared/movement.ts'
 import { propBoxes, PROPS } from '../src/shared/props.ts'
-import { canSee } from '../src/shared/sim.ts'
-import { Button, type Box, type Vec3 } from '../src/shared/types.ts'
+import { canSee, driveBuggy } from '../src/shared/sim.ts'
+import { Button, type Box, type Vec3, type Vehicle } from '../src/shared/types.ts'
 import { input } from './helpers.ts'
 
 const CITY = getMap('city'), { heightAt, waterY, props, boxes, spawns, pickups, hills, flags, vehicleSpawns, places, pads, vents, ziplines } = CITY
@@ -141,6 +141,26 @@ test('streets are open to buggies and never far from cover', () => {
       expect.soft(bare, `street ${line} is bare at ${x}, ${z}`).toBeLessThan(12)
     }
   }
+})
+
+test('buggies can lap the streets, take the underpass, climb the car park and jump off it', () => {
+  const drive = (x: number, y: number, z: number, yaw: number, route: [number, number][]) => {
+    const v: Vehicle = { id: 1, pos: { x, y, z }, yaw, vel: { x: 0, y: 0, z: 0 }, hp: 250, alive: true, seats: [1, null] }
+    let k = 0
+    for (let t = 0; t < 3000 && k < route.length; t++) {
+      const to = { x: route[k][0], y: 0, z: route[k][1] }, want = Math.atan2(v.pos.x - to.x, v.pos.z - to.z), off = Math.atan2(Math.sin(want - v.yaw), Math.cos(want - v.yaw))
+      driveBuggy(v, input({ seq: 1, moveX: Math.max(-1, Math.min(1, -off * 3)), moveZ: Math.abs(off) > 0.6 && Math.hypot(v.vel.x, v.vel.z) > 8 ? 0.2 : 1, yaw: want }), CITY)
+      if (flat(v.pos, to) < 4) k++
+    }
+    expect.soft(k, `stopped at ${at(v.pos)}`).toBe(route.length)
+    return v.pos.y
+  }
+  drive(-66, 4, -44, 0, [[-66, 60], [-60, 66], [60, 66], [66, 60], [66, -60], [60, -66], [-60, -66], [-66, -60], [-66, -44]])
+  drive(60, 4, 22, Math.PI / 2, [[47, 26], [38, 26], [20, 22], [0, 22], [-20, 22], [-38, 26], [-47, 26], [-60, 22]])
+  const floor: [number, number][] = [[-50, 56.8], [-38, 56.8], [-30, 54], [-32, 44], [-45, 42], [-56, 44], [-57, 58]]
+  expect(drive(-56, 4, 56.8, -Math.PI / 2, [...floor, ...floor, ...floor].slice(0, -1))).toBeGreaterThan(15)
+  // Off the roof, over the street, onto Karaoke Hall.
+  expect(drive(-50, 16, 40, -Math.PI / 2, [[-40, 40], [-31, 40], [-14, 41], [-8, 42]])).toBeGreaterThan(11.9)
 })
 
 test('high roofs have another ledge within reach of the hook', () => {

@@ -13,7 +13,7 @@ function duckling(m: Draft, k: number, y0: number, z0: number) {
   m.ball(c.bill, 0, y0 + 5 * k, z0 + 3.2 * k, 1.1 * k, 0.4 * k, 0.8 * k)
   for (const s of [-1, 1]) m.ball(c.dark, s * 1.2 * k, y0 + 5.9 * k, z0 + 2.6 * k, 0.4 * k, 0.45 * k, 0.4 * k)
 }
-const duck = () => { const m = new Draft('city_duck', 0.25); duckling(m, 1, 0, 0); m.ball(c.paper, 1.05, 6.2, 2.95, 0.3, 0.3, 0.3).ball(c.paper, -1.05, 6.2, 2.95, 0.3, 0.3, 0.3); return m.done({ dark: 0.6, grad: [0.95, 1.05] }) }
+const duck = () => { const m = new Draft('city_duck', 0.25); duckling(m, 1, 0, 0); return m.done({ dark: 0.6, grad: [0.95, 1.05] }) }
 const small = () => { const m = new Draft('city_duckling', 0.05); duckling(m, 0.12, 0, -0.02); return m.done({ dark: 0.6 }) }
 /** The first duck. It has seen every match and approves of none. */
 const idol = () => {
@@ -50,6 +50,7 @@ const stall = (name: CityPropId, cloth: Mat, sign: string, wares: (m: Draft) => 
   for (const x of [-1.6, -0.6, 0.6, 1.6]) m.box(c.warm, x, 2.3, 1.4, 0.3, 0.3, 0.2)
   side(v, 'front').text((40 - width(sign)) >> 1, 3, 0, sign, c.creamFlat)
   m.box(c.warm, 0, 2.5, -0.4, 2.6, 0.1, 0.2)
+  side(v, 'back').box(4, 8, 0, 32, 11, 1, c.trim).text((40 - width('PSST')) >> 1, 11, 0, 'PSST', c.mintGlow)
   wares(m)
   return m.done()
 }

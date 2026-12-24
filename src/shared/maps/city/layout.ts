@@ -1,8 +1,8 @@
 // Every prop in the city. Five by five blocks: the outer columns mirror each other, the middle one is all landmarks.
 import { propBoxes } from '../../props.ts'
 import type { Box, Prop, PropId } from '../../types.ts'
-import { PADS, VENTS } from './moves.ts'
-import { BUGGIES } from './spots.ts'
+import { PADS, VENTS, ZIPLINES } from './moves.ts'
+import { BUGGIES, FREE, HILLS, HOME, PICKUPS } from './spots.ts'
 import { G, heightAt, STREETS, TUNNEL } from './terrain.ts'
 
 type Rot = Prop['rot']
@@ -13,6 +13,8 @@ function put(model: PropId, x: number, y: number, z: number, rot: number = 0) {
   props.push(p)
   boxes.push(...propBoxes(p))
 }
+/** Distance from a point to a box seen from above. */
+const gap = (b: Box, x: number, z: number) => Math.hypot(Math.max(b.min.x - x, 0, x - b.max.x), Math.max(b.min.z - z, 0, z - b.max.z))
 /** Many of one height: model, x, z, quarter turns, and metres above the rest. */
 type Item = [PropId, number, number, number?, number?]
 const all = (y: number, items: Item[]) => { for (const [m, x, z, rot, up = 0] of items) put(m, x, y + up, z, rot) }
@@ -25,9 +27,12 @@ const STOREY = {
 function build(x: number, z: number, rot: number, storeys: string, edge: '' | 'a' | 'b' = 'a'): number {
   let y = G
   for (const c of storeys as Iterable<keyof typeof STOREY>) { put(STOREY[c][0], x, y, z, rot); y += STOREY[c][1] }
+  ROOFS.push([x, y, z])
   if (edge) put(edge === 'a' ? 'city_edge_a' : 'city_edge_b', x, y, z, rot)
   return y
 }
+/** Every roof you can stand on: middle and height. */
+const ROOFS: [number, number, number][] = []
 /** Outside stairs up the alley of a block: four flights along the west (-1) or east (1) side, then back along the other. `dir` -1 climbs north. */
 function climb(x: number, z: number, flights: number, side = -1, dir = -1) {
   for (let n = 0; n < flights; n++) {
@@ -90,7 +95,7 @@ all(G, [
 ])
 all(4.05, [['city_canopy', -10, 21, 0], ['city_canopy', 11, 23, 0], ['city_stall_a', -11, 26, 2], ['city_stall_b', 9, 18, 0], ['city_planter', 4.2, 20, 1], ['city_planter', -4.2, 24, 1]])
 // Below: the tunnel, its stairs, and what is behind the posters
-for (const m of [1, -1]) all(0, [['city_escape', 42 * m, 20, 0, 0.05], ['city_taxi', 34 * m, 25.5, 1], ['city_dumpster', 14 * m, 17.4], ['city_vending', 24 * m, 27.2, 2], ['barrel', 5.5 * m, 18], ['city_planter', 27 * m, 17.4]])
+for (const m of [1, -1]) all(0, [['city_escape', 42 * m, 20, 0, 0.05], ['city_taxi', 33 * m, 18, 1], ['city_dumpster', 14 * m, 17.4], ['city_vending', 24 * m, 27.2, 2], ['barrel', 5.5 * m, 18], ['city_planter', 27 * m, 17.4]])
 all(0, [['city_taxi', -13, 25.4, 1], ['city_poster', 9.5, 27.8, 2], ['city_poster', -3.5, 27.8, 2], ['city_poster', 17, 27.8, 2], ['city_poster', -20, 16.2, 0]])
 for (const x of [-0.5, 12.5]) put('city_deck', x, 3.55, 36)
 put('city_idol', 3, 0, 40, 2)
@@ -131,9 +136,34 @@ const BOARDS: Item[] = [
 ]
 for (const [m, x, z, r, y = 0] of BOARDS) put(m, x, y, z, r)
 
+/** Room for something `w` by `d` at a height, with `slack` metres around it. */
+const room = (x: number, y: number, z: number, w: number, h: number, d: number, slack: number) =>
+  !boxes.some(b => b.min.x < x + w / 2 + slack && b.max.x > x - w / 2 - slack && b.min.z < z + d / 2 + slack && b.max.z > z - d / 2 - slack && b.min.y < y + h && b.max.y > y + 0.05)
+/** Is there a floor under a point? */
+const under = (x: number, y: number, z: number) => boxes.some(b => Math.abs(b.max.y - y) < 0.05 && x > b.min.x && x < b.max.x && z > b.min.z && z < b.max.z)
+const BUSY = [...[...HOME, ...HOME.map(([x, y, z]) => [-x, y, z]), ...FREE, ...HILLS].map(([x, y, z]) => [x, y, z]), ...PICKUPS.map(([, x, y, z]) => [x, y, z]), ...ZIPLINES.flatMap(l => [l.a, l.b]).map(p => [p.x, p.y - 2.15, p.z])]
+const quiet = (x: number, y: number, z: number, r: number) => !BUSY.some(([a, b, c]) => Math.abs(b - y) < 4 && Math.hypot(a - x, c - z) < r)
+ROOFS.forEach(([x, y, z], n) => {
+  if (n % 3 === 2) return
+  const tank = !(n % 3), [w, d] = tank ? [3.4, 3.4] : [8, 0.6]
+  for (const [i, j] of tank ? [[4.4, 4.2], [-4.4, 4.2], [4.4, -4.2], [-4.4, -4.2]] : [[-1, 4.8], [1, -3], [0, 3.4]]) {
+    const a = x + i, b = z + j
+    if (!room(a, y, b, w, tank ? 6 : 2.8, d, 0.9) || !quiet(a, y, b, 4.5) || ![-1, 1].every(s => [-1, 1].every(t => under(a + s * w * 0.48, y, b + t * d * 0.48)))) continue
+    put(tank ? 'city_tank' : 'city_laundry', a, y, b)
+    break
+  }
+})
+// Signs over the pavement, wherever a tall enough wall has space for one.
+const SIGNS: PropId[] = ['city_neon_a', 'city_neon_b', 'city_neon_c']
+let hung = 0
+for (const s of STREETS) for (const side of [-1, 1]) for (let n = 0; n < 8; n++) for (const east of [false, true]) {
+  const line = -92 + n * 26 + (east ? 5 : 0) + (side > 0 ? 9 : 0), off = s + side * 4.65, [x, z] = east ? [line, off] : [off, line], y = G + 4.6
+  const wall = (h: number) => boxes.some(b => gap(b, x, z) < 1.45 && gap(b, x, z) > 1.2 && b.min.y <= h && b.max.y >= h)
+  if (hung >= 24 || (n + hung) % 2 || !wall(y + 1) || !wall(y + 6) || !room(x, y, z, east ? 0.6 : 2.6, 7, east ? 2.6 : 0.6, 0.03)) continue
+  put(SIGNS[hung++ % 3], x, y, z, east ? 0 : 1)
+}
+
 // Street furniture: something to hide behind every ten metres or so, on alternate sides, with room for a buggy between.
-/** Distance from a point to a box seen from above. */
-const gap = (b: Box, x: number, z: number) => Math.hypot(Math.max(b.min.x - x, 0, x - b.max.x), Math.max(b.min.z - z, 0, z - b.max.z))
 const near = (x: number, z: number, points: { pos: { x: number; z: number } }[], r: number) => points.some(p => Math.hypot(p.pos.x - x, p.pos.z - z) < r)
 const KERB: PropId[] = ['city_taxi', 'city_dumpster', 'city_taxi', 'city_planter', 'city_bus', 'city_taxi', 'city_vending', 'city_dumpster', 'city_taxi', 'city_planter']
 let turn = 0
