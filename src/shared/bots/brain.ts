@@ -100,6 +100,8 @@ export class Brain implements Bot {
   private driveAt = 0
   private driveFrom: Vec3 = NOWHERE
   private driveStuck = 0
+  /** Where the driving got stuck first. */
+  private snag: Vec3 = { x: 0, y: 0, z: 0 }
   /** Where to look with nobody about. */
   private heading = 0
   private danceUntil = 0
@@ -108,6 +110,9 @@ export class Brain implements Bot {
   private posted = false
   /** Standing still on purpose. */
   holding = false
+  /** The pickup it is close to, and those it gave up on. */
+  private chase: { at: Vec3; since: number } | null = null
+  private spurned: { at: Vec3; until: number }[] = []
 
   constructor(seed: number, d: Difficulty) {
     this.dice = { rng: seed | 0 }
@@ -319,6 +324,14 @@ export class Brain implements Bot {
       }
     }
     if (trip(this.goal)) return
+    // So near and yet so far: forget about a pickup it cannot get to.
+    if (g && (g.why === 'gun' || g.why === 'health') && flat(p.pos, g) < 12) {
+      if (!this.chase || far(this.chase.at, g) > 1) this.chase = { at: { x: g.x, y: g.y, z: g.z }, since: w.tick }
+      else if (w.tick - this.chase.since > 7 * TICK_RATE) {
+        this.spurned = [...this.spurned.slice(-3), { at: this.chase.at, until: w.tick + 60 * TICK_RATE }]
+        this.chase = this.goal = null
+      }
+    } else this.chase = null
 
     const carrying = this.carrying(w, p), full = CLASSES[p.cls].hp, t = this.target
     // Someone looks at the coward: time to be elsewhere.
@@ -395,10 +408,13 @@ export class Brain implements Bot {
   /** The closest pickup of some kinds that is there and that we could use. */
   private closest(w: World, p: Player, kinds: string[], within: number): Vec3 | null {
     let best: Vec3 | null = null, near = within
-    const zone = w.objective.zone
+    const zone = w.objective.zone, g = this.goal
+    // Stay with the one it is after: on stairs another looks closer on every floor.
+    if (g && (g.why === 'gun' || g.why === 'health')) for (const k of w.pickups) if (k.available && kinds.includes(k.kind) && far(k.pos, g) < 0.5 && !zone) return k.pos
     for (const k of w.pickups) {
       if (!k.available || !kinds.includes(k.kind) || (k.kind !== 'health' && ((p.ammo[k.kind] ?? 0) > 0 || w.chaos?.kind === 'rockets'))) continue
       if (zone && Math.hypot(k.pos.x - zone.x, k.pos.z - zone.z) > zone.radius * 0.8) continue
+      if (this.spurned.some(s => w.tick < s.until && far(s.at, k.pos) < 1)) continue
       // Other floors are further than they look.
       const d = flat(p.pos, k.pos) + Math.abs(p.pos.y - k.pos.y) * 1.5
       if (d < near) { near = d; best = k.pos }
@@ -754,7 +770,7 @@ export class Brain implements Bot {
       this.noDriveUntil = w.tick + 12 * TICK_RATE
     }
     legs.still(w, p)
-    if (flat(this.driveFrom, p.pos) > 2) { this.driveFrom = { ...p.pos }; this.driveAt = w.tick; if (p.seat === 0) this.driveStuck = 0 }
+    if (flat(this.driveFrom, p.pos) > 2) { this.driveFrom = { ...p.pos }; this.driveAt = w.tick; if (p.seat === 0 && flat(this.snag, p.pos) > 8) this.driveStuck = 0 }
     if (p.seat === 1) {
       // Riding along shoots. Get out when nobody drives, when there, or when it goes nowhere.
       if (v.seats[0] === null || (goal && flat(p.pos, goal) < 12) || w.tick - this.driveAt > TICK_RATE * 2.5) leave()
@@ -784,6 +800,8 @@ export class Brain implements Bot {
     }
     if (w.tick - this.driveAt > TICK_RATE * 0.8) {
       this.driveAt = w.tick
+      // Backing off a little is not getting away.
+      if (!this.driveStuck) this.snag = { ...p.pos }
       if (++this.driveStuck > 2) { this.wedged = v.id; return leave() }
       this.reversing = w.tick + TICK_RATE * 0.7
     }

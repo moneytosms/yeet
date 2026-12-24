@@ -313,7 +313,8 @@ export class Nav {
         if (this.hits(px, pz, before) > -Infinity || this.hits(px - DI[d] / 2, pz - DJ[d] / 2, before) > -Infinity || this.bad(px, pz, land[e]) && y <= land[e] + 0.5) break
         let hit = -1
         for (let b = first[e]; b < first[e + 1]; b++) if (floor[b] <= before + 0.3 && floor[b] >= y - 0.3) hit = b
-        if (hit >= 0) { if (k > 1 && !this.perilous(hit, fa)) this.special('drop', a, hit, k * long + 2, this.point(hit)); break }
+        // Nobody falls down an air vent.
+        if (hit >= 0) { if (k > 1 && !this.perilous(hit, fa) && !this.map.vents.some(v => Math.hypot(this.x(hit) - v.pos.x, this.z(hit) - v.pos.z) < v.radius + 0.8)) this.special('drop', a, hit, k * long + 2, this.point(hit)); break }
       }
     }
   }
@@ -525,6 +526,9 @@ export class Nav {
     const { from, to, cost } = this.specials[s], p = this.mid[this.region[from]], q = this.mid[this.region[to]]
     return cost + (Math.hypot(this.x(from) - p.x, this.z(from) - p.z) + Math.hypot(this.x(to) - q.x, this.z(to) - q.z)) * 0.7
   }
+  /** Extra metres for steps that bots got stuck at, shared by all of them. */
+  readonly snags = new Map<number, number>()
+  snag(a: number) { this.snags.set(a, Math.min(60, (this.snags.get(a) ?? 0) + 12)) }
   /** A special that does not work after all: only for those with no other way. */
   spoil(s: number) {
     const { specials, region } = this, bad = specials[s], ra = region[bad.from], rb = region[bad.to]
