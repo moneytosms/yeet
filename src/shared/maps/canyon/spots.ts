@@ -14,7 +14,7 @@ export const TEAM_SPAWNS: Spot[] = [
 /** Everyone for themselves. Each has a twin on the other side. */
 export const FREE_SPAWNS: Spot[] = [
   [-33, 60, S, -25, 60], [-70, -48, S, -63, -45], [-100, 12, M, -106, 18], [-50, -7, M, -42, -7], [-44, 33, M, -36, 33],
-  [-97, -32, M, -100, -25], [-52, 91, M, -44, 91], [-16, -74, M, -8, -74], [-112, 12, L + 3, -115, 19], [-17, 9, L, -9, 9],
+  [-97, -32, M, -100, -25], [-52, 91, M, -44, 91], [-16, -74, M, -8, -74], [-112, 12, L + 5, -115, 19], [-17, 9, L, -9, 9],
 ]
 export const BUGGIES: [x: number, z: number, y: number, tx: number, tz: number][] = [[-80, 7, S, -70, 9], [-128, 24, L + 4, -131, 34], [-88, -91, M, -70, -90]]
 

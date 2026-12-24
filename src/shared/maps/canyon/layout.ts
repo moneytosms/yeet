@@ -50,11 +50,12 @@ const TOWN: Item[] = [
   ['shop_posh', -29, 17.5, 3], ['shop_posh', -29, 45, 2], ['shop_posh', -53, -20, 1], ['shop_posh', -58, 21, 2], ['shop_posh', -56, 46, 2], ['shop_posh', -58, -52], ['shop_posh', -33, -50],
   ['house_b', -52, 17.5, 1], ['house_b', -80, 23, 2], ['house_b', -42, 52, 2],
   ['shop_posh', -82, -18, 0], ['tank_posh', -70, -20],
+  ['shop_posh', -79, 49, 1], ['house_b', -56, -70, 0], ['shop_posh', -34, 70, 2],
   ['outhouse', -69.5, 32, 2], ['well', -76.5, 32], ['goat_mayor', -78, 30, 1, 4],
   ['sign_posh_a', -21.6, 15.5, 1], ['sign_posh_b', -22, -46, 1], ['sign_posh_c', -83.5, 16, 3],
   // Street furniture and cover.
   ['cart', -46, -13], ['crate', -38, -8], ['crate', -38, -6.6], ['barrel', -47, 6], ['sandbags', -42.5, 6.6], ['sandbags', -42.5, -6.6], ['lamp', -47, -6], ['lamp', -38, 13],
-  ['cart', -37, 28.5, 1], ['crate', -45.5, 27], ['barrel', -45.5, 28.3], ['wall', -41, 40, 1], ['sandbags', -34, 24, 1], ['lamp', -47, 38],
+  ['cart', -37, 28.5, 1], ['crate', -45.5, 27], ['barrel', -45.5, 28.3], ['wall', -41, 40, 1], ['sandbags', -34, 20.6, 1], ['lamp', -47, 38],
   ['barrel', -23.4, 27], ['barrel', -24.4, 27.4], ['crate', -23.6, 21], ['sandbags', -24.5, -27, 1], ['crate', -36, -26], ['barrel', -36, -24.8], ['cart', -30, -38, 1],
   ['wall', -45, -46, 1], ['crate', -48, -51], ['sandbags', -43, -57], ['lamp', -40, -44], ['crate', -26, -58], ['wall', -34, -62],
   ['sandbags', -56, 5, 1], ['crate', -66, 12], ['crate', -66, 13.4], ['barrel', -67.2, 12.4], ['wall', -60, -9], ['cart', -66, 4, 0], ['wall', -68, 4, 1],
@@ -67,7 +68,7 @@ const OUTSIDE: Item[] = [
   ['cart_spill', -8.5, 4.5], ['cart_spill', -7, -4.8, 2], ['boulder', -9.5, 17], ['boulder', -7, 28, 1], ['boulder', -11, 33], ['crate', -11.4, -25], ['boulder', -8, -31], ['boulder', -10.4, -42, 1], ['sandbags', -8, 42],
   ['boulder', -8, 53], ['boulder', -10, -53], ['boulder', -7.5, -64, 1], ['boulder', -8, 66], ['boulder', -12, 76, 1], ['boulder', -4, -78], ['boulder', -16, -108], ['boulder', -16, 104, 1],
   ['boulder', -17, -66, 1, MID], ['crate', -18, 77, 0, MID],
-  ['sign_jump', -34, -97, 0], ['boat', -112, 47], ['crate', -109, 43], ['house_b', -120, -8], ['cart', -117, -1], ['boulder', -94.6, 27.8], ['boulder', -91.5, 10.5, 1], ['boulder', -109, 86.4], ['boulder', -37, 125], ['hoodoo', -112, -88], ['hoodoo', -123, -70], ['boulder', -106, -72, 1], ['wall', -124, 6], ['wall', -112, -20, 1],
+  ['sign_jump', -34, -97, 0], ['boat', -112, 47], ['crate', -109, 43], ['house_b', -120, -8], ['cart', -117, -1], ['boulder', -94.6, 27.8], ['boulder', -91.5, 10.5, 1], ['boulder', -109, 86.4], ['boulder', -37, 125], ['hoodoo', -112, -88], ['hoodoo', -123, -70], ['hoodoo', -122, 72], ['boulder', -104, -68, 1], ['wall', -124, 6], ['wall', -112, -20, 1],
 ]
 const BOTH: Item[] = [
   ...[-12, -4, 4, 12].map((x): Item => ['trestle', x, 0, 1, MID + 0.05 - 11.6]),
@@ -138,7 +139,7 @@ export function layOut(heightAt: (x: number, z: number) => number, keep: [x: num
       const [ax, az] = line[k], len = Math.hypot(line[k + 1][0] - ax, line[k + 1][1] - az), dx = (line[k + 1][0] - ax) / len, dz = (line[k + 1][1] - az) / len
       for (; left < len; left += 9, n++) {
         const x = ax + dx * left, z = az + dz * left, side = n % 2 ? 1 : -1, set: PropId[] = ['boulder', 'hoodoo', 'boulder', 'cart', 'boulder', 'sandbags']
-        find: for (const e of [side, -side]) for (let off = 4.4; off < 8.6; off += 0.6) if (tryPut(set[n % set.length], x - dz * off * e, z + dx * off * e, turn(n), 1, 0.05)) break find
+        find: for (const e of [side, -side]) for (let off = 5; off < 9.2; off += 0.6) if (tryPut(set[n % set.length], x - dz * off * e, z + dx * off * e, turn(n), 1, 0.05)) break find
       }
       left -= len
     }

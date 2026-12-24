@@ -73,6 +73,9 @@ function nearest(points: Point3[], x: number, z: number): [number, number] {
 const cliff = (d: number, low: number, high: number, foothold: number) =>
   d <= 0 ? low : foothold > 0.25 && d < 1.9 ? mix(low, high, 0.45) : high
 
+/** Broad flat steps with a slope between them that can still be walked up. */
+const benches = (h: number) => { const n = Math.floor(h / 2.4), t = h / 2.4 - n; return Math.min(MID, (n + ease((t - 0.35) / 0.65)) * 2.4) }
+
 function west(x: number, z: number): number {
   const u = riverAt(z) - x, far = Math.abs(z)
   // The walls run true where bridges, arches and tunnels meet them.
@@ -86,10 +89,11 @@ function west(x: number, z: number): number {
 
   // The mesa: town level, a cliff, the shelf, then slopes down to the desert.
   const q = (((x + 52) / 42) ** 4 + (z / 78) ** 4) ** 0.25 + noise(x * 0.05, z * 0.05) * 0.025
-  const desert = 2.7 + noise(x * 0.045 + 7, z * 0.045) * 1.1 + noise(x * 0.13, z * 0.13 + 4) * 0.35
-  const slope = 0.26 + noise(x * 0.03 + 2, z * 0.03) * 0.06
+  const desert = 2.7 + noise(x * 0.035 + 7, z * 0.035) * 1.5
+  const slope = 0.4 + noise(x * 0.03 + 2, z * 0.03) * 0.08
   let mesa = q < 1 ? HIGH : q < 1.3 ? cliff((q - 1) * 46 - 1, HIGH, MID, noise(x * 0.12, z * 0.12)) : mix(MID, desert, clamp01((q - 1.3) / slope))
   mesa = Math.max(mesa, desert)
+  if (q > 1.3 && Math.hypot(x, z) < 156) mesa = mix(benches(mesa + noise(x * 0.09, z * 0.09 + 5) * 0.5), mesa, roadAt(x, z))
   let h = Math.min(mesa, floor)
   const wall = 13.4 + wob - squeeze
   if (u > wall && mesa > MID - 0.5) h = Math.min(mesa, cliff(u - wall, floor, MID, noise(z * 0.21, 5)))
@@ -118,7 +122,8 @@ export function bakeLand(): (x: number, z: number) => number {
   const grid = new Float32Array(SIZE * SIZE)
   for (let j = 0; j < SIZE; j++) for (let i = 0; i < SIZE; i++) {
     const x = i - HALF, z = j - HALF
-    grid[j * SIZE + i] = x < riverAt(z) ? west(x, z) : west(-x, -z)
+    // The east is the west turned round.
+    if (x <= riverAt(z)) { const n = j * SIZE + i; grid[n] = grid[SIZE * SIZE - 1 - n] = west(x, z) }
   }
   return (x, z) => {
     const u = Math.max(0, Math.min(SIZE - 1.001, x + HALF)), v = Math.max(0, Math.min(SIZE - 1.001, z + HALF))

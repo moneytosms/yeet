@@ -2,7 +2,7 @@
 import * as p from '../../palette.ts'
 import { awning, chip, door, lantern, window } from '../../kit.ts'
 import type { Side } from '../../voxel.ts'
-import { B, blend, bone, clay, dark, enamel, far, hash, iron, lampGlow, model, noise, plankDry, plankDryX, plankPale, rust, sageWall, sheet, sheetPale, solids, solidVox, tealDeep, tealFaded, timber, timberPale, write, type Block, type Mat, type Part, type Vox } from './lib.ts'
+import { B, blend, bone, clay, dark, decal, decalX, enamel, far, farText, hash, iron, lampGlow, model, noise, plankDry, plankDryX, plankPale, rust, sageWall, sheet, sheetPale, soot, solids, solidVox, tealDeep, tealFaded, timber, timberPale, write, type Block, type Mat, type Part, type Vox } from './lib.ts'
 
 interface Style { posh: boolean; wall: Mat; trim: Mat; roof: Mat; floor: Mat; stair: Mat }
 const POSH: Style = { posh: true, wall: tealFaded, trim: bone, roof: plankPale, floor: plankPale, stair: timberPale }
@@ -33,7 +33,7 @@ function hotel(id: 'hotel_posh' | 'hotel_rust', o: Style): Part {
   const F = v.side('front'), Bk = v.side('back')
   // Name board across the upper front, between the tall windows and the parapet.
   F.box(9, 58, 0, 78, 13, 1, o.posh ? enamel : sheetPale).box(8, 57, 0, 80, 1, 2, o.trim).box(8, 71, 0, 80, 1, 2, o.trim)
-  write(F, 48, 60, 1, o.posh ? 'HOTEL SMUG' : 'HOTEL-ISH', o.posh ? tealDeep : clay, 2)
+  write(F, 48, 60, 1, o.posh ? 'HOTEL SMUG' : 'HOTEL-ISH', o.posh ? tealDeep : soot, 2)
   // Frames round every opening that players use.
   F.box(35, 0, 0, 3, 23, 2, o.trim).box(58, 0, 0, 3, 23, 2, o.trim).box(35, 23, 0, 26, 3, 2, o.trim)
   for (const f of [F, Bk]) for (const u of [14, 67]) f.box(u - 2, 37, 0, 2, 20, 1, o.trim).box(u + 15, 37, 0, 2, 20, 1, o.trim).box(u - 2, 56, 0, 19, 2, 1, o.trim)
@@ -56,12 +56,10 @@ function hotel(id: 'hotel_posh' | 'hotel_rust', o: Style): Part {
 }
 export const hotelPosh = () => hotel('hotel_posh', POSH), hotelRust = () => hotel('hotel_rust', RUST)
 const hotelFar = (id: 'hotel_posh' | 'hotel_rust', o: Style, fine: boolean) => () => far(id, [
-  B(o.wall, 0, 0, 0, 12, 9, 10, 'Y'), B(o.roof, 0, 9, 0, 12, 0.02, 10, 'xXyzZ'), B(o.trim, -1.2, 9, 4.85, 9.5, 0.9, 0.3), B(o.trim, -1.2, 9, -4.85, 9.5, 0.9, 0.3),
-  B(blend([o.posh ? enamel : sheetPale, o.posh ? tealDeep : clay], [2, 1]), 0, 7.2, 5, 10, 1.7, 0.25), B(dark, 0, 0, 5, 2.6, 2.8, 0.1),
-  ...(fine ? [
-    ...[-5, 5].flatMap((z) => [-3.3, 3.3].map((x) => B(dark, x, 4.6, z, 1.8, 2.4, 0.1))), ...[-6, 6].map((x) => B(dark, x, 0, 0.2, 0.1, 2.8, 2.4)), ...[-4.9, 4.9].map((x) => B(blend([p.glass, o.trim]), x, 1.2, 5, 2, 1.5, 0.12)),
-    ...[4.25, 8.5].flatMap((y) => [B(o.trim, 0, y, 0, 12.25, 0.4, 10.25)]),
-  ] : [B(o.trim, 0, 4.25, 0, 12.25, 0.4, 10.25)]),
+  B(o.wall, 0, 0, 0, 12, 9, 10, 'Y'), B(o.roof, 0, 9, 0, 12, 0.02, 10, 'xXyzZ'), B(o.trim, -1.2, 9, 4.85, 9.5, 0.9, 0.3), B(o.trim, -1.2, 9, -4.85, 9.5, 0.9, 0.3), B(o.trim, 0, 4.25, 0, 12.25, 0.4, 10.25),
+  decal(o.posh ? enamel : sheetPale, 0, 7.25, 5.02, 9.75, 1.6), decal(dark, 0, 0, 5, 2.6, 2.8), ...[-5, 5].flatMap((z) => [-3.3, 3.3].map((x) => decal(dark, x, 4.65, z, 1.8, 2.35))),
+  ...[-6, 6].map((x) => decalX(dark, x, 0, 0.2, 2.8, 2.4)), ...[-4.1, 4.1].map((x) => decal(blend([p.glass, o.trim]), x, 1.25, 5, 1.75, 1.4)),
+  ...(fine ? [B(o.trim, 0, 8.5, 0, 12.25, 0.4, 10.25), ...farText(o.posh ? 'HOTEL SMUG' : 'HOTEL-ISH', o.posh ? tealDeep : soot, 48, 60, 5.14, 96, 2)] : []),
 ])
 export const hotelPoshFar = [hotelFar('hotel_posh', POSH, true), hotelFar('hotel_posh', POSH, false)] as const
 export const hotelRustFar = [hotelFar('hotel_rust', RUST, true), hotelFar('hotel_rust', RUST, false)] as const
@@ -73,7 +71,7 @@ function shop(id: 'shop_posh' | 'shop_rust', o: Style): Part {
   // False front: a grand face on a small shed. Building runs from u 2 to 74.
   F.box(1, 34, 0, 74, 2, 2, o.trim).box(1, 50, 0, 74, 2, 2, o.trim).box(18, 52, -2, 40, 1, 3, o.trim)
   F.box(5, 37, 0, 66, 12, 1, o.posh ? tealDeep : sheetPale)
-  write(F, 38, 38, 1, o.posh ? 'TOO DEAR' : 'TOO CHEAP', o.posh ? enamel : clay, 2)
+  write(F, 38, 38, 1, o.posh ? 'TOO DEAR' : 'TOO CHEAP', o.posh ? enamel : soot, 2)
   for (const u of [2, 71]) F.box(u, 0, 0, 3, 34, 1, o.trim)
   F.box(25, 0, 0, 3, 23, 1, o.trim).box(48, 0, 0, 3, 23, 1, o.trim).box(25, 23, 0, 26, 2, 1, o.trim)
   window(F, 9, 10, 11, 11, { frame: o.trim, bars: !o.posh, box: o.posh }); window(F, 56, 10, 11, 11, { frame: o.trim, bars: !o.posh, box: o.posh })
@@ -95,9 +93,10 @@ export const shopPosh = () => shop('shop_posh', POSH), shopRust = () => shop('sh
 const shopFar = (id: 'shop_posh' | 'shop_rust', o: Style, fine: boolean) => () => {
   const wall = o.posh ? sageWall : plankDry
   return far(id, [
-    B(wall, -0.5, 0, 0, 9, 4.5, 8, 'Y'), B(o.roof, -0.5, 4.5, 0, 9, 0.02, 8, 'xXyzZ'), B(o.posh ? bone : sheet, -0.5, 4.3, 3.95, 9.2, 2.2, 0.4), B(dark, -0.5, 0, 4, 2.6, 2.8, 0.1),
+    B(wall, -0.5, 0, 0, 9, 4.5, 8, 'Y'), B(o.roof, -0.5, 4.5, 0, 9, 0.02, 8, 'xXyzZ'), B(o.posh ? bone : sheet, -0.5, 4.3, 3.95, 9.2, 2.2, 0.4),
+    decal(dark, -0.5, 0, 4, 2.6, 2.8), decal(o.posh ? tealDeep : sheetPale, -0.5, 4.6, 4.15, 8.2, 1.5), ...[-3.8, 2.6].map((x) => decal(p.glass, x, 1.2, 4, 1.5, 1.4)), decalX(p.glass, -5, 1.4, 0.75, 1.4, 1.5),
     ...(fine ? [
-      B(blend([o.posh ? tealDeep : sheetPale, o.posh ? enamel : clay], [2, 1]), -0.5, 4.6, 4.15, 8.2, 1.5, 0.12, 'xXyY'),
+      ...farText(o.posh ? 'TOO DEAR' : 'TOO CHEAP', o.posh ? enamel : soot, 38, 38, 4.2, 84, 2),
       ...[-3.6, 2.4].map((x) => B(o.posh ? blend([p.teal, p.linen]) : sheet, x, 3.2, 4.4, 2.2, 0.35, 0.8)), ...[0, 1, 2].map((i) => B(o.stair, 4.6, 0, 1.95 - i * 2.1, 1.2, 1.5 + i * 1.5, 2.1)),
     ] : [B(o.stair, 4.6, 0, -1.2, 1.2, 3, 4.2)]),
   ])
@@ -120,7 +119,7 @@ function tank(id: 'tank_posh' | 'tank_rust', o: Style): Part {
   for (const s of ['front', 'back', 'left', 'right'] as const) {
     const g = v.side(s), d = s === 'front' ? -9 : s === 'back' ? -22 : s === 'left' ? -16 : -16
     g.box(16, 109, d, 35, 16, 1, o.posh ? enamel : sheetPale)
-    write(g, 33.5, 118, d + 1, o.posh ? 'UPPER' : 'RUST', o.posh ? tealDeep : clay); write(g, 33.5, 111, d + 1, o.posh ? 'CRUST' : 'BOTTOM', o.posh ? tealDeep : clay)
+    write(g, 33.5, 118, d + 1, o.posh ? 'UPPER' : 'RUST', o.posh ? tealDeep : soot); write(g, 33.5, 111, d + 1, o.posh ? 'CRUST' : 'BOTTOM', o.posh ? tealDeep : soot)
   }
   return model(id, v, { tol: 0.36, soft: 7 })
 }

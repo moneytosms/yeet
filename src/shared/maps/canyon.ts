@@ -6,9 +6,9 @@ import { bakeLand, RADIUS, roadAt, WATER_Y } from './canyon/terrain.ts'
 import { PLAYER } from '../constants.ts'
 
 const LOOK: MapLook = {
-  skyTop: 0x5fa9b5, skyLow: 0xf1dcb9, haze: 0xe9cfa8, hazeFrom: 80, hazeTo: 330,
-  sun: { x: -0.42, y: 0.78, z: 0.46 }, sunColour: 0xfff0d2, sunPower: 3, ambientSky: 0xcfe0dc, ambientGround: 0xc08e63, ambientPower: 1.35,
-  ground: [0xd9b88c, 0xe6cda3, 0xc79c70], shore: 0xe8d5af, road: 0xb58258, cliff: [0xb9694a, 0xe0b78c],
+  skyTop: 0x6fb0b8, skyLow: 0xeee1c9, haze: 0xe6d6bd, hazeFrom: 80, hazeTo: 330,
+  sun: { x: -0.42, y: 0.78, z: 0.46 }, sunColour: 0xfff5e4, sunPower: 3, ambientSky: 0xcfe0dc, ambientGround: 0xb99a7c, ambientPower: 1.35,
+  ground: [0xd9c4a2, 0xe6d6b9, 0xc7ab88], shore: 0xe8dcc2, road: 0xb8957a, cliff: [0xb27c62, 0xe0c8aa],
   waterDeep: 0x3b8580, waterShallow: 0x9cc9ae, tufts: 0.2, night: false, air: 'dust',
 }
 

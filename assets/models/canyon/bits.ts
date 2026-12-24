@@ -1,6 +1,6 @@
 // Plants, signs and the two best-kept secrets in the canyon.
 import * as p from '../../palette.ts'
-import { B, bone, cactusGreen, clay, dark, enamel, far, goat, hash, iron, letters, model, noise, plankDryX, rust, sageLeaf, sheetPale, tealDeep, textWidth, timber, timberPale, Vox, type Block, type Mat, type Part } from './lib.ts'
+import { B, bone, cactusGreen, clay, dark, enamel, far, goat, hash, iron, letters, model, noise, plankDryX, rust, sageLeaf, sheetPale, soot, tealDeep, textWidth, timber, timberPale, Vox, type Block, type Mat, type Part } from './lib.ts'
 
 export function cactus(): Part {
   const v = new Vox(14, 27, 8), arm = (x: number, y: number, top: number) => v.box(Math.min(x, 6), y, 3, Math.abs(x - 6) + 2, 2, 2, cactusGreen).box(x, y, 3, 3, top - y, 3, cactusGreen).box(x + 1, top, 4, 1, 1, 1, cactusGreen)
@@ -50,12 +50,12 @@ export const throneFar = () => far('throne', [B(p.stone, 0, 0, 0, 2.38, 0.5, 2.3
 export const sageFar = () => far('sagebrush', [B(sageLeaf, 0, 0, 0, 1.6, 0.4, 1, 'z'), B(sageLeaf, 0, 0, 0, 1, 0.4, 1.6), B(sageLeaf, 0, 0.4, 0, 0.9, 0.42, 0.9)])
 
 interface Sign { lines: string[]; board: Mat; ink: Mat; rough: boolean }
-const posh = (...lines: string[]): Sign => ({ lines, board: enamel, ink: tealDeep, rough: false }), rough = (...lines: string[]): Sign => ({ lines, board: sheetPale, ink: clay, rough: true })
+const posh = (...lines: string[]): Sign => ({ lines, board: enamel, ink: tealDeep, rough: false }), rough = (...lines: string[]): Sign => ({ lines, board: sheetPale, ink: soot, rough: true })
 export const SIGNS: Record<string, Sign> = {
   sign_posh_a: posh('WE CAN', 'SMELL YOU', 'FROM HERE'), sign_rust_a: rough('YOUR MAYOR', 'IS A GOAT'),
   sign_posh_b: posh('TOWN OF', 'THE YEAR', 'SAYS US'), sign_rust_b: rough('NICE HATS', 'SAID', 'NOBODY'),
   sign_posh_c: posh('WELCOME', 'WIPE YOUR', 'FEET'), sign_rust_c: rough('WELCOME', 'WIPE YOUR', 'NOSE'),
-  sign_jump: { lines: ['LEAP OF', 'REGRET', 'TRY THE REST'], board: plankDryX, ink: enamel, rough: true },
+  sign_jump: { lines: ['LEAP OF', 'REGRET', 'TRY THE REST'], board: plankDryX, ink: soot, rough: true },
 }
 /** Where each line goes on a board 128 by 60 voxels: scale and lower left corner. */
 const lay = (s: Sign) => {

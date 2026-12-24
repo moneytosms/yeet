@@ -10,15 +10,15 @@ export const tealFaded = paint('#8db3a8', 301)
 export const tealDeep = paint('#4f7f78', 302)
 export const bone = paint('#eadfc8', 303)
 export const sageWall = paint('#a9b091', 304)
-export const clay = paint('#b9694a', 305)
-export const sheet = mat(['#8f4c30', '#a65c3a', '#b9744c', '#9c8f7e'], { pattern: patches(12, 306, 2), edge: 0.4 })
-export const sheetPale = mat(['#a79a86', '#b8ab95', '#a56a48'], { pattern: patches(10, 307, 2), edge: 0.4 })
+export const clay = paint('#a4604a', 305)
+export const sheet = mat(['#85594a', '#976c58', '#a8806a', '#968c7f'], { pattern: patches(12, 306, 2), edge: 0.4 })
+export const sheetPale = mat(['#b3a996', '#c4baa7', '#a37d68'], { pattern: patches(10, 307, 2), edge: 0.4 })
 export const plankPale = mat(['#c9b795', '#d6c6a6', '#bba784', '#c2af8c'], { pattern: boards(0, 4, 2, 34, 308), edge: 0.4 })
-export const plankDry = mat(['#a18a6c', '#b09a7b', '#927b5f', '#bba688'], { pattern: boards(0, 4, 1, 26, 309), edge: 0.4 })
-export const plankDryX = mat(['#a18a6c', '#b09a7b', '#927b5f', '#bba688'], { pattern: boards(1, 4, 0, 30, 310), edge: 0.4 })
-export const timber = mat(['#7b6048', '#8a6d53', '#6d543f'], { pattern: patches(7, 311), edge: 0.55 })
-export const timberPale = mat(['#a38c70', '#b39c80'], { pattern: patches(7, 312), edge: 0.55 })
-export const rust = mat(['#8a4a30', '#9f5a3a', '#b06d47'], { pattern: patches(6, 313), edge: 0.4 })
+export const plankDry = mat(['#a69580', '#b4a48e', '#978671', '#c0b19b'], { pattern: boards(0, 4, 1, 26, 309), edge: 0.4 })
+export const plankDryX = mat(['#a69580', '#b4a48e', '#978671', '#c0b19b'], { pattern: boards(1, 4, 0, 30, 310), edge: 0.4 })
+export const timber = mat(['#7a6a5b', '#897868', '#6b5c4f'], { pattern: patches(7, 311), edge: 0.55 })
+export const timberPale = mat(['#a89783', '#b8a893'], { pattern: patches(7, 312), edge: 0.55 })
+export const rust = mat(['#7f5140', '#92614c', '#a3745c'], { pattern: patches(6, 313), edge: 0.4 })
 export const iron = mat('#4c4843', { steps: [-0.12, 0, 0.08], pattern: patches(5, 314), edge: 0.5 })
 export const dark = mat('#3a302a', { steps: [0], pattern: () => 0 })
 export const lampGlow = mat('#f6d49a', { steps: [0], pattern: () => 0, glow: true })
@@ -29,9 +29,12 @@ export const sageLeaf = mat(['#8d9c80', '#a3b094', '#788a70'], { pattern: patche
 export const enamel = mat('#f1ebdd', { steps: [-0.04, 0], pattern: patches(5, 318), edge: 0.3 })
 /** Sandstone in bands, like the cliffs. */
 const bands = (tones: string[], seed: number, thick: number) => mat(tones, { edge: 0.5, pattern: (x, y, z) => hash(0, Math.floor((y + noise(x / 26, 0, z / 26, seed) * thick * 1.4) / thick), 0, seed) })
-export const rock = bands(['#cf9b70', '#dcb087', '#c07f58', '#e6c59d', '#b9694a'], 321, 5)
-export const rockTop = mat(['#e3c69b', '#dcbb8e', '#ead2ab'], { pattern: patches(9, 322), edge: 0.4 })
-export const flags = mat(['#d6bb93', '#cbae85', '#dfc7a2', '#c4a37a'], { pattern: (x, _y, z) => { const r = Math.floor(z / 9); return hash(Math.floor((x + (r & 1) * 6) / 12), r, 0, 323) }, edge: 0.3 })
+export const rock = bands(['#cdae90', '#dac3a5', '#bd977b', '#e4d3b8', '#b28467'], 321, 4)
+export const bandPale = paint('#dcc3a5', 324), bandDark = paint('#b98f73', 325)
+export const rockTop = mat(['#e2d0b2', '#dac6a6', '#e9dac0'], { pattern: patches(9, 322), edge: 0.4 })
+export const flags = mat(['#d3c1a5', '#c9b596', '#dccdb4', '#c1ab8b'], { pattern: (x, _y, z) => { const r = Math.floor(z / 9); return hash(Math.floor((x + (r & 1) * 6) / 12), r, 0, 323) }, edge: 0.3 })
+/** What the rusty town paints with. */
+export const soot = mat('#5e3a2f', { steps: [0], pattern: () => 0 })
 
 const size = (id: CanyonPropId) => CANYON_PROPS[id].size
 export const S = 0.125
@@ -101,3 +104,12 @@ export { blend }
 export const blendMats = blend([plankDry, plankPale, timberPale])
 export { hash, noise, Vox }
 export type { Block, Mat, Paint, Part }
+/** A flat patch on the front or back of a distant building: two triangles. */
+export const decal = (m: Mat, x: number, y: number, z: number, w: number, h: number): Block => B(m, x, y, z > 0 ? z + 0.02 : z - 0.02, w, h, 0.04, z > 0 ? 'xXyYz' : 'xXyYZ')
+/** The same on a side wall. */
+export const decalX = (m: Mat, x: number, y: number, z: number, h: number, d: number): Block => B(m, x > 0 ? x + 0.02 : x - 0.02, y, z, 0.04, h, d, x > 0 ? 'xyYzZ' : 'XyYzZ')
+/** Lettering for distant versions, matching `write` on a wall `W` voxels wide. */
+export const farText = (t: string, m: Mat, mid: number, y: number, z: number, W: number, k: number): Block[] => {
+  const u = Math.round(mid - textWidth(t) * k / 2)
+  return letters(t).map(([x, j, w, h]) => [(u + x * k - W / 2) * S, (y + j * k) * S, z, w * k * S, h * k * S, 0.03, m, 'xXyYz'])
+}

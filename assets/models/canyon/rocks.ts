@@ -1,5 +1,5 @@
 // Sandstone: arches, boulders, spires, and the lids that turn mine roofs into streets.
-import { B, far, flags, hash, model, noise, plankDryX, rock, rockTop, solids, solidVox, timber, Vox, type Block, type Part } from './lib.ts'
+import { B, far, bandDark, bandPale, flags, hash, model, noise, plankDryX, rock, rockTop, solids, solidVox, timber, Vox, type Block, type Part } from './lib.ts'
 import type { CanyonPropId } from '../../../src/shared/props/canyon.ts'
 
 /** Paved on top, timbered underneath. The sides are mostly buried. */
@@ -13,7 +13,8 @@ function lid(id: CanyonPropId): Part {
   return model(id, v, { size: 0.25, ground: false, tol: 0.5, dark: 0.55 })
 }
 export const cap = () => lid('mine_cap'), capShort = () => lid('mine_cap_short'), capHole = () => lid('mine_cap_hole')
-export const capFar = (id: CanyonPropId) => far(id, solids(id, () => flags))
+/** Where a lid shows in a cliff it carries on the bands of the rock. */
+export const capFar = (id: CanyonPropId) => far(id, id === 'mine_cap_hole' ? solids(id, () => flags) : solids(id, () => flags).flatMap(([x, , z, w, , d]): Block[] => [[x, 0, z, w, 1.7, d, bandPale, 'Y'], [x, 1.7, z, w, 1.6, d, bandDark, 'yY'], [x, 3.3, z, w, 2.1, d, flags, 'y']]))
 
 export function archHalf(): Part {
   const v = solidVox('arch_half', () => rock, 0.25)
