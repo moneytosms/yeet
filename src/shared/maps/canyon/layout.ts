@@ -51,7 +51,7 @@ const TOWN: Item[] = [
   ['house_b', -52, 17.5, 1], ['house_b', -80, 23, 2], ['house_b', -42, 52, 2],
   ['shop_posh', -82, -18, 0], ['tank_posh', -70, -20],
   ['outhouse', -69.5, 32, 2], ['well', -76.5, 32], ['goat_mayor', -78, 30, 1, 4],
-  ['sign_posh_a', -21.6, 15.5, 1], ['sign_posh_b', -22, -46, 1], ['sign_posh_c', -87, 16, 3],
+  ['sign_posh_a', -21.6, 15.5, 1], ['sign_posh_b', -22, -46, 1], ['sign_posh_c', -83.5, 16, 3],
   // Street furniture and cover.
   ['cart', -46, -13], ['crate', -38, -8], ['crate', -38, -6.6], ['barrel', -47, 6], ['sandbags', -42.5, 6.6], ['sandbags', -42.5, -6.6], ['lamp', -47, -6], ['lamp', -38, 13],
   ['cart', -37, 28.5, 1], ['crate', -45.5, 27], ['barrel', -45.5, 28.3], ['wall', -41, 40, 1], ['sandbags', -34, 24, 1], ['lamp', -47, 38],
@@ -63,7 +63,7 @@ const TOWN: Item[] = [
 ]
 /** Ledges, shelves and the canyon floor. */
 const OUTSIDE: Item[] = [
-  ['crate', -18.6, -21, 0, MID], ['barrel', -18.8, -19.8, 0, MID], ['sandbags', -16, -12, 0, MID], ['crate', -18.4, 18, 0, MID], ['cart', -18, 26, 0, MID], ['barrel', -15.4, 38, 0, MID], ['sandbags', -17, 42, 0, MID],
+  ['crate', -18.6, -21, 0, MID], ['barrel', -18.8, -19.8, 0, MID], ['sandbags', -17.6, -11.5, 1, MID], ['crate', -18.4, 18, 0, MID], ['cart', -18, 26, 0, MID], ['barrel', -15.4, 38, 0, MID], ['sandbags', -17, 42, 0, MID],
   ['cart_spill', -8.5, 4.5], ['cart_spill', -7, -4.8, 2], ['boulder', -9.5, 17], ['boulder', -7, 28, 1], ['boulder', -11, 33], ['crate', -11.4, -25], ['boulder', -8, -31], ['boulder', -10.4, -42, 1], ['sandbags', -8, 42],
   ['boulder', -8, 53], ['boulder', -10, -53], ['boulder', -7.5, -64, 1], ['boulder', -8, 66], ['boulder', -13, 80, 1], ['boulder', -4, -78], ['boulder', -16, -108], ['boulder', -4, 104, 1],
   ['boulder', -17, -66, 1, MID], ['crate', -18, 77, 0, MID],
@@ -116,7 +116,7 @@ export function layOut(heightAt: (x: number, z: number) => number, keep: [x: num
   }))
   const tryPut = (model: PropId, x: number, z: number, rot: Rot, gap: number, road: number): boolean => {
     const o = outline(model, x, z, rot), h = samples(o), solid = PROPS[model].solid.length > 0
-    if (Math.min(...h) < WATER_Y + 0.6 || Math.max(...h) - Math.min(...h) > (solid ? 0.8 : 1)) return false
+    if (Math.min(...h) < WATER_Y + 0.6 || Math.max(...h) - Math.min(...h) > 0.7) return false
     if (inTunnel(o) || roadAt(x, z) > road) return false
     const y = h[4]
     if (keep.some(([a, b, c, r]) => Math.abs(c - y) < 4 && gapTo(o, a, b) < r)) return false
@@ -124,7 +124,8 @@ export function layOut(heightAt: (x: number, z: number) => number, keep: [x: num
     if (taken.some(near) || boxes.some(b => near(b) && b.min.y < y + 8 && b.max.y > y - 1)) return false
     // Nothing on the run-up or the landing of the jumps.
     if (Math.abs(Math.abs(z) - 90) < 5 && Math.abs(x) < 80) return false
-    put([model, x, z, rot])
+    if (solid) put([model, x, z, rot])
+    else add(model, x, y - 0.12, z, rot)
     if (!solid) taken.push(o)
     return true
   }

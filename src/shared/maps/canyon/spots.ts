@@ -8,7 +8,7 @@ const S = 21, M = 11, L = 4
 
 /** Team 1 in Upper Crust; team 2 gets these turned round. */
 export const TEAM_SPAWNS: Spot[] = [
-  [-71, 24, S, -71, 9], [-84, 17, S, -74, 9], [-58, 27, S, -46, 27], [-72, -31, S, -60, -34], [-84, -24, S, -84, -10],
+  [-71, 24, S, -71, 9], [-74.5, 16.5, S, -66, 9], [-58, 27, S, -46, 27], [-72, -31, S, -60, -34], [-84, -24, S, -84, -10],
   [-77, -12, S, -62, -10], [-60, -58, S, -48, -50], [-46, -64, S, -40, -50], [-72, 44, S, -60, 40], [-48, 56, S, -40, 48],
 ]
 /** Everyone for themselves. Each has a twin on the other side. */
@@ -40,9 +40,9 @@ export const ZIPLINES: [a: [number, number, number], b: [number, number, number]
   // Top of the arch, down the middle of the canyon to the river bank.
   [[2, -60.5, 30], [8, -12, L]],
   // Hotel roof to the far ledge.
-  [[-25.5, -18.5, 30], [16.6, -39, M]],
+  [[-24.5, -18.5, 30], [16.6, -39, M]],
   // Out of the back of town to the buggies.
-  [[-90, -14, S], [-127, 18, L + 4]],
+  [[-94.7, -14, S], [-126, -26, L + 4]],
 ]
 /** Take-off, and where it should land. `rise` is the top of the flight above the take-off. */
 export const PADS: { at: [number, number, number]; to: [number, number, number]; rise: number }[] = [
@@ -51,7 +51,7 @@ export const PADS: { at: [number, number, number]; to: [number, number, number];
   // Back shelf to the edge of town.
   { at: [-99, -9, M], to: [-86, -10, S], rise: 13.5 },
   // Straight across, uninvited.
-  { at: [-22.6, 40, S], to: [25, 45, S], rise: 14 },
+  { at: [-22.6, 40, S], to: [26, 38, S], rise: 14 },
   // Street to the hotel roof.
   { at: [-40, -21, S], to: [-30, -16, 30], rise: 11.5 },
   // Shelf under the arch, up to the start of it.
@@ -60,4 +60,4 @@ export const PADS: { at: [number, number, number]; to: [number, number, number];
   { at: [-118, -40, L + 3], to: [-99, -40, M], rise: 11 },
 ]
 /** x, z, floor, top. */
-export const VENTS: [number, number, number, number][] = [[-42.5, 0, M, 25], [-73, 0, M, 24.5], [-77.5, 32, 5, 24]]
+export const VENTS: [number, number, number, number][] = [[-42.5, 0, M, 25], [-73, 0, M, 24.5], [-76.5, 32, 5, 24]]

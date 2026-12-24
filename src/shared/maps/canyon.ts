@@ -26,7 +26,7 @@ type Land = (x: number, z: number) => number
 /** The highest floor at or below `y`. */
 function floorAt(heightAt: Land, boxes: Box[], x: number, z: number, y: number): Vec3 {
   let top = heightAt(x, z)
-  for (const b of boxes) if (b.max.y <= y && b.max.y > top && x > b.min.x && x < b.max.x && z > b.min.z && z < b.max.z) top = b.max.y
+  for (const b of boxes) if (b.max.y <= y && b.max.y > top && x >= b.min.x && x <= b.max.x && z >= b.min.z && z <= b.max.z) top = b.max.y
   return { x, y: top, z }
 }
 /** The throw that rises `rise` metres and comes down at `to`. */
