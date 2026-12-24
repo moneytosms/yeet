@@ -1,17 +1,253 @@
-import type { GameEvent, Input, MapDef, ModeId, Snapshot, Vec3 } from './types.ts'
+import { equip, record, stepProjectiles, damage, unseat, useWeapon, type Track } from './combat.ts'
+import { BUGGY, DT, MATCH_SECONDS, MAX_PLAYERS, MODES, PICKUP_SECONDS, PLAYER, RESULTS_SECONDS, TICK_RATE, WEAPONS } from './constants.ts'
+import { RULES } from './modes/index.ts'
+import { cleanInput, movePlayer, type MoveState } from './movement.ts'
+import { random } from './rng.ts'
+import { Button, type GameEvent, type Input, type MapDef, type ModeId, type Player, type Snapshot, type Team } from './types.ts'
+import { resetVehicle, stepVehicles, useBuggy } from './vehicles.ts'
 
-/** Snapshot plus private simulation state. Owned by the simulation ticket, which may add fields. */
+export { aimDir, canSee, eyeOf, rayWorld } from './combat.ts'
+/** Movement only, for client prediction. Changes pos, vel, yaw, pitch, grounded and sliding. */
+export { movePlayer, type MoveState } from './movement.ts'
+export { driveBuggy } from './vehicles.ts'
+
+/** Per-player state clients never see. Times in seconds unless named a tick. */
+export interface Secret {
+  /** Last input, repeated when none arrives. */
+  input: Input
+  /** Buttons of the last input that really arrived, to spot new presses. */
+  held: number
+  /** Until the gun can fire. */
+  wait: number
+  /** Time a click stays wanted. */
+  click: number
+  reload: number
+  respawnAt: number
+  ramAfter: number
+}
+
+/** Snapshot plus private simulation state. Use `snapshot` to get only the public part. */
 export interface World extends Snapshot {
   map: MapDef
   rng: number
+  /** Tick this phase ends. */
+  phaseEnds: number
+  nextPlayer: number
+  nextProjectile: number
+  secrets: Map<number, Secret>
+  /** Recent positions for lag compensation. */
+  tracks: { players: Map<number, Track[]>; vehicles: Map<number, Track[]> }
+  /** Tick each destroyed buggy or taken pickup returns. */
+  vehicleBack: Map<number, number>
+  pickupBack: Map<number, number>
+  /** Events raised between steps, sent with the next one. */
+  pending: GameEvent[]
 }
 export interface Bot { think(world: World, id: number): Input }
 
-export function createWorld(_o: { mode: ModeId; seed: number; map: MapDef }): World { throw new Error('not built yet') }
-export function addPlayer(_w: World, _o: { name: string; bot: boolean }): number { throw new Error('not built yet') }
-export function removePlayer(_w: World, _id: number): void { throw new Error('not built yet') }
-export function setMode(_w: World, _mode: ModeId): void { throw new Error('not built yet') }
+const HEAL = 50
+const PICKUP_REACH = 1.4
+const DROWN_DEPTH = 1.1
+/** What a player keeps doing when their input is late. */
+const REPEATED = Button.Sprint | Button.Slide | Button.Aim
+
+export function createWorld(o: { mode: ModeId; seed: number; map: MapDef }): World {
+  const w: World = {
+    tick: 0, mode: o.mode, phase: 'playing', timeLeft: MATCH_SECONDS, teamScores: [0, 0, 0], winner: null,
+    players: [], projectiles: [], objective: {},
+    vehicles: o.map.vehicleSpawns.map((s, n) => ({ id: n + 1, pos: { ...s.pos }, yaw: s.yaw, vel: { x: 0, y: 0, z: 0 }, hp: BUGGY.hp, alive: true, seats: [null, null] })),
+    pickups: o.map.pickups.map((p, n) => ({ id: n + 1, kind: p.kind, pos: { ...p.pos }, available: true })),
+    map: o.map, rng: o.seed | 0, phaseEnds: 0, nextPlayer: 1, nextProjectile: 1, secrets: new Map(),
+    tracks: { players: new Map(), vehicles: new Map() }, vehicleBack: new Map(), pickupBack: new Map(), pending: [],
+  }
+  startMatch(w)
+  w.pending = []
+  return w
+}
+
+/** The public part of the world. Shares objects with it, so encode or copy before the next step. */
+export function snapshot(w: World): Snapshot {
+  const { tick, mode, phase, timeLeft, teamScores, winner, players, vehicles, projectiles, pickups, objective } = w
+  return { tick, mode, phase, timeLeft, teamScores, winner, players, vehicles, projectiles, pickups, objective }
+}
+
+export function addPlayer(w: World, o: { name: string; bot: boolean }): number {
+  if (w.players.length >= MAX_PLAYERS) throw new Error('Room is full')
+  const id = w.nextPlayer++
+  const p: Player = {
+    id, name: o.name.trim().slice(0, 16) || 'Player', bot: o.bot, team: 0,
+    pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, grounded: false, sliding: false,
+    hp: PLAYER.hp, alive: false, weapon: 'rifle', ammo: {}, reloading: false, vehicle: null, seat: 0,
+    kills: 0, deaths: 0, score: 0, lastSeq: 0,
+  }
+  p.team = pickTeam(w)
+  w.players.push(p)
+  w.secrets.set(id, { input: cleanInput({ seq: 0, moveX: 0, moveZ: 0, yaw: 0, pitch: 0, buttons: 0, viewTick: 0 }), held: 0, wait: 0, click: 0, reload: 0, respawnAt: 0, ramAfter: 0 })
+  // With one life each, latecomers wait for the next match.
+  if (RULES[w.mode].respawns || w.phase === 'results') spawn(w, w.pending, p)
+  return id
+}
+
+export function removePlayer(w: World, id: number): void {
+  const p = w.players.find(p => p.id === id)
+  if (!p) return
+  unseat(w, p)
+  w.players = w.players.filter(q => q !== p)
+  w.secrets.delete(id)
+  w.tracks.players.delete(id)
+}
+
+/** Switches mode and starts a new match at once. */
+export function setMode(w: World, mode: ModeId): void {
+  if (!Object.hasOwn(MODES, mode)) return
+  w.mode = mode
+  startMatch(w)
+}
+
+/** The smaller team, or the one with fewer humans. */
+function pickTeam(w: World): Team {
+  if (!MODES[w.mode].teams) return 0
+  const weight = (t: Team) => w.players.reduce((n, p) => n + (p.team === t ? (p.bot ? 100 : 101) : 0), 0)
+  return weight(2) < weight(1) ? 2 : 1
+}
+
+function balanceTeams(w: World) {
+  if (!MODES[w.mode].teams) { for (const p of w.players) p.team = 0; return }
+  for (const p of w.players) if (p.team === 0) p.team = pickTeam(w)
+  for (;;) {
+    const one = w.players.filter(p => p.team === 1), two = w.players.filter(p => p.team === 2)
+    if (Math.abs(one.length - two.length) < 2) return
+    const big = one.length > two.length ? one : two
+    // Bots move first, then whoever joined last.
+    const mover = big.findLast(p => p.bot) ?? big[big.length - 1]
+    mover.team = mover.team === 1 ? 2 : 1
+  }
+}
+
+function startMatch(w: World) {
+  w.phase = 'playing'
+  w.phaseEnds = w.tick + MATCH_SECONDS * TICK_RATE
+  w.timeLeft = MATCH_SECONDS
+  w.teamScores = [0, 0, 0]
+  w.winner = null
+  w.projectiles = []
+  w.objective = {}
+  w.vehicles.forEach(v => resetVehicle(w, v))
+  for (const k of w.pickups) k.available = true
+  balanceTeams(w)
+  for (const p of w.players) { p.kills = p.deaths = p.score = 0; p.alive = false }
+  w.pending.push({ t: 'phase', phase: 'playing' })
+  RULES[w.mode].start?.(w)
+  for (const p of w.players) spawn(w, w.pending, p)
+}
+
+/** A player as the simulation holds them: public fields plus movement timers. */
+export type MovingPlayer = Player & { move?: MoveState }
+
+function spawn(w: World, ev: GameEvent[], p: Player) {
+  let best = w.map.spawns[0], top = -Infinity
+  for (const s of w.map.spawns) {
+    let foe = 60, crowd = 0
+    for (const q of w.players) {
+      if (!q.alive || q === p) continue
+      const d = Math.hypot(q.pos.x - s.pos.x, q.pos.z - s.pos.z)
+      if (p.team === 0 || q.team !== p.team) foe = Math.min(foe, d)
+      if (d < 1.5) crowd = 40
+    }
+    const side = p.team === 0 || s.team === 0 ? 0 : s.team === p.team ? 15 : -15
+    // A little chance keeps spawns from being predictable.
+    const score = foe + side - crowd + random(w) * 8
+    if (score > top) { top = score; best = s }
+  }
+  p.pos = { ...best.pos, y: Math.max(best.pos.y, w.map.heightAt(best.pos.x, best.pos.z)) }
+  p.vel = { x: 0, y: 0, z: 0 }
+  p.yaw = best.yaw; p.pitch = 0
+  p.grounded = true; p.sliding = false
+  ;(p as MovingPlayer).move = { coyote: 0, buffer: 0, slideWait: 0 }
+  p.hp = PLAYER.hp; p.alive = true
+  p.weapon = 'rifle'; p.ammo = { rifle: WEAPONS.rifle.mag }; p.reloading = false
+  p.vehicle = null; p.seat = 0
+  const s = w.secrets.get(p.id)!
+  s.wait = s.click = s.reload = 0
+  s.input = { ...s.input, moveX: 0, moveZ: 0, yaw: best.yaw, pitch: 0 }
+  w.tracks.players.delete(p.id)
+  ev.push({ t: 'spawn', id: p.id })
+}
+
+function stepPickups(w: World, ev: GameEvent[]) {
+  for (const k of w.pickups) {
+    if (!k.available) { if (w.tick >= (w.pickupBack.get(k.id) ?? 0)) k.available = true; else continue }
+    const p = w.players.find(p => p.alive && p.vehicle === null
+      && Math.hypot(p.pos.x - k.pos.x, p.pos.z - k.pos.z) < PICKUP_REACH && Math.abs(p.pos.y - k.pos.y) < 1.8
+      && (k.kind === 'health' ? p.hp < PLAYER.hp : (p.ammo[k.kind] ?? -1) < WEAPONS[k.kind].mag))
+    if (!p) continue
+    if (k.kind === 'health') p.hp = Math.min(PLAYER.hp, p.hp + HEAL)
+    else {
+      const fresh = p.ammo[k.kind] === undefined
+      p.ammo[k.kind] = WEAPONS[k.kind].mag
+      if (fresh) equip(p, w.secrets.get(p.id)!, k.kind)
+      else if (p.weapon === k.kind) p.reloading = false
+    }
+    k.available = false
+    w.pickupBack.set(k.id, w.tick + PICKUP_SECONDS * TICK_RATE)
+    ev.push({ t: 'pickup', by: p.id, kind: k.kind, pos: { ...k.pos } })
+  }
+}
+
 /** Advances one tick. A player with no input repeats their last movement without firing. */
-export function step(_w: World, _inputs: Map<number, Input>): GameEvent[] { throw new Error('not built yet') }
-/** Movement only, for client prediction. Changes pos, vel, yaw, pitch, grounded and sliding. */
-export function movePlayer(_p: { pos: Vec3 }, _i: Input, _map: MapDef): void { throw new Error('not built yet') }
+export function step(w: World, inputs: Map<number, Input>): GameEvent[] {
+  const ev = w.pending
+  w.pending = []
+  w.tick++
+  const pressed = new Map<number, number>()
+
+  for (const p of w.players) {
+    const s = w.secrets.get(p.id)!, raw = inputs.get(p.id)
+    if (raw) {
+      s.input = cleanInput(raw)
+      pressed.set(p.id, s.input.buttons & ~s.held)
+      s.held = s.input.buttons
+      p.lastSeq = s.input.seq
+    } else s.input = { ...s.input, buttons: s.input.buttons & REPEATED }
+    if (!p.alive) continue
+    if ((pressed.get(p.id) ?? 0) & Button.Use) useBuggy(w, p)
+    if (p.vehicle !== null) { p.yaw = s.input.yaw; p.pitch = s.input.pitch; continue }
+    const rise = p.vel.y
+    movePlayer(p, s.input, w.map)
+    if (p.vel.y > Math.max(0, rise) + 4) ev.push({ t: 'jump', by: p.id })
+  }
+  stepVehicles(w, ev)
+
+  // Everyone has moved: remember where, then let everyone shoot. Who goes first rotates, so join order gives no edge.
+  for (const p of w.players) if (p.alive) record(w.tracks.players, p.id, w.tick, p)
+  for (const v of w.vehicles) if (v.alive) record(w.tracks.vehicles, v.id, w.tick, v)
+  for (let n = 0; n < w.players.length; n++) {
+    const p = w.players[(n + w.tick) % w.players.length], s = w.secrets.get(p.id)!
+    if (p.alive && !(p.vehicle !== null && p.seat === 0)) useWeapon(w, ev, p, s, s.input, pressed.get(p.id) ?? 0)
+  }
+  stepProjectiles(w, ev)
+  stepPickups(w, ev)
+
+  for (const p of w.players) {
+    if (p.alive) {
+      if (w.map.waterY - p.pos.y > DROWN_DEPTH && w.tick % 10 === 0) damage(w, ev, p, null, 14, 'fall')
+    } else if (w.tick >= w.secrets.get(p.id)!.respawnAt && RULES[w.mode].respawns) spawn(w, ev, p)
+  }
+
+  const rules = RULES[w.mode]
+  if (w.phase === 'playing') {
+    rules.tick?.(w, ev)
+    if (w.tick >= w.phaseEnds || rules.finished(w)) {
+      w.phase = 'results'
+      w.phaseEnds = w.tick + RESULTS_SECONDS * TICK_RATE
+      w.winner = rules.winner(w)
+      ev.push({ t: 'phase', phase: 'results' })
+    }
+  } else if (w.tick >= w.phaseEnds) {
+    startMatch(w)
+    ev.push(...w.pending)
+    w.pending = []
+  }
+  w.timeLeft = (w.phaseEnds - w.tick) * DT
+  return ev
+}
