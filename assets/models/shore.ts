@@ -92,5 +92,5 @@ export function boat(): Part {
   v.box(20, 11, 12, 6, 4, 7, p.warmX).box(21, 14, 13, 4, 1, 5, p.steelPale)
   for (const z of [14, 34, 52]) for (const s of [-1, 1]) { const x = 16 + s * (half(8, z) + 0.6); v.fill(x - 1, 5, z - 3, x + 1, 11, z + 4, (_x, y, k) => { const r = Math.hypot(y - 8, k - z - 0.5); return r < 3 && r > 1 }, p.rubber) }
   v.box(15, 14, 78, 2, 2, 3, p.beam)
-  return { name: 'boat', grids: [{ vox: v, opts: { size: 0.125, origin: [16, 0, 40], tol: 0.22, soft: 5, wear: 0, grad: [0.82, 1.05] } }, { vox: stays, opts: { size: 0.0625, origin: [2, 0, 80], tol: 1, wear: 0 }, far: () => false }] }
+  return { name: 'boat', grids: [{ vox: v, opts: { size: 0.125, origin: [16, 0, 40], tol: 0.22, soft: 5, wear: 0, grad: [0.82, 1.05] }, far: (g) => { g.box(15, 12, 37, 3, 27, 3, p.beamPale) } }, { vox: stays, opts: { size: 0.0625, origin: [2, 0, 80], tol: 1, wear: 0 }, far: () => false }] }
 }

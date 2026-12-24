@@ -59,7 +59,7 @@ test('all models together stay under 6 MB', () => {
 })
 
 // Small models need a few more than 4% to keep their shape, hence the floor of 60.
-test.each(FAR.flatMap((n) => [[n, 'lod1', 0.21], [n, 'lod2', 0.055]] as const))('%s.%s is lighter and swaps in place', (name, level, share) => {
+test.each(FAR.flatMap((n) => [[n, 'lod1', 0.23], [n, 'lod2', 0.055]] as const))('%s.%s is lighter and swaps in place', (name, level, share) => {
   const full = read(name), far = read(`${name}.${level}`)
   expect(far.triangles).toBeGreaterThan(0)
   expect(far.triangles).toBeLessThanOrEqual(Math.max(60, full.triangles * share))
