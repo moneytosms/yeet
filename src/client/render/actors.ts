@@ -1,0 +1,328 @@
+// Soldiers, their guns and name tags, buggies, and the first-person view model.
+import * as THREE from 'three'
+import { PLAYER } from '../../shared/constants.ts'
+import type { MapDef, Player, Snapshot, Vehicle, WeaponId } from '../../shared/types.ts'
+import type { CameraState } from './api.ts'
+import type { Effects } from './effects.ts'
+import { Batch, flat, joint, type Model } from './models.ts'
+import type { StandName } from './standins.ts'
+
+export const TEAM_COLOURS = [new THREE.Color(0xe9e4d6), new THREE.Color(0xd4503c), new THREE.Color(0x1f97a2)]
+const LONERS = [0xc85a3a, 0x3d8f86, 0x7d8f3f, 0xb4607a, 0xe3d7bd, 0x5c7182, 0x8c4a3c, 0x4e9a64].map((c) => new THREE.Color(c))
+export const colourOf = (p: { id: number; team: number }) => (p.team ? TEAM_COLOURS[p.team] : LONERS[p.id % LONERS.length])
+
+const GUNS: WeaponId[] = ['rifle', 'shotgun', 'sniper', 'rocket']
+type Angles = [number, number, number]
+interface Pose { body: Angles; head: Angles; arm_l: Angles; arm_r: Angles; leg_l: Angles; leg_r: Angles; drop: number; gunPitch: number; gunYaw: number; gun: boolean }
+
+interface Actor { phase: number; deadFor: number; recoil: number; muzzle: THREE.Vector3; tag?: THREE.Sprite; tagKey?: string }
+
+const v = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1)
+/** out = parent * translate(x, y, z) * rotate(angles) */
+function child(out: THREE.Matrix4, parent: THREE.Matrix4, x: number, y: number, z: number, a: Angles, order: THREE.EulerOrder = 'XYZ') {
+  return out.compose(v.set(x, y, z), q.setFromEuler(e.set(a[0], a[1], a[2], order)), one).premultiply(parent)
+}
+
+function nameTag(name: string, colour: THREE.Color): THREE.Sprite {
+  const c = document.createElement('canvas')
+  c.width = 256
+  c.height = 64
+  const g = c.getContext('2d')!
+  g.font = '600 32px system-ui, sans-serif'
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  const w = Math.min(240, g.measureText(name).width + 40)
+  g.fillStyle = 'rgba(24,27,26,0.6)'
+  g.beginPath()
+  g.roundRect(128 - w / 2, 8, w, 46, 8)
+  g.fill()
+  g.fillStyle = '#' + colour.getHexString()
+  g.fillRect(128 - w / 2 + 8, 46, w - 16, 4)
+  g.fillStyle = '#f7f3e8'
+  g.fillText(name, 128, 28, 220)
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, sizeAttenuation: false, toneMapped: false, fog: false }))
+  s.scale.set(0.12, 0.03, 1)
+  s.renderOrder = 10
+  return s
+}
+
+export class Actors {
+  private actors = new Map<number, Actor>()
+  private joints = new Map<string, Batch>()
+  private guns = new Map<WeaponId, Batch>()
+  private car = new Map<string, Batch>()
+  private cars = new Map<number, { yaw: number; spin: number; steer: number; roll: number; pitch: number; speed: number; dust: number; matrix: THREE.Matrix4 }>()
+  private m = { root: new THREE.Matrix4(), body: new THREE.Matrix4(), head: new THREE.Matrix4(), arm_l: new THREE.Matrix4(), arm_r: new THREE.Matrix4(), hand: new THREE.Matrix4(), leg_l: new THREE.Matrix4(), leg_r: new THREE.Matrix4(), gun: new THREE.Matrix4() }
+  private soldier: Model
+  private buggy: Model
+  private muzzles = new Map<WeaponId, THREE.Vector3>()
+
+  constructor(private scene: THREE.Scene, models: Record<StandName, Model>, private map: MapDef) {
+    this.soldier = models.soldier
+    this.buggy = models.buggy
+    for (const j of this.soldier) if (j.parts.length) this.joints.set(j.name, new Batch(scene, j.parts, 8))
+    for (const id of GUNS) {
+      // Room for every player plus pickups of the same weapon.
+      this.guns.set(id, new Batch(scene, flat(models[id]), 8 + map.pickups.filter((p) => p.kind === id).length, false))
+      this.muzzles.set(id, joint(models[id], 'muzzle').pivot.clone())
+    }
+    // Chassis, seats and anything unnamed move as one body.
+    const bodyParts = flat(this.buggy.filter((j) => !j.name.startsWith('wheel')))
+    this.car.set('chassis', new Batch(scene, bodyParts, 8))
+    for (const n of ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr']) this.car.set(n, new Batch(scene, joint(this.buggy, n).parts, 8))
+  }
+
+  get gunBatches() { return this.guns }
+  muzzleOf(id: number): THREE.Vector3 | undefined { return this.actors.get(id)?.muzzle }
+  kick(id: number) { const a = this.actors.get(id); if (a) a.recoil = 1 }
+
+  /** Call before update; pickups add to the gun batches in between. */
+  begin() {
+    for (const b of this.joints.values()) b.begin()
+    for (const b of this.guns.values()) b.begin()
+    for (const b of this.car.values()) b.begin()
+  }
+  end() {
+    for (const b of this.joints.values()) b.end()
+    for (const b of this.guns.values()) b.end()
+    for (const b of this.car.values()) b.end()
+  }
+
+  private updateCar(c: Vehicle, dt: number, fx: Effects) {
+    let s = this.cars.get(c.id)
+    if (!s) this.cars.set(c.id, (s = { yaw: c.yaw, spin: 0, steer: 0, roll: 0, pitch: 0, speed: 0, dust: 0, matrix: new THREE.Matrix4() }))
+    const fx0 = -Math.sin(c.yaw), fz0 = -Math.cos(c.yaw)
+    const speed = c.vel.x * fx0 + c.vel.z * fz0
+    const turn = dt > 0 ? Math.atan2(Math.sin(c.yaw - s.yaw), Math.cos(c.yaw - s.yaw)) / dt : 0
+    const ease = 1 - Math.exp(-8 * dt)
+    s.spin -= (speed * dt) / 0.45
+    s.steer += (THREE.MathUtils.clamp(turn * (speed < 0 ? -0.3 : 0.3), -0.5, 0.5) - s.steer) * ease
+    // Lean away from the turn and squat under acceleration.
+    s.roll += (THREE.MathUtils.clamp(-turn * speed * 0.006, -0.14, 0.14) - s.roll) * ease
+    const accel = dt > 0 ? (speed - s.speed) / dt : 0
+    const H = (dx: number, dz: number) => Math.max(this.map.heightAt(c.pos.x + dx, c.pos.z + dz), this.map.waterY)
+    const grounded = c.pos.y - H(0, 0) < 0.6
+    const slope = grounded ? Math.atan2(H(fx0 * 1.3, fz0 * 1.3) - H(-fx0 * 1.3, -fz0 * 1.3), 2.6) : THREE.MathUtils.clamp(c.vel.y * 0.03, -0.3, 0.3)
+    const side = grounded ? Math.atan2(H(-fz0, fx0) - H(fz0, -fx0), 2) : 0
+    s.pitch += (THREE.MathUtils.clamp(slope + accel * 0.003, -0.5, 0.5) - s.pitch) * ease
+    s.speed = speed
+    s.yaw = c.yaw
+    s.matrix.compose(v.set(c.pos.x, c.pos.y, c.pos.z), q.setFromEuler(e.set(s.pitch, c.yaw, side, 'YXZ')), one)
+    if (!c.alive) return
+    const body = child(new THREE.Matrix4(), s.matrix, 0, 0, 0, [0, 0, s.roll])
+    this.car.get('chassis')!.add(body, TEAM_COLOURS[0])
+    for (const n of ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr']) {
+      const p = joint(this.buggy, n).pivot
+      this.car.get(n)!.add(child(new THREE.Matrix4(), s.matrix, p.x, p.y, p.z, [s.spin, n[6] === 'f' ? s.steer : 0, 0], 'YXZ'))
+    }
+    s.dust += dt * (grounded && Math.abs(speed) > 6 ? Math.abs(speed) : 0)
+    while (s.dust > 1.6) {
+      s.dust -= 1.6
+      for (const x of [-1, 1]) fx.dust(v.set(x, 0.15, 1.4).applyMatrix4(s.matrix), 1)
+    }
+    if (c.hp < 90 && Math.random() < dt * 8) fx.smoke(v.set(0, 1.2, -1.2).applyMatrix4(s.matrix))
+  }
+
+  private pose(p: Player, a: Actor, speed: number, time: number, self: boolean, cam: CameraState): Pose {
+    const pitch = self ? cam.pitch : p.pitch
+    const P: Pose = {
+      body: [pitch * 0.2, 0, 0], head: [pitch * 0.55, 0, 0],
+      arm_r: [1.1 + pitch * 0.85, 0, -0.38], arm_l: [1.3 + pitch * 0.85, 0, 0.72],
+      leg_l: [0, 0, 0], leg_r: [0, 0, 0], drop: 0, gunPitch: pitch, gunYaw: 0, gun: true,
+    }
+    const breathe = Math.sin(time * 2 + p.id) * 0.015
+    if (p.vehicle !== null) {
+      P.leg_l = [1.45, 0, -0.08]
+      P.leg_r = [1.45, 0, 0.08]
+      if (p.seat === 0) { P.arm_l = [1.15, 0, 0.12]; P.arm_r = [1.15, 0, -0.12]; P.gun = false; P.body = [0.05, 0, 0]; P.head = [0, 0, 0] }
+    } else if (p.sliding) {
+      P.body = [0.55, 0, 0]
+      P.head = [-0.4 + pitch * 0.4, 0, 0]
+      P.leg_l = [1.45, 0, 0]
+      P.leg_r = [1.15, 0, 0.1]
+      P.drop = 0.5
+    } else if (!p.grounded) {
+      P.leg_l = [0.85, 0, 0]
+      P.leg_r = [-0.3, 0, 0]
+      P.body[0] -= 0.12
+    } else if (speed > 0.6) {
+      const sprint = speed > PLAYER.walk + 0.6
+      const s = Math.sin(a.phase), amt = Math.min(1, speed / PLAYER.walk)
+      P.leg_l = [s * (sprint ? 1.15 : 0.8) * amt, 0, 0]
+      P.leg_r = [-s * (sprint ? 1.15 : 0.8) * amt, 0, 0]
+      P.drop = -Math.abs(Math.cos(a.phase)) * (sprint ? 0.09 : 0.05)
+      P.body[0] -= sprint ? 0.3 : 0.08
+      P.body[1] = s * 0.1
+      if (sprint && !(self && cam.aiming)) {
+        P.arm_r = [0.5 + s * 0.55, 0, -0.3]
+        P.arm_l = [0.3 - s * 1.1, 0, 0.2]
+        P.gunPitch = -0.55
+        P.gunYaw = 0.45
+        P.head[0] = 0.12
+      } else {
+        P.arm_r[0] += s * 0.06
+        P.arm_l[0] += s * 0.06
+      }
+    } else {
+      P.arm_r[0] += breathe
+      P.arm_l[0] += breathe
+      P.body[0] += breathe
+    }
+    if (p.reloading) {
+      P.arm_r = [0.85, 0, -0.35]
+      P.arm_l = [0.75 + Math.sin(time * 11) * 0.3, 0, 0.55]
+      P.gunPitch = -0.6
+      P.gunYaw = 0.35
+      P.head[0] = -0.25
+    }
+    P.arm_r[0] += a.recoil * 0.18
+    P.arm_l[0] += a.recoil * 0.14
+    P.gunPitch += a.recoil * 0.12
+    return P
+  }
+
+  update(view: Snapshot, selfId: number, cam: CameraState, time: number, dt: number, fx: Effects) {
+    for (const c of view.vehicles) this.updateCar(c, dt, fx)
+    const me = view.players.find((p) => p.id === selfId)
+    const seen = new Set<number>()
+    for (const p of view.players) {
+      seen.add(p.id)
+      let a = this.actors.get(p.id)
+      if (!a) this.actors.set(p.id, (a = { phase: p.id, deadFor: 0, recoil: 0, muzzle: new THREE.Vector3() }))
+      const self = p.id === selfId
+      const speed = Math.hypot(p.vel.x, p.vel.z)
+      a.phase += dt * (3 + speed * 1.15)
+      a.recoil *= Math.exp(-14 * dt)
+      a.deadFor = p.alive ? 0 : a.deadFor + dt
+      const tagged = !self && p.alive && me !== undefined && me.team !== 0 && p.team === me.team
+      const tagKey = `${p.name}:${p.team}`
+      if (tagged && a.tagKey !== tagKey) {
+        this.dropTag(a)
+        this.scene.add((a.tag = nameTag(p.name, colourOf(p))))
+        a.tagKey = tagKey
+      }
+      if (a.tag) { a.tag.visible = tagged; a.tag.position.set(p.pos.x, p.pos.y + 2.15, p.pos.z) }
+      a.muzzle.set(p.pos.x, p.pos.y + 1.2, p.pos.z)
+      if (a.deadFor > 2.6) continue
+      const P = this.pose(p, a, speed, time, self, cam)
+      const yaw = self && cam.mode !== 'top' ? cam.yaw : p.yaw
+      const { m } = this
+      const car = p.vehicle === null ? undefined : this.cars.get(p.vehicle)
+      if (car) {
+        const seat = joint(this.buggy, p.seat === 0 ? 'seat_0' : 'seat_1').pivot
+        v.set(seat.x, seat.y - 0.78, seat.z).applyMatrix4(car.matrix)
+        const facing = p.seat === 0 ? car.yaw : yaw
+        m.root.compose(v, q.setFromEuler(e.set(0, facing, 0)), one)
+      } else {
+        const fall = Math.min(1, a.deadFor / 0.45) ** 2
+        const sink = Math.max(0, a.deadFor - 2) * 0.7
+        m.root.compose(v.set(p.pos.x, p.pos.y - P.drop + fall * 0.2 - sink, p.pos.z), q.setFromEuler(e.set(fall * 1.52, yaw, 0, 'YXZ')), one)
+        if (!p.alive) { P.arm_l = [fall * 2.4, 0, -0.5]; P.arm_r = [fall * 2.1, 0, 0.6]; P.leg_l = [fall * 0.25, 0, -0.15]; P.leg_r = [0, 0, 0.2]; P.head = [0.3, 0.5, 0]; P.body = [0, 0, 0]; P.gun = false }
+      }
+      // In first person your own body is replaced by the view model.
+      if (self && cam.mode === 'first' && p.alive) {
+        a.muzzle.set(0.16, -0.14, -0.9).applyEuler(e.set(cam.pitch, cam.yaw, 0, 'YXZ')).add(v.set(p.pos.x, p.pos.y + PLAYER.eye, p.pos.z))
+        continue
+      }
+      const off = (name: string, parent: string) => joint(this.soldier, name).pivot.clone().sub(joint(this.soldier, parent).pivot)
+      const place = (name: 'body' | 'head' | 'arm_l' | 'arm_r' | 'leg_l' | 'leg_r' | 'hand', parent: 'root' | 'body' | 'arm_r', angles: Angles) => {
+        const o = off(name, parent === 'root' ? '' : parent)
+        child(m[name], m[parent], o.x, o.y, o.z, angles)
+      }
+      place('body', 'root', P.body)
+      place('head', 'body', P.head)
+      place('arm_l', 'body', P.arm_l)
+      place('arm_r', 'body', P.arm_r)
+      place('hand', 'arm_r', [0, 0, 0])
+      place('leg_l', 'root', P.leg_l)
+      place('leg_r', 'root', P.leg_r)
+      const colour = colourOf(p)
+      for (const [name, batch] of this.joints) batch.add(name ? m[name as keyof typeof m] : m.root, colour)
+      if (P.gun) {
+        v.setFromMatrixPosition(m.hand)
+        m.gun.compose(v, q.setFromEuler(e.set(P.gunPitch, yaw + P.gunYaw, p.reloading ? 0.5 : 0, 'YXZ')), one)
+        this.guns.get(p.weapon)!.add(m.gun)
+        a.muzzle.copy(this.muzzles.get(p.weapon)!).applyMatrix4(m.gun)
+      }
+    }
+    for (const [id, a] of this.actors) if (!seen.has(id)) {
+      this.dropTag(a)
+      this.actors.delete(id)
+    }
+  }
+
+  private dropTag(a: Actor) {
+    if (!a.tag) return
+    this.scene.remove(a.tag)
+    a.tag.material.map?.dispose()
+    a.tag.material.dispose()
+    a.tag = undefined
+  }
+}
+
+/** Gun and arms drawn over the world in first person. */
+export class ViewModel {
+  readonly scene = new THREE.Scene()
+  readonly camera = new THREE.PerspectiveCamera(58, 16 / 9, 0.05, 10)
+  private hold = new THREE.Group()
+  private guns = new Map<WeaponId, THREE.Group>()
+  private team: THREE.MeshLambertMaterial[] = []
+  private kickback = 0
+  private bob = 0
+  private reload = 0
+  private ads = 0
+
+  constructor(models: Record<StandName, Model>) {
+    const fill = new THREE.DirectionalLight(0xbfd8ee, 0.8)
+    fill.position.set(-0.5, 0.2, 0.7)
+    this.scene.add(fill)
+    const sun = new THREE.DirectionalLight(0xffd8ac, 2.4)
+    sun.position.set(0.6, 0.8, 0.4)
+    this.scene.add(sun, new THREE.HemisphereLight(0xd3e9f7, 0xb39d76, 2.6), this.hold)
+    for (const id of GUNS) {
+      const g = new THREE.Group()
+      for (const part of flat(models[id])) g.add(new THREE.Mesh(part.geo, part.mat))
+      g.scale.setScalar(0.8)
+      this.guns.set(id, g)
+      this.hold.add(g)
+    }
+    for (const [name, x, y, z, rx, rz] of [['arm_r', 0.14, -0.2, 0.42, 1.72, -0.2], ['arm_l', -0.3, -0.24, 0.2, 1.82, 0.62]] as const) {
+      const g = new THREE.Group()
+      for (const part of joint(models.soldier, name).parts) {
+        let mat = part.mat
+        if (part.team) { const t = (part.mat as THREE.MeshLambertMaterial).clone(); this.team.push(t); mat = t }
+        g.add(new THREE.Mesh(part.geo, mat))
+      }
+      g.position.set(x, y, z)
+      g.rotation.set(rx, 0, rz)
+      this.hold.add(g)
+    }
+  }
+
+  kick() { this.kickback = 1 }
+
+  update(p: Player, cam: CameraState, dt: number) {
+    for (const [id, g] of this.guns) g.visible = id === p.weapon
+    for (const m of this.team) m.color.copy(colourOf(p))
+    const speed = p.grounded && !p.sliding ? Math.hypot(p.vel.x, p.vel.z) : 0
+    this.bob += dt * speed * 1.5
+    this.kickback *= Math.exp(-13 * dt)
+    this.reload += ((p.reloading ? 1 : 0) - this.reload) * (1 - Math.exp(-9 * dt))
+    this.ads += ((cam.aiming ? 1 : 0) - this.ads) * (1 - Math.exp(-16 * dt))
+    const sway = Math.min(1, speed / PLAYER.walk) * (1 - this.ads * 0.85)
+    this.hold.position.set(
+      0.27 * (1 - this.ads) + Math.cos(this.bob) * 0.012 * sway,
+      -0.27 + this.ads * 0.11 + Math.abs(Math.sin(this.bob)) * 0.016 * sway - this.reload * 0.16,
+      -0.66 + this.kickback * 0.09,
+    )
+    this.hold.rotation.set(this.kickback * 0.1 - this.reload * 0.6, this.reload * 0.3, this.reload * 0.5)
+  }
+
+  /** Narrow screens need the gun pulled towards the middle. */
+  resize(aspect: number) {
+    this.camera.aspect = aspect
+    this.camera.updateProjectionMatrix()
+  }
+}
