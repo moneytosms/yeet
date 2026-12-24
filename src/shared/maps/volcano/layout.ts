@@ -74,7 +74,7 @@ export function layOut(): { props: Prop[]; boxes: Box[] } {
   for (const x of [74, 66]) lid(x, UPPER, S)
   lid(74, UPPER - 6, S)
   lid(58, 38, S); lid(50, RIM, S); lid(50, RIM - 6, S)
-  bothAt('lavafall', 42, RIM - 34 + 0.6, S, 1)
+  bothAt('lavafall', 42, RIM - 34, S, 1)
   // The junction, the crack and the hidden room.
   lid(66, 17.2, S)
   for (const top of [17.6, UPPER]) { for (const x of [64, 72]) for (const z of [-4, -12]) lid(x, top, z); lid(68, top + 0.02, 1.4) }
@@ -145,6 +145,7 @@ export function layOut(): { props: Prop[]; boxes: Box[] } {
 
   bothAt('ember_rock', 101.3, MID, 0.4, 1); bothAt('ruin_wall', 91.4, MID, 9.6, 1)
   ring(both, [['ruin_wall', 134.6, 124.6, 1]])
+  ring(put, [['container', 61, 124.6, 1], ['basalt_b', 256, 124.4]])
 
   // ---- Villages -----------------------------------------------------------------------------------------------
   // East, and the same again in the west.
@@ -204,7 +205,7 @@ export function layOut(): { props: Prop[]; boxes: Box[] } {
     if (POOLS.some(p => Math.abs(u - p.u) < 12 && Math.hypot(r - p.r, (u - p.u) * p.r * Math.PI / 180) < p.radius + 3)) return false
     if (KEEP.some(([a, b, k]) => Math.hypot(a - x, b - z) < k + PROPS[model].size[0] / 2) || launch(x, z) || TALL.has(model) && wire(x, z)) return false
     const o = outline(model, x, z, rot), heights = samples(o).map(([a, b]) => heightAt(a, b))
-    if (Math.min(...heights) < WATER_Y + 0.6 || Math.max(...heights) - Math.min(...heights) > rough || model === 'fern' && heights[4] - Math.min(...heights) > 0.4) return false
+    if (Math.min(...heights) < WATER_Y + 0.6 || Math.max(...heights) - Math.min(...heights) > rough || (model === 'fern' || model === 'bush') && heights[4] - Math.min(...heights) > 0.4) return false
     if (hits(around(x, z, 8), o, gap) || hits(taken, o, gap)) return false
     put(model, x, z, rot)
     if (!PROPS[model].solid.length || TALL.has(model)) taken.push({ min: { x: x - 0.8, y: 0, z: z - 0.8 }, max: { x: x + 0.8, y: 0, z: z + 0.8 } })
@@ -212,11 +213,11 @@ export function layOut(): { props: Prop[]; boxes: Box[] } {
   }
   // Something to hide behind every few steps along the two ring roads, on alternating sides, the same for both teams.
   const LOW: PropId[] = ['basalt_b', 'sandbags', 'ember_rock', 'crate'], HIGH: PropId[] = ['ruin_wall', 'basalt_b', 'ember_rock', 'ruin_wall']
-  for (const [r, set, step, road] of [[119, LOW, 4.4, 3.6], [97, HIGH, 5.4, 3.2]] as const) for (let u = 2, n = 0; u < 180; u += step, n++) {
-    const model = set[n % set.length], rot: Rot = u > 45 && u < 135 ? 1 : 0
-    done: for (const side of n % 2 ? [1, -1] : [-1, 1]) for (let off = r === 97 ? 5.4 : 4.4; off < 7.8; off += 0.4) {
-      const [x, z] = polar(u, r + side * off)
-      if (tryPut(model, x, z, rot, 1.2, road)) { tryPut(model, -x, -z, turn(rot), 1.2, road); break done }
+  for (const half of [0, 180]) for (const [r, set, step, road] of [[119, LOW, 4.4, 3.6], [97, HIGH, 5.4, 3.2]] as const) for (let u = 2, n = 0; u < 180; u += step, n++) {
+    const rot = (+(u > 45 && u < 135) + half / 90) as Rot
+    done: for (const model of [set[n % set.length], 'crate', 'barrel'] as PropId[]) for (const side of n % 2 ? [1, -1] : [-1, 1]) for (let off = r === 97 ? 5.4 : 4.4; off < 7.8; off += 0.4) {
+      const [x, z] = polar(u + half, r + side * off)
+      if (tryPut(model, x, z, rot, 1.2, road, r === 97 ? 0.6 : 0.9)) break done
     }
   }
   const rng = { rng: 4646 }
@@ -229,13 +230,13 @@ export function layOut(): { props: Prop[]; boxes: Box[] } {
     }
   }
   const north = (deg: number) => deg > 196 && deg < 344, south = (deg: number) => deg > 20 && deg < 160
-  scatter(['jungle_tree'], 420, 84, 142, 3.2, north, 2)
+  scatter(['jungle_tree'], 1500, 84, 142, 1.7, north, 2)
   scatter(['jungle_tree'], 90, 84, 102, 4, south, 2)
   scatter(['palm'], 420, 124, 143, 3, deg => !north(deg) || deg % 40 < 20, 1.2)
   scatter(['dead_tree'], 160, 58, 78, 4, undefined, 2)
   scatter(['ember_rock', 'basalt_b', 'basalt_a'], 110, 62, 145, 5, undefined, 1.2)
-  scatter(['fern'], 620, 85, 142, 1.4, (deg, r) => north(deg) || r < 104, 0.8)
-  scatter(['bush'], 160, 60, 140, 2, south, 1.2)
+  scatter(['fern'], 1100, 85, 142, 0.8, (deg, r) => north(deg) || r < 104, 0.8)
+  scatter(['bush'], 420, 84, 140, 1.2, undefined, 1.2)
   return { props, boxes }
 }
 

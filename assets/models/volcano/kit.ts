@@ -6,13 +6,13 @@ import { blocks, boards, flat, hash, mat, noise, patches, speckle, Vox, type Mat
 export const SIDES: Side[] = ['front', 'back', 'left', 'right']
 
 /** Uneven beds of rock, one tone a layer. */
-export const basalt = mat(['#4a3c36', '#584740', '#3f3531', '#64514a'], { pattern: (_x, y) => hash(0, Math.floor(y / 3), 0, 301), edge: 0.3 })
-export const basaltDark = mat('#362d2a', { pattern: flat, steps: [0] })
-export const basaltPale = mat('#6d5a50', { pattern: flat, steps: [0] })
+export const basalt = mat(['#5b5450', '#665e59', '#4d4744', '#716862'], { pattern: (_x, y) => hash(0, Math.floor(y / 3), 0, 301), edge: 0.3 })
+export const basaltDark = mat('#373331', { pattern: flat, steps: [0] })
+export const basaltPale = mat('#7d736c', { pattern: flat, steps: [0] })
 /** Tones for standing columns, picked one column at a time. */
-export const COLUMN = ['#53443d', '#5f4e46', '#483b36', '#6a574e'].map((c) => mat(c, { pattern: flat, steps: [0] }))
+export const COLUMN = ['#5f5955', '#6b645f', '#524d4a', '#767069'].map((c) => mat(c, { pattern: flat, steps: [0] }))
 /** What paths and burnt ground look like, for roofs that carry on the land above. */
-export const ash = mat(['#75594c', '#6e5347', '#7b5f51'], { pattern: patches(9, 302) })
+export const ash = mat(['#93806f', '#8b7868', '#998674'], { pattern: patches(9, 302) })
 export const hot = mat('#ff7433', { pattern: flat, steps: [0], glow: true })
 export const hotter = mat('#ffb060', { pattern: flat, steps: [0], glow: true })
 
@@ -32,7 +32,7 @@ export const spring = mat('#79c6b8', { steps: [0, 0.12], pattern: patches(4, 310
 export const cloth = mat('#c9553b', { steps: [-0.08, 0], pattern: patches(5, 311) })
 export const clothFlat = mat('#c9553b', { pattern: flat, steps: [0] })
 export const hazard = mat(['#e0713c', '#efe5d2'], { pattern: (x, y, z) => ((((x + y + z) >> 2) & 1) ? 0.75 : 0.25) })
-export const grit = mat(['#8a7a6a', '#7d6e60'], { pattern: speckle(6, 312) })
+export const grit = mat(['#9c8d7c', '#8f8070'], { pattern: speckle(6, 312) })
 
 type Grid = NonNullable<Part['grids']>[number]
 /** Voxel model standing on the middle of its grid. */

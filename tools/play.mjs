@@ -1,5 +1,5 @@
-// npm run play -- [url] : plays the real game in a browser, solo and then two people in one room.
-// Screenshots go to shots/play-*.png. Without a url it starts the client alone and checks solo only.
+// npm run play -- [url] [room] : plays the real game in a browser, solo and then two people in one room.
+// Screenshots go to shots/play-*.png. Without a url it starts the client alone and checks solo only. 'room' skips the solo runs.
 import { createServer } from 'vite'
 import { chromium } from 'playwright'
 import { mkdirSync } from 'node:fs'
@@ -45,11 +45,13 @@ async function pair() {
     await p.getByRole('button', { name: cls }).first().click()
   }
   await b.waitForTimeout(3000); await shot(b, 'joined'); await shot(a, 'host')
+  for (const p of [a, b]) await p.getByRole('button', { name: 'Scores' }).click()
+  await a.waitForTimeout(400); await shot(b, 'scores')
   for (const [p, other] of [[a, 'Bo'], [b, 'Asha']]) if (!(await p.locator('#ui').innerHTML()).includes(other)) { errors++; console.log(`${other} not visible to the other player`) }
 }
 try {
   // Alone first: the frame rate of the solo runs is worth measuring undisturbed.
-  await Promise.all([solo('laptop', false), solo('phone', true)])
+  if (!process.argv.includes('room')) await Promise.all([solo('laptop', false), solo('phone', true)])
   if (url) await pair()
 } catch (e) { errors++; console.log(e.message) }
 finally { await browser.close(); await server?.close() }

@@ -45,7 +45,7 @@ export interface End extends Spot { /** Metres of roof or deck to stand on inste
 export const ZIPS: { a: End; b: End }[] = [
   // The cable car: one line to the spa, one towards each village.
   { a: { ...p(-1.6, 70.6, 37.6), top: true }, b: a(96, 142) },
-  { a: { ...p(6, 70, 37.6), top: true }, b: a(44, 130) },
+  { a: { ...p(6.4, 71, 37.6), top: true }, b: a(44, 136) },
   { a: { ...p(-6, 70, 37.6), top: true }, b: a(128, 136) },
   // From behind the temple down to the north beach.
   { a: a(276.6, 72), b: a(280, 136) },
