@@ -117,7 +117,7 @@ export function layOut(): { props: Prop[]; boxes: Box[] } {
 
   // ---- Rim ----------------------------------------------------------------------------------------------------
   ring(both, [
-    ['basalt_a', 24, 49.4], ['ember_rock', 34, 46], ['basalt_b', 44, 49.5], ['ember_rock', 66, 46.2, 1], ['basalt_a', 76, 49, 1], ['basalt_b', 97, 50],
+    ['basalt_a', 24, 49.4], ['ember_rock', 34, 46], ['basalt_b', 44, 49.5], ['ember_rock', 66, 46.2, 1], ['basalt_a', 76, 49, 1], ['basalt_b', 104, 50.4],
     ['basalt_a', 112, 46.6, 2], ['ember_rock', 124, 50, 1], ['basalt_b', 134, 46], ['ember_rock', 146, 50], ['basalt_a', 154, 47, 3], ['ember_rock', 172, 49.4], ['warning', 60, 43.6, 0], ['warning', 118, 43.8, 0],
     ['dead_tree', 28, 51], ['dead_tree', 70, 50.6], ['dead_tree', 104, 51], ['dead_tree', 140, 51.4],
   ])
@@ -133,10 +133,10 @@ export function layOut(): { props: Prop[]; boxes: Box[] } {
   ])
 
   // ---- Middle terrace -----------------------------------------------------------------------------------------
-  put('temple', 0, -89, 0)
-  group(put, 0, -89, [['idol', -13.6, 3, 0], ['idol', 13.6, 3, 0], ['ruin_wall', -16.6, -2, 1], ['ruin_wall', 17, -1.6, 3], ['pillar', -11.6, -4.6], ['pillar', 11.6, -4.6], ['crate', 9.6, -4.4]])
+  put('temple', 0, -88.4, 0)
+  group(put, 0, -89, [['idol', -13.6, 3, 0], ['idol', 13.6, 3, 0], ['ruin_wall', -16.6, 1.6, 1], ['ruin_wall', 17, 1.6, 3], ['pillar', -11.6, -4.6], ['pillar', 11.6, -4.6], ['crate', 9.6, -4.4]])
   // Upstairs pools with a view, for guests who paid extra.
-  group(put, 0, 91, [['tub', -9, -3], ['tub', -4.6, 0.6], ['tub', 0.6, -3.4], ['tub', 7.4, -0.4], ['parasol', -6.6, -4.4], ['parasol', 4, -2], ['sunbed', -2.2, -5], ['sunbed', 7.6, -4.6], ['sunbed', 3, 1.4], ['hut', 15, -1, 3], ['basalt_a', -14, -2.6], ['torch', -12, 1.4], ['torch', 10.6, 2.6]])
+  group(put, 0, 91, [['tub', -9, -3], ['tub', -4.6, 0.6], ['tub', 0.6, -3.4], ['tub', 7.4, -0.4], ['parasol', -6.6, -4.4], ['parasol', 4, -2], ['sunbed', -2.2, -5], ['sunbed', 7.6, -4.6], ['sunbed', 3, 1.4], ['hut', 15, -2.4, 3], ['basalt_a', -14, -2.6], ['torch', -12, 1.4], ['torch', 10.6, 2.6]])
   ring(both, [
     ['ruin_arch', 24, 91, 2], ['ruin_wall', 32, 90, 1], ['ruin_wall', 37, 89], ['pillar', 41, 88], ['pillar', 43, 92], ['idol', 48, 87.5, 1],
     ['ruin_wall', 63, 90, 1], ['basalt_a', 68, 90], ['ruin_arch', 111, 89, 1], ['ruin_wall', 117, 89], ['pillar', 122, 90], ['ruin_wall', 129, 90, 1],
@@ -144,7 +144,7 @@ export function layOut(): { props: Prop[]; boxes: Box[] } {
   ])
 
   bothAt('ember_rock', 101.3, MID, 0.4, 1); bothAt('ruin_wall', 91.4, MID, 9.6, 1)
-  ring(both, [['sandbags', 134.6, 124.6, 1]])
+  ring(both, [['ruin_wall', 134.6, 124.6, 1]])
 
   // ---- Villages -----------------------------------------------------------------------------------------------
   // East, and the same again in the west.
@@ -195,7 +195,7 @@ export function layOut(): { props: Prop[]; boxes: Box[] } {
   })
   const taken: Box[] = []
   const hits = (list: Iterable<Box>, o: Box, gap: number) => { for (const b of list) if (b.min.x < o.max.x + gap && b.max.x > o.min.x - gap && b.min.z < o.max.z + gap && b.max.z > o.min.z - gap) return true; return false }
-  const onRamp = (u: number, r: number) => RAMPS.some(p => (u - p.from + 3 * Math.sign(p.from - p.to)) * (u - p.to - 3 * Math.sign(p.from - p.to)) <= 0 && Math.abs(r - p.r) < p.wide + 2.2)
+  const onRamp = (u: number, r: number) => RAMPS.some(p => (u - p.from - 4 * Math.sign(p.from - p.to)) * (u - p.to + 4 * Math.sign(p.from - p.to)) <= 0 && Math.abs(r - p.r) < p.wide + 2.6)
   const TALL = new Set<PropId>(['jungle_tree', 'palm', 'dead_tree'])
   function tryPut(model: PropId, x: number, z: number, rot: Rot, gap: number, road: number, rough = 0.9): boolean {
     const r = Math.hypot(x, z), u = angleOf(x, z) % 180, s = x < 0 ? -1 : 1
@@ -204,7 +204,7 @@ export function layOut(): { props: Prop[]; boxes: Box[] } {
     if (POOLS.some(p => Math.abs(u - p.u) < 12 && Math.hypot(r - p.r, (u - p.u) * p.r * Math.PI / 180) < p.radius + 3)) return false
     if (KEEP.some(([a, b, k]) => Math.hypot(a - x, b - z) < k + PROPS[model].size[0] / 2) || launch(x, z) || TALL.has(model) && wire(x, z)) return false
     const o = outline(model, x, z, rot), heights = samples(o).map(([a, b]) => heightAt(a, b))
-    if (Math.min(...heights) < WATER_Y + 0.6 || Math.max(...heights) - Math.min(...heights) > rough) return false
+    if (Math.min(...heights) < WATER_Y + 0.6 || Math.max(...heights) - Math.min(...heights) > rough || model === 'fern' && heights[4] - Math.min(...heights) > 0.4) return false
     if (hits(around(x, z, 8), o, gap) || hits(taken, o, gap)) return false
     put(model, x, z, rot)
     if (!PROPS[model].solid.length || TALL.has(model)) taken.push({ min: { x: x - 0.8, y: 0, z: z - 0.8 }, max: { x: x + 0.8, y: 0, z: z + 0.8 } })
@@ -214,7 +214,7 @@ export function layOut(): { props: Prop[]; boxes: Box[] } {
   const LOW: PropId[] = ['basalt_b', 'sandbags', 'ember_rock', 'crate'], HIGH: PropId[] = ['ruin_wall', 'basalt_b', 'ember_rock', 'ruin_wall']
   for (const [r, set, step, road] of [[119, LOW, 4.4, 3.6], [97, HIGH, 5.4, 3.2]] as const) for (let u = 2, n = 0; u < 180; u += step, n++) {
     const model = set[n % set.length], rot: Rot = u > 45 && u < 135 ? 1 : 0
-    done: for (const side of n % 2 ? [1, -1] : [-1, 1]) for (let off = 4.4; off < 7.5; off += 0.4) {
+    done: for (const side of n % 2 ? [1, -1] : [-1, 1]) for (let off = r === 97 ? 5.4 : 4.4; off < 7.8; off += 0.4) {
       const [x, z] = polar(u, r + side * off)
       if (tryPut(model, x, z, rot, 1.2, road)) { tryPut(model, -x, -z, turn(rot), 1.2, road); break done }
     }
@@ -225,7 +225,7 @@ export function layOut(): { props: Prop[]; boxes: Box[] } {
     for (let n = 0; n < tries; n++) {
       const deg = random(rng) * 360, r = Math.sqrt(from * from + random(rng) * (to * to - from * from)), rot = Math.floor(random(rng) * 4) as Rot, model = models[Math.floor(random(rng) * models.length)]
       const [x, z] = polar(deg, r)
-      if (ok(deg, r)) tryPut(model, Math.round(x * 10) / 10, Math.round(z * 10) / 10, rot, gap, 4.4, rough)
+      if (ok(deg, r)) tryPut(model, Math.round(x * 10) / 10, Math.round(z * 10) / 10, rot, gap, 4.6, rough)
     }
   }
   const north = (deg: number) => deg > 196 && deg < 344, south = (deg: number) => deg > 20 && deg < 160
@@ -234,7 +234,7 @@ export function layOut(): { props: Prop[]; boxes: Box[] } {
   scatter(['palm'], 420, 124, 143, 3, deg => !north(deg) || deg % 40 < 20, 1.2)
   scatter(['dead_tree'], 160, 58, 78, 4, undefined, 2)
   scatter(['ember_rock', 'basalt_b', 'basalt_a'], 110, 62, 145, 5, undefined, 1.2)
-  scatter(['fern'], 620, 84, 142, 1.4, (deg, r) => north(deg) || r < 104, 0.8)
+  scatter(['fern'], 620, 85, 142, 1.4, (deg, r) => north(deg) || r < 104, 0.8)
   scatter(['bush'], 160, 60, 140, 2, south, 1.2)
   return { props, boxes }
 }

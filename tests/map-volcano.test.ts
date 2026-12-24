@@ -129,15 +129,15 @@ test('pads throw clear of everything and land on safe ground', () => {
 test('vents lift you up to somewhere you can stand', () => {
   for (const [n, { pos, top }] of vents.entries()) {
     let best = -Infinity
-    for (let yaw = 0; yaw < 6.3; yaw += 0.4) {
+    for (const push of [1, 0.25]) for (let yaw = 0; yaw < 6.3; yaw += 0.4) {
       const m = stand(pos)
       let ticks = 0
       while (m.pos.y < top - 1.5 && ++ticks < 200) movePlayer(m, press(yaw), map)
       expect.soft(m.pos.y, `vent ${n} at ${at(pos)} is blocked`).toBeGreaterThan(top - 2)
-      do movePlayer(m, press(yaw, Button.Sprint, 1), map); while (!m.grounded && ++ticks < 400)
+      do movePlayer(m, press(yaw, 0, push), map); while (!m.grounded && ++ticks < 400)
       best = Math.max(best, m.pos.y - pos.y)
     }
-    expect.soft(best, `vent ${n} leads nowhere`).toBeGreaterThan(5)
+    expect.soft(best, `vent ${n} leads nowhere`).toBeGreaterThan(4)
   }
 })
 

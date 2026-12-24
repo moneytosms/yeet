@@ -101,6 +101,8 @@ function shape(x: number, z: number): number {
     if (Math.abs(u - CHUTE) < 40) h = mix(h, line(chute, r), mound(off, r > 149 ? 7 : 4.6, 2.6))
     for (const p of RAMPS) {
       const t = (u - p.from) / (p.to - p.from), end = 1.5 / Math.abs(p.to - p.from)
+      // The terrace above reaches right up to the ramp, so no gutter opens between them.
+      if (r < p.r && r > p.r - 14) h = mix(h, Math.max(h, p.high), mound(Math.max(-t, t - 1, 0) / end, 1, 3) * mound(r, p.r - p.wide - 0.6, 0.8))
       if (t > -end && t < 1 + end) h = mix(h, mix(p.low, p.high, clamp01(t)), mound(Math.abs(r - p.r), p.wide, 1.2))
     }
     for (const p of POOLS) if (Math.abs(u - p.u) < 12) {

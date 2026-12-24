@@ -11,10 +11,10 @@ const flip = (s: Spot): Spot => ({ ...s, x: -s.x, z: -s.z })
 /** x, z, and the point the player faces. */
 export type SpawnSpot = [x: number, z: number, tx: number, tz: number, team: Team]
 const EAST: [number, number, number, number][] = [
-  [138, 14, 130, 8], [132, 26, 124, 20], [134, -30, 124, -28], [134, -20, 124, -22], [140, -14, 132, -9], [130, 32, 120, 34], [136, 20.4, 126, 21], [142, -8, 134, -8],
+  [138, 14, 130, 8], [132, 26, 124, 20], [134, -30, 124, -28], [134, -20, 124, -22], [140, -14, 132, -9], [144, 14, 136, 18], [136, 20.4, 126, 21], [142, -8, 134, -8],
 ]
-/** Two on the beach, two on the middle terrace and two higher up, and again half a turn on. */
-const FREE: [number, number, number, number][] = [[24, 134, 14, 126], [-24, 108, -34, 114], [76, 52, 82, 44], [38, 74, 48, 80], [-56, 74, -64, 70], [-54, 46, -48, 52]]
+/** One on the beach, three on the middle terrace and two higher up, and again half a turn on. */
+const FREE: [number, number, number, number][] = [[24, 134, 14, 126], [38, 82, 44, 84], [76, 52, 82, 44], [58, 32, 62, 38], [-56, 74, -64, 70], [-54, 46, -48, 52]]
 export const SPAWNS: SpawnSpot[] = [
   ...EAST.map(([x, z, i, j]): SpawnSpot => [x, z, i, j, 2]), ...EAST.map(([x, z, i, j]): SpawnSpot => [-x, -z, -i, -j, 1]),
   ...FREE.map(([x, z, i, j]): SpawnSpot => [x, z, i, j, 0]), ...FREE.map(([x, z, i, j]): SpawnSpot => [-x, -z, -i, -j, 0]),
@@ -68,7 +68,7 @@ export const PADS: { from: Spot; to: Spot; over: number; radius: number }[] = [
   ...two({ from: a(18, 65.6), to: a(18, 47), over: 5, radius: 1.3 }),
   ...two({ from: a(50, 28.2, 8), to: p(2.4, 4.4, 27), over: 6, radius: 1.3 }),
   // The commute: rim to rim, over everything.
-  ...two({ from: a(103, 46.4), to: a(283, 47.6), over: 17, radius: 1.5 }),
+  ...two({ from: a(103, 46.4), to: a(278.4, 48), over: 17, radius: 1.5 }),
 ]
 
 /** Middle, radius, and how far up it carries. */
