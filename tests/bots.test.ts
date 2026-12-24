@@ -1,8 +1,8 @@
 import { performance } from 'node:perf_hooks'
 import { expect, test } from 'vitest'
-import { createBot, type Difficulty } from '../src/shared/bots.ts'
+import { createBot, soloDifficulties, type Difficulty } from '../src/shared/bots.ts'
 import { navFor, Nav } from '../src/shared/bots/nav.ts'
-import { TICK_RATE } from '../src/shared/constants.ts'
+import { MATCH_SECONDS, TICK_RATE } from '../src/shared/constants.ts'
 import { propBoxes } from '../src/shared/props.ts'
 import { addPlayer, createWorld, step, type World } from '../src/shared/sim.ts'
 import type { Input, MapDef, ModeId, Prop, PropId } from '../src/shared/types.ts'
@@ -135,54 +135,123 @@ test('the same seed plays the same match', () => {
   expect(play(10, 60, eight('normal')).log).not.toBe(a.log)
 }, 60_000)
 
-test('objective modes send bots where the objective is', () => {
-  const w = createWorld({ mode: 'tdm', seed: 2, map: MAP })
-  const bots = eight('normal').map((d, n) => ({ id: addPlayer(w, { name: `B${n}`, bot: true }), bot: createBot(n, d) }))
-  // Team deathmatch never touches the objective, so it can be moved by hand here.
-  const born = new Map<number, number>()
-  const run = (seconds: number) => {
-    let near = 0, total = 0
-    for (let n = 0; n < seconds * TICK_RATE; n++) {
-      for (const e of step(w, new Map(bots.map(b => [b.id, b.bot.think(w, b.id)])))) if (e.t === 'spawn') born.set(e.id, w.tick)
-      if (n < 8 * TICK_RATE) continue
-      // Give the newly spawned time to get there.
-      for (const p of w.players) if (p.alive && w.tick - (born.get(p.id) ?? 0) > 6 * TICK_RATE) { total++; if (Math.hypot(p.pos.x - goal.x, p.pos.z - goal.z) < goal.within) near++ }
-    }
-    return near / total
+/** A team island: flags at either end, three hills, and ramps up onto containers. */
+function teamArena(k = 1): MapDef {
+  const props = [
+    prop('house_a', -12, -8), prop('house_a', 14, 16, 2), prop('warehouse', -18, 18, 1), prop('house_b', 6, -20), prop('tower', -28, -20),
+    prop('wall', 0, 0), prop('wall', 8, 6, 1), prop('wall', -8, 6, 1), prop('crate', 3, 10), prop('container', 18, -6), prop('fence', 0, 24),
+    prop('rock_a', -30, 4), prop('ramp', 30, -18), prop('ramp', -36, -12), prop('container', -36, -18), prop('ramp', 36, 2), prop('container', 36, -4),
+  ]
+  return {
+    radius: 55 * k, waterY: -1, props, boxes: props.flatMap(propBoxes),
+    heightAt: (x, z) => {
+      const out = Math.hypot(x, z) - (55 * k - 6), pond = Math.hypot(x - 24, z - 30)
+      return out > 0 ? -out * 0.5 : pond < 6 ? -(6 - pond) * 0.4 : 0
+    },
+    spawns: [at(-42, -6), at(-40, 8), at(-42, 16), at(-34, -28), at(42, -16), at(40, 4), at(40, 14), at(30, -30)]
+      .map((pos, n) => ({ pos, yaw: n < 4 ? -1.57 : 1.57, team: (n < 4 ? 1 : 2) as 1 | 2 })),
+    vehicleSpawns: [{ pos: at(-34 * k, 6), yaw: -1.57 }, { pos: at(34 * k, -12), yaw: 1.57 }],
+    pickups: [
+      { kind: 'health', pos: at(-12, -8) }, { kind: 'health', pos: at(20, 26) }, { kind: 'shotgun', pos: at(14, 16) },
+      { kind: 'sniper', pos: at(-2, -34) }, { kind: 'rocket', pos: at(-18, 18) },
+    ],
+    hills: [{ pos: at(0, 10), radius: 6 }, { pos: at(-18, -2), radius: 6 }, { pos: at(20, -16), radius: 6 }],
+    flags: [at(-36 * k, 0), at(36 * k, -10)],
   }
-  let goal = { x: -25, z: -5, within: 9 }
-  const without = run(40)
-  w.objective = { hill: { pos: at(goal.x, goal.z), radius: 6, team: 0, contested: false } }
-  const withHill = run(40)
-  console.log(`near the hill ${(withHill * 100).toFixed(0)}% of the time, ${(without * 100).toFixed(0)}% without it`)
-  expect(withHill).toBeGreaterThan(Math.max(0.25, without * 2.5))
-  goal = { x: 15, z: 0, within: 20 }
-  w.objective = { zone: { x: goal.x, z: goal.z, radius: 18 } }
-  expect(run(40)).toBeGreaterThan(0.75)
-}, 60_000)
+}
 
-test('in capture the flag most bots go for the enemy flag, and a carrier runs home', () => {
-  let attackers = 0
-  for (let seed = 1; seed <= 6; seed++) {
-    const w = createWorld({ mode: 'ctf', seed, map: MAP })
-    const bot = createBot(seed, 'normal'), id = addPlayer(w, { name: 'B', bot: true })
-    const p = w.players[0]
-    const flags = [0, 1].map(n => ({ pos: MAP.flags[n], carrier: null as number | null, home: true }))
-    w.objective = { flags }
-    const reaches = (to: { x: number; z: number }) => {
-      for (let n = 0; n < 25 * TICK_RATE; n++) {
-        step(w, new Map([[id, bot.think(w, id)]]))
-        if (Math.hypot(p.pos.x - to.x, p.pos.z - to.z) < 3) return true
-      }
-      return false
+/** One match under the real mode rules, counting how bots behave in it. `immortal` keeps everyone alive. */
+function match(mode: ModeId, seed: number, map: MapDef, immortal = false) {
+  const w = createWorld({ mode, seed, map })
+  const bots = eight('normal').map((d, n) => ({ id: addPlayer(w, { name: `B${n}`, bot: true }), bot: createBot(seed * 100 + n, d) }))
+  const still = new Map<number, { x: number; z: number; tick: number }>()
+  const r = { w, stuck: 0, alive: 0, high: 0, drive: 0, ride: 0, inside: 0, guarded: 0, samples: 0, zoneKills: 0 }
+  for (let n = 0; n < MATCH_SECONDS * TICK_RATE && w.phase === 'playing'; n++) {
+    if (immortal) for (const p of w.players) p.hp = 100
+    for (const e of step(w, new Map(bots.map(b => [b.id, b.bot.think(w, b.id)])))) if (e.t === 'kill' && e.weapon === 'zone') r.zoneKills++
+    for (const p of w.players) {
+      const s = still.get(p.id)
+      if (!p.alive || !s || Math.hypot(p.pos.x - s.x, p.pos.z - s.z) > 1) still.set(p.id, { x: p.pos.x, z: p.pos.z, tick: w.tick })
+      else r.stuck = Math.max(r.stuck, (w.tick - s.tick) / TICK_RATE)
+      if (!p.alive) continue
+      r.alive++
+      if (p.vehicle !== null) p.seat ? r.ride++ : r.drive++
+      else if (p.pos.y > 1.8) r.high++
+      const zone = w.objective.zone
+      if (zone && Math.hypot(p.pos.x - zone.x, p.pos.z - zone.z) <= zone.radius) r.inside++
     }
-    if (!reaches(MAP.flags[2 - p.team])) continue
-    attackers++
-    flags[2 - p.team].carrier = id
-    expect(reaches(MAP.flags[p.team - 1])).toBe(true)
+    if (mode === 'ctf' && n % TICK_RATE === 0) for (const t of [1, 2]) {
+      r.samples++
+      if (w.players.some(p => p.alive && p.team === t && Math.hypot(p.pos.x - map.flags[t - 1].x, p.pos.z - map.flags[t - 1].z) < 16)) r.guarded++
+    }
   }
-  expect(attackers).toBeGreaterThanOrEqual(3)
-}, 60_000)
+  return r
+}
+
+const seeds = [1, 2, 3, 4, 5, 6]
+const percent = (n: number, of: number) => Math.round((100 * n) / of)
+
+test('both teams take and score the hill', () => {
+  const all = seeds.map(s => match('koth', s, teamArena()))
+  console.log('koth', all.map(r => r.w.teamScores.slice(1).join(':')).join(' '), 'longest still', Math.max(...all.map(r => r.stuck)).toFixed(1))
+  expect(all.filter(r => r.w.teamScores[1] > 30 && r.w.teamScores[2] > 30).length).toBeGreaterThanOrEqual(5)
+  for (const r of all) expect(r.stuck).toBeLessThan(4)
+}, 120_000)
+
+test('flags get captured while someone stays home, on a small and a large map', () => {
+  for (const k of [1, 1.7]) {
+    const map = teamArena(k), all = seeds.map(s => match('ctf', s, map))
+    const sum = (f: (r: (typeof all)[number]) => number) => all.reduce((n, r) => n + f(r), 0)
+    const alive = sum(r => r.alive)
+    console.log(`ctf x${k}`, all.map(r => r.w.teamScores.slice(1).join(':')).join(' '), `guarded ${percent(sum(r => r.guarded), sum(r => r.samples))}%`,
+      `raised ${percent(sum(r => r.high), alive)}% driving ${percent(sum(r => r.drive), alive)}% riding ${percent(sum(r => r.ride), alive)}%`,
+      'longest still', Math.max(...all.map(r => r.stuck)).toFixed(1))
+    expect(all.filter(r => r.w.teamScores[1] + r.w.teamScores[2] > 0).length).toBeGreaterThanOrEqual(4)
+    for (const r of all) {
+      expect(r.guarded / r.samples).toBeGreaterThan(0.5)
+      expect(r.stuck).toBeLessThan(4)
+    }
+    // Long trips to the far flag are what buggies are for.
+    if (k > 1) {
+      expect(sum(r => r.drive) / alive).toBeGreaterThan(0.02)
+      expect(sum(r => r.ride)).toBeGreaterThan(0)
+    }
+  }
+}, 180_000)
+
+test('bots move with the closing zone', () => {
+  const all = [1, 2, 3].map(s => match('zone', s, teamArena(), true))
+  console.log('zone inside', all.map(r => `${percent(r.inside, r.alive)}%`).join(' '), 'longest still', Math.max(...all.map(r => r.stuck)).toFixed(1))
+  for (const r of all) {
+    expect(r.inside / r.alive).toBeGreaterThan(0.95)
+    expect(r.stuck).toBeLessThan(4)
+  }
+  // And a normal match, one life each, ends by fighting rather than by the circle.
+  const fought = seeds.map(s => match('zone', s, teamArena()))
+  for (const r of fought) expect(r.w.winner).not.toBe(null)
+  expect(fought.reduce((n, r) => n + r.zoneKills, 0)).toBeLessThan(6)
+}, 120_000)
+
+test('raised places are part of the grid, above and below', () => {
+  const nav = navFor(teamArena())
+  // A ramp leads up onto the container beyond it.
+  expect(nav.reachable(nav.nodeAt(-36, -18, 3))).toBe(true)
+  expect(nav.floor[nav.nodeAt(-36, -18, 3)]).toBeCloseTo(2.6)
+  // A deck on posts with a ramp up to it: one cell, two floors.
+  const map = teamArena()
+  const deck = { min: { x: -4, y: 2.2, z: -44 }, max: { x: 4, y: 2.5, z: -36 } }
+  const two = new Nav({ ...map, boxes: [...propBoxes(prop('ramp', 0, -33)), deck] })
+  const below = two.nodeAt(0, -40, 0), above = two.nodeAt(0, -40, 2.5)
+  expect([two.floor[below], two.floor[above]]).toEqual([0, 2.5])
+  expect([two.reachable(below), two.reachable(above)]).toEqual([true, true])
+  expect(two.perches).toContain(above)
+})
+
+test('a solo player meets a mix of seven bots', () => {
+  const mix = soloDifficulties()
+  expect(mix).toHaveLength(7)
+  expect(mix.filter(d => d === 'easy').length).toBeGreaterThan(mix.filter(d => d === 'hard').length)
+})
 
 test('the grid for a full-size island builds quickly and once', () => {
   const big = arena(90)
@@ -192,5 +261,5 @@ test('the grid for a full-size island builds quickly and once', () => {
   console.log(`grid build ${ms.toFixed(0)}ms, ${nav.cells.length} cells`)
   expect(ms).toBeLessThan(150)
   expect(navFor(big)).toBe(nav)
-  expect(new Nav(MAP).reachable(nav.cell(0, 200))).toBe(false)
+  expect(new Nav(MAP).reachable(nav.nodeAt(0, 200, 0))).toBe(false)
 })

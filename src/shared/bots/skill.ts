@@ -23,6 +23,12 @@ export const SKILLS: Record<Difficulty, Skill> = {
   hard: { react: [0.2, 0.28], fov: 1.4, turn: 7, error: 0.028, wild: 1.8, settle: 0.5, pause: [0.15, 0.4] },
 }
 
+/**
+ * The seven opponents of a solo player, in the order they join. Mostly easy, so a newcomer lands mid-table.
+ * The order shares them evenly between the two teams in team modes.
+ */
+export const soloDifficulties = (): Difficulty[] => ['normal', 'hard', 'easy', 'easy', 'easy', 'normal', 'easy']
+
 export interface Persona {
   /** 0 hangs back, 1 charges. */
   nerve: number
@@ -36,8 +42,6 @@ export interface Persona {
   weave: number
   /** Chance it takes a buggy for a long trip. */
   driver: number
-  /** Stays home in capture the flag. */
-  defender: boolean
 }
 
 export function persona(random: () => number): Persona {
@@ -49,6 +53,5 @@ export function persona(random: () => number): Persona {
     jumpy: 0.05 + random() * 0.45,
     weave: 0.6 + random() * 1.1,
     driver: random() * 0.8,
-    defender: random() < 0.3,
   }
 }
