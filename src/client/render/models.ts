@@ -1,37 +1,52 @@
 // Loads public/models/<name>.glb and its .lod1 and .lod2 versions, flattened into joints with one
-// geometry each. Every geometry carries vertex colours and a "team" mask.
+// geometry each. Every geometry carries vertex colours and a mask: x marks parts in the
+// team colour, y marks parts that glow at night.
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { PROPS } from '../../shared/props.ts'
-import type { PropId, WeaponId } from '../../shared/types.ts'
-import type { Level } from './lod.ts'
-import { standIn, type StandName } from './standins.ts'
+import { CLASSES, WEAPONS } from '../../shared/constants.ts'
+import type { ClassId, MapDef, WeaponId } from '../../shared/types.ts'
+import { standIn, type ModelName } from './standins.ts'
 
 export interface Joint { name: string; parent: string; pivot: THREE.Vector3; geo: THREE.BufferGeometry | null }
 /** Joints in parent-before-child order. The root joint is named ''. */
 export type Model = Joint[]
-/** Models light enough to have no distant versions. */
-const SINGLE = new Set(['health', 'flag'])
-/** Full, lod1 and lod2 of every model. */
-export type Models = Record<StandName, [Model, Model, Model]>
+/** Full, lod1 and lod2 of one model. */
+export type Lods = [Model, Model, Model]
+export type Models = Record<ModelName, Lods>
 
-/** Which named nodes matter per model, as [name, parent], parents first. */
-const RIGS: Partial<Record<StandName, [string, string][]>> = {
-  soldier: [['body', ''], ['head', 'body'], ['arm_l', 'body'], ['arm_r', 'body'], ['hand', 'arm_r'], ['leg_l', ''], ['leg_r', '']],
-  buggy: [['chassis', ''], ['wheel_fl', ''], ['wheel_fr', ''], ['wheel_rl', ''], ['wheel_rr', ''], ['seat_0', ''], ['seat_1', '']],
-  rifle: [['muzzle', '']], shotgun: [['muzzle', '']], sniper: [['muzzle', '']], rocket: [['muzzle', '']],
+export const CLASS_IDS = Object.keys(CLASSES) as ClassId[]
+export const GUNS = Object.keys(WEAPONS) as WeaponId[]
+/** Models light enough to have no distant versions. */
+const SINGLE = new Set<ModelName>(['health', 'flag', 'heal_ring'])
+/** What to draw while a model has no file yet. */
+const ALIAS: Partial<Record<ModelName, ModelName>> = {
+  ...Object.fromEntries(CLASS_IDS.map((c) => [`soldier_${c}`, 'soldier'])),
+  smg: 'rifle', lmg: 'rifle', burst: 'rifle', pistol: 'rifle', duck: 'rocket', blower: 'shotgun',
 }
+
+const BODY: [string, string][] = [['body', ''], ['head', 'body'], ['arm_l', 'body'], ['arm_r', 'body'], ['hand', 'arm_r'], ['leg_l', ''], ['leg_r', '']]
+const WHEELS: [string, string][] = [['wheel_fl', ''], ['wheel_fr', ''], ['wheel_rl', ''], ['wheel_rr', '']]
+/** Which named nodes matter, as [name, parent], parents first. */
+const rigOf = (name: ModelName): [string, string][] =>
+  name.startsWith('soldier') ? BODY
+    : name === 'buggy' ? [['chassis', ''], ...WHEELS, ['seat_0', ''], ['seat_1', '']]
+    : name === 'turret' ? [['head', ''], ['muzzle', 'head']]
+    : name === 'vent' ? [['blades', '']]
+    : (GUNS as string[]).includes(name) ? [['muzzle', '']] : []
 /** A detail file that lacks one of these cannot be posed, so it is not used. */
-const NEEDS: Partial<Record<StandName, string[]>> = {
-  soldier: ['body', 'head', 'arm_l', 'arm_r', 'leg_l', 'leg_r'],
-  buggy: ['chassis', 'wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr'],
-}
+const needsOf = (name: ModelName): string[] =>
+  name.startsWith('soldier') ? ['body', 'head', 'arm_l', 'arm_r', 'leg_l', 'leg_r'] : name === 'buggy' ? ['chassis', ...WHEELS.map((w) => w[0])] : name === 'turret' ? ['head'] : []
+
+/** Lamp and signal glass in models made before there was a "glow" material. */
+const GLOWING = [0xf4cf96, 0xe2583c, 0xff9a5c, 0xe8a25c, 0xf0b872].map((c) => new THREE.Color(c))
+const isGlowing = (r: number, g: number, b: number) => GLOWING.some((c) => Math.abs(c.r - r) + Math.abs(c.g - g) + Math.abs(c.b - b) < 0.02)
 
 /** Geometry relative to its joint, with the material colour moved into vertex colours. */
 function bake(mesh: THREE.Mesh, mat: THREE.Material, start: number, count: number, pivot: THREE.Vector3): THREE.BufferGeometry {
   const src = mesh.geometry
   const team = mat.name === 'team' ? 1 : 0
+  const glow = mat.name.startsWith('glow')
   const tint = (!team && (mat as THREE.MeshStandardMaterial).color) || new THREE.Color(1, 1, 1)
   const index: ArrayLike<number> = src.index ? src.index.array : [...Array(src.attributes.position.count).keys()]
   const end = Math.min(index.length, start + count)
@@ -49,8 +64,9 @@ function bake(mesh: THREE.Mesh, mat: THREE.Material, start: number, count: numbe
       pos.push(v.x, v.y, v.z)
       v.fromBufferAttribute(N, s).applyMatrix3(nm).normalize()
       nor.push(v.x, v.y, v.z)
-      col.push(tint.r * (C ? C.getX(s) : 1), tint.g * (C ? C.getY(s) : 1), tint.b * (C ? C.getZ(s) : 1))
-      mask.push(team)
+      const r = tint.r * (C ? C.getX(s) : 1), g = tint.g * (C ? C.getY(s) : 1), b = tint.b * (C ? C.getZ(s) : 1)
+      col.push(r, g, b)
+      mask.push(team, glow || (!team && isGlowing(r, g, b)) ? 1 : 0)
     }
     idx.push(d)
   }
@@ -58,7 +74,7 @@ function bake(mesh: THREE.Mesh, mat: THREE.Material, start: number, count: numbe
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3))
   geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
-  geo.setAttribute('team', new THREE.Float32BufferAttribute(mask, 1))
+  geo.setAttribute('mask', new THREE.Uint8BufferAttribute(mask, 2))
   geo.setIndex(idx)
   return geo
 }
@@ -87,11 +103,6 @@ function fromScene(scene: THREE.Object3D, rig: [string, string][]): Model {
   return joints
 }
 
-/** Guns without a model of their own borrow one. */
-export const GUN_MODEL: Record<WeaponId, StandName> = {
-  rifle: 'rifle', smg: 'rifle', lmg: 'rifle', burst: 'rifle', pistol: 'rifle', shotgun: 'shotgun', sniper: 'sniper', rocket: 'rocket', duck: 'rocket', blower: 'shotgun',
-}
-
 const loader = new GLTFLoader()
 
 async function fetchModel(file: string, rig: [string, string][]): Promise<Model | null> {
@@ -106,52 +117,81 @@ async function fetchModel(file: string, rig: [string, string][]): Promise<Model 
   }
 }
 
-const fetchFull = async (name: StandName) => (await fetchModel(name, RIGS[name] ?? [])) ?? fromScene(standIn(name), RIGS[name] ?? [])
+/** Every model a map needs: its own props, plus what players carry and drive everywhere. */
+export function modelsFor(map: MapDef): ModelName[] {
+  return [...new Set<ModelName>([
+    ...map.props.map((p) => p.model), ...CLASS_IDS.map((c) => `soldier_${c}` as const), ...GUNS,
+    'buggy', 'rocket_shell', 'duck_shell', 'party_bomb', 'turret', 'shield', 'heal_ring', 'hook', 'zip_handle', 'health', 'flag',
+    ...(map.pads.length ? ['pad' as const] : []), ...(map.vents.length ? ['vent' as const] : []), ...(map.ziplines.length ? ['zip_post' as const] : []),
+  ])]
+}
 
-export const MODEL_NAMES: StandName[] = [
-  ...(Object.keys(PROPS) as PropId[]), 'soldier', 'buggy', 'rifle', 'shotgun', 'sniper', 'rocket', 'rocket_shell', 'health', 'flag',
-]
+/** Loaded models, kept while the map in play needs them. */
+export class Library {
+  private light = new Map<ModelName, Promise<{ lods: Lods; whole: boolean }>>()
+  private whole = new Map<ModelName, Promise<Model>>()
 
-/**
- * The light detail levels first, so there is something to show quickly. Until the full
- * models arrive through `full`, lod1 stands in for them.
- */
-export async function loadModels(progress: (done: number) => void = () => {}): Promise<{ models: Models; full: () => Promise<Models> }> {
-  let done = 0
-  const loaded = new Set<StandName>()
-  const all = await Promise.all(MODEL_NAMES.map(async (name): Promise<[Model, Model, Model]> => {
-    const rig = RIGS[name] ?? []
-    const usable = (m: Model | null) => (m && (NEEDS[name] ?? []).every((n) => joint(m, n).geo) ? m : null)
-    let [lod1, lod2] = SINGLE.has(name) ? [] : (await Promise.all([fetchModel(`${name}.lod1`, rig), fetchModel(`${name}.lod2`, rig)])).map(usable)
-    let base = lod1
-    if (!lod1 || !lod2) {
-      // No light version on disk: the full model has to do.
-      base = await fetchFull(name)
-      lod1 ??= base
-      lod2 ??= lod1
-      loaded.add(name)
+  private full(name: ModelName): Promise<Model> {
+    let p = this.whole.get(name)
+    if (!p) this.whole.set(name, p = (async () => {
+      const alias = ALIAS[name]
+      return (await fetchModel(name, rigOf(name))) ?? (alias ? this.full(alias) : fromScene(standIn(name), rigOf(name)))
+    })())
+    return p
+  }
+
+  /** The light detail levels, or the full model where there are none. */
+  private first(name: ModelName): Promise<{ lods: Lods; whole: boolean }> {
+    let p = this.light.get(name)
+    if (!p) this.light.set(name, p = (async () => {
+      const usable = (m: Model | null) => (m && needsOf(name).every((n) => joint(m, n).geo) ? m : null)
+      const [lod1, lod2] = SINGLE.has(name) ? [null, null] : (await Promise.all([fetchModel(`${name}.lod1`, rigOf(name)), fetchModel(`${name}.lod2`, rigOf(name))])).map(usable)
+      if (lod1 && lod2) return { lods: [lod1, lod1, lod2] as Lods, whole: false }
+      const base = await this.full(name), alias = ALIAS[name]
+      if (alias && base === await this.full(alias)) {
+        const { lods } = await this.first(alias)
+        return { lods: [base, lods[1], lods[2]] as Lods, whole: true }
+      }
+      return { lods: [base, lod1 ?? base, lod2 ?? lod1 ?? base] as Lods, whole: true }
+    })())
+    return p
+  }
+
+  /**
+   * The light detail levels first, so there is something to show quickly. Until the full
+   * models arrive through `full`, lod1 stands in for them. Models not in the list are forgotten.
+   */
+  async load(names: ModelName[], progress: (done: number) => void): Promise<{ models: Models; full: () => Promise<Models> }> {
+    const keep = new Set<ModelName>([...names, ...names.flatMap((n) => ALIAS[n] ?? [])])
+    for (const m of [this.light, this.whole]) for (const n of m.keys()) if (!keep.has(n)) m.delete(n)
+    let done = 0
+    const all = await Promise.all(names.map(async (n) => {
+      const got = await this.first(n)
+      progress(++done / names.length)
+      return got
+    }))
+    return {
+      models: Object.fromEntries(names.map((n, i) => [n, all[i].lods])) as Models,
+      full: async () => Object.fromEntries(await Promise.all(names.map(async (n, i) => {
+        const { lods, whole } = all[i]
+        return [n, whole ? lods : [await this.full(n), lods[1], lods[2]]]
+      }))) as Models,
     }
-    progress(++done / MODEL_NAMES.length)
-    return [base!, lod1, lod2]
-  }))
-  const models = Object.fromEntries(MODEL_NAMES.map((n, i) => [n, all[i]])) as Models
-  return {
-    models,
-    full: async () => {
-      const out = { ...models }
-      await Promise.all(MODEL_NAMES.filter((n) => !loaded.has(n)).map(async (n) => { out[n] = [await fetchFull(n), models[n][1], models[n][2]] }))
-      return out
-    },
   }
 }
 
 export const joint = (m: Model, name: string): Joint => m.find((j) => j.name === name)!
 
-/** The whole model, or the named joints of it, as one rest-pose geometry. */
-export function flat(model: Model, keep: (name: string) => boolean = () => true): THREE.BufferGeometry | null {
-  let out: THREE.BufferGeometry | null = null
-  for (const j of model) if (j.geo && keep(j.name)) out = join(out, j.geo.clone().translate(j.pivot.x, j.pivot.y, j.pivot.z))
+const flats = new WeakMap<Model, Map<string, THREE.BufferGeometry | null>>()
+/** The whole model, or the joints that pass, as one rest-pose geometry. `key` names the choice. */
+export function flat(model: Model, key = '', keep: (name: string) => boolean = () => true): THREE.BufferGeometry | null {
+  let made = flats.get(model)
+  if (!made) flats.set(model, (made = new Map()))
+  let out = made.get(key)
+  if (out === undefined) {
+    out = null
+    for (const j of model) if (j.geo && keep(j.name)) out = join(out, j.geo.clone().translate(j.pivot.x, j.pivot.y, j.pivot.z))
+    made.set(key, out)
+  }
   return out
 }
-
-export type { Level }
