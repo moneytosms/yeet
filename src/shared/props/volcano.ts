@@ -33,8 +33,8 @@ export const VOLCANO_PROPS = {
   ruin_arch: { size: [7, 5.6, 1.8], stand: true, solid: [[-2.6, 0, 0, 1.8, 4, 1.6], [2.6, 0, 0, 1.8, 4, 1.6], [0, 4, 0, 7, 1.4, 1.6]] },
   pillar: { size: [1.6, 4.4, 1.6], stand: false, solid: [[0, 0, 0, 1.1, 4.2, 1.1]] },
   // Three tiers, a stair up each end along X, and a passage straight through along Z.
-  temple: { size: [22, 8.8, 14], stand: true, solid: [
-    [-4.25, 0, 0, 5.5, 3.6, 14], [4.25, 0, 0, 5.5, 3.6, 14], [0, 2.9, 0, 3, 0.7, 14], [0, 3.6, 0, 9.6, 2, 9.6], [0, 5.6, 0, 6, 2, 6],
+  temple: { size: [22, 8.2, 12], stand: true, solid: [
+    [-4.25, 0, 0, 5.5, 3.6, 12], [4.25, 0, 0, 5.5, 3.6, 12], [0, 2.9, 0, 3, 0.7, 12], [0, 3.6, 0, 9.6, 2, 8.6], [0, 5.6, 0, 6, 2, 5.6],
     ...Array.from({ length: 14 }, (_, n) => [-1, 1].map((s): [number, number, number, number, number, number] => [s * (10.72 - n * 0.56), 0, 0, 0.56, (n + 1) * 0.52, 3])).flat(),
   ] },
   idol: { size: [4, 6, 4], stand: true, solid: [[0, 0, 0, 3.8, 5.9, 3.6]] },

@@ -19,7 +19,7 @@ const look: MapLook = {
 
 const PLACES: [string, number, number, number, number?][] = [
   ['Ashby-under-Lava', 134, 0, 24], ['Lower Grumbleton', -134, 0, 24], ['The Simmering Arms', 0, 131, 22], ['Plan B Beach', 0, -131, 24],
-  ['Temple of the Loud God', 0, -92, 18, 17], ['No Refunds Cable Car', 0, 67, 15, 32], ['Institute of Poking It', 0, 0, 14, 27], ['The Big Hot Tub', 24, -14, 20, 8],
+  ['Temple of the Loud God', 0, -89, 18, 17], ['No Refunds Cable Car', 0, 67, 15, 32], ['Institute of Poking It', 0, 0, 14, 27], ['The Big Hot Tub', 24, -14, 20, 8],
   ['Heartburn Passage', 96, -1.6, 14, 5], ['The Digestive Tract', -96, 1.6, 14, 5], ['Bald Spot Rim', ...polar(17, 47), 14, 46], ['The Long Regret', ...polar(55, 90), 12],
   ['Duck of Destiny', 65, -7, 8, 6], ['Staff Sauna', -68, 6.6, 8, 6],
 ]

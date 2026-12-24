@@ -6,7 +6,8 @@ import type { Box, MapDef, Vec3 } from '../../types.ts'
 const HALF = 176, SIZE = HALF * 2 + 1, EPS = 1e-3
 /** A little under the real jump height, so every route has slack. */
 const JUMP = 1.42
-const DROP = 6
+/** Falling never hurts. */
+const DROP = 60
 
 const cell = (x: number, z: number) => Math.abs(x) > HALF || Math.abs(z) > HALF ? -1 : (Math.round(z) + HALF) * SIZE + Math.round(x) + HALF
 const over = (b: Box, x: number, z: number) => x + PLAYER.radius > b.min.x + EPS && x - PLAYER.radius < b.max.x - EPS && z + PLAYER.radius > b.min.z + EPS && z - PLAYER.radius < b.max.z - EPS
@@ -59,6 +60,15 @@ export class Walk {
       for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
         if (!i && !j) continue
         const { x, y, z } = n.pos
+        // A running jump over a gap: up to 4 m, landing no more than a step higher or lower.
+        if (!this.floors(x + i, z + j).some(h => Math.abs(h - y) < 1)) for (let k = 2; k * Math.hypot(i, j) <= 4.3; k++) {
+          const to = this.floors(x + i * k, z + j * k).find(h => Math.abs(h - y) <= PLAYER.step)
+          if (to === undefined) continue
+          const over = Math.max(y, to)
+          if (Array.from({ length: k * 2 + 1 }, (_, n) => n / 2).every(t => !this.inside(x + i * t, over + (t && t < k ? 0.9 : 0.05), z + j * t)))
+            add({ pos: { x: x + i * k, y: to, z: z + j * k }, cost: n.cost + k * Math.hypot(i, j) + 3, from: n })
+          break
+        }
         for (const to of this.floors(x + i, z + j)) {
           const rise = back ? y - to : to - y, jump = rise > PLAYER.step
           if (rise > JUMP || rise < -DROP) continue

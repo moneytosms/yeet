@@ -100,7 +100,7 @@ export function layOut(): { props: Prop[]; boxes: Box[] } {
   add('lab', 0, deck + 0.6, 0)
   add('mast', -4.7, deck + 0.6, 4.2)
   for (const x of [-4.6, 4.6]) for (const z of [-4.6, 4.6]) add('trestle', x, deck - 22, z)
-  for (const [x, z, down] of [[0.4, 10, 0.02], [-0.7, 18, 0.12], [0.5, 25.6, 0.03], [0, 31.4, 0]] as const) bothAt('catwalk', x, 26.7 - down, z)
+  for (const [x, z, down] of [[0.4, 10, 0.02], [-0.7, 18, 0.12], [0.5, 25.6, 0.03], [0, 31.4, 0]] as const) bothAt('catwalk', x, 26.76 - down, z)
   for (const [x, z] of [[-0.2, 14], [0, 22.4]] as const) bothAt('trestle', x, 26.6 - 22, z)
   add('crate', 4.6, deck + 0.6, -4.4); add('barrel', 3.4, deck + 0.6, -4.8); add('crate', -4.6, deck + 0.6, -4.4)
 
@@ -108,6 +108,12 @@ export function layOut(): { props: Prop[]; boxes: Box[] } {
   ring(both, [['ember_rock', 40, 28.4], ['basalt_a', 60, 28.2], ['ember_rock', 80, 27.8, 1], ['basalt_a', 104, 28.4, 1], ['ember_rock', 126, 29, 1], ['basalt_b', 146, 29.5], ['basalt_a', 160, 31, 2], ['ember_rock', 178, 29.5], ['warning', 24, 27.2, 0]])
   // Low stones along the outer edge of the winding ledge.
   for (const u of [34, 47, 60, 73, 108, 120, 132, 144, 156]) { const [x, z] = polar(u, ledgeAt(u).r - 1.2); bothAt(u % 2 ? 'barrel' : 'crate', x, ledgeAt(u).y - 0.35, z) }
+
+  // And along the ramps, on the side of the wall.
+  for (const p of RAMPS) for (let n = 0, t = 0.12; t < 1; t += 9 / (Math.abs(p.to - p.from) * p.r * Math.PI / 180), n++) {
+    const u = p.from + (p.to - p.from) * t, [x, z] = polar(u, p.r - p.wide + 0.1)
+    bothAt((['crate', 'barrel', 'crate'] as const)[n % 3], x, p.low + (p.high - p.low) * t - 0.25, z)
+  }
 
   // ---- Rim ----------------------------------------------------------------------------------------------------
   ring(both, [
@@ -122,19 +128,19 @@ export function layOut(): { props: Prop[]; boxes: Box[] } {
   group(put, 0, 67, [['gondola', -4, -1.5], ['basalt_a', 9.6, 0.4], ['crate', 4.6, 2.6], ['crate', 4.6, 2.6, 0, 1.4], ['barrel', 3.2, 3], ['torch', -8, 5], ['torch', 8, 5.2], ['sandbags', -9.5, 1, 1]])
   group(put, 0, -67.5, [['ruin_arch', -7, 0, 1], ['ruin_arch', 7, 0, 1], ['idol', 0, 2.6, 2], ['ruin_wall', -2.5, -4.4], ['ruin_wall', 4, -4.6, 2], ['basalt_a', 11.5, 1], ['pillar', -11, -3], ['pillar', -11, 3], ['torch', 3, 1], ['torch', -3, 1]])
   ring(both, [
-    ['ember_rock', 14, 66], ['basalt_a', 24, 70], ['ember_rock', 32, 63.5, 1], ['basalt_b', 42, 69], ['ember_rock', 66, 65], ['basalt_a', 72, 71, 1],
+    ['ember_rock', 14, 66], ['basalt_a', 24, 70], ['ember_rock', 32, 63.5, 1], ['basalt_b', 42, 69], ['basalt_a', 63, 69, 1],
     ['ember_rock', 109, 65], ['basalt_b', 119, 70], ['basalt_a', 136, 68.5, 2], ['ember_rock', 146, 71, 1], ['ember_rock', 157, 66], ['basalt_b', 163, 71],
   ])
 
   // ---- Middle terrace -----------------------------------------------------------------------------------------
-  put('temple', 0, -92, 0)
-  group(put, 0, -92, [['idol', -13.5, 4, 0], ['idol', 13.5, 4, 0], ['ruin_wall', -15, -5, 0], ['ruin_wall', 15, -6, 2], ['pillar', -4, 9.2], ['pillar', 4, 9.2], ['torch', -3.4, -8.6], ['torch', 3.4, -8.6], ['crate', 12.5, -1.4], ['ruin_wall', 19, 1, 1]])
+  put('temple', 0, -89, 0)
+  group(put, 0, -89, [['idol', -13.6, 3, 0], ['idol', 13.6, 3, 0], ['ruin_wall', -16.6, -2, 1], ['ruin_wall', 17, -1.6, 3], ['pillar', -11.6, -4.6], ['pillar', 11.6, -4.6], ['crate', 9.6, -4.4]])
   // Upstairs pools with a view, for guests who paid extra.
-  group(put, 0, 91, [['tub', -9, -3], ['tub', -4.6, 0.6], ['tub', 0.6, -3.4], ['tub', 9, -1.6], ['parasol', -6.6, -4.4], ['parasol', 4, -2], ['sunbed', -2.2, -5], ['sunbed', 6.2, -4.6], ['sunbed', 3, 1.4], ['hut', 15, -1, 3], ['basalt_a', -14, 0], ['warning', 2, 9.6], ['torch', -12, 4], ['torch', 11.6, 3.4]])
+  group(put, 0, 91, [['tub', -9, -3], ['tub', -4.6, 0.6], ['tub', 0.6, -3.4], ['tub', 7.4, -0.4], ['parasol', -6.6, -4.4], ['parasol', 4, -2], ['sunbed', -2.2, -5], ['sunbed', 7.6, -4.6], ['sunbed', 3, 1.4], ['hut', 15, -1, 3], ['basalt_a', -14, -2.6], ['torch', -12, 1.4], ['torch', 10.6, 2.6]])
   ring(both, [
-    ['ruin_arch', 24, 91, 2], ['ruin_wall', 32, 100, 1], ['ruin_wall', 37, 89], ['pillar', 41, 88], ['pillar', 43, 92], ['idol', 48, 87.5, 1],
-    ['ruin_wall', 63, 90, 1], ['basalt_a', 68, 101], ['ruin_arch', 111, 97, 1], ['ruin_wall', 117, 89], ['pillar', 122, 101], ['ruin_wall', 128, 100, 1],
-    ['ruin_wall', 151, 100], ['idol', 156, 88, 3], ['ruin_arch', 163, 97, 0], ['ember_rock', 170, 90],
+    ['ruin_arch', 24, 91, 2], ['ruin_wall', 32, 90, 1], ['ruin_wall', 37, 89], ['pillar', 41, 88], ['pillar', 43, 92], ['idol', 48, 87.5, 1],
+    ['ruin_wall', 63, 90, 1], ['basalt_a', 68, 90], ['ruin_arch', 111, 89, 1], ['ruin_wall', 117, 89], ['pillar', 122, 90], ['ruin_wall', 129, 90, 1],
+    ['ruin_wall', 152, 91], ['idol', 156, 88, 3], ['ruin_arch', 164, 90, 0], ['ember_rock', 170, 90],
   ])
 
   // ---- Villages -----------------------------------------------------------------------------------------------

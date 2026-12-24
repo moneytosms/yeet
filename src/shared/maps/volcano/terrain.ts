@@ -67,7 +67,7 @@ function outside(deg: number, u: number, r: number): number {
   // Straight walls at the tunnel mouths, ragged ones elsewhere.
   const free = ease((Math.min(u, 180 - u) - 12) / 14)
   const low = 110 + free * (3 * Math.sin(a * 6) + 1.6 * Math.sin(a * 14 + 1) - 1 + 1.6 * Math.sin(a * 3))
-  const mid = 83 + free * (1.5 * Math.sin(a * 8 + 2) + 1.2 * Math.sin(a * 18))
+  const mid = 83 - 2.5 * mound(Math.abs(u - 90), 8, 8) + free * (1.5 * Math.sin(a * 8 + 2) + 1.2 * Math.sin(a * 18))
   const up = 60 + free * (1.2 * Math.sin(a * 10 + 1) + 0.8 * Math.sin(a * 22))
   const roll = free * (0.35 * Math.sin(a * 9 + r * 0.13) + 0.2 * Math.sin(a * 31 - r * 0.3))
   const crag = free * Math.max(0, Math.sin(a * 6 + 0.4)) * mound(Math.abs(r - 48.5), 1, 3) * 1.1 + horn(u, r)
