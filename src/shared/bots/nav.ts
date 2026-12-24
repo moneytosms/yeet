@@ -3,6 +3,7 @@
 // hopping; everything else (gap jumps, long drops, ziplines, pads, vents, grapple shots) is a "special" link. Nodes are
 // grouped into small regions, so a long trip is planned over a few hundred regions and only the next stretch in detail.
 import { HOOK, PLAYER, ZIP } from '../constants.ts'
+import { rayWorld } from '../space.ts'
 import type { Box, MapDef, Vec3 } from '../types.ts'
 
 /** Highest ledge a jump gets onto. */
@@ -14,8 +15,6 @@ const DEEP = 0.95
 const STEEP = 1.12
 /** Side of a region tile, in cells. */
 const TILE = 12
-/** Side of a cell of the grid used for sight lines. */
-const COARSE = 4
 /** Neighbour directions. The opposite of d is 7 - d. */
 const DI = [-1, 0, 1, -1, 1, -1, 0, 1], DJ = [-1, -1, -1, 0, 0, 1, 1, 1]
 const SHIFT: [number, number][] = [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3], [3, 3], [-3, 3], [3, -3], [-3, -3]]
@@ -34,14 +33,14 @@ export interface Special {
 }
 interface Pass { to: number; cost: number; special: number; wide: boolean }
 
-/** Boxes by grid cell, as one flat list. */
+/** Boxes near each grid cell, as one flat list. */
 class Buckets {
   readonly first: Int32Array
   readonly list: Int32Array
-  constructor(boxes: Box[], readonly n: number, readonly half: number, readonly cell: number, grow: number) {
+  constructor(boxes: Box[], n: number, half: number, grow: number) {
     const each = (fn: (c: number, b: number) => void) => boxes.forEach((b, k) => {
-      const i0 = Math.max(0, Math.floor((b.min.x - grow + half) / cell)), i1 = Math.min(n - 1, Math.floor((b.max.x + grow + half) / cell))
-      const j0 = Math.max(0, Math.floor((b.min.z - grow + half) / cell)), j1 = Math.min(n - 1, Math.floor((b.max.z + grow + half) / cell))
+      const i0 = Math.max(0, Math.floor((b.min.x - grow + half))), i1 = Math.min(n - 1, Math.floor((b.max.x + grow + half)))
+      const j0 = Math.max(0, Math.floor((b.min.z - grow + half))), j1 = Math.min(n - 1, Math.floor((b.max.z + grow + half)))
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) fn(j * n + i, k)
     })
     const first = (this.first = new Int32Array(n * n + 1))
@@ -57,9 +56,9 @@ export class Nav {
   /** Cells along one side. */
   readonly n: number
   private readonly half: number
+  /** Land height in the middle of each cell. */
   private readonly land: Float32Array
   private readonly near: Buckets
-  private readonly far: Buckets
   /** Box corners, six numbers each. */
   private readonly box: Float32Array
   /** Nodes of column c are first[c] up to first[c + 1], lowest first. */
@@ -87,8 +86,7 @@ export class Nav {
 
   constructor(readonly map: MapDef) {
     const half = (this.half = Math.ceil(map.radius + 4)), n = (this.n = half * 2)
-    this.near = new Buckets(map.boxes, n, half, 1, 0.75)
-    this.far = new Buckets(map.boxes, Math.ceil(n / COARSE), half, COARSE, 0.01)
+    this.near = new Buckets(map.boxes, n, half, 0.75)
     this.box = new Float32Array(map.boxes.length * 6)
     map.boxes.forEach((b, k) => this.box.set([b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z], k * 6))
     this.land = new Float32Array(n * n)
@@ -132,42 +130,6 @@ export class Nav {
   }
   /** Deadly or deep. */
   bad(x: number, z: number, y: number) { return this.map.waterY - y > DEEP || this.burns(x, z, y) }
-
-  /** Distance along a ray to the first solid thing, or `max`. */
-  ray(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number): number {
-    const { half, box: b } = this, { first, list, n } = this.far
-    let best = max
-    // Boxes, cell by cell along the ray.
-    let i = Math.floor((ox + half) / COARSE), j = Math.floor((oz + half) / COARSE)
-    const si = dx > 0 ? 1 : -1, sj = dz > 0 ? 1 : -1
-    const ti = Math.abs(dx) < 1e-9 ? Infinity : COARSE / Math.abs(dx), tj = Math.abs(dz) < 1e-9 ? Infinity : COARSE / Math.abs(dz)
-    let ni = ti === Infinity ? Infinity : ((i + (dx > 0 ? 1 : 0)) * COARSE - half - ox) / dx, nj = tj === Infinity ? Infinity : ((j + (dz > 0 ? 1 : 0)) * COARSE - half - oz) / dz
-    const ix = 1 / (dx || 1e-12), iy = 1 / (dy || 1e-12), iz = 1 / (dz || 1e-12)
-    for (let t = 0; t < best;) {
-      if (i >= 0 && j >= 0 && i < n && j < n) for (let k = first[j * n + i], e = first[j * n + i + 1]; k < e; k++) {
-        const o = list[k] * 6
-        const x0 = (b[o] - ox) * ix, x1 = (b[o + 3] - ox) * ix, y0 = (b[o + 1] - oy) * iy, y1 = (b[o + 4] - oy) * iy, z0 = (b[o + 2] - oz) * iz, z1 = (b[o + 5] - oz) * iz
-        const lo = Math.max(0, x0 < x1 ? x0 : x1, y0 < y1 ? y0 : y1, z0 < z1 ? z0 : z1), hi = Math.min(x0 < x1 ? x1 : x0, y0 < y1 ? y1 : y0, z0 < z1 ? z1 : z0)
-        if (lo <= hi && lo < best) best = lo
-      }
-      if (ni < nj) { t = ni; ni += ti; i += si } else { t = nj; nj += tj; j += sj }
-    }
-    // Land, with longer strides high above it.
-    let t = 0, gap = oy - this.ground(ox, oz)
-    if (gap < 0) return 0
-    while (t < best) {
-      t = Math.min(best, t + Math.min(8, Math.max(0.7, gap * 0.5)))
-      gap = oy + dy * t - this.ground(ox + dx * t, oz + dz * t)
-      if (gap < -0.05) return t
-      if (t >= best) break
-    }
-    return best
-  }
-  /** Nothing solid between two points. */
-  sees(a: Vec3, b: Vec3): boolean {
-    const x = b.x - a.x, y = b.y - a.y, z = b.z - a.z, len = Math.hypot(x, y, z)
-    return len < 0.01 || this.ray(a.x, a.y, a.z, x / len, y / len, z / len, len) >= len - 0.01
-  }
 
   // ---- building ----
 
@@ -427,7 +389,7 @@ export class Nav {
             tries++
             const x = this.x(b), y = floor[b] + PLAYER.eye, z = this.z(b)
             const dx = lip.x - x, dy = lip.y - y, dz = lip.z - z, len = Math.hypot(dx, dy, dz)
-            if (Math.abs(this.ray(x, y, z, dx / len, dy / len, dz / len, len + 2) - len) > 0.5) continue
+            if (Math.abs(rayWorld(this.map, { x, y, z }, { x: dx / len, y: dy / len, z: dz / len }, len + 2) - len) > 0.5) continue
             pairs.set(key, had + 1)
             this.special('hook', b, a, len / HOOK.speed * 8 + 8, lip)
           }
@@ -597,7 +559,7 @@ export class Nav {
   /** Bytes held, roughly. */
   get bytes() {
     const own = Object.values(this).reduce((n, v) => n + (ArrayBuffer.isView(v) ? v.byteLength : 0), 0)
-    const lists = [this.near, this.far].reduce((n, b) => n + b.first.byteLength + b.list.byteLength, 0)
+    const lists = this.near.first.byteLength + this.near.list.byteLength
     return own + lists + this.specials.length * 100 + this.mid.length * 90 + this.out.reduce((n, l) => n + 24 + l.length * 48, 0) + (this.cells.length + this.perches.length) * 8
   }
 }
