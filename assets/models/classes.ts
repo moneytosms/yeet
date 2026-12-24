@@ -371,7 +371,7 @@ const medic: Figure = {
     // Long coat, open at the front over scrubs
     v.box(0, 0, 1, 12, 13, 6, p.team).box(1, 0, 0, 10, 12, 1, p.team).box(1, 0, 7, 10, 12, 1, p.team)
     v.box(4, 0, 0, 4, 12, 1, p.scrubs).box(3, 8, -1, 1, 5, 1, p.linen).box(8, 8, -1, 1, 5, 1, p.linen).box(4, 6, -1, 1, 2, 1, p.linen).box(7, 6, -1, 1, 2, 1, p.linen)
-    v.box(-1, -5, 1, 2, 7, 6, p.team).box(11, -5, 1, 2, 7, 6, p.team).box(1, -5, 7, 10, 7, 1, p.team).box(-1, -5, 7, 14, 1, 1, p.teamShade)
+    v.box(-1, -5, 0, 2, 7, 7, p.team).box(11, -5, 0, 2, 7, 7, p.team).box(1, -5, 7, 10, 7, 1, p.team).box(-1, -5, 7, 14, 1, 1, p.teamShade)
     // Stethoscope
     v.box(4, 8, -1, 1, 4, 1, p.rubber).box(7, 9, -1, 1, 3, 1, p.rubber).box(4, 7, -1, 1, 1, 1, p.chrome).box(3, 5, -1, 2, 2, 1, p.chrome).box(9, 4, -1, 2, 3, 1, p.linen).box(9, 6, -1, 1, 2, 1, p.redPaint)
     // The bag. It was issued to a horse
