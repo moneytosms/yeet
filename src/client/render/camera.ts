@@ -1,6 +1,7 @@
 // Third-person, first-person, top-down and driving views, with a short blend between them.
 import * as THREE from 'three'
 import { rayWorld, direction } from '../input/logic.ts'
+import { PLAYER } from '../../shared/constants.ts'
 import type { MapDef, Player, Snapshot, Vec3 } from '../../shared/types.ts'
 import type { CameraState } from './api.ts'
 
@@ -24,6 +25,10 @@ export class CameraRig {
   readonly focus = new THREE.Vector3()
   recoil = 0
   shake = 0
+  /** Turns off shake, kick and the widening of the view at speed. */
+  reduceMotion = false
+  private landed = { depth: 0, time: 0 }
+  private falling = 0
   private key = ''
   private blend = 1
   private fromPos = new THREE.Vector3()
@@ -52,6 +57,11 @@ export class CameraRig {
     return t / len
   }
 
+  /** The ground, or the water lying over it. */
+  private surface(x: number, z: number): number {
+    return Math.max(this.map.heightAt(x, z), this.map.waterY)
+  }
+
   /** High above the island, slowly circling. */
   overview(angle: number) {
     const c = this.camera, r = this.map.radius
@@ -66,7 +76,9 @@ export class CameraRig {
 
   update(view: Snapshot, self: Player, cam: CameraState, dt: number, killer?: Player) {
     const car = self.vehicle === null ? undefined : view.vehicles.find((v) => v.id === self.vehicle)
-    const key = self.alive ? cam.mode + (car ? 'car' : '') : 'dead'
+    // A killer who has left, or is down themselves, is nobody to watch.
+    const at = killer?.alive ? killer.pos : undefined
+    const key = self.alive ? cam.mode + (car ? 'car' : '') : at ? 'dead' : 'dead alone'
     const c = this.camera
     if (key !== this.key) {
       if (this.key) { this.fromPos.copy(c.position); this.fromQuat.copy(c.quaternion); this.fromFov = c.fov; this.blend = 0 }
@@ -79,21 +91,22 @@ export class CameraRig {
     const scoped = cam.aiming && self.weapon === 'sniper'
     const pos = new THREE.Vector3(), quat = new THREE.Quaternion()
     let fov = 65
-    const look = () => quat.setFromEuler(new THREE.Euler(cam.pitch + this.recoil, cam.yaw, 0, 'YXZ'))
+    const look = () => quat.setFromEuler(new THREE.Euler(cam.pitch + (this.reduceMotion ? 0 : this.recoil), cam.yaw, 0, 'YXZ'))
     this.focus.set(feet.x, feet.y, feet.z)
     /** The camera must be able to see this point: walls pull it in towards it. */
     let anchor: Vec3 | null = null
 
     if (!self.alive) {
       // Pull back from the body, on the far side from whoever did it, and watch them.
-      const at = killer?.pos
       const behind = at ? Math.atan2(feet.x - at.x, feet.z - at.z) : cam.yaw
-      const pivot = { x: feet.x, y: feet.y + 1.6, z: feet.z }
+      // A body under water is watched from above the surface.
+      const floor = Math.max(feet.y, this.map.waterY)
+      const pivot = { x: feet.x, y: floor + 1.6, z: feet.z }
       // Straight behind if that works, otherwise swing round, and climb, until there is room
       // and the killer is in sight.
       let best = -1
       search: for (const height of [4, 7]) for (const turn of [0, 0.6, -0.6, 1.3, -1.3, 2.2, -2.2, Math.PI]) {
-        const want = new THREE.Vector3(feet.x + Math.sin(behind + turn) * 6, feet.y + height, feet.z + Math.cos(behind + turn) * 6)
+        const want = new THREE.Vector3(feet.x + Math.sin(behind + turn) * 6, floor + height, feet.z + Math.cos(behind + turn) * 6)
         const room = this.clear(pivot, want)
         want.lerp(new THREE.Vector3(pivot.x, pivot.y, pivot.z), 1 - room)
         const seen = !at || this.sees(want, { x: at.x, y: at.y + 1.2, z: at.z })
@@ -133,7 +146,7 @@ export class CameraRig {
       this.dist += ((cam.aiming ? 1.9 : 3.7) - this.dist) * ease
       this.side += ((cam.aiming ? 0.65 : 0.9) - this.side) * ease
       const fwd = direction(cam.yaw, cam.pitch)
-      const head = { x: feet.x, y: feet.y + (self.sliding ? 1.3 : 1.9), z: feet.z }
+      const head = { x: feet.x, y: Math.max(feet.y + (self.sliding ? 1.3 : 1.9), this.map.waterY + 0.8), z: feet.z }
       const shoulder = new THREE.Vector3(head.x + Math.cos(cam.yaw) * this.side, head.y, head.z - Math.sin(cam.yaw) * this.side)
       const k = this.clear(head, shoulder)
       const pivot = new THREE.Vector3(head.x, head.y, head.z).lerp(shoulder, k)
@@ -141,8 +154,20 @@ export class CameraRig {
       pos.copy(pivot).lerp(want, this.clear(pivot, want))
       anchor = head
       look()
-      fov = cam.aiming ? (scoped ? 30 : 50) : self.sliding ? 72 : 65
+      fov = cam.aiming ? (scoped ? 30 : 50) : self.sliding && !this.reduceMotion ? 72 : 65
     }
+
+    const onFoot = self.alive && !car && cam.mode !== 'top'
+    const sprinting = onFoot && !self.sliding && !cam.aiming && Math.hypot(self.vel.x, self.vel.z) > PLAYER.walk + 0.6
+    if (sprinting && !this.reduceMotion) fov += 6
+    // The view dips on landing, deeper after a longer fall.
+    if (!onFoot) this.landed.depth = this.falling = 0
+    else if (!self.grounded) this.falling = Math.min(this.falling, self.vel.y)
+    else {
+      if (this.falling < -3) this.landed = { depth: Math.min(0.28, -this.falling * 0.025), time: 0 }
+      this.falling = 0
+    }
+    this.landed.time += dt
 
     this.fov += (fov - this.fov) * ease
     c.position.copy(pos)
@@ -160,7 +185,11 @@ export class CameraRig {
       const room = this.clear(anchor, c.position)
       if (room < 1) c.position.lerp(new THREE.Vector3(anchor.x, anchor.y, anchor.z), 1 - room)
     }
-    if (this.shake > 0.002) {
+    const t = this.landed.time / 0.09
+    c.position.y -= this.landed.depth * t * Math.exp(1 - t)
+    // Never under the ground or the sea.
+    c.position.y = Math.max(c.position.y, this.surface(c.position.x, c.position.z) + 0.3)
+    if (this.shake > 0.002 && !this.reduceMotion) {
       c.rotateZ((Math.random() - 0.5) * this.shake * 0.06)
       c.rotateX((Math.random() - 0.5) * this.shake * 0.05)
     }

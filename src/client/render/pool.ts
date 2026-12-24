@@ -28,13 +28,13 @@ export function paintMaterial(team?: { value: THREE.Color }): THREE.MeshLambertM
   return m
 }
 
-/** A pale rim, about a pixel and a half wide at any distance, so enemies stand out. */
+/** A thin warm rim, under a pixel at any distance, so enemies stand out. */
 function outlineMaterial(): THREE.MeshBasicMaterial {
-  const m = new THREE.MeshBasicMaterial({ color: 0xf6ead2, side: THREE.BackSide })
+  const m = new THREE.MeshBasicMaterial({ color: 0xf29a72, side: THREE.BackSide })
   m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       float away = -(modelViewMatrix * batchingMatrix * vec4(position, 1.0)).z;
-      transformed += normal * away * 0.0021 * smoothstep(7.0, 16.0, away);`)
+      transformed += normal * away * 0.0011 * smoothstep(7.0, 16.0, away);`)
   }
   return m
 }
@@ -137,7 +137,7 @@ export class Pool {
       g.forEach((geo, i) => main.set(`${kind}/${i}`, geo))
       cast.set(`${kind}/1`, g[1])
       cast.set(`${kind}/2`, g[2])
-      if (outlined(kind)) for (const i of [0, 1, 2]) rim.set(`${kind}/${i}`, shell(g[Math.max(1, i)]))
+      if (outlined(kind)) for (const i of [0, 1, 2]) rim.set(`${kind}/${i}`, shell(g[i]))
     }
     this.main = new Fill(this.scene, this.max, this.material, main, true)
     this.main.mesh.receiveShadow = true

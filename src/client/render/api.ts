@@ -9,6 +9,8 @@ export interface GameRenderer {
   orbit(view: Snapshot, angle: number, dt: number): void
   /** 'auto' follows the measured frame time. */
   setQuality(quality: 'auto' | 'low' | 'medium' | 'high'): void
+  /** No camera shake, kick or widening. Starts on if the system asks for reduced motion. */
+  reduceMotion: boolean
   events(ev: GameEvent[], selfId: number): void
   /** Ground point under a screen position (-1..1), for top-down mouse aim. */
   pick(x: number, y: number): { x: number; z: number } | null

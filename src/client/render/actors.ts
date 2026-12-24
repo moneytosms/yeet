@@ -17,7 +17,7 @@ const GUNS: WeaponId[] = ['rifle', 'shotgun', 'sniper', 'rocket']
 type Angles = [number, number, number]
 interface Pose { body: Angles; head: Angles; arm_l: Angles; arm_r: Angles; leg_l: Angles; leg_r: Angles; drop: number; gunPitch: number; gunYaw: number; gun: boolean }
 
-interface Actor { phase: number; deadFor: number; recoil: number; muzzle: THREE.Vector3; tag?: THREE.Sprite; tagKey?: string; level?: Level }
+interface Actor { phase: number; deadFor: number; recoil: number; flinch: number; muzzle: THREE.Vector3; tag?: THREE.Sprite; tagKey?: string; level?: Level }
 
 const v = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1)
 /** out = parent * translate(x, y, z) * rotate(angles) */
@@ -89,6 +89,7 @@ export class Actors {
 
   muzzleOf(id: number): THREE.Vector3 | undefined { return this.actors.get(id)?.muzzle }
   kick(id: number) { const a = this.actors.get(id); if (a) a.recoil = 1 }
+  flinch(id: number) { const a = this.actors.get(id); if (a) a.flinch = 1 }
 
   private updateCar(c: Vehicle, dt: number, fx: Effects, camera: THREE.Camera, focus: THREE.Vector3, d: Detail, pool: Pool) {
     let s = this.cars.get(c.id)
@@ -184,6 +185,10 @@ export class Actors {
     P.arm_r[0] += a.recoil * 0.18
     P.arm_l[0] += a.recoil * 0.14
     P.gunPitch += a.recoil * 0.12
+    // Hit: the head and chest snap back and twist.
+    P.body[0] += a.flinch * 0.32
+    P.body[1] += a.flinch * 0.22
+    P.head[0] += a.flinch * 0.35
     return P
   }
 
@@ -194,11 +199,12 @@ export class Actors {
     for (const p of view.players) {
       seen.add(p.id)
       let a = this.actors.get(p.id)
-      if (!a) this.actors.set(p.id, (a = { phase: p.id, deadFor: 0, recoil: 0, muzzle: new THREE.Vector3() }))
+      if (!a) this.actors.set(p.id, (a = { phase: p.id, deadFor: 0, recoil: 0, flinch: 0, muzzle: new THREE.Vector3() }))
       const self = p.id === selfId
       const speed = Math.hypot(p.vel.x, p.vel.z)
       a.phase += dt * (3 + speed * 1.15)
       a.recoil *= Math.exp(-14 * dt)
+      a.flinch *= Math.exp(-9 * dt)
       a.deadFor = p.alive ? 0 : a.deadFor + dt
       const tagged = !self && p.alive && me !== undefined && MODES[view.mode].teams && me.team !== 0 && p.team === me.team
       const tagKey = `${p.name}:${p.team}`
@@ -222,7 +228,9 @@ export class Actors {
       } else {
         const fall = Math.min(1, a.deadFor / 0.45) ** 2
         const sink = Math.max(0, a.deadFor - 2) * 0.7
-        m.root.compose(v.set(p.pos.x, p.pos.y - P.drop + fall * 0.2 - sink, p.pos.z), q.setFromEuler(e.set(fall * 1.52, yaw, 0, 'YXZ')), one)
+        // A body in the sea floats, so there is something to look at.
+        const y = p.pos.y - P.drop + fall * 0.2
+        m.root.compose(v.set(p.pos.x, (p.alive ? y : Math.max(y, this.map.waterY - 0.05)) - sink, p.pos.z), q.setFromEuler(e.set(fall * 1.52, yaw, 0, 'YXZ')), one)
         if (!p.alive) { P.arm_l = [fall * 2.4, 0, -0.5]; P.arm_r = [fall * 2.1, 0, 0.6]; P.leg_l = [fall * 0.25, 0, -0.15]; P.leg_r = [0, 0, 0.2]; P.head = [0.3, 0.5, 0]; P.body = [0, 0, 0]; P.gun = false }
       }
       // In first person your own body is replaced by the view model.

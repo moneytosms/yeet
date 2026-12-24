@@ -20,7 +20,7 @@ export interface Level {
 export const LEVELS: Level[] = [
   { name: 'low', pixelRatio: 0.8, shadowSize: 0, shadowReach: 0, lodScale: 0.75, near: 8, mid: 36, fine: false, tufts: 0, props: 110 },
   { name: 'medium', pixelRatio: 1.25, shadowSize: 1024, shadowReach: 30, lodScale: 1, near: 13, mid: 55, fine: false, tufts: 17, props: 180 },
-  { name: 'high', pixelRatio: 2, shadowSize: 2048, shadowReach: 35, lodScale: 1.25, near: 24, mid: 90, fine: true, tufts: 26, props: 260 },
+  { name: 'high', pixelRatio: 2, shadowSize: 2048, shadowReach: 35, lodScale: 1.1, near: 24, mid: 90, fine: true, tufts: 26, props: 260 },
 ]
 
 export class Quality {

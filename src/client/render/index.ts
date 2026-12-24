@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { rayWorld } from '../input/logic.ts'
-import type { Snapshot } from '../../shared/types.ts'
+import type { Snapshot, Vec3, WeaponId } from '../../shared/types.ts'
 import type { CameraState, CreateRenderer, GameRenderer } from './api.ts'
 import { Actors, kinds, ViewModel } from './actors.ts'
 import { CameraRig } from './camera.ts'
@@ -10,6 +10,9 @@ import { loadModels, type Models } from './models.ts'
 import { CASTER_LAYER, Pool } from './pool.ts'
 import { Quality } from './quality.ts'
 import { World } from './world.ts'
+
+/** How far each gun throws the view up, in radians. */
+const KICK: Record<WeaponId, number> = { rifle: 0.007, shotgun: 0.035, sniper: 0.055, rocket: 0.045 }
 
 export const createRenderer: CreateRenderer = async (canvas, map, progress): Promise<GameRenderer> => {
   const { models, full } = await loadModels(progress)
@@ -36,6 +39,7 @@ export const createRenderer: CreateRenderer = async (canvas, map, progress): Pro
   use(models)
   world.sun.shadow.camera.layers.enable(CASTER_LAYER)
   const rig = new CameraRig(map)
+  rig.reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
   const phone = matchMedia('(pointer: coarse)').matches
   const quality = new Quality(phone ? 1 : 2, phone ? 1 : 2)
   const detail: Detail = { fov: 65, lodScale: 1, shadows: 0, distance: 200 }
@@ -104,8 +108,19 @@ export const createRenderer: CreateRenderer = async (canvas, map, progress): Pro
 
   const ready = full().then(use)
 
+  const shot = new THREE.Vector3(), side = new THREE.Vector3()
+  /** Throws a spent case out to the right of a gun near enough to see. */
+  const eject = (from: Vec3, to: Vec3 | undefined, weapon: WeaponId) => {
+    if (quality.level.name === 'low' || weapon === 'rocket' || !to || rig.camera.position.distanceTo(shot.copy(from as THREE.Vector3)) > 30) return
+    shot.set(to.x - from.x, to.y - from.y, to.z - from.z).normalize()
+    side.set(-shot.z, 0, shot.x).normalize()
+    fx.casing(shot.multiplyScalar(-0.45).add(from as THREE.Vector3), side, weapon === 'shotgun')
+  }
+
   return {
     ready,
+    get reduceMotion() { return rig.reduceMotion },
+    set reduceMotion(on) { rig.reduceMotion = on },
     frame(view, selfId, cam, dt) { draw(view, selfId, cam, dt, null) },
     orbit(view, angle, dt) { draw(view, -1, { mode: 'third', yaw: angle, pitch: 0, aiming: false }, dt, angle) },
     setQuality(name) { quality.set(name); apply() },
@@ -119,14 +134,17 @@ export const createRenderer: CreateRenderer = async (canvas, map, progress): Pro
           actors.kick(e.by)
           if (e.by === selfId) {
             viewModel.kick()
-            rig.recoil += e.weapon === 'rifle' ? 0.006 : 0.028
-            rig.shake = Math.max(rig.shake, e.weapon === 'rifle' ? 0.08 : 0.4)
+            rig.recoil += KICK[e.weapon]
           }
+          eject(from, e.to[0], e.weapon)
           if (e.weapon !== 'rocket') for (const to of e.to) {
             fx.tracer(from, to)
             fx.impact(to)
           }
-        } else if (e.t === 'hit') fx.hit(e.pos, e.head)
+        } else if (e.t === 'hit') {
+          fx.hit(e.pos, e.head)
+          actors.flinch(e.to)
+        }
         else if (e.t === 'kill' && e.to === selfId) killer = e.by === selfId ? null : e.by
         else if (e.t === 'boom') {
           fx.boom(e.pos)

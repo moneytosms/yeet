@@ -50,6 +50,9 @@ export function levelOf(current: Level | undefined, distance: number, d: Detail)
 }
 export const casterOf = (level: Level): 1 | 2 => (level === 0 ? 1 : 2)
 
+/** Their far versions lose the roofs' colour, so the menu keeps them a step finer. */
+const BUILDINGS: PropId[] = ['house_a', 'house_b', 'tower', 'warehouse']
+
 /** Props that hang over water or lie flat get no blob. */
 const NO_BLOB: PropId[] = ['dock', 'bridge', 'boat', 'ramp', 'fence']
 
@@ -92,7 +95,7 @@ export class Items {
     for (const p of this.props) {
       const away = p.pos.distanceTo(camera.position)
       if (away - p.radius > d.distance) continue
-      p.level = levelOf(p.level, away - p.radius, d)
+      p.level = d.distance === Infinity && BUILDINGS.includes(p.model) ? 1 : levelOf(p.level, away - p.radius, d)
       const casts = Math.hypot(p.pos.x - focus.x, p.pos.z - focus.z) - p.radius < d.shadows
       pool.add(p.model, p.level, p.matrix, { shadow: casts ? casterOf(p.level) : 0 })
       if (!casts && p.blob) pool.blob(p.pos.x, p.matrix.elements[13], p.pos.z, p.blob)

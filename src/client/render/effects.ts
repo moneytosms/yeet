@@ -49,6 +49,7 @@ class Cubes {
     b.gravity = gravity
     b.grow = grow
     b.drag = drag
+    return b
   }
   update(dt: number) {
     let n = 0
@@ -134,6 +135,10 @@ export class Effects {
   }
   sparkle(p: Vec3, color: number) {
     for (let i = 0; i < 18; i++) this.glow.emit(p, color, 0.13, 0.6, 3, 2.2, 3)
+  }
+  casing(p: Vec3, side: THREE.Vector3, shell: boolean) {
+    const b = this.solid.emit(p, shell ? 0xb8402f : 0xd9a548, shell ? 0.045 : 0.03, 0.55, 0.7, 1.7, 12)
+    b.vel.addScaledVector(side, 1.8)
   }
   dust(p: Vec3, amount: number) {
     for (let i = 0; i < amount; i++) this.solid.emit(p, 0xcbb591, 0.17, 0.6, 1.6, 0.9, -0.3, 1.4, 2.5)
