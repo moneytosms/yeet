@@ -335,7 +335,7 @@ export class Match {
       const p: MovingPlayer | undefined = this.world.players.find((p) => p.id === s.id)
       if (!s.conn || !p) continue
       const buggy = p.seat === 0 ? this.world.vehicles.find((v) => v.id === p.vehicle) : undefined
-      this.raw(s.conn, addSelf(data, { move: p.move ?? ZERO_MOVE, pos: p.pos, vel: p.vel, buggy }))
+      this.raw(s.conn, addSelf(data, { move: p.move ?? ZERO_MOVE, pos: p.pos, vel: p.vel, hook: p.hook, hookWait: p.hookWait, abilityWait: p.abilityWait, buggy }))
     }
   }
 }
