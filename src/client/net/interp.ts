@@ -1,0 +1,34 @@
+import type { Snapshot, Vec3 } from '../../shared/types.ts'
+
+/** Anything that moved further than this between two states teleported (respawn), so do not glide. */
+const JUMP = 8
+
+export const lerp = (a: number, b: number, t: number) => a + (b - a) * t
+export const lerpVec = (a: Vec3, b: Vec3, t: number): Vec3 => ({ x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t), z: lerp(a.z, b.z, t) })
+export const lerpAngle = (a: number, b: number, t: number) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t
+export const distance = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
+
+type Moving = { id: number; pos: Vec3; vel: Vec3; yaw?: number; pitch?: number }
+
+function blend<T extends Moving>(from: T[], to: T[], t: number): T[] {
+  const before = new Map(from.map((e) => [e.id, e]))
+  return to.map((b) => {
+    const a = before.get(b.id)
+    if (!a || distance(a.pos, b.pos) > JUMP) return { ...b }
+    const out = { ...b, pos: lerpVec(a.pos, b.pos, t), vel: lerpVec(a.vel, b.vel, t) }
+    if (b.yaw !== undefined) out.yaw = lerpAngle(a.yaw!, b.yaw, t)
+    if (b.pitch !== undefined) out.pitch = lerp(a.pitch!, b.pitch, t)
+    return out
+  })
+}
+
+/** Movement between a and b; everything discrete comes from b. Returns new objects. */
+export function lerpSnapshot(a: Snapshot, b: Snapshot, t: number): Snapshot {
+  return {
+    tick: b.tick, mode: b.mode, phase: b.phase, timeLeft: b.timeLeft, teamScores: b.teamScores, winner: b.winner,
+    pickups: b.pickups, objective: b.objective,
+    players: blend(a.players, b.players, t),
+    vehicles: blend(a.vehicles, b.vehicles, t),
+    projectiles: blend(a.projectiles, b.projectiles, t),
+  }
+}

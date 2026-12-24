@@ -1,3 +1,5 @@
-import { DurableObject } from 'cloudflare:workers'
-export class Room extends DurableObject {}
-export default { fetch: () => new Response('not built yet', { status: 501 }) }
+import { roomClass, worker } from './room.ts'
+import { SIM } from './sim.ts'
+
+export const Room = roomClass(SIM)
+export default worker

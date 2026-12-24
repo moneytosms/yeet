@@ -1,0 +1,266 @@
+// One running room: who is connected, bots, the 30 Hz loop. No Cloudflare APIs, so it runs in tests.
+import { encodeSnap } from '../shared/codec.ts'
+import { MAX_PLAYERS, MODES, SNAPSHOT_RATE, TICK_RATE } from '../shared/constants.ts'
+import { BATCH_MAX, CLOSE_ABUSE, CLOSE_LEAVE, MESSAGE_MAX, NAME_MAX, PROTOCOL, REJOIN_MS, type ServerMsg } from '../shared/protocol.ts'
+import type { Bot, World } from '../shared/sim.ts'
+import type { GameEvent, Input, ModeId } from '../shared/types.ts'
+import { BOT_NAMES, idleInput, type Sim } from './sim.ts'
+
+export interface Conn {
+  send(data: string | ArrayBuffer): void
+  close(code: number, reason: string): void
+}
+
+/** What survives of a dropped player. */
+export interface Saved { token: string; name: string; kills: number; deaths: number; score: number; until: number }
+
+interface Seat {
+  token: string
+  name: string
+  id: number
+  /** Null while dropped and waiting to rejoin. */
+  conn: Conn | null
+  until: number
+  queue: Input[]
+  /** Highest seq accepted. */
+  seq: number
+  /** Ticks since an input arrived. */
+  silent: number
+  /** Flood budget: messages available, when last refilled, and how many were refused. */
+  budget: number
+  refilled: number
+  refused: number
+}
+
+const TICK_MS = 1000 / TICK_RATE
+/** Inputs buffered per player; older ones are dropped, which bounds added delay. */
+const QUEUE_MAX = 6
+const SILENT_TICKS = TICK_RATE / 2
+const BURST = 60
+const PER_SECOND = 40
+const REFUSED_MAX = 100
+
+export function cleanName(raw: unknown): string {
+  const s = typeof raw === 'string' ? raw.replace(/[\p{C}<>]/gu, '').trim() : ''
+  return [...s].slice(0, NAME_MAX).join('').trim() || 'Player'
+}
+
+export const isMode = (m: unknown): m is ModeId => typeof m === 'string' && Object.hasOwn(MODES, m)
+
+function parseInput(v: unknown): Input | null {
+  if (typeof v !== 'object' || v === null) return null
+  const i = v as Record<keyof Input, number>
+  for (const k of ['seq', 'moveX', 'moveZ', 'yaw', 'pitch', 'buttons', 'viewTick'] as const) if (!Number.isFinite(i[k])) return null
+  if (!Number.isInteger(i.seq) || i.seq < 0 || i.seq > 0xffffffff) return null
+  const clamp = (n: number, max: number) => Math.max(-max, Math.min(max, n))
+  return {
+    seq: i.seq, moveX: clamp(i.moveX, 1), moveZ: clamp(i.moveZ, 1), yaw: i.yaw % (Math.PI * 2),
+    pitch: clamp(i.pitch, Math.PI / 2), buttons: i.buttons & 255, viewTick: Math.max(0, Math.floor(i.viewTick)),
+  }
+}
+
+export class Match {
+  readonly world: World
+  private seats: Seat[] = []
+  private bots = new Map<number, Bot>()
+  private events: GameEvent[] = []
+  private timer: ReturnType<typeof setTimeout> | null = null
+  private next = 0
+  private host: Seat | null = null
+  private botCount = 0
+  private seed: number
+
+  constructor(
+    private sim: Sim,
+    private o: {
+      code: string; mode: ModeId; seed: number; saved?: Saved[]
+      /** The last person left and the loop has stopped. A later join starts it again. */
+      onEmpty(saved: Saved[]): void
+      onMode?(mode: ModeId): void
+    },
+  ) {
+    this.seed = o.seed
+    this.world = sim.createWorld({ mode: o.mode, seed: o.seed, map: sim.map })
+    for (const s of o.saved ?? []) if (s.until > Date.now()) this.seats.push(this.seat(s.token, s.name, -1, null, s))
+  }
+
+  private seat(token: string, name: string, id: number, conn: Conn | null, kept?: Saved): Seat & Partial<Saved> {
+    return { token, name, id, conn, until: kept?.until ?? 0, queue: [], seq: 0, silent: 0, budget: BURST, refilled: Date.now(), refused: 0, ...(kept && { kills: kept.kills, deaths: kept.deaths, score: kept.score }) }
+  }
+
+  get people() { return this.seats.filter((s) => s.conn).length }
+
+  join(conn: Conn, rawName: unknown, token?: string | null): boolean {
+    this.expire()
+    let seat: (Seat & Partial<Saved>) | undefined = token ? this.seats.find((s) => s.token === token) : undefined
+    if (seat) {
+      // A half-dead socket may still hold the place: the new one takes over.
+      seat.conn?.close(CLOSE_LEAVE, 'rejoined elsewhere')
+      Object.assign(seat, { conn, queue: [], seq: 0, silent: 0, budget: BURST, refilled: Date.now(), refused: 0 })
+    } else {
+      if (this.people >= MAX_PLAYERS) {
+        this.send(conn, { t: 'no', reason: 'Room is full' })
+        conn.close(1000, 'full')
+        return false
+      }
+      // A newcomer outranks someone who dropped, when there is no other place.
+      while (this.seats.length >= MAX_PLAYERS) this.drop(this.seats.find((s) => !s.conn)!)
+      seat = this.seat(crypto.randomUUID(), cleanName(rawName), -1, conn)
+      this.seats.push(seat)
+    }
+    if (seat.id < 0) this.enter(seat)
+    this.host ??= seat
+    this.fill()
+    this.greet(seat)
+    this.start()
+    return true
+  }
+
+  private enter(seat: Seat & Partial<Saved>) {
+    while (this.world.players.length >= MAX_PLAYERS && this.bots.size) {
+      const id = [...this.bots.keys()].pop()!
+      this.bots.delete(id)
+      this.sim.removePlayer(this.world, id)
+    }
+    seat.id = this.sim.addPlayer(this.world, { name: seat.name, bot: false })
+    const p = this.world.players.find((p) => p.id === seat.id)
+    if (p && seat.score !== undefined) Object.assign(p, { kills: seat.kills, deaths: seat.deaths, score: seat.score })
+  }
+
+  private fill() {
+    while (this.world.players.length < MAX_PLAYERS) {
+      const n = this.botCount++
+      const id = this.sim.addPlayer(this.world, { name: BOT_NAMES[n % BOT_NAMES.length], bot: true })
+      this.bots.set(id, this.sim.createBot(this.seed + n + 1, 'normal'))
+    }
+  }
+
+  private greet(seat: Seat) {
+    if (seat.conn) this.send(seat.conn, { t: 'hi', protocol: PROTOCOL, id: seat.id, code: this.o.code, host: seat === this.host, token: seat.token })
+  }
+
+  private send(conn: Conn, msg: ServerMsg) { this.raw(conn, JSON.stringify(msg)) }
+
+  private raw(conn: Conn, data: string | ArrayBuffer) {
+    try { conn.send(data) } catch { /* closing: its close event removes it */ }
+  }
+
+  message(conn: Conn, data: unknown) {
+    const seat = this.seats.find((s) => s.conn === conn)
+    if (!seat) return
+    const now = Date.now()
+    seat.budget = Math.min(BURST, seat.budget + (now - seat.refilled) / 1000 * PER_SECOND)
+    seat.refilled = now
+    if (seat.budget < 1) return this.refuse(seat)
+    seat.budget--
+
+    if (typeof data !== 'string' || data.length > MESSAGE_MAX) return this.refuse(seat)
+    let m: any
+    try { m = JSON.parse(data) } catch { return this.refuse(seat) }
+    if (m?.t === 'in' && Array.isArray(m.inputs) && m.inputs.length <= BATCH_MAX) {
+      for (const raw of m.inputs) {
+        const input = parseInput(raw)
+        if (!input || input.seq <= seat.seq) continue
+        seat.seq = input.seq
+        seat.silent = 0
+        input.viewTick = Math.min(input.viewTick, this.world.tick)
+        seat.queue.push(input)
+      }
+      seat.queue.splice(0, seat.queue.length - QUEUE_MAX)
+    } else if (m?.t === 'ping' && Number.isFinite(m.at)) {
+      this.send(conn, { t: 'pong', at: m.at })
+    } else if (m?.t === 'mode' && isMode(m.mode)) {
+      if (seat !== this.host || m.mode === this.world.mode) return
+      this.sim.setMode(this.world, m.mode)
+      this.o.onMode?.(m.mode)
+    } else this.refuse(seat)
+  }
+
+  private refuse(seat: Seat) {
+    if (++seat.refused <= REFUSED_MAX) return
+    const conn = seat.conn!
+    this.leave(conn, CLOSE_ABUSE)
+    conn.close(CLOSE_ABUSE, 'too many bad messages')
+  }
+
+  /** The socket closed with this code. */
+  leave(conn: Conn, code: number) {
+    const seat = this.seats.find((s) => s.conn === conn)
+    if (!seat) return
+    seat.conn = null
+    seat.queue = []
+    seat.until = Date.now() + REJOIN_MS
+    if (code === CLOSE_LEAVE || code === CLOSE_ABUSE) this.drop(seat)
+    if (this.host === seat) {
+      this.host = this.seats.find((s) => s.conn) ?? null
+      if (this.host) this.greet(this.host)
+    }
+    if (this.people) return this.fill()
+    this.stop()
+    this.o.onEmpty(this.seats.map((s) => {
+      const p: Partial<Saved> = this.world.players.find((p) => p.id === s.id) ?? (s as Partial<Saved>)
+      return { token: s.token, name: s.name, kills: p.kills ?? 0, deaths: p.deaths ?? 0, score: p.score ?? 0, until: s.until }
+    }))
+  }
+
+  /** Frees the places of those who did not come back in time. */
+  private expire(): boolean {
+    const gone = this.seats.filter((s) => !s.conn && s.until <= Date.now())
+    for (const s of gone) this.drop(s)
+    return gone.length > 0
+  }
+
+  private drop(seat: Seat) {
+    this.seats.splice(this.seats.indexOf(seat), 1)
+    if (seat.id >= 0) this.sim.removePlayer(this.world, seat.id)
+  }
+
+  private start() {
+    if (this.timer !== null) return
+    this.next = Date.now() + TICK_MS
+    this.timer = setTimeout(this.loop, TICK_MS)
+  }
+
+  stop() {
+    if (this.timer !== null) clearTimeout(this.timer)
+    this.timer = null
+  }
+
+  /** Runs every tick that is due, then sleeps until the next one, so timer lateness does not add up. */
+  private loop = () => {
+    const now = Date.now()
+    // After a long stall, skip ahead instead of replaying it.
+    if (now - this.next > 8 * TICK_MS) this.next = now
+    try {
+      while (this.next <= now + 1) {
+        this.next += TICK_MS
+        this.tick()
+      }
+    } catch (e) {
+      console.error('tick failed', e)
+    }
+    this.timer = setTimeout(this.loop, Math.max(0, this.next - Date.now()))
+  }
+
+  private tick() {
+    if (this.expire()) this.fill()
+    const inputs = new Map<number, Input>()
+    for (const [id, bot] of this.bots) inputs.set(id, bot.think(this.world, id))
+    for (const s of this.seats) {
+      if (s.id < 0) continue
+      const input = s.queue.shift()
+      if (input) inputs.set(s.id, input)
+      // Stop someone who dropped or stopped sending from running on for ever.
+      else if (!s.conn || ++s.silent > SILENT_TICKS) {
+        const p = this.world.players.find((p) => p.id === s.id)
+        if (p) inputs.set(s.id, idleInput(p.lastSeq, p.yaw, p.pitch, this.world.tick))
+      }
+    }
+    this.events.push(...this.sim.step(this.world, inputs))
+    if (this.world.tick % (TICK_RATE / SNAPSHOT_RATE) === 0) {
+      const data = encodeSnap(this.world, this.events)
+      this.events = []
+      for (const s of this.seats) if (s.conn) this.raw(s.conn, data)
+    }
+  }
+}
