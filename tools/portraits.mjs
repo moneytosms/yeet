@@ -35,8 +35,8 @@ const SPECS = {
     frame: { minY: 0.56, maxY: 1.04, pad: 0.05 },
   },
   scout: {
-    gun: 'rifle',
-    gunScale: 0.82, // compact SMG silhouette
+    gun: 'smg',
+    gunScale: 1.0, // real SMG model from origin/main
     team: '#1f97a2',
     yaw: 138,
     pitch: 9,
@@ -73,8 +73,8 @@ const SPECS = {
     frame: { minY: 0.58, maxY: 1.04, pad: 0.05 },
   },
   heavy: {
-    gun: 'rifle',
-    gunScale: 1.28, // chunky LMG silhouette
+    gun: 'lmg',
+    gunScale: 1.05, // real LMG model from origin/main
     team: '#1f97a2',
     yaw: 208,
     pitch: 7,
@@ -111,8 +111,8 @@ const SPECS = {
     frame: { minY: 0.55, maxY: 1.05, pad: 0.04 },
   },
   medic: {
-    gun: 'rifle',
-    gunScale: 0.98,
+    gun: 'burst',
+    gunScale: 1.0, // real burst rifle model from origin/main
     team: '#1f97a2',
     yaw: 146,
     pitch: 10,
