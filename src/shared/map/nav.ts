@@ -2,7 +2,7 @@
 import { PLAYER } from '../constants.ts'
 import type { Box, MapDef, Vec3 } from '../types.ts'
 
-const HALF = 104, SIZE = HALF * 2 + 1, EPS = 1e-3
+const HALF = 192, SIZE = HALF * 2 + 1, EPS = 1e-3
 /** A little under the real jump height, so every route has slack. */
 const JUMP = 1.42
 const DROP = 5
@@ -32,7 +32,7 @@ function findFloors(nav: Nav, x: number, z: number): number[] {
   return out
 }
 
-const key = (x: number, y: number, z: number) => cell(x, z) * 256 + Math.round((y + 10) * 4)
+const key = (x: number, y: number, z: number) => cell(x, z) * 1024 + Math.round((y + 10) * 4)
 
 /** Cheapest routes from one point to everywhere: standing spots by cell. */
 export function explore(nav: Nav, start: Vec3): { reach(to: Vec3): Vec3[] | null; size: number } {

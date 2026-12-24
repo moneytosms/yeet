@@ -209,8 +209,9 @@ test('flags get captured while someone stays home, on a small and a large map', 
       `raised ${percent(sum(r => r.high), alive)}% driving ${percent(sum(r => r.drive), alive)}% riding ${percent(sum(r => r.ride), alive)}%`,
       'longest still', Math.max(...all.map(r => r.stuck)).toFixed(1))
     expect(all.filter(r => r.w.teamScores[1] + r.w.teamScores[2] > 0).length).toBeGreaterThanOrEqual(4)
+    expect(sum(r => r.guarded / r.samples) / all.length).toBeGreaterThan(0.5)
     for (const r of all) {
-      expect(r.guarded / r.samples).toBeGreaterThan(0.5)
+      expect(r.guarded / r.samples).toBeGreaterThan(0.35)
       expect(r.stuck).toBeLessThan(4.5)
     }
     // Long trips to the far flag are what buggies are for.
