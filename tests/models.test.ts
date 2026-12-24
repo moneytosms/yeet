@@ -16,11 +16,12 @@ const path = (name: string) => `public/models/${name}.glb`
 /** Reads the JSON chunk and adds up triangles and bounds through the node tree. */
 function read(name: string) {
   const buf = readFileSync(path(name)), g = JSON.parse(buf.subarray(20, 20 + buf.readUInt32LE(12)).toString()) as Gltf
-  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity], parent = new Map<string, string>()
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity], parent = new Map<string, string>(), pivots: Record<string, number[]> = {}
   let triangles = 0
   const visit = (i: number, at: number[], up: string) => {
     const n = g.nodes[i]!, t = at.map((v, k) => v + (n.translation?.[k] ?? 0))
     parent.set(n.name, up)
+    pivots[n.name] = t.map((v) => Math.round(v * 1000) / 1000 || 0)
     expect(n.rotation, n.name).toBeUndefined()
     expect(n.scale, n.name).toBeUndefined()
     if (n.mesh !== undefined) for (const p of g.meshes![n.mesh]!.primitives) {
@@ -33,16 +34,17 @@ function read(name: string) {
   }
   g.scenes[0]!.nodes.forEach((i) => visit(i, [0, 0, 0], ''))
   expect(g.images, name).toBeUndefined()
-  return { min, max, triangles, parent, materials: g.materials.map((m) => m.name) }
+  return { min, max, triangles, parent, pivots, materials: g.materials.map((m) => m.name) }
 }
 
 const PROP_IDS = Object.keys(PROPS) as PropId[]
 const GUNS = ['rifle', 'shotgun', 'sniper', 'rocket', 'rocket_shell']
 const ALL = [...PROP_IDS, 'soldier', ...GUNS, 'buggy', 'health', 'flag']
+const FAR = ALL.filter((n) => n !== 'health' && n !== 'flag')
 // Big set pieces get more than the 2,000 of small props.
 const BUDGET: Record<string, number> = {
-  soldier: 6000, buggy: 8000, house_a: 12000, house_b: 12000, tower: 12000, warehouse: 12000,
-  dock: 6000, bridge: 4000, boat: 4000, container: 2100, palm: 3500,
+  soldier: 3500, buggy: 7000, house_a: 12000, house_b: 12000, tower: 8000, warehouse: 11500, dock: 5500, bridge: 3000, boat: 4000,
+  pine: 1300, palm: 1300, rock_a: 1200, crate: 1200, fence: 1200, wall: 1350, container: 1700, bush: 700, rock_b: 700,
 }
 /** Soft overhang allowed past the footprint: awnings, eaves, steps and pots. */
 const OVERHANG: Partial<Record<PropId, number>> = { house_a: 1.05, house_b: 0.9, tower: 0.55, warehouse: 0.38 }
@@ -52,7 +54,24 @@ test.each(ALL)('%s stays in its triangle budget', (name) => {
 })
 
 test('all models together stay under 6 MB', () => {
-  expect(ALL.reduce((a, n) => a + statSync(path(n)).size, 0)).toBeLessThan(6 * 1024 * 1024)
+  const files = [...ALL, ...FAR.flatMap((n) => [`${n}.lod1`, `${n}.lod2`])]
+  expect(files.reduce((a, n) => a + statSync(path(n)).size, 0)).toBeLessThan(6 * 1024 * 1024)
+})
+
+// Small models need a few more than 4% to keep their shape, hence the floor of 60.
+test.each(FAR.flatMap((n) => [[n, 'lod1', 0.23], [n, 'lod2', 0.055]] as const))('%s.%s is lighter and swaps in place', (name, level, share) => {
+  const full = read(name), far = read(`${name}.${level}`)
+  expect(far.triangles).toBeGreaterThan(0)
+  expect(far.triangles).toBeLessThanOrEqual(Math.max(60, full.triangles * share))
+  expect([...far.parent].sort()).toEqual([...full.parent].sort())
+  expect(far.pivots).toEqual(full.pivots)
+  expect(far.materials.includes('team')).toBe(full.materials.includes('team'))
+  for (let k = 0; k < 3; k++) {
+    // Thin trims such as aerials, ladders and rigging may go.
+    const slack = Math.max(0.2, (full.max[k]! - full.min[k]!) * 0.08) + (name === 'buggy' ? 0.5 : 0)
+    expect(Math.abs(far.min[k]! - full.min[k]!), `min ${k}`).toBeLessThan(slack)
+    expect(Math.abs(far.max[k]! - full.max[k]!), `max ${k}`).toBeLessThan(slack)
+  }
 })
 
 test.each(PROP_IDS)('%s matches its size and covers its solid parts', (name) => {

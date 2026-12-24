@@ -1,4 +1,4 @@
-import { Vox, hash, mat, type Mat } from '../voxel.ts'
+import { Vox, hash } from '../voxel.ts'
 import type { Part } from '../glb.ts'
 import * as p from '../palette.ts'
 
@@ -56,7 +56,6 @@ export function bridge(): Part {
   return { name: 'bridge', grids: [{ vox: v, opts: { size: S, origin: [40, 0, 112], ground: true, tol: 0.32, soft: 14, wear: 0 } }] }
 }
 
-const hullPaint: Mat = mat('#e8dcc6', { steps: [-0.1, -0.03, 0, 0.04], edge: 0.2 })
 export function boat(): Part {
   const v = new Vox(32, 40, 80)
   // Half width along the hull: full in the middle, tight at the transom, sharp at the bow. Bow points to +Z.
@@ -68,7 +67,7 @@ export function boat(): Part {
   const sheer = (z: number) => 12 + Math.round(3 * Math.max(0, (z - 40) / 40) ** 1.6 * 1.2) + (z < 8 ? 1 : 0)
   v.fill(0, 0, 1, 32, 18, 80, (x, y, z) => y < sheer(z) && Math.abs(x - 16) < half(y, z), (_x, y, z) => {
     const top = sheer(z)
-    return y >= top - 1 ? p.beam : y >= top - 3 ? p.teal : y < 4 ? p.redPaint : y === 4 ? p.linen : hullPaint
+    return y >= top - 1 ? p.beam : y >= top - 3 ? p.teal : y < 4 ? p.redPaint : y === 4 ? p.linen : p.hullPaint
   })
   // Hollow above the deck, planked
   v.fill(0, 10, 3, 32, 18, 78, (x, y, z) => y > 11 && Math.abs(x - 16) < half(y, z) - 1.2 && z < 75, null)
@@ -93,5 +92,5 @@ export function boat(): Part {
   v.box(20, 11, 12, 6, 4, 7, p.warmX).box(21, 14, 13, 4, 1, 5, p.steelPale)
   for (const z of [14, 34, 52]) for (const s of [-1, 1]) { const x = 16 + s * (half(8, z) + 0.6); v.fill(x - 1, 5, z - 3, x + 1, 11, z + 4, (_x, y, k) => { const r = Math.hypot(y - 8, k - z - 0.5); return r < 3 && r > 1 }, p.rubber) }
   v.box(15, 14, 78, 2, 2, 3, p.beam)
-  return { name: 'boat', grids: [{ vox: v, opts: { size: 0.125, origin: [16, 0, 40], tol: 0.22, soft: 5, wear: 0, grad: [0.82, 1.05] } }, { vox: stays, opts: { size: 0.0625, origin: [2, 0, 80], tol: 1, wear: 0 }, far: () => false }] }
+  return { name: 'boat', grids: [{ vox: v, opts: { size: 0.125, origin: [16, 0, 40], tol: 0.22, soft: 5, wear: 0, grad: [0.82, 1.05] }, far: (g) => { g.box(15, 12, 37, 3, 27, 3, p.beamPale) } }, { vox: stays, opts: { size: 0.0625, origin: [2, 0, 80], tol: 1, wear: 0 }, far: () => false }] }
 }

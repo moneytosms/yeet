@@ -16,5 +16,5 @@ export const MODELS: Record<string, () => Part> = {
 export const LOD = (name: string) => name !== 'health' && name !== 'flag'
 /** How full a coarse cell must be to stay solid. Thin or leafy models need less. */
 export const COVER: Record<string, number> = {
-  palm: 0.22, pine: 0.35, bush: 0.4, fence: 0.3, lamp: 0.25, dock: 0.3, bridge: 0.3, rifle: 0.3, shotgun: 0.3, sniper: 0.25, rocket: 0.35, soldier: 0.4, buggy: 0.3,
+  palm: 0.25, pine: 0.35, lamp: 0.25, dock: 0.25, bridge: 0.18, wall: 0.25, boat: 0.3, rifle: 0.2, shotgun: 0.25, sniper: 0.2, rocket: 0.35, buggy: 0.2, sandbags: 0.25,
 }

@@ -90,7 +90,7 @@ export function houseA(): Part {
   return prop('house_a', {
     vox: v, opts: { ...LOOK, origin: [36, 0, 32], tol: 0.21 },
     // From afar the room is just shade behind the door.
-    far: (g) => { g.box(3, 0, 3, 66, 32, 58, p.shadow) },
+    far: (g) => { g.box(4, 0, 4, 64, 32, 56, (x, y, z) => (g.has(x, y, z) ? undefined : p.shadow)) },
   }, { ...ground, far: () => false })
 }
 
@@ -198,7 +198,12 @@ export function tower(): Part {
   v.box(5, 95, 5, 1, 1, 1, p.redGlass)
   for (let i = 0; i < 12; i++) { const h = 6 - Math.floor(i / 2.4); v.box(6 + i, 90 - Math.floor(h / 2) + Math.round(Math.sin(i / 2)), 5, 1, h, 1, i % 4 < 2 ? p.redPaint : p.linen) }
   v.box(30, 80, 5, 5, 4, 4, p.warmX)
-  return prop('tower', { vox: v, opts: { ...LOOK, origin: [20, 0, 20], soft: 2.5, tol: 0.12, wear: 0.3 } })
+  return prop('tower', {
+    vox: v, opts: { ...LOOK, origin: [20, 0, 20], soft: 2.5, tol: 0.12, wear: 0.3 },
+    // Backs the lookout so it stays closed, and thickens the mast.
+    far: (g) => { g.box(2, 66, 2, 36, 14, 36, (x, y, z) => (g.has(x, y, z) ? undefined : p.white)).box(4, 80, 4, 3, 15, 3, p.steelPale)
+      g.box(12, 24, 39, 16, 16, 2, p.beam).box(15, 27, 39, 10, 10, 2, p.linen).box(19, 31, 39, 3, 5, 2, p.iron) },
+  })
 }
 
 export function warehouse(): Part {
@@ -259,6 +264,9 @@ export function warehouse(): Part {
   ground.vox.fill(0, 0, 0, 88, 1, 128, (x, _y, z) => noise(x / 9, 0, z / 11, 4) > 0.8, p.stoneDark)
   return prop('warehouse', {
     vox: v, opts: { ...LOOK, origin: [48, 0, 64], tol: 0.24 },
-    far: (g) => { g.box(5, 0, 0, 86, 43, 128, null).box(5, 43, 3, 86, 2, 122, p.steel) },
+    far: (g) => {
+      g.box(5, 0, 0, 86, 43, 128, null).box(5, 43, 3, 86, 2, 122, p.steel)
+      for (const s of ['front', 'back'] as const) g.side(s).box(17, 35, -4, 62, 13, 6, p.redPaint).box(23, 39, 0, 50, 5, 2, p.linen)
+    },
   }, { ...ground, far: (g) => { g.box(0, 0, 0, 88, 1, 128, p.concrete) } })
 }

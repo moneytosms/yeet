@@ -78,9 +78,9 @@ export const rockLayer = mat(['#8f8779', '#a39a8b', '#b1a898', '#988f80'], { pat
 export const frond = mat('#4f7142', { pattern: flat, steps: [0] })
 export const frondDark = mat('#3a5937', { pattern: flat, steps: [0] })
 export const frondPale = mat('#7f9854', { pattern: flat, steps: [0] })
-export const needle = mat('#3a5c42', { pattern: flat, steps: [0] })
-export const needleDark = mat('#2b4736', { pattern: flat, steps: [0] })
-export const needlePale = mat('#56794e', { pattern: flat, steps: [0] })
+export const needle = mat('#2f5039', { pattern: flat, steps: [0] })
+export const needleDark = mat('#233f30', { pattern: flat, steps: [0] })
+export const needlePale = mat('#426744', { pattern: flat, steps: [0] })
 export const mossFlat = mat('#74854f', { pattern: flat, steps: [0] })
 
 // Soldier. "team" is a light neutral that the game tints.
@@ -122,3 +122,6 @@ export const sack = ['#b59f77', '#a48d66', '#c2ad86', '#ad9a78'].map((c) => mat(
 export const medGreen = mat('#4f7d5c', { steps: [-0.08, 0, 0.05], pattern: patches(6, 155), edge: 0.5 })
 export const tileFlat = ['#b45a3d', '#c36b48', '#a85137'].map((c) => mat(c, { pattern: flat, steps: [0] }))
 export const shadow = mat('#4a3f36', { pattern: flat, steps: [0] })
+export const stoneBig = mat(['#a59b8a', '#b3a997', '#9a9081'], { pattern: blocks(16, 8, 109) })
+export const bloomFlat = mat('#dc6549', { pattern: flat, steps: [0] })
+export const hullPaint = mat('#e8dcc6', { steps: [-0.1, -0.03, 0, 0.04], pattern: patches(7, 110), edge: 0.2 })
