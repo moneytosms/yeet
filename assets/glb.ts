@@ -1,8 +1,9 @@
-// Turns voxel parts into a GLB: vertex colours, one plain material, plus "team" where a part uses it.
+// Turns voxel parts into a GLB: vertex colours, one plain material, plus "team" and "glow" where a part uses them.
+// Paint with any material made with { glow: true }: those faces go into "glow", which the game lights up at night.
 import { Document, Logger, NodeIO, type Node } from '@gltf-transform/core'
 import { quantize, weld } from '@gltf-transform/functions'
 import { solidMesh, type Solids } from './solids.ts'
-import { emptyMeshes, mesh, type Mesh, type MeshOpts, type Vox } from './voxel.ts'
+import { emptyMeshes, matById, mesh, type Mesh, type MeshOpts, type Vox } from './voxel.ts'
 
 export interface Grid {
   vox: Vox
@@ -25,12 +26,39 @@ export interface Part {
 export interface Tint { voxel: number; team: number }
 const PLAIN: Tint = { voxel: 1, team: 1 }
 
+const lin = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+const keyOf = (c: number[]) => c.map((v) => v.toFixed(6)).join()
+
+/** Takes the glowing faces out of a mesh. They carry their exact colour, since no shade is baked into them. */
+function takeGlow(m: Mesh): Mesh {
+  const tones = new Set<string>()
+  for (let id = 1, mat = matById(id); mat; mat = matById(++id)) if (mat.glow && !mat.team) for (const t of mat.tones) tones.add(keyOf(t.map(lin)))
+  const lit = Array.from({ length: m.pos.length / 3 }, (_, i) => tones.has(keyOf(m.col.slice(i * 3, i * 3 + 3))))
+  const out: Mesh = { pos: [], nor: [], col: [], idx: [] }, rest: Mesh = { pos: [], nor: [], col: [], idx: [] }
+  if (!lit.includes(true)) return out
+  const moved = new Map<number, number>()
+  for (let t = 0; t < m.idx.length; t += 3) {
+    const tri = m.idx.slice(t, t + 3), to = tri.every((i) => lit[i]) ? out : rest
+    for (const i of tri) {
+      // Faces do not share corners yet, so a corner only ever goes one way.
+      let n = moved.get(i)
+      if (n === undefined) {
+        moved.set(i, (n = to.pos.length / 3))
+        for (const k of ['pos', 'nor', 'col'] as const) to[k].push(...m[k].slice(i * 3, i * 3 + 3))
+      }
+      to.idx.push(n)
+    }
+  }
+  Object.assign(m, rest)
+  return out
+}
+
 export async function writeGlb(root: Part, path: string, tint: Tint = PLAIN): Promise<number> {
   const doc = new Document(), buffer = doc.createBuffer(), scene = doc.createScene(root.name)
   const plain = (name: string) => doc.createMaterial(name).setRoughnessFactor(0.88).setMetallicFactor(0)
-  const materials = { voxel: plain('voxel'), team: null as ReturnType<typeof plain> | null }
-  const prim = (m: Mesh, team: boolean) => {
-    const k = team ? tint.team : tint.voxel
+  const materials = { voxel: plain('voxel'), team: null as ReturnType<typeof plain> | null, glow: null as ReturnType<typeof plain> | null }
+  const prim = (m: Mesh, name: 'voxel' | 'team' | 'glow') => {
+    const k = name === 'team' ? tint.team : tint.voxel
     const wide = m.pos.length / 3 > 65535
     return doc.createPrimitive()
       .setIndices(doc.createAccessor().setArray(wide ? new Uint32Array(m.idx) : new Uint16Array(m.idx)).setBuffer(buffer))
@@ -38,7 +66,7 @@ export async function writeGlb(root: Part, path: string, tint: Tint = PLAIN): Pr
       .setAttribute('NORMAL', doc.createAccessor().setType('VEC3').setArray(new Float32Array(m.nor)).setBuffer(buffer))
       .setAttribute('COLOR_0', doc.createAccessor().setType('VEC3').setNormalized(true)
         .setArray(new Uint16Array(m.col.map((c) => Math.round(Math.min(1, c * k) * 65535)))).setBuffer(buffer))
-      .setMaterial(team ? (materials.team ??= plain('team')) : materials.voxel)
+      .setMaterial(materials[name] ??= plain(name))
   }
   let triangles = 0
   const add = (part: Part): Node => {
@@ -48,9 +76,11 @@ export async function writeGlb(root: Part, path: string, tint: Tint = PLAIN): Pr
       for (const g of part.grids ?? []) mesh(g.vox, g.opts, out)
       if (part.solids) solidMesh(part.solids, out)
       const gm = doc.createMesh(part.name)
-      if (out.voxel.idx.length) gm.addPrimitive(prim(out.voxel, false))
-      if (out.team.idx.length) gm.addPrimitive(prim(out.team, true))
-      triangles += (out.voxel.idx.length + out.team.idx.length) / 3
+      const glow = takeGlow(out.voxel)
+      if (out.voxel.idx.length) gm.addPrimitive(prim(out.voxel, 'voxel'))
+      if (glow.idx.length) gm.addPrimitive(prim(glow, 'glow'))
+      if (out.team.idx.length) gm.addPrimitive(prim(out.team, 'team'))
+      triangles += (out.voxel.idx.length + glow.idx.length + out.team.idx.length) / 3
       node.setMesh(gm)
     }
     for (const c of part.children ?? []) node.addChild(add(c))
