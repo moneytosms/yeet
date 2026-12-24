@@ -1,6 +1,9 @@
 import { readFileSync, statSync } from 'node:fs'
 import { expect, test } from 'vitest'
 import { PROPS } from '../src/shared/props.ts'
+import { CANYON_PROPS } from '../src/shared/props/canyon.ts'
+import { CITY_PROPS } from '../src/shared/props/city.ts'
+import { VOLCANO_PROPS } from '../src/shared/props/volcano.ts'
 import type { PropId } from '../src/shared/types.ts'
 
 interface Gltf {
@@ -41,10 +44,12 @@ const PROP_IDS = Object.keys(PROPS) as PropId[]
 const CLASSES = ['trooper', 'scout', 'sniper', 'heavy', 'engineer', 'medic'].map((n) => `soldier_${n}`)
 const NEW_GUNS = ['smg', 'lmg', 'burst', 'pistol', 'duck', 'blower', 'duck_shell']
 const GUNS = ['rifle', 'shotgun', 'sniper', 'rocket', 'rocket_shell', ...NEW_GUNS]
-const OLD = [...PROP_IDS, 'soldier', 'rifle', 'shotgun', 'sniper', 'rocket', 'rocket_shell', 'buggy', 'health', 'flag']
 const TOYS = ['party_bomb', 'turret', 'shield', 'heal_ring', 'hook', 'pad', 'vent', 'zip_post', 'zip_handle']
+const MAPS: Record<string, string[]> = { volcano: Object.keys(VOLCANO_PROPS), canyon: Object.keys(CANYON_PROPS), city: Object.keys(CITY_PROPS) }
+const MAP_PROPS = Object.values(MAPS).flat()
+const OLD = [...PROP_IDS.filter((n) => !MAP_PROPS.includes(n)), 'soldier', 'rifle', 'shotgun', 'sniper', 'rocket', 'rocket_shell', 'buggy', 'health', 'flag']
 const NEW = [...CLASSES, ...NEW_GUNS, ...TOYS]
-const ALL = [...new Set([...OLD, ...NEW])]
+const ALL = [...new Set([...OLD, ...NEW, ...MAP_PROPS])]
 const FAR = ALL.filter((n) => n !== 'health' && n !== 'flag' && n !== 'heal_ring')
 // Big set pieces get more than the 2,000 of small props.
 const BUDGET: Record<string, number> = {
@@ -55,12 +60,14 @@ const BUDGET: Record<string, number> = {
 const OVERHANG: Partial<Record<PropId, number>> = { house_a: 1.05, house_b: 0.9, tower: 0.55, warehouse: 0.38 }
 
 test.each(ALL)('%s stays in its triangle budget', (name) => {
-  expect(read(name).triangles).toBeLessThanOrEqual(BUDGET[name] ?? 2000)
+  expect(read(name).triangles).toBeLessThanOrEqual(BUDGET[name] ?? (MAP_PROPS.includes(name) ? 12000 : 2000))
 })
 
 /** Bytes of some models with their distant versions. */
 const bytes = (names: string[]) => names.flatMap((n) => (FAR.includes(n) ? [n, `${n}.lod1`, `${n}.lod2`] : [n])).reduce((a, n) => a + statSync(path(n)).size, 0)
 test('the island models stay under 6 MB', () => expect(bytes(OLD)).toBeLessThan(6 * 1024 * 1024))
+// A player downloads one map's own models at a time.
+test.each(Object.keys(MAPS))('the %s models stay under 4 MB', (map) => expect(bytes(MAPS[map]!)).toBeLessThan(4 * 1024 * 1024))
 test('classes, new guns and gadgets stay under 3 MB', () => expect(bytes(NEW)).toBeLessThan(3 * 1024 * 1024))
 
 // Small models need a few more than 4% to keep their shape, hence the floor of 60.

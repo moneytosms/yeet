@@ -26,13 +26,14 @@ function circle(w: World) {
   return { x: s.target.x * k, z: s.target.z * k, radius: w.map.radius + (FINAL_RADIUS - w.map.radius) * k }
 }
 
-/** A random point on dry land within the island, from the seed. */
+/** A random point people can stand and fight on, from the seed: dry, not in lava, not a cliff. */
 function pickTarget(w: World): { x: number; z: number } {
   const reach = w.map.radius - FINAL_RADIUS
   for (let n = 0; n < 200; n++) {
     const a = random(w) * Math.PI * 2, d = Math.sqrt(random(w)) * reach
     const x = Math.cos(a) * d, z = Math.sin(a) * d
-    if (w.map.heightAt(x, z) > w.map.waterY) return { x, z }
+    const h = w.map.heightAt(x, z), slope = Math.max(Math.abs(w.map.heightAt(x + 2, z) - h), Math.abs(w.map.heightAt(x, z + 2) - h)) / 2
+    if (h > w.map.waterY && slope < 1 && !w.map.lava.some(l => Math.hypot(l.pos.x - x, l.pos.z - z) < l.radius + FINAL_RADIUS / 2)) return { x, z }
   }
   return { x: 0, z: 0 }
 }

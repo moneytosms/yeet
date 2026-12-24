@@ -123,3 +123,10 @@ test('a full match: holding the moving hill to the target ends it, then the next
   expect(snapshot(w).objective.hill?.pos).toEqual({ x: 0, y: 0, z: 0 })
   expect(w.timeLeft).toBeCloseTo(MATCH_SECONDS)
 })
+
+test('only the hill\'s own floor counts: not the cellar, not the bridge above, but a jump does', () => {
+  const { w, p: [a, b] } = world('koth', [1, 2], { map: flatMap([{ pos: { x: 0, y: 12, z: 0 }, radius: 5 }]) })
+  put(b, 20, 0, 20)
+  const holder = (y: number) => { put(a, 0, y, 0); run(w, 1); return snapshot(w).objective.hill!.team }
+  expect([0, 8, 11, 12.1, 15, 20].map(holder)).toEqual([0, 0, 1, 1, 1, 0])
+})

@@ -1,5 +1,6 @@
 // What the game loop needs from the parts built elsewhere.
-import type { GameEvent, Input, ModeId, Snapshot, Vec3 } from '../../shared/types.ts'
+import type { MapPick } from '../../shared/maps.ts'
+import type { ClassId, GameEvent, Input, MapDef, ModeId, Snapshot, Vec3 } from '../../shared/types.ts'
 import type { CameraMode, CameraState, GameRenderer } from '../render/api.ts'
 import type { Session } from '../session.ts'
 
@@ -14,6 +15,8 @@ export interface GameInput {
   sensitivity: number
   /** Stick on the right, buttons on the left. */
   leftHanded?: boolean
+  /** Follow map swaps so aim rays and assist match the new world. */
+  setMap?(map: MapDef): void
   /** Once per drawn frame while playing, before the renderer. */
   frame(view: Snapshot, selfId: number, dt: number): void
   /** Intent for one tick, read 30 times a second while playing. */
@@ -32,9 +35,9 @@ export interface GameAudio {
 
 /** Where matches come from. Replaced by fakes in tests. */
 export interface Sessions {
-  solo(name: string, mode: ModeId): Session
-  create(mode: ModeId, server: string): Promise<string>
-  join(o: { code: string; name: string; token?: string; server: string }): Promise<Session & { token?: string }>
+  solo(name: string, mode: ModeId, map?: MapPick, cls?: ClassId): Session
+  create(mode: ModeId, server: string, map?: MapPick): Promise<string>
+  join(o: { code: string; name: string; token?: string; server: string; cls?: ClassId }): Promise<Session & { token?: string }>
 }
 
 export interface GameDeps {

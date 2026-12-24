@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { bearing, buggyHint, clock, crosshairGap, explain, inviteLink, markers, parseCode, parseSettings, serverAddress, stepMode, verdict, DEFAULT_SETTINGS } from '../src/client/ui/logic.ts'
+import { bearing, buggyHint, classMarks, clock, crosshairGap, explain, firstTimeHint, inviteLink, mapPickLabel, markers, parseClass, parseCode, parseMapPick, parseSettings, serverAddress, stepMapPick, stepMode, verdict, DEFAULT_SETTINGS } from '../src/client/ui/logic.ts'
 import type { Player, Snapshot } from '../src/shared/types.ts'
 
 const player = (o: Partial<Player> = {}): Player => ({
@@ -62,12 +62,31 @@ test('offers the buggy only when it can be entered', () => {
   expect(buggyHint(snap({ vehicles: [taken], players: [player(), player({ id: 2, team: 2, vehicle: 1 })] }), player())).toBeNull()
 })
 
-test('marks the objective and names the winner', () => {
-  const flags = [{ pos: { x: 0, y: 0, z: -10 }, carrier: null, home: true }, { pos: { x: 0, y: 0, z: 10 }, carrier: 1, home: false }]
-  expect(markers(snap({ objective: { flags } }), player()).map((m) => m.label)).toEqual(['Your flag', 'Enemy flag, carried by you'])
+test('marks the objective, off-height teammates and names the winner', () => {
+  const flags = [{ pos: { x: 0, y: 12, z: -10 }, carrier: null, home: true }, { pos: { x: 0, y: -5, z: 10 }, carrier: 1, home: false }]
+  const list = markers(snap({ objective: { flags }, players: [player(), player({ id: 2, name: 'Marlow', team: 1, pos: { x: 5, y: 9, z: -5 } })] }), player())
+  expect(list.map((m) => m.label)).toEqual(['Your flag', 'Enemy flag, carried by you', 'Marlow'])
+  expect(list[0].dy).toBe(12)
+  expect(list[1].dy).toBe(-5)
+  expect(list[2].dy).toBe(9)
   expect(markers(snap({ objective: { zone: { x: 30, z: 0, radius: 10 } } }), player())[0]).toMatchObject({ label: 'Get back inside', distance: 20 })
   expect(verdict(snap({ winner: { team: 1 } }), 1)).toBe('Your team wins')
   expect(verdict(snap({ winner: { team: 2 } }), 1)).toBe('Teal wins')
   expect(verdict(snap({ winner: { player: 1 } }), 1)).toBe('You win')
   expect(verdict(snap(), 1)).toBe('Draw')
+})
+
+test('map pick, class marks and first-time hints', () => {
+  expect(parseMapPick('volcano')).toBe('volcano')
+  expect(parseMapPick('nonsense')).toBe('shuffle')
+  expect(stepMapPick('city', 1)).toBe('shuffle')
+  expect(stepMapPick('shuffle', 1)).toBe('island')
+  expect(mapPickLabel('shuffle')).toBe('Shuffle')
+  expect(parseClass('engineer')).toBe('engineer')
+  expect(parseClass('wizard')).toBe('trooper')
+  expect(classMarks('heavy').hp).toBeGreaterThan(classMarks('scout').hp)
+  expect(classMarks('scout').speed).toBeGreaterThan(classMarks('heavy').speed)
+  expect(firstTimeHint('grapple', 'trooper', false)).toMatch(/E/)
+  expect(firstTimeHint('grapple', 'trooper', true)).toMatch(/Hook/)
+  expect(firstTimeHint('ability', 'engineer', false)).toMatch(/Turret/)
 })

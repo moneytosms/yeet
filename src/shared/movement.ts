@@ -1,4 +1,19 @@
+// Movement on foot. The simulation and client prediction both call exactly `movePlayer`, so it depends only on the
+// player object, the input, the map and the running chaos kind.
+//
+// For the simulation:
+// - `movePlayer` returns what happened this tick as `Moved` bits, 0 for nothing. Turn them into events:
+//     Moved.Jump -> { t: 'jump', by }          Moved.Hook -> { t: 'hook', by, pos: p.hook }, the hook bit
+//     Moved.Pad  -> { t: 'pad', by, pos }      Moved.Zip  -> { t: 'zip', by }, got onto a zipline
+//     Moved.Dash -> { t: 'ability', by, cls: 'scout', pos }
+//   This replaces guessing jumps from a change in vel.y, which pads and hooks would also set off.
+// - It counts `hookWait` down for everyone and `abilityWait` for scouts only. Other classes' abilityWait is left alone.
+// - Call `letGo(p)` when a player dies or is taken off their feet some other way: it drops the hook and the zipline.
+//   Getting into a buggy already does.
+// - A late input is repeated without most buttons (REPEATED in sim.ts). Keep Button.Grapple in there, or one lost
+//   message drops the hook.
 import { DT, PLAYER } from './constants.ts'
+import { boxesNear } from './space.ts'
 import { Button, type Box, type ChaosKind, type Input, type MapDef, type Vec3 } from './types.ts'
 
 /**
@@ -11,6 +26,9 @@ export interface Mover {
   pos: Vec3; vel: Vec3; yaw: number; pitch: number; grounded: boolean; sliding: boolean
   alive?: boolean; vehicle?: number | null; move?: MoveState
 }
+
+/** What `movePlayer` reports, as bits. */
+export const Moved = { Jump: 1, Hook: 2, Pad: 4, Zip: 8, Dash: 16 } as const
 
 const EPS = 1e-4
 const COYOTE_TICKS = 4
@@ -48,7 +66,7 @@ const touches = (b: Box, x: number, y: number, z: number) =>
   y + PLAYER.height > b.min.y + EPS && y < b.max.y - EPS && overColumn(b, x, z)
 
 /** Would a player with feet here be inside a box? */
-export const blocked = (map: MapDef, x: number, y: number, z: number) => map.boxes.some(b => touches(b, x, y, z))
+export const blocked = (map: MapDef, x: number, y: number, z: number) => boxesNear(map, x, z).some(n => touches(map.boxes[n], x, y, z))
 
 /** Terrain rise per metre along x and z. */
 function gradient(map: MapDef, x: number, z: number): [number, number] {
@@ -70,7 +88,8 @@ function moveFlat(m: Mover, map: MapDef, axis: 'x' | 'z', d: number, canStep: bo
   const { pos } = m, old = pos[axis], next = old + d
   const x = axis === 'x' ? next : pos.x, z = axis === 'z' ? next : pos.z
   let to = next, top = -Infinity
-  for (const b of map.boxes) {
+  for (const n of boxesNear(map, x, z)) {
+    const b = map.boxes[n]
     // A box we already overlap never blocks, so nobody can get stuck inside one.
     if (!touches(b, x, pos.y, z) || touches(b, pos.x, pos.y, pos.z)) continue
     if (canStep && b.max.y - pos.y <= PLAYER.step + EPS) top = Math.max(top, b.max.y)
@@ -88,7 +107,8 @@ function moveFlat(m: Mover, map: MapDef, axis: 'x' | 'z', d: number, canStep: bo
 function moveUp(m: Mover, map: MapDef, d: number): 'box' | 'land' | null {
   const { pos } = m
   let to = pos.y + d, on: 'box' | 'land' | null = null
-  for (const b of map.boxes) {
+  for (const n of boxesNear(map, pos.x, pos.z)) {
+    const b = map.boxes[n]
     if (!overColumn(b, pos.x, pos.z)) continue
     if (d <= 0 && pos.y >= b.max.y - EPS && to <= b.max.y) { to = b.max.y; on = 'box' }
     else if (d > 0 && pos.y + PLAYER.height <= b.min.y + EPS && to + PLAYER.height > b.min.y) { to = b.min.y - PLAYER.height; m.vel.y = 0 }
@@ -105,10 +125,15 @@ function approach(v: Vec3, tx: number, tz: number, by: number) {
   if (d <= by) { v.x = tx; v.z = tz } else { v.x += dx / d * by; v.z += dz / d * by }
 }
 
-/** One tick of on-foot movement. The simulation and client prediction both call exactly this. */
-export function movePlayer(p: { pos: Vec3 }, raw: Input, map: MapDef, _chaos: ChaosKind | null = null): void {
+/** Lets go of the hook and the zipline, keeping the speed. */
+export function letGo(p: { hook?: Vec3 | null; zip?: number | null }): void {
+  p.hook = null; p.zip = null
+}
+
+/** One tick of on-foot movement. Returns `Moved` bits. */
+export function movePlayer(p: { pos: Vec3 }, raw: Input, map: MapDef, _chaos: ChaosKind | null = null): number {
   const m = p as Mover
-  if (m.alive === false || m.vehicle != null) return
+  if (m.alive === false || m.vehicle != null) return 0
   const i = cleanInput(raw), { pos, vel } = m
   const s = (m.move ??= { ...ZERO_MOVE })
   const has = (b: number) => (i.buttons & b) !== 0
@@ -147,11 +172,12 @@ export function movePlayer(p: { pos: Vec3 }, raw: Input, map: MapDef, _chaos: Ch
     approach(vel, wx * reach, wz * reach, PLAYER.airAccel * DT)
   }
 
-  let walking = m.grounded
+  let walking = m.grounded, did = 0
   if (s.buffer > 0 && s.coyote > 0) {
     vel.y = PLAYER.jump
     s.buffer = 0; s.coyote = 0
     m.sliding = false; walking = false
+    did |= Moved.Jump
   }
   vel.y = Math.max(-MAX_FALL, vel.y - PLAYER.gravity * DT)
   if (vel.y > 0) walking = false
@@ -169,7 +195,10 @@ export function movePlayer(p: { pos: Vec3 }, raw: Input, map: MapDef, _chaos: Ch
   if (!on && walking) {
     // Stay on the ground when walking down slopes and steps.
     let floor = map.heightAt(pos.x, pos.z)
-    for (const b of map.boxes) if (b.max.y <= pos.y + EPS && overColumn(b, pos.x, pos.z)) floor = Math.max(floor, b.max.y)
+    for (const n of boxesNear(map, pos.x, pos.z)) {
+      const b = map.boxes[n]
+      if (b.max.y <= pos.y + EPS && overColumn(b, pos.x, pos.z)) floor = Math.max(floor, b.max.y)
+    }
     if (pos.y - floor <= PLAYER.step) { pos.y = floor; vel.y = 0; on = 'box' }
   }
   if (on === 'land') {
@@ -184,4 +213,5 @@ export function movePlayer(p: { pos: Vec3 }, raw: Input, map: MapDef, _chaos: Ch
   m.grounded = on !== null && vel.y <= 0
   if (m.grounded) vel.y = 0
   else m.sliding = false
+  return did
 }
