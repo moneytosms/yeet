@@ -136,9 +136,9 @@ test('the same seed plays the same match', () => {
 }, 60_000)
 
 test('objective modes send bots where the objective is', () => {
-  const w = createWorld({ mode: 'koth', seed: 2, map: MAP })
+  const w = createWorld({ mode: 'tdm', seed: 2, map: MAP })
   const bots = eight('normal').map((d, n) => ({ id: addPlayer(w, { name: `B${n}`, bot: true }), bot: createBot(n, d) }))
-  // The mode's own rules may not exist yet, so set the objective by hand.
+  // Team deathmatch never touches the objective, so it can be moved by hand here.
   const born = new Map<number, number>()
   const run = (seconds: number) => {
     let near = 0, total = 0

@@ -21,7 +21,7 @@ app.whenReady().then(() => {
   protocol.handle('app', (request) => {
     const file = path.normalize(path.join(DIST, decodeURIComponent(new URL(request.url).pathname)))
     if (!file.startsWith(DIST + path.sep)) return new Response('not found', { status: 404 })
-    return net.fetch(pathToFileURL(file).toString())
+    return net.fetch(pathToFileURL(file).toString()).catch(() => new Response('not found', { status: 404 }))
   })
   createWindow()
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow() })
