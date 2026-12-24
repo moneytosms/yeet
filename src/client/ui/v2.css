@@ -404,6 +404,7 @@
   border: 2px solid var(--ink); border-radius: 3px;
   background: var(--plaster-light); font-weight: 800; font-size: 17px;
 }
+#ui .respawn-cls kbd { margin-right: 7px; font: inherit; opacity: .55; }
 #ui .respawn-cls.active { background: var(--green); color: var(--plaster-light); }
 
 /* Results screen + three awards. */

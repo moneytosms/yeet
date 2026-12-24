@@ -1,11 +1,13 @@
 import { BUGGY, DT, PLAYER, RESPAWN_SECONDS, REWIND_MS, ROCKET, TICK_RATE, WEAPONS } from './constants.ts'
+import { blastPieces, hurtPiece, rayPiece } from './build.ts'
+import { blastFoes, hurtFoe, rayFoe, shoveFoes, type LiveFoe } from './foes.ts'
 import { damageGadget, dropBomb, isMine, rayGadget, shielded } from './gadgets.ts'
 import { RULES } from './modes/index.ts'
 import { letGo } from './movement.ts'
 import { random } from './rng.ts'
 import type { Secret, Shell, World } from './sim.ts'
 import { canSee, rayBox, rayWorld } from './space.ts'
-import { Button, type Gadget, type GameEvent, type Input, type MapDef, type Player, type Projectile, type Vec3, type Vehicle, type WeaponId } from './types.ts'
+import { Button, type Gadget, type GameEvent, type Input, type MapDef, type Piece, type Player, type Projectile, type Vec3, type Vehicle, type WeaponId } from './types.ts'
 
 export { canSee, rayWorld }
 
@@ -13,7 +15,7 @@ type Cause = Extract<GameEvent, { t: 'kill' }>['weapon']
 /** Where something was at the end of a tick. `low` is a sliding player. */
 export interface Track { tick: number; x: number; y: number; z: number; yaw: number; low: boolean }
 
-const ORDER: WeaponId[] = ['rifle', 'smg', 'burst', 'lmg', 'shotgun', 'sniper', 'pistol', 'rocket', 'duck', 'blower']
+const ORDER: WeaponId[] = ['rifle', 'smg', 'burst', 'lmg', 'shotgun', 'sniper', 'pistol', 'rocket', 'duck', 'blower', 'claws']
 const SWITCH_SECONDS = 0.3
 /** A click this long before the gun is ready still fires. */
 const CLICK_SECONDS = 0.2
@@ -70,7 +72,7 @@ function trackAt(list: Track[] | undefined, tick: number): Track | undefined {
   return { tick, x: mix(a.x, b.x), y: mix(a.y, b.y), z: mix(a.z, b.z), yaw: k < 0.5 ? a.yaw : b.yaw, low: k < 0.5 ? a.low : b.low }
 }
 
-interface Struck { t: number; player?: Player; head: boolean; vehicle?: Vehicle; gadget?: Gadget }
+interface Struck { t: number; player?: Player; head: boolean; vehicle?: Vehicle; gadget?: Gadget; foe?: LiveFoe; piece?: Piece }
 
 /** Distance along a ray to a box that stands on `at` and is turned by `yaw`. */
 export function rayTurned(o: Vec3, d: Vec3, at: Vec3, yaw: number, halfWidth: number, height: number, halfLength: number): number {
@@ -82,6 +84,8 @@ export function rayTurned(o: Vec3, d: Vec3, at: Vec3, yaw: number, halfWidth: nu
 /** First thing a ray meets: the world, an enemy, their gadget or a buggy. Teammates, their gadgets and the shooter's own buggy let it pass. */
 export function trace(w: World, by: Player, o: Vec3, d: Vec3, max: number, tick: number): Struck {
   const hit: Struck = { t: rayWorld(w.map, o, d, max), head: false }
+  const piece = rayPiece(w, o, d, hit.t)
+  if (piece) { hit.t = piece.t; hit.piece = piece.piece }
   const r = PLAYER.radius, big = w.chaos?.kind === 'bigheads'
   for (const p of w.players) {
     if (!p.alive || p === by || friends(p, by) || (p.vehicle !== null && p.vehicle === by.vehicle)) continue
@@ -105,6 +109,9 @@ export function trace(w: World, by: Player, o: Vec3, d: Vec3, max: number, tick:
     const t = rayGadget(g, o, d, trackAt(w.tracks.gadgets.get(g.id), tick))
     if (t < hit.t) { hit.t = t; hit.gadget = g; hit.vehicle = hit.player = undefined; hit.head = false }
   }
+  const foe = rayFoe(w, o, d, hit.t)
+  if (foe) { hit.t = foe.t; hit.foe = foe.foe; hit.gadget = hit.vehicle = hit.player = undefined; hit.head = foe.head }
+  if (hit.foe || hit.gadget || hit.vehicle || hit.player) hit.piece = undefined
   return hit
 }
 
@@ -221,6 +228,9 @@ export function explode(w: World, ev: GameEvent[], pos: Vec3, by: Player | undef
     const near = 1 - Math.hypot(g.pos.x - pos.x, g.pos.y + 0.6 - pos.y, g.pos.z - pos.z) / blast.radius
     if (near > 0) damageGadget(w, ev, g, by, blast.damage * near)
   }
+  blastFoes(w, ev, pos, by, blast.radius, kind === 'bomb' ? 0 : blast.damage, blast.push)
+  if (kind !== 'bomb') blastPieces(w, ev, pos, by, blast.radius, blast.damage)
+  RULES[w.mode].push?.(w, ev, by, pos, null, blast.radius, blast.push)
 }
 
 /** Which way the surface faces that a flying thing at `p`, moving along `d`, is about to touch. */
@@ -262,7 +272,7 @@ function fly(w: World, ev: GameEvent[], r: Shell): boolean {
     r.pos = end
     return r.pos.y < 200 && Math.hypot(r.pos.x, r.pos.z) < w.map.radius + 80
   }
-  const at = along(r.pos, d, Math.max(0, hit.t - 0.1)), struck = hit.player ?? hit.vehicle ?? hit.gadget
+  const at = along(r.pos, d, Math.max(0, hit.t - 0.1)), struck = hit.player ?? hit.vehicle ?? hit.gadget ?? hit.foe
   if (r.kind === 'rocket' || (r.kind === 'duck' && (struck || (r.bounces ?? 0) >= DUCK.bounces))) { explode(w, ev, at, by, r.kind); return false }
   // Ducks skip off water like everything else.
   const n = wet ? { x: 0, y: 1, z: 0 } : facing(w.map, at, d)
@@ -310,6 +320,8 @@ function blow(w: World, ev: GameEvent[], p: Player, from: Vec3, d: Vec3) {
     r.vel = { x: d.x * speed, y: d.y * speed, z: d.z * speed }
     r.owner = p.id
   }
+  shoveFoes(w, d, shove, share)
+  RULES[w.mode].push?.(w, ev, p, from, d, range, shove)
   const wall = rayWorld(w.map, from, d, BLOW.kick)
   if (wall < BLOW.kick) {
     const k = -shove * 0.8 * (1 - 0.5 * wall / BLOW.kick)
@@ -325,6 +337,7 @@ function shoot(w: World, ev: GameEvent[], p: Player, i: Input) {
   const spread = i.buttons & Button.Aim ? def.aimSpread : def.spread
   const seen = Math.min(w.tick, Math.max(w.tick - REWIND_TICKS, i.viewTick))
   const to: Vec3[] = [], hurt = new Map<Player, { dmg: number; head: boolean; pos: Vec3; hits: number }>(), wrecked = new Map<Vehicle, number>(), broken = new Map<Gadget, number>()
+  const foes = new Map<LiveFoe, { dmg: number; head: boolean; pos: Vec3 }>(), chipped = new Map<Piece, number>()
   for (let n = 0; n < def.pellets; n++) {
     const a = random(w) * Math.PI * 2, r = Math.sqrt(random(w)) * spread, rx = Math.cos(a) * r, ry = Math.sin(a) * r
     const x = fwd.x + right.x * rx + up.x * ry, y = fwd.y + right.y * rx + up.y * ry, z = fwd.z + right.z * rx + up.z * ry
@@ -340,6 +353,12 @@ function shoot(w: World, ev: GameEvent[], p: Player, i: Input) {
     const far = weapon === 'sniper' ? 0 : Math.max(0, hit.t / def.range - FALLOFF.from) / (1 - FALLOFF.from)
     const dmg = def.damage * (1 - far * (1 - FALLOFF.least))
     to.push(pos)
+    RULES[w.mode].push?.(w, ev, p, from, d, hit.t, dmg)
+    if (hit.piece) chipped.set(hit.piece, (chipped.get(hit.piece) ?? 0) + dmg)
+    if (hit.foe) {
+      const sum = foes.get(hit.foe)
+      foes.set(hit.foe, { dmg: (sum?.dmg ?? 0) + dmg * (hit.head ? def.headMul : 1), head: hit.head || sum?.head === true, pos })
+    }
     if (hit.vehicle) wrecked.set(hit.vehicle, (wrecked.get(hit.vehicle) ?? 0) + dmg)
     if (hit.gadget) broken.set(hit.gadget, (broken.get(hit.gadget) ?? 0) + dmg)
     if (hit.player) {
@@ -355,6 +374,8 @@ function shoot(w: World, ev: GameEvent[], p: Player, i: Input) {
     }
     damage(w, ev, q, p, h.dmg, weapon, h.head, h.pos)
   }
+  for (const [f, h] of foes) hurtFoe(w, ev, f, p, h.dmg, h.head, h.pos)
+  for (const [q, dmg] of chipped) hurtPiece(w, ev, q, p, dmg)
   for (const [g, dmg] of broken) damageGadget(w, ev, g, p, dmg)
   for (const [v, dmg] of wrecked) damageVehicle(w, ev, v, p, dmg, weapon)
 }
@@ -396,6 +417,6 @@ export function useWeapon(w: World, ev: GameEvent[], p: Player, s: Secret, i: In
   s.wait += s.burst > 0 ? BURST_GAP : def.interval - (rounds - 1) * BURST_GAP
   s.click = 0
   // The rockets event never runs dry.
-  if (w.chaos?.kind !== 'rockets') p.ammo[p.weapon] = left - 1
+  if (w.chaos?.kind !== 'rockets' && !def.melee) p.ammo[p.weapon] = left - 1
   shoot(w, ev, p, i)
 }

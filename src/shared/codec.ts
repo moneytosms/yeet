@@ -2,7 +2,7 @@
 // A trailer carries the receiving player's own state at full precision, for prediction.
 import { CHAOS_NAMES, CLASSES } from './constants.ts'
 import { ZERO_MOVE, type MoveState } from './movement.ts'
-import type { ChaosKind, ClassId, GadgetKind, GameEvent, MapId, ModeId, PickupKind, Projectile, Snapshot, Vec3, WeaponId } from './types.ts'
+import type { ChaosKind, ClassId, Foe, FoeKind, GadgetKind, GameEvent, Goal, MapId, ModeId, PickupKind, PieceKind, Projectile, Snapshot, Vec3, WeaponId } from './types.ts'
 
 /** What the receiver needs to predict itself, and nobody else needs. `buggy` only while driving. */
 export interface Self {
@@ -15,17 +15,20 @@ export interface Self {
   buggy?: { pos: Vec3; vel: Vec3; yaw: number }
 }
 
-const MODE_IDS: ModeId[] = ['ffa', 'tdm', 'koth', 'ctf', 'zone']
+const MODE_IDS: ModeId[] = ['ffa', 'tdm', 'koth', 'ctf', 'zone', 'gungame', 'infection', 'duckball', 'missions']
 const MAP_LIST: MapId[] = ['island', 'volcano', 'canyon', 'city']
 const CLASS_IDS = Object.keys(CLASSES) as ClassId[]
 const CHAOS_IDS = Object.keys(CHAOS_NAMES) as ChaosKind[]
 const GADGETS: GadgetKind[] = ['bomb', 'decoy', 'shield', 'turret', 'heal']
 const SHELLS: Projectile['kind'][] = ['rocket', 'duck', 'bomb']
 const MOVE_KEYS = Object.keys(ZERO_MOVE) as (keyof MoveState)[]
-const WEAPON_IDS: WeaponId[] = ['rifle', 'shotgun', 'sniper', 'rocket', 'smg', 'lmg', 'burst', 'pistol', 'duck', 'blower']
+const WEAPON_IDS: WeaponId[] = ['rifle', 'shotgun', 'sniper', 'rocket', 'smg', 'lmg', 'burst', 'pistol', 'duck', 'blower', 'claws']
 const PICKUPS: PickupKind[] = ['health', 'shotgun', 'sniper', 'rocket', 'duck', 'blower']
-const KILLERS = [...WEAPON_IDS, 'buggy', 'zone', 'fall', 'lava', 'bomb', 'turret'] as const
-const EVENTS = ['shot', 'hit', 'kill', 'boom', 'pickup', 'spawn', 'reload', 'jump', 'objective', 'phase', 'hook', 'pad', 'zip', 'ability', 'gone', 'shove', 'chaos'] as const
+const KILLERS = [...WEAPON_IDS, 'buggy', 'zone', 'fall', 'lava', 'bomb', 'turret', 'foe', 'ball'] as const
+const FOE_KINDS: FoeKind[] = ['nipper', 'gunner', 'roller', 'flyer', 'boss']
+const ACTS: Foe['act'][] = ['walk', 'wind', 'hit', 'stun']
+const PIECES: PieceKind[] = ['wall', 'floor', 'ramp']
+const EVENTS = ['shot', 'hit', 'kill', 'boom', 'pickup', 'spawn', 'reload', 'jump', 'objective', 'phase', 'hook', 'pad', 'zip', 'ability', 'gone', 'shove', 'chaos', 'foehit', 'foedown', 'foeact', 'built', 'broke', 'bounce', 'goal'] as const
 const NONE = 0xffff
 const TURN = Math.PI * 2
 
@@ -93,7 +96,8 @@ function shotEnd(from: Vec3, to: Vec3): Vec3 {
   return { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k, z: from.z + (to.z - from.z) * k }
 }
 
-export function encodeSnap(s: Snapshot, ev: GameEvent[]): ArrayBuffer {
+/** Pieces rarely change and there can be many, so `pieces` false leaves them out: the receiver keeps those it has. */
+export function encodeSnap(s: Snapshot, ev: GameEvent[], pieces = true): ArrayBuffer {
   const w = new Writer()
   const list = <T>(items: T[], item: (v: T) => void) => { w.u16(items.length); items.forEach(item) }
 
@@ -135,14 +139,27 @@ export function encodeSnap(s: Snapshot, ev: GameEvent[]): ArrayBuffer {
     w.u16(g.id); w.u8(GADGETS.indexOf(g.kind)); w.u16(g.owner); w.u8(g.team); w.vec(g.pos); w.yaw(g.yaw)
     w.u16(Math.max(0, Math.ceil(g.hp))); w.u8(Math.min(255, Math.ceil(g.left * 10)))
   })
+  list(s.foes, (f) => { w.u16(f.id); w.u8(FOE_KINDS.indexOf(f.kind) | (ACTS.indexOf(f.act) << 4)); w.vec(f.pos); w.yaw(f.yaw); w.u8(Math.ceil(Math.max(0, Math.min(1, f.hp)) * 255)) })
+  w.u8((s.build ? 1 : 0) | (pieces ? 2 : 0))
+  if (pieces) list(s.pieces, (p) => { w.u16(p.id); w.u8(PIECES.indexOf(p.kind) | (p.rot << 2) | (p.team << 4)); w.u16(p.owner); w.vec(p.pos); w.u8(Math.ceil(Math.max(0, Math.min(1, p.hp)) * 255)) })
   w.u8(s.chaos ? 1 + CHAOS_IDS.indexOf(s.chaos.kind) : 0)
   if (s.chaos) w.f32(s.chaos.left)
 
-  const { hill, flags, zone } = s.objective
-  w.u8((hill ? 1 : 0) | (flags ? 2 : 0) | (zone ? 4 : 0))
+  const { hill, flags, zone, ball, mission } = s.objective
+  w.u8((hill ? 1 : 0) | (flags ? 2 : 0) | (zone ? 4 : 0) | (ball ? 8 : 0) | (mission ? 16 : 0))
   if (hill) { w.vec(hill.pos); w.f32(hill.radius); w.u8(hill.team); w.u8(hill.contested ? 1 : 0) }
   if (flags) list(flags, (f) => { w.vec(f.pos); w.id(f.carrier); w.u8(f.home ? 1 : 0) })
   if (zone) { w.f32(zone.x); w.f32(zone.z); w.f32(zone.radius) }
+  if (ball) {
+    w.vec(ball.pos); w.vec(ball.vel); w.f32(ball.radius)
+    for (const g of ball.goals) { w.vec(g.pos); w.yaw(g.yaw); w.f32(g.width); w.f32(g.height) }
+  }
+  if (mission) {
+    w.u8(mission.stage); w.u8(mission.stages); w.str(mission.text); w.f32(mission.done); w.u8(mission.lives)
+    w.u8((mission.goal ? 1 : 0) | (mission.boss ? 2 : 0))
+    if (mission.goal) { w.vec(mission.goal.pos); w.f32(mission.goal.radius) }
+    if (mission.boss) { w.str(mission.boss.name); w.f32(mission.boss.hp) }
+  }
 
   list(ev, (e) => {
     w.u8(EVENTS.indexOf(e.t))
@@ -161,6 +178,13 @@ export function encodeSnap(s: Snapshot, ev: GameEvent[]): ArrayBuffer {
       case 'gone': w.u8(GADGETS.indexOf(e.kind)); w.vec(e.pos); break
       case 'shove': w.vec(e.pos); w.vec(e.dir); break
       case 'chaos': w.u8(CHAOS_IDS.indexOf(e.kind)); break
+      case 'foehit': w.u16(e.by); w.u16(e.to); w.u16(Math.round(e.dmg)); w.u8(e.head ? 1 : 0); w.vec(e.pos); break
+      case 'foedown': w.id(e.by); w.u8(FOE_KINDS.indexOf(e.kind)); w.vec(e.pos); break
+      case 'foeact': w.u8(FOE_KINDS.indexOf(e.kind)); w.vec(e.pos); break
+      case 'built': w.u16(e.by); w.vec(e.pos); break
+      case 'broke': w.vec(e.pos); break
+      case 'bounce': w.vec(e.pos); w.f32(e.power); break
+      case 'goal': w.u8(e.team); w.id(e.by); w.vec(e.pos); break
       case 'phase': w.u8(e.phase === 'results' ? 1 : 0); break
     }
   })
@@ -184,7 +208,8 @@ export function addSelf(snap: ArrayBuffer, self: Self): ArrayBuffer {
   return out.buffer
 }
 
-export function decodeSnap(buf: ArrayBuffer): { s: Snapshot; ev: GameEvent[]; self?: Self } {
+/** `kept` is true when the pieces were left out because they have not changed. */
+export function decodeSnap(buf: ArrayBuffer): { s: Snapshot; ev: GameEvent[]; kept: boolean; self?: Self } {
   const r = new Reader(buf)
   const team = () => r.u8() as 0 | 1 | 2
   const phase = () => (r.u8() ? 'results' : 'playing') as Snapshot['phase']
@@ -192,7 +217,7 @@ export function decodeSnap(buf: ArrayBuffer): { s: Snapshot; ev: GameEvent[]; se
   const s: Snapshot = {
     tick: r.u32(), mapId: MAP_LIST[r.u8()], mode: MODE_IDS[r.u8()], phase: phase(), timeLeft: r.f32(),
     teamScores: [r.f32(), r.f32(), r.f32()], winner: null,
-    players: [], vehicles: [], projectiles: [], pickups: [], gadgets: [], chaos: null, objective: {},
+    players: [], vehicles: [], projectiles: [], pickups: [], gadgets: [], foes: [], build: false, pieces: [], chaos: null, objective: {},
   }
   if (r.u8()) {
     const player = r.id(), side = r.u8()
@@ -226,6 +251,16 @@ export function decodeSnap(buf: ArrayBuffer): { s: Snapshot; ev: GameEvent[]; se
   })
 
   s.gadgets = r.list(() => ({ id: r.u16(), kind: GADGETS[r.u8()], owner: r.u16(), team: team(), pos: r.vec(), yaw: r.yaw(), hp: r.u16(), left: r.u8() / 10 }))
+  s.foes = r.list(() => {
+    const id = r.u16(), k = r.u8()
+    return { id, kind: FOE_KINDS[k & 15], act: ACTS[k >> 4], pos: r.vec(), yaw: r.yaw(), hp: r.u8() / 255 }
+  })
+  const building = r.u8(), kept = !(building & 2)
+  s.build = !!(building & 1)
+  if (!kept) s.pieces = r.list(() => {
+    const id = r.u16(), k = r.u8()
+    return { id, kind: PIECES[k & 3], rot: ((k >> 2) & 3) as 0 | 1 | 2 | 3, team: (k >> 4) as 0 | 1 | 2, owner: r.u16(), pos: r.vec(), hp: r.u8() / 255 }
+  })
   const chaos = r.u8()
   if (chaos) s.chaos = { kind: CHAOS_IDS[chaos - 1], left: r.f32() }
 
@@ -233,6 +268,14 @@ export function decodeSnap(buf: ArrayBuffer): { s: Snapshot; ev: GameEvent[]; se
   if (has & 1) s.objective.hill = { pos: r.vec(), radius: r.f32(), team: team(), contested: !!r.u8() }
   if (has & 2) s.objective.flags = r.list(() => ({ pos: r.vec(), carrier: r.id(), home: !!r.u8() }))
   if (has & 4) s.objective.zone = { x: r.f32(), z: r.f32(), radius: r.f32() }
+  if (has & 8) {
+    const goal = (): Goal => ({ pos: r.vec(), yaw: r.yaw(), width: r.f32(), height: r.f32() })
+    s.objective.ball = { pos: r.vec(), vel: r.vec(), radius: r.f32(), goals: [goal(), goal()] }
+  }
+  if (has & 16) {
+    const stage = r.u8(), stages = r.u8(), text = r.str(), done = r.f32(), lives = r.u8(), f = r.u8()
+    s.objective.mission = { stage, stages, text, done, lives, goal: f & 1 ? { pos: r.vec(), radius: r.f32() } : null, boss: f & 2 ? { name: r.str(), hp: r.f32() } : null }
+  }
 
   const ev = r.list((): GameEvent => {
     const t = EVENTS[r.u8()]
@@ -251,13 +294,20 @@ export function decodeSnap(buf: ArrayBuffer): { s: Snapshot; ev: GameEvent[]; se
       case 'gone': return { t, kind: GADGETS[r.u8()], pos: r.vec() }
       case 'shove': return { t, pos: r.vec(), dir: r.vec() }
       case 'chaos': return { t, kind: CHAOS_IDS[r.u8()] }
+      case 'foehit': return { t, by: r.u16(), to: r.u16(), dmg: r.u16(), head: !!r.u8(), pos: r.vec() }
+      case 'foedown': return { t, by: r.id(), kind: FOE_KINDS[r.u8()], pos: r.vec() }
+      case 'foeact': return { t, kind: FOE_KINDS[r.u8()], pos: r.vec() }
+      case 'built': return { t, by: r.u16(), pos: r.vec() }
+      case 'broke': return { t, pos: r.vec() }
+      case 'bounce': return { t, pos: r.vec(), power: r.f32() }
+      case 'goal': return { t, team: team(), by: r.id(), pos: r.vec() }
       case 'phase': return { t, phase: phase() }
     }
   })
-  if (!r.more()) return { s, ev }
+  if (!r.more()) return { s, ev, kept }
   const exact = (): Vec3 => ({ x: r.f32(), y: r.f32(), z: r.f32() })
   const flags = r.u8()
   const self: Self = { move: Object.fromEntries(MOVE_KEYS.map((k) => [k, r.f32()])) as MoveState, pos: exact(), vel: exact(), hookWait: r.f32(), abilityWait: r.f32(), hook: flags & 2 ? exact() : null }
   if (flags & 1) self.buggy = { pos: exact(), vel: exact(), yaw: r.f32() }
-  return { s, ev, self }
+  return { s, ev, kept, self }
 }

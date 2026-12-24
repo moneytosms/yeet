@@ -17,6 +17,8 @@ export interface GameInput {
   leftHanded?: boolean
   /** Follow map swaps so aim rays and assist match the new world. */
   setMap?(map: MapDef): void
+  /** Takes the mouse for looking around, where the browser allows it without a click. */
+  capture?(): void
   /** Once per drawn frame while playing, before the renderer. */
   frame(view: Snapshot, selfId: number, dt: number): void
   /** Intent for one tick, read 30 times a second while playing. */

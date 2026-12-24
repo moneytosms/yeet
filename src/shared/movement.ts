@@ -14,9 +14,9 @@
 //   message drops the hook.
 // - Pass the chaos kind to both `movePlayer` and `driveBuggy`, in the simulation and in prediction. Buggy pads already
 //   raise their own 'pad' event in stepVehicles.
-import { CLASSES, DT, HOOK, PLAYER, TICK_RATE, ZIP } from './constants.ts'
+import { CLASSES, DT, HOOK, PLAYER, TICK_RATE, WEAPONS, ZIP } from './constants.ts'
 import { boxesNear, rayWorld } from './space.ts'
-import { Button, type Box, type ChaosKind, type ClassId, type Input, type MapDef, type Vec3 } from './types.ts'
+import { Button, type Box, type ChaosKind, type ClassId, type Input, type MapDef, type Vec3, type WeaponId } from './types.ts'
 
 /**
  * Every movement timer besides the public Player fields. They live on the player object as `move`, and the
@@ -42,13 +42,14 @@ export type MoveState = { -readonly [K in keyof typeof ZERO_MOVE]: number }
 export interface Mover {
   pos: Vec3; vel: Vec3; yaw: number; pitch: number; grounded: boolean; sliding: boolean
   alive?: boolean; vehicle?: number | null; move?: MoveState
-  cls?: ClassId; hook?: Vec3 | null; zip?: number | null; hookWait?: number; abilityWait?: number
+  cls?: ClassId; weapon?: WeaponId; hook?: Vec3 | null; zip?: number | null; hookWait?: number; abilityWait?: number
 }
 
 /** What `movePlayer` reports, as bits. */
 export const Moved = { Jump: 1, Hook: 2, Pad: 4, Zip: 8, Dash: 16 } as const
 
 const EPS = 1e-4
+const BUTTONS = Object.values(Button).reduce((a, b) => a | b, 0)
 const COYOTE_TICKS = 4
 const BUFFER_TICKS = 4
 const SLIDE_WAIT_TICKS = 12
@@ -84,7 +85,7 @@ export function cleanInput(i: Input): Input {
   if (len > 1 + 1e-9) { moveX /= len; moveZ /= len }
   return {
     seq: Math.max(0, Math.floor(num(i.seq))), moveX, moveZ,
-    yaw: num(i.yaw) % (Math.PI * 2), pitch: clamp(num(i.pitch), -1.55, 1.55), buttons: num(i.buttons) & 1023,
+    yaw: num(i.yaw) % (Math.PI * 2), pitch: clamp(num(i.pitch), -1.55, 1.55), buttons: num(i.buttons) & BUTTONS,
     // Without a usable view tick, no rewind.
     viewTick: Number.isFinite(i.viewTick) ? i.viewTick : Number.MAX_SAFE_INTEGER,
   }
@@ -366,7 +367,7 @@ export function movePlayer(p: { pos: Vec3 }, raw: Input, map: MapDef, chaos: Cha
   let did = 0
 
   const gravity = PLAYER.gravity * (chaos === 'moon' ? PLAYER.moon : 1)
-  const run = (CLASSES[m.cls ?? 'trooper'] ?? CLASSES.trooper).speed * (chaos === 'speed' ? PLAYER.coffee : 1)
+  const run = (CLASSES[m.cls ?? 'trooper'] ?? CLASSES.trooper).speed * (m.weapon && WEAPONS[m.weapon].melee ? 1.15 : 1) * (chaos === 'speed' ? PLAYER.coffee : 1)
   const sin = Math.sin(i.yaw), cos = Math.cos(i.yaw), flat = Math.cos(i.pitch)
   const wx = -sin * i.moveZ + cos * i.moveX, wz = -cos * i.moveZ - sin * i.moveX
   const aim = { x: -sin * flat, y: Math.sin(i.pitch), z: -cos * flat }

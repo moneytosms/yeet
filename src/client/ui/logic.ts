@@ -1,18 +1,18 @@
 // The parts of the interface that need no page.
-import { CLASSES, MODES, WEAPONS } from '../../shared/constants.ts'
+import { CLASSES, OPEN_MODES, WEAPONS } from '../../shared/constants.ts'
 import { MAPS, READY, type MapPick } from '../../shared/maps.ts'
 import { CODE_RE, NAME_MAX } from '../../shared/protocol.ts'
 import type { ClassId, GadgetKind, MapId, ModeId, Player, Snapshot, Team, Vec3, WeaponId } from '../../shared/types.ts'
 import type { Settings } from './deps.ts'
 
-export const MODE_IDS = Object.keys(MODES) as ModeId[]
+export const MODE_IDS = OPEN_MODES
 export const CLASS_IDS = Object.keys(CLASSES) as ClassId[]
 export const MAP_PICKS: MapPick[] = [...READY, 'shuffle']
 
 export const WEAPON_NAMES: Record<WeaponId, string> = {
   rifle: 'Rifle', shotgun: 'Shotgun', sniper: 'Sniper', rocket: 'Rocket launcher',
   smg: 'SMG', lmg: 'Machine gun', burst: 'Burst rifle', pistol: 'Pistol',
-  duck: 'Duck launcher', blower: 'Air cannon',
+  duck: 'Duck launcher', blower: 'Air cannon', claws: 'Claws',
 }
 export const GADGET_NAMES: Record<GadgetKind, string> = {
   bomb: 'Party bomb', decoy: 'Decoy', shield: 'Shield wall', turret: 'Turret', heal: 'Heal field',

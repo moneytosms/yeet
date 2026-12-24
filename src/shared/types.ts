@@ -8,20 +8,58 @@ import type { CityPropId } from './props/city.ts'
 
 export interface Vec3 { x: number; y: number; z: number }
 
-export type ModeId = 'ffa' | 'tdm' | 'koth' | 'ctf' | 'zone'
+export type ModeId = 'ffa' | 'tdm' | 'koth' | 'ctf' | 'zone' | 'gungame' | 'infection' | 'duckball' | 'missions'
 export type MapId = 'island' | 'volcano' | 'canyon' | 'city'
-/** The last three are power weapons: found on the map, never part of a class. `duck` lobs bouncing explosive ducks, `blower` is an air cannon that only shoves. */
-export type WeaponId = 'rifle' | 'smg' | 'shotgun' | 'lmg' | 'burst' | 'sniper' | 'pistol' | 'rocket' | 'duck' | 'blower'
+/** rocket, duck and blower are power weapons: found on the map, never part of a class. `duck` lobs bouncing explosive ducks, `blower` is an air cannon that only shoves. `claws` is what the infected hit with: a mode hands it out. */
+export type WeaponId = 'rifle' | 'smg' | 'shotgun' | 'lmg' | 'burst' | 'sniper' | 'pistol' | 'rocket' | 'duck' | 'blower' | 'claws'
 export type ClassId = 'trooper' | 'scout' | 'sniper' | 'heavy' | 'engineer' | 'medic'
 export type PickupKind = 'health' | 'shotgun' | 'sniper' | 'rocket' | 'duck' | 'blower'
 /** What a class ability leaves in the world. `bomb` is the trooper's party bomb: it throws everyone, hurts little. */
 export type GadgetKind = 'bomb' | 'decoy' | 'shield' | 'turret' | 'heal'
 /** Short match-wide events. moon: low gravity. bigheads: heads and head hits are huge. bumper: every hit shoves hard. rockets: everyone holds one. speed: everyone runs far faster. */
 export type ChaosKind = 'moon' | 'bigheads' | 'bumper' | 'rockets' | 'speed'
+/** How good the bots are. 'normal' is a mix. */
+export type BotSkill = 'easy' | 'normal' | 'hard'
+/** What the host can switch besides mode and map. */
+export interface Rules { build: boolean; skill: BotSkill }
+
+/** Enemies of the missions mode: wind-up ducks. nipper: small, fast, bites. gunner: shoots. roller: big and slow, barrels through. flyer: drops things from above. boss: one per map. */
+export type FoeKind = 'nipper' | 'gunner' | 'roller' | 'flyer' | 'boss'
+export interface Foe {
+  id: number
+  kind: FoeKind
+  /** Feet, or the lowest point of a flyer. */
+  pos: Vec3
+  yaw: number
+  /** Share of full health, 0 to 1. */
+  hp: number
+  /** What the client animates. wind: about to attack, so players can see it coming. */
+  act: 'walk' | 'wind' | 'hit' | 'stun'
+}
+
+export type PieceKind = 'wall' | 'floor' | 'ramp'
+/** Something a player built. Stands on a 3 m grid. */
+export interface Piece {
+  id: number
+  kind: PieceKind
+  /** Middle of the bottom. */
+  pos: Vec3
+  /** Quarter turns, as for props. A ramp rises the way it faces: rot 0 towards -Z. */
+  rot: 0 | 1 | 2 | 3
+  owner: number
+  team: Team
+  /** Share of full health, 0 to 1. */
+  hp: number
+}
+
 /** 0 means no team (free-for-all, zone). */
 export type Team = 0 | 1 | 2
 
-export const Button = { Fire: 1, Jump: 2, Sprint: 4, Slide: 8, Reload: 16, Use: 32, Aim: 64, Next: 128, Grapple: 256, Ability: 512 } as const
+export const Button = { Fire: 1, Jump: 2, Sprint: 4, Slide: 8, Reload: 16, Use: 32, Aim: 64, Next: 128, Grapple: 256, Ability: 512,
+  /** Places a piece, when the room allows building. PieceA and PieceB say which: neither is a wall, A a floor, B a ramp. */
+  Build: 1024, PieceA: 2048, PieceB: 4096,
+  /** Straight to a gun: the two of your class, then the one you picked up. Prev steps back where Next steps on. */
+  Slot1: 8192, Slot2: 16384, Slot3: 32768, Prev: 65536 } as const
 
 /** One simulation tick of intent. moveX/moveZ are -1..1 relative to yaw: moveZ 1 is forward, moveX 1 is right. */
 export interface Input {
@@ -106,6 +144,25 @@ export interface Objective {
   flags?: { pos: Vec3; carrier: number | null; home: boolean }[]
   /** Shrinking zone. */
   zone?: { x: number; z: number; radius: number }
+  /** Duck ball: the giant duck, and the goal each team attacks (index 0 is where team 1 scores). */
+  ball?: { pos: Vec3; vel: Vec3; radius: number; goals: [Goal, Goal] }
+  mission?: Mission
+}
+/** Stands on the ground. yaw is the way out of the goal, onto the pitch. */
+export interface Goal { pos: Vec3; yaw: number; width: number; height: number }
+export interface Mission {
+  /** Stage in play, counted from 1. */
+  stage: number
+  stages: number
+  /** What to do now, in a few words. */
+  text: string
+  /** Where to do it. */
+  goal: { pos: Vec3; radius: number } | null
+  /** Progress of the stage, 0 to 1. */
+  done: number
+  /** Respawns the team has left. */
+  lives: number
+  boss: { name: string; hp: number } | null
 }
 
 /** Everything a client needs to draw one moment. */
@@ -125,6 +182,10 @@ export interface Snapshot {
   projectiles: Projectile[]
   pickups: Pickup[]
   gadgets: Gadget[]
+  foes: Foe[]
+  /** Whether this room allows building, and what stands. */
+  build: boolean
+  pieces: Piece[]
   /** The running event and its seconds left. */
   chaos: { kind: ChaosKind; left: number } | null
   objective: Objective
@@ -133,7 +194,7 @@ export interface Snapshot {
 export type GameEvent =
   | { t: 'shot'; by: number; weapon: WeaponId; from: Vec3; to: Vec3[] }
   | { t: 'hit'; by: number; to: number; dmg: number; head: boolean; pos: Vec3 }
-  | { t: 'kill'; by: number | null; to: number; weapon: WeaponId | 'buggy' | 'zone' | 'fall' | 'lava' | 'bomb' | 'turret' }
+  | { t: 'kill'; by: number | null; to: number; weapon: WeaponId | 'buggy' | 'zone' | 'fall' | 'lava' | 'bomb' | 'turret' | 'foe' | 'ball' }
   | { t: 'boom'; pos: Vec3 }
   | { t: 'pickup'; by: number; kind: PickupKind; pos: Vec3 }
   | { t: 'spawn'; id: number }
@@ -149,6 +210,16 @@ export type GameEvent =
   | { t: 'gone'; kind: GadgetKind; pos: Vec3 }
   /** A shove without damage: the air cannon or the party bomb. */
   | { t: 'shove'; pos: Vec3; dir: Vec3 }
+  /** A foe was hurt, or beaten. */
+  | { t: 'foehit'; by: number; to: number; dmg: number; head: boolean; pos: Vec3 }
+  | { t: 'foedown'; by: number | null; kind: FoeKind; pos: Vec3 }
+  /** A foe attacked: a bite, a shot, a slam. */
+  | { t: 'foeact'; kind: FoeKind; pos: Vec3 }
+  | { t: 'built'; by: number; pos: Vec3 }
+  | { t: 'broke'; pos: Vec3 }
+  /** Duck ball: the duck was struck hard, or went in. */
+  | { t: 'bounce'; pos: Vec3; power: number }
+  | { t: 'goal'; team: Team; by: number | null; pos: Vec3 }
   | { t: 'chaos'; kind: ChaosKind }
   | { t: 'objective'; text: string; team: Team }
   | { t: 'phase'; phase: 'playing' | 'results' }

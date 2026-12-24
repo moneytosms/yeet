@@ -16,6 +16,8 @@ export interface Controls {
   leftHanded: boolean
   /** Follow map swaps so aim rays and assist match the new world. */
   setMap(map: MapDef): void
+  /** Takes the mouse for looking around, where the browser allows it without a click. */
+  capture(): void
   /** Call once per drawn frame, before the renderer. */
   frame(view: Snapshot, selfId: number, dt: number): void
   /** Call at 30 Hz. */
@@ -61,6 +63,9 @@ export function createControls(canvas: HTMLCanvasElement, ui: HTMLElement, map: 
   }
   const nextCamera = () => { camera.mode = CAMERAS[(CAMERAS.indexOf(camera.mode) + 1) % CAMERAS.length]; if (camera.mode === 'top') document.exitPointerLock?.() }
 
+  // Refused while the browser's own unlock cool-down runs; the next click works.
+  const capture = () => { if (!isTouch && camera.mode !== 'top') Promise.resolve(canvas.requestPointerLock()).catch(() => {}) }
+
   const pad = isTouch ? new TouchControls(ui, {
     look: (dx, dy) => { if (camera.mode !== 'top') look(dx, dy, 0.0052) },
     tap: (b) => { tapped |= b },
@@ -83,8 +88,7 @@ export function createControls(canvas: HTMLCanvasElement, ui: HTMLElement, map: 
     canvas.addEventListener('mousedown', (e) => {
       if (e.button === 3 || e.button === 4) { e.preventDefault(); mouseGrapple = true; tapped |= Button.Grapple; return }
       if (camera.mode !== 'top' && document.pointerLockElement !== canvas) {
-        // Refused while the browser's own unlock cool-down runs; the next click works.
-        Promise.resolve(canvas.requestPointerLock()).catch(() => {})
+        capture()
         return
       }
       if (e.button === 0) { mouseFire = true; tapped |= Button.Fire }
@@ -117,6 +121,7 @@ export function createControls(canvas: HTMLCanvasElement, ui: HTMLElement, map: 
     set sensitivity(v) { sensitivity = Math.max(0.2, Math.min(3, v)); localStorage.setItem('sensitivity', String(sensitivity)) },
 
     setMap(next) { currentMap = next },
+    capture,
 
     frame(view, selfId, dt) {
       camera.aiming = mouseAim || (pad?.aiming ?? false)

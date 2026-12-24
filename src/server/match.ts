@@ -1,13 +1,13 @@
 // One running room: who is connected, bots, the 30 Hz loop. No Cloudflare APIs, so it runs in tests.
 import { addSelf, encodeSnap } from '../shared/codec.ts'
-import { soloDifficulties } from '../shared/bots.ts'
+import { botLevels } from '../shared/bots.ts'
 import { MAX_PLAYERS, MODES, SNAPSHOT_RATE, TICK_RATE } from '../shared/constants.ts'
 import type { MapPick } from '../shared/maps.ts'
 import { BATCH_MAX, CLOSE_ABUSE, CLOSE_LEAVE, MESSAGE_MAX, NAME_MAX, PROTOCOL, REJOIN_MS, type ServerMsg } from '../shared/protocol.ts'
 import { ZERO_MOVE } from '../shared/movement.ts'
 import { snapshot, type Bot, type MovingPlayer, type World } from '../shared/sim.ts'
-import { Button, type ClassId, type GameEvent, type Input, type MapId, type ModeId } from '../shared/types.ts'
-import { advance, BOT_NAMES, botInput, chooseClass, firstMap, idleInput, isClass, isMapPick, makeBot, pickMap, randomClass, type Sim } from './sim.ts'
+import { Button, type ClassId, type GameEvent, type Input, type MapId, type ModeId, type Rules } from '../shared/types.ts'
+import { advance, applyRules, BOT_NAMES, botInput, chooseClass, cleanRules, DEFAULT_RULES, firstMap, idleInput, isClass, isMapPick, makeBot, pickMap, randomClass, type Sim } from './sim.ts'
 
 export interface Conn {
   send(data: string | ArrayBuffer): void
@@ -54,7 +54,7 @@ const QUEUE_KEEP = 4
 const QUEUE_MAX = 8
 const DRIFT_MAX = 6
 /** A press must not be lost with a discarded input. */
-const PRESSES = Button.Fire | Button.Jump | Button.Reload | Button.Use | Button.Next | Button.Grapple | Button.Ability
+const PRESSES = Button.Fire | Button.Jump | Button.Reload | Button.Use | Button.Next | Button.Grapple | Button.Ability | Button.Build | Button.Slot1 | Button.Slot2 | Button.Slot3 | Button.Prev
 const SILENT_TICKS = TICK_RATE / 2
 const BURST = 60
 const PER_SECOND = 40
@@ -75,7 +75,7 @@ function parseInput(v: unknown): Input | null {
   const clamp = (n: number, max: number) => Math.max(-max, Math.min(max, n))
   return {
     seq: i.seq, moveX: clamp(i.moveX, 1), moveZ: clamp(i.moveZ, 1), yaw: i.yaw % (Math.PI * 2),
-    pitch: clamp(i.pitch, Math.PI / 2), buttons: i.buttons & 1023, viewTick: Math.max(0, Math.floor(i.viewTick)),
+    pitch: clamp(i.pitch, Math.PI / 2), buttons: i.buttons & 131071, viewTick: Math.max(0, Math.floor(i.viewTick)),
   }
 }
 
@@ -84,6 +84,8 @@ export class Match {
   private seats: Seat[] = []
   private bots = new Map<number, Bot | null>()
   private events: GameEvent[] = []
+  /** Which version of the pieces everyone has. -1 sends them again. */
+  private sentPieces = -1
   private timer: ReturnType<typeof setTimeout> | null = null
   private next = 0
   private host: Seat | null = null
@@ -101,6 +103,7 @@ export class Match {
       pick?: MapPick
       /** The map a stored room was on; otherwise the pick decides. */
       mapId?: MapId
+      rules?: Rules
       /** The last person left and the loop has stopped. A later join starts it again. */
       onEmpty(saved: Saved[]): void
     },
@@ -108,7 +111,7 @@ export class Match {
     this.seed = o.seed
     this.dice = { rng: o.seed | 0 }
     this.pick = o.pick ?? 'shuffle'
-    this.world = sim.createWorld({ mode: o.mode, seed: o.seed, map: sim.getMap(o.mapId ?? firstMap(this.pick, o.seed)) })
+    this.world = sim.createWorld({ mode: o.mode, seed: o.seed, map: sim.getMap(o.mapId ?? firstMap(this.pick, o.seed)), ...(o.rules ?? DEFAULT_RULES) })
     for (const s of o.saved ?? []) if (s.until > Date.now()) this.seats.push(this.seat(s.token, s.name, -1, null, s))
   }
 
@@ -163,12 +166,15 @@ export class Match {
       const n = this.botCount++
       const id = this.sim.addPlayer(this.world, { name: BOT_NAMES[n % BOT_NAMES.length], bot: true })
       chooseClass(this.world, id, randomClass(this.dice), true)
-      this.bots.set(id, makeBot(this.sim, this.seed + n + 1, soloDifficulties()[n % 7]))
+      this.bots.set(id, makeBot(this.sim, this.seed + n + 1, botLevels(this.world.skill)[n % 7]))
     }
   }
 
+  get rules(): Rules { return { build: this.world.build, skill: this.world.skill } }
+
   private greet(seat: Seat) {
-    if (seat.conn) this.send(seat.conn, { t: 'hi', protocol: PROTOCOL, id: seat.id, code: this.o.code, host: seat === this.host, token: seat.token, map: this.pick })
+    this.sentPieces = -1
+    if (seat.conn) this.send(seat.conn, { t: 'hi', protocol: PROTOCOL, id: seat.id, code: this.o.code, host: seat === this.host, token: seat.token, map: this.pick, rules: this.rules })
   }
 
   private send(conn: Conn, msg: ServerMsg) { this.raw(conn, JSON.stringify(msg)) }
@@ -208,6 +214,10 @@ export class Match {
       if (seat !== this.host) return
       this.pick = m.map
       pickMap(this.sim, this.world, m.map)
+      for (const s of this.seats) this.greet(s)
+    } else if (m?.t === 'rules') {
+      if (seat !== this.host) return
+      applyRules(this.sim, this.world, cleanRules(m.rules), this.bots, this.seed)
       for (const s of this.seats) this.greet(s)
     } else if (m?.t === 'class' && isClass(m.cls)) {
       seat.cls = m.cls
@@ -329,7 +339,8 @@ export class Match {
 
   /** Encoded at once, because the snapshot shares objects with the world. */
   private broadcast() {
-    const data = encodeSnap(snapshot(this.world), this.events)
+    const data = encodeSnap(snapshot(this.world), this.events, this.sentPieces !== this.world.piecesRev)
+    this.sentPieces = this.world.piecesRev
     this.events = []
     for (const s of this.seats) {
       const p: MovingPlayer | undefined = this.world.players.find((p) => p.id === s.id)

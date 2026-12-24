@@ -1,10 +1,10 @@
 // The simulation as one object, so tests can swap the map or the bots.
-import { createBot, type Difficulty } from '../shared/bots.ts'
+import { botLevels, createBot, type Difficulty } from '../shared/bots.ts'
 import { CLASSES } from '../shared/constants.ts'
 import { getMap, MAPS, READY, mapAfter, type MapPick } from '../shared/maps.ts'
 import { random } from '../shared/rng.ts'
-import { addPlayer, createWorld, driveBuggy, movePlayer, removePlayer, setClass, setMap, setMode, step, type Bot, type World } from '../shared/sim.ts'
-import type { ClassId, Input, MapId } from '../shared/types.ts'
+import { addPlayer, createWorld, driveBuggy, movePlayer, removePlayer, setBuild, setClass, setMap, setMode, step, type Bot, type World } from '../shared/sim.ts'
+import type { ClassId, Input, MapId, Rules } from '../shared/types.ts'
 
 export interface Sim {
   getMap: typeof getMap
@@ -22,6 +22,23 @@ export const SIM: Sim = { getMap, createWorld, addPlayer, removePlayer, setMode,
 
 export const isMapPick = (v: unknown): v is MapPick => typeof v === 'string' && (v === 'shuffle' || Object.hasOwn(MAPS, v))
 export const isClass = (v: unknown): v is ClassId => typeof v === 'string' && Object.hasOwn(CLASSES, v)
+
+export const DEFAULT_RULES: Rules = { build: false, skill: 'normal' }
+/** Keeps what is valid of something a client sent. */
+export function cleanRules(v: unknown): Partial<Rules> {
+  const r = (typeof v === 'object' && v !== null ? v : {}) as Record<string, unknown>, out: Partial<Rules> = {}
+  if (typeof r.build === 'boolean') out.build = r.build
+  if (r.skill === 'easy' || r.skill === 'normal' || r.skill === 'hard') out.skill = r.skill
+  return out
+}
+/** Changes a running world and hands its bots new brains when their level changes. */
+export function applyRules(sim: Sim, w: World, rules: Partial<Rules>, bots: Map<number, Bot | null>, seed: number) {
+  if (rules.build !== undefined && rules.build !== w.build) setBuild(w, rules.build)
+  if (rules.skill === undefined || rules.skill === w.skill) return
+  w.skill = rules.skill
+  let n = 0
+  for (const id of bots.keys()) bots.set(id, makeBot(sim, seed + ++n, botLevels(w.skill)[(n - 1) % 7]))
+}
 
 /** Where a new room starts: the picked map, or any of them. */
 export const firstMap = (pick: MapPick, seed: number): MapId => (pick === 'shuffle' ? READY[(seed >>> 0) % READY.length] : pick)

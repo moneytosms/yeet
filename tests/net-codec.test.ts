@@ -22,7 +22,12 @@ const snap: Snapshot = {
     hill: { pos: v(4, 0, 4), radius: 6, team: 2, contested: true },
     flags: [{ pos: v(-40, 0, 0), carrier: null, home: true }, { pos: v(40, 0, 0), carrier: 5, home: false }],
     zone: { x: 1.5, z: -2, radius: 45 },
+    ball: { pos: v(1, 2, 3), vel: v(-4, 5, 6), radius: 2, goals: [{ pos: v(30, 0, 0), yaw: 1.5, width: 8, height: 4 }, { pos: v(-30, 0, 0), yaw: -1.5, width: 8, height: 4 }] },
+    mission: { stage: 2, stages: 5, text: 'Hold the bridge', goal: { pos: v(3, 4, 5), radius: 8 }, done: 0.5, lives: 6, boss: { name: 'Big Duck', hp: 0.75 } },
   },
+  foes: (['nipper', 'gunner', 'roller', 'flyer', 'boss'] as const).map((kind, id) => ({ id: id + 40, kind, pos: v(6, 7, -8), yaw: 1.25, hp: 1, act: (['walk', 'wind', 'hit', 'stun', 'walk'] as const)[id] })),
+  build: true,
+  pieces: (['wall', 'floor', 'ramp'] as const).map((kind, id) => ({ id: id + 1, kind, pos: v(3, 6, -9), rot: (id + 1) as 1 | 2 | 3, owner: 4, team: 1 as const, hp: 1 })),
 }
 const events: GameEvent[] = [
   { t: 'shot', by: 1, weapon: 'shotgun', from: v(1, 2, 3), to: [v(4, 5, 6), v(7, 8, 9)] },
@@ -37,6 +42,8 @@ const events: GameEvent[] = [
   { t: 'phase', phase: 'results' },
   { t: 'hook', by: 2, pos: v(1, 30, 2) }, { t: 'pad', by: 2, pos: v(1, 3, 2) }, { t: 'zip', by: 2 }, { t: 'ability', by: 2, cls: 'heavy', pos: v(1, 3, 2) },
   { t: 'gone', kind: 'decoy', pos: v(1, 3, 2) }, { t: 'shove', pos: v(1, 3, 2), dir: v(0, 0, -1) }, { t: 'chaos', kind: 'moon' },
+  { t: 'foehit', by: 1, to: 41, dmg: 12, head: true, pos: v(1, 2, 3) }, { t: 'foedown', by: null, kind: 'boss', pos: v(1, 2, 3) }, { t: 'foeact', kind: 'roller', pos: v(1, 2, 3) },
+  { t: 'built', by: 2, pos: v(3, 0, 3) }, { t: 'broke', pos: v(3, 0, 3) }, { t: 'bounce', pos: v(1, 2, 3), power: 9 }, { t: 'goal', team: 2, by: 5, pos: v(1, 2, 3) },
 ]
 
 /** Allows the rounding of the wire format: a centimetre, or a ten-thousandth of a turn. */
@@ -51,6 +58,13 @@ test('every field and event survives a round trip', () => {
   const out = decodeSnap(encodeSnap(snap, events))
   close(out.s, snap)
   close(out.ev, events)
+})
+
+test('pieces can be left out when they have not changed', () => {
+  expect(decodeSnap(encodeSnap(snap, [])).kept).toBe(false)
+  const out = decodeSnap(encodeSnap(snap, [], false))
+  expect(out.kept).toBe(true)
+  expect(out.s.pieces).toEqual([])
 })
 
 test('empty objective, draw and missing weapons survive', () => {
@@ -84,7 +98,9 @@ test('a miss far out to sea keeps its direction and does not clamp to a corner',
 
 test('a busy 8 player snapshot with 8 gadgets fits in 1.5 KB', () => {
   const self = { move: { ...ZERO_MOVE }, pos: v(0, 0, 0), vel: v(0, 0, 0), hook: v(0, 0, 0), hookWait: 1, abilityWait: 1, buggy: { pos: v(0, 0, 0), vel: v(0, 0, 0), yaw: 0 } }
-  const { byteLength } = addSelf(encodeSnap(snap, []), self)
+  // Foes, the ball and the mission belong to modes that have no flags, hill or zone.
+  const { ball: _, mission: __, ...objective } = snap.objective
+  const { byteLength } = addSelf(encodeSnap({ ...snap, foes: [], objective }, [], false), self)
   console.log(`snapshot: ${byteLength} bytes`)
   expect(byteLength).toBeLessThanOrEqual(1500)
 })

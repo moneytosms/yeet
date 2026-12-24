@@ -270,6 +270,7 @@ function makeSnap(overrides: Partial<Snapshot> = {}): Snapshot {
     mapId: 'island',
     gadgets: [],
     chaos: null,
+    foes: [], build: false, pieces: [],
     mode: 'ffa',
     phase: 'playing',
     timeLeft: 300,

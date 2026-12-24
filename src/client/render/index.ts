@@ -17,10 +17,10 @@ import { Routes } from './routes.ts'
 import { World } from './world.ts'
 
 /** How far each gun throws the view up, in radians. */
-const KICK: Record<WeaponId, number> = { rifle: 0.007, shotgun: 0.035, sniper: 0.055, rocket: 0.045, smg: 0.005, lmg: 0.007, burst: 0.009, pistol: 0.012, duck: 0.03, blower: 0.04 }
+const KICK: Record<WeaponId, number> = { rifle: 0.007, shotgun: 0.035, sniper: 0.055, rocket: 0.045, smg: 0.005, lmg: 0.007, burst: 0.009, pistol: 0.012, duck: 0.03, blower: 0.04, claws: 0.006 }
 /** How far each way to die throws the body, in metres a second. Blasts already throw their victims themselves. */
 const BLOW: Record<Extract<GameEvent, { t: 'kill' }>['weapon'], number> = {
-  rifle: 6, smg: 5, shotgun: 15, lmg: 7, burst: 7, sniper: 19, pistol: 6, rocket: 6, duck: 6, blower: 12, buggy: 15, bomb: 6, turret: 5, zone: 3, fall: 0, lava: 0,
+  rifle: 6, smg: 5, shotgun: 15, lmg: 7, burst: 7, sniper: 19, pistol: 6, rocket: 6, duck: 6, blower: 12, buggy: 15, bomb: 6, turret: 5, zone: 3, fall: 0, lava: 0, claws: 12, foe: 10, ball: 16,
 }
 /** Guns whose shots are not a line through the air. */
 const NO_TRACER: WeaponId[] = ['rocket', 'duck', 'blower']
@@ -141,7 +141,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     await Promise.all([gl.compileAsync(scene, camera), gl.compileAsync(viewModel.scene, viewModel.camera)])
     near.follow(focus.x, focus.z)
     frustum.setFromProjectionMatrix(eyes.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
-    const view: Snapshot = { tick: 0, mapId: map.id, mode: 'ffa', phase: 'playing', timeLeft: 0, teamScores: [0, 0, 0], winner: null, players: [], vehicles: [], projectiles: [], pickups: [], gadgets: [], chaos: null, objective: {} }
+    const view: Snapshot = { tick: 0, mapId: map.id, mode: 'ffa', phase: 'playing', timeLeft: 0, teamScores: [0, 0, 0], winner: null, players: [], vehicles: [], projectiles: [], pickups: [], gadgets: [], foes: [], build: false, pieces: [], chaos: null, objective: {} }
     const f: Frame = { view, selfId: -1, cam: { mode: 'third', yaw: at.yaw, pitch: 0, aiming: false }, time, dt: 0, camera, frustum, focus, detail, pool, fx, near, calm: true, hidden: false }
     pool.begin()
     routes.update(f)

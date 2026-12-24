@@ -18,7 +18,7 @@ test('picks three distinct silly awards from observed snapshots and events', () 
   ]
   const view: Snapshot = {
     tick: 1, mapId: 'canyon', mode: 'ffa', phase: 'playing', timeLeft: 60, teamScores: [0, 0, 0], winner: null,
-    players, vehicles: [], projectiles: [], pickups: [], gadgets: [], chaos: null, objective: {},
+    players, vehicles: [], projectiles: [], pickups: [], gadgets: [], foes: [], build: false, pieces: [], chaos: null, objective: {},
   }
   for (let i = 0; i < 40; i++) tracker.sample(view, 0.25)
   tracker.events([

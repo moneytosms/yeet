@@ -1,11 +1,13 @@
+import { clearPieces, stepPieces, useBuild } from './build.ts'
 import { armRockets, endChaos, stepChaos } from './chaos.ts'
 import { damage, damageVehicle, equip, record, stepProjectiles, unseat, useWeapon, type Track } from './combat.ts'
 import { BUGGY, CHAOS, CLASSES, DT, MATCH_SECONDS, MAX_PLAYERS, MODES, PICKUP_SECONDS, PLAYER, RESULTS_SECONDS, TICK_RATE, WEAPONS } from './constants.ts'
+import { stepFoes, type LiveFoe } from './foes.ts'
 import { removeGadgets, stepGadgets, useAbility, type LiveGadget } from './gadgets.ts'
 import { RULES, type ModeState } from './modes/index.ts'
 import { cleanInput, letGo, Moved, movePlayer, ZERO_MOVE, type MoveState } from './movement.ts'
 import { random } from './rng.ts'
-import { Button, type ChaosKind, type ClassId, type GameEvent, type Input, type MapDef, type ModeId, type Player, type Projectile, type Snapshot, type Team, type Vehicle } from './types.ts'
+import { Button, type BotSkill, type ChaosKind, type ClassId, type GameEvent, type Input, type MapDef, type ModeId, type Player, type Projectile, type Snapshot, type Team, type Vehicle } from './types.ts'
 import { resetVehicle, stepVehicles, useBuggy } from './vehicles.ts'
 
 export { aimDir, canSee, eyeOf, rayWorld } from './combat.ts'
@@ -53,6 +55,13 @@ export interface World extends Snapshot {
   nextGadget: number
   projectiles: Shell[]
   gadgets: LiveGadget[]
+  foes: LiveFoe[]
+  nextFoe: number
+  nextPiece: number
+  /** Goes up whenever pieces change: clients only get them then. */
+  piecesRev: number
+  /** How good the bots are, for modes that bring their own enemies. */
+  skill: BotSkill
   /** Tick the next chaos event starts, and the kind that ran last. */
   chaosAt: number
   lastChaos: ChaosKind | null
@@ -77,10 +86,11 @@ const LAVA = { damage: 28, toss: 14, gap: 10 }
 /** What a player keeps doing when their input is late. */
 const REPEATED = Button.Sprint | Button.Slide | Button.Aim | Button.Grapple
 
-export function createWorld(o: { mode: ModeId; seed: number; map: MapDef }): World {
+export function createWorld(o: { mode: ModeId; seed: number; map: MapDef; build?: boolean; skill?: BotSkill }): World {
   const w: World = {
     tick: 0, mapId: o.map.id, mode: o.mode, phase: 'playing', timeLeft: MATCH_SECONDS, teamScores: [0, 0, 0], winner: null,
-    players: [], projectiles: [], gadgets: [], chaos: null, objective: {}, vehicles: [], pickups: [],
+    players: [], projectiles: [], gadgets: [], foes: [], build: o.build ?? false, pieces: [], chaos: null, objective: {}, vehicles: [], pickups: [],
+    nextFoe: 1, nextPiece: 1, piecesRev: 0, skill: o.skill ?? 'normal',
     map: o.map, nextMap: o.map, rng: o.seed | 0, phaseEnds: 0, nextPlayer: 1, nextProjectile: 1, nextGadget: 1, chaosAt: 0, lastChaos: null, secrets: new Map(),
     tracks: { players: new Map(), vehicles: new Map(), gadgets: new Map() }, vehicleBack: new Map(), pickupBack: new Map(), pending: [], modeState: {},
   }
@@ -91,8 +101,8 @@ export function createWorld(o: { mode: ModeId; seed: number; map: MapDef }): Wor
 
 /** The public part of the world. Shares objects with it, so encode or copy before the next step. */
 export function snapshot(w: World): Snapshot {
-  const { tick, mapId, gadgets, chaos, mode, phase, timeLeft, teamScores, winner, players, vehicles, projectiles, pickups, objective } = w
-  return { tick, mapId, gadgets, chaos, mode, phase, timeLeft, teamScores, winner, players, vehicles, projectiles, pickups, objective }
+  const { tick, mapId, gadgets, foes, build, pieces, chaos, mode, phase, timeLeft, teamScores, winner, players, vehicles, projectiles, pickups, objective } = w
+  return { tick, mapId, gadgets, foes, build, pieces, chaos, mode, phase, timeLeft, teamScores, winner, players, vehicles, projectiles, pickups, objective }
 }
 
 export function addPlayer(w: World, o: { name: string; bot: boolean; cls?: ClassId }): number {
@@ -104,7 +114,7 @@ export function addPlayer(w: World, o: { name: string; bot: boolean; cls?: Class
     hp: PLAYER.hp, alive: false, weapon: 'rifle', ammo: {}, reloading: false, vehicle: null, seat: 0,
     kills: 0, deaths: 0, score: 0, lastSeq: 0,
   }
-  p.team = pickTeam(w)
+  p.team = pickTeam(w, p)
   w.players.push(p)
   w.secrets.set(id, { input: cleanInput({ seq: 0, moveX: 0, moveZ: 0, yaw: 0, pitch: 0, buttons: 0, viewTick: 0 }), held: 0, wait: 0, click: 0, reload: 0, respawnAt: 0, ramAfter: 0, cls: o.cls ?? 'trooper', burst: 0, kit: null, shover: null, burnAfter: 0 })
   // With one life each, latecomers wait for the next match unless the mode still lets them in.
@@ -135,6 +145,12 @@ export function setMap(w: World, map: MapDef): void {
   startMatch(w)
 }
 
+/** Allows or forbids building. Forbidding takes everything down. */
+export function setBuild(w: World, on: boolean): void {
+  w.build = on
+  if (!on) clearPieces(w)
+}
+
 /** Takes effect at once for someone who has not yet done anything with their class, else at the next spawn. `now` skips that check. */
 export function setClass(w: World, id: number, cls: ClassId, now = false): void {
   const s = w.secrets.get(id), p = w.players.find(p => p.id === id)
@@ -153,7 +169,7 @@ export function setClass(w: World, id: number, cls: ClassId, now = false): void 
 /** Full health and guns of the class picked, or a rocket launcher while everyone has one. */
 function dress(w: World, p: Player, s: Secret) {
   p.cls = s.cls
-  const { guns, hp } = CLASSES[p.cls]
+  const { hp } = CLASSES[p.cls], guns = RULES[w.mode].guns?.(w, p) ?? CLASSES[p.cls].guns
   p.hp = hp; p.weapon = guns[0]; p.ammo = Object.fromEntries(guns.map(g => [g, WEAPONS[g].mag])); p.reloading = false
   s.wait = s.click = s.reload = s.burst = 0
   s.kit = null
@@ -171,15 +187,19 @@ function enterMap(w: World, map: MapDef) {
 }
 
 /** The smaller team, or the one with fewer humans. */
-function pickTeam(w: World): Team {
+function pickTeam(w: World, p: Player): Team {
+  const own = RULES[w.mode].team
+  if (own) return own(w, p)
   if (!MODES[w.mode].teams) return 0
   const weight = (t: Team) => w.players.reduce((n, p) => n + (p.team === t ? (p.bot ? 100 : 101) : 0), 0)
   return weight(2) < weight(1) ? 2 : 1
 }
 
 function balanceTeams(w: World) {
+  const own = RULES[w.mode].team
+  if (own) { for (const p of w.players) p.team = own(w, p); return }
   if (!MODES[w.mode].teams) { for (const p of w.players) p.team = 0; return }
-  for (const p of w.players) if (p.team === 0) p.team = pickTeam(w)
+  for (const p of w.players) if (p.team === 0) p.team = pickTeam(w, p)
   for (;;) {
     const one = w.players.filter(p => p.team === 1), two = w.players.filter(p => p.team === 2)
     if (Math.abs(one.length - two.length) < 2) return
@@ -193,21 +213,24 @@ function balanceTeams(w: World) {
 function startMatch(w: World) {
   if (w.nextMap) { enterMap(w, w.nextMap); w.nextMap = null }
   w.phase = 'playing'
-  w.phaseEnds = w.tick + MATCH_SECONDS * TICK_RATE
-  w.timeLeft = MATCH_SECONDS
+  const seconds = MODES[w.mode].seconds ?? MATCH_SECONDS
+  w.phaseEnds = w.tick + seconds * TICK_RATE
+  w.timeLeft = seconds
   w.teamScores = [0, 0, 0]
   w.winner = null
   w.projectiles = []
   w.gadgets = []
+  w.foes = []
+  clearPieces(w)
   w.chaos = null
   w.chaosAt = w.tick + CHAOS.first * TICK_RATE
   w.objective = {}
   w.vehicles.forEach(v => resetVehicle(w, v))
-  for (const k of w.pickups) k.available = true
-  balanceTeams(w)
+  for (const k of w.pickups) k.available = k.kind === 'health' || RULES[w.mode].gunPickups !== false
   for (const p of w.players) { p.kills = p.deaths = p.score = 0; p.alive = false }
   w.pending.push({ t: 'phase', phase: 'playing' })
   RULES[w.mode].start?.(w)
+  balanceTeams(w)
   for (const p of w.players) spawn(w, w.pending, p)
 }
 
@@ -247,6 +270,7 @@ function spawn(w: World, ev: GameEvent[], p: Player) {
 
 function stepPickups(w: World, ev: GameEvent[]) {
   for (const k of w.pickups) {
+    if (k.kind !== 'health' && RULES[w.mode].gunPickups === false) continue
     if (!k.available) { if (w.tick >= (w.pickupBack.get(k.id) ?? 0)) k.available = true; else continue }
     const p = w.players.find(p => p.alive && p.vehicle === null
       && Math.hypot(p.pos.x - k.pos.x, p.pos.z - k.pos.z) < PICKUP_REACH && Math.abs(p.pos.y - k.pos.y) < 1.8
@@ -294,7 +318,7 @@ export function step(w: World, inputs: Map<number, Input>): GameEvent[] {
   w.pending = []
   w.tick++
   const pressed = new Map<number, number>()
-  if (w.phase === 'playing') stepChaos(w, ev)
+  if (w.phase === 'playing' && RULES[w.mode].chaos !== false) stepChaos(w, ev)
 
   for (const p of w.players) {
     const s = w.secrets.get(p.id)!, raw = inputs.get(p.id)
@@ -329,8 +353,11 @@ export function step(w: World, inputs: Map<number, Input>): GameEvent[] {
     const p = w.players[(n + w.tick) % w.players.length], s = w.secrets.get(p.id)!
     if (!p.alive || (p.vehicle !== null && p.seat === 0)) continue
     useAbility(w, ev, p, s.input, pressed.get(p.id) ?? 0)
+    if (w.build && p.vehicle === null) useBuild(w, ev, p, s.input, pressed.get(p.id) ?? 0)
     useWeapon(w, ev, p, s, s.input, pressed.get(p.id) ?? 0)
   }
+  stepFoes(w, ev)
+  stepPieces(w, ev)
   stepGadgets(w, ev)
   stepProjectiles(w, ev)
   stepPickups(w, ev)
@@ -339,7 +366,7 @@ export function step(w: World, inputs: Map<number, Input>): GameEvent[] {
   for (const p of w.players) {
     if (p.alive) {
       if (w.map.waterY - p.pos.y > DROWN_DEPTH && w.tick % 10 === 0) damage(w, ev, p, null, 14, 'fall')
-    } else if (w.tick >= w.secrets.get(p.id)!.respawnAt && RULES[w.mode].respawns) spawn(w, ev, p)
+    } else if (w.tick >= w.secrets.get(p.id)!.respawnAt && RULES[w.mode].respawns && RULES[w.mode].mayRespawn?.(w, p) !== false) spawn(w, ev, p)
   }
 
   const rules = RULES[w.mode]

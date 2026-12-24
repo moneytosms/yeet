@@ -61,6 +61,7 @@ const view: Snapshot = {
   players,
   projectiles: [],
   pickups: [],
+  foes: [], build: false, pieces: [],
   vehicles: [{ id: 1, pos: { x: 2, y: 0, z: 0 }, yaw: 0, vel: { x: 0, y: 0, z: 0 }, hp: 250, alive: true, seats: [null, null] }],
   objective: params.get('mode') === 'ctf'
     ? { flags: [{ pos: { x: -40, y: 11, z: -10 }, carrier: null, home: true }, { pos: { x: 40, y: -7, z: 20 }, carrier: 3, home: false }] }

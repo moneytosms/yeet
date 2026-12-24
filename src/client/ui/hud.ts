@@ -155,12 +155,12 @@ export function createHud(o: HudOptions) {
 
   // Respawn countdown + quick one-tap class chips.
   const downText = h('div', { class: 'down-text' })
-  const respawnButtons = CLASS_IDS.map((id) =>
+  const respawnButtons = CLASS_IDS.map((id, n) =>
     h('button', {
       type: 'button',
       class: 'respawn-cls',
       onclick: () => { pendingClass = id; o.onPickClass?.(id); syncRespawnCls() },
-    }, CLASSES[id].name))
+    }, !o.touch && h('kbd', {}, String(n + 1)), CLASSES[id].name))
   const respawnPick = div('respawn-pick',
     h('span', { class: 'respawn-lbl' }, 'Next spawn kit'),
     div('respawn-row', ...respawnButtons))

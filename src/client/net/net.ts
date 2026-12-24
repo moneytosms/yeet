@@ -1,11 +1,11 @@
 // Online play: batches inputs, predicts our own movement, draws everyone else slightly in the past.
-import { SIM, type Sim } from '../../server/sim.ts'
+import { DEFAULT_RULES, SIM, type Sim } from '../../server/sim.ts'
 import { decodeSnap, type Self } from '../../shared/codec.ts'
 import { INPUT_RATE, INTERP_MS, TICK_RATE } from '../../shared/constants.ts'
 import type { MovingPlayer } from '../../shared/sim.ts'
 import { BATCH_MAX, CLOSE_ABUSE, CLOSE_LEAVE, PROTOCOL, type ClientMsg, type ServerMsg } from '../../shared/protocol.ts'
 import type { MapPick } from '../../shared/maps.ts'
-import type { ClassId, GameEvent, Input, ModeId, Player, Snapshot, Vec3, Vehicle } from '../../shared/types.ts'
+import type { ClassId, GameEvent, Input, ModeId, Player, Rules, Snapshot, Vec3, Vehicle } from '../../shared/types.ts'
 import type { Session } from '../session.ts'
 import { distance, lerpAngle, lerpSnapshot, lerpVec } from './interp.ts'
 
@@ -30,8 +30,8 @@ export interface NetOptions {
   sim?: Sim
 }
 
-export async function createRoom(mode: ModeId, server: string = location.origin, map: MapPick = 'shuffle'): Promise<string> {
-  const r = await fetch(new URL('/api/rooms', server), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode, map }) })
+export async function createRoom(mode: ModeId, server: string = location.origin, map: MapPick = 'shuffle', rules: Rules = DEFAULT_RULES): Promise<string> {
+  const r = await fetch(new URL('/api/rooms', server), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode, map, ...rules }) })
   if (!r.ok) throw new Error(`Could not create a room (${r.status})`)
   return ((await r.json()) as { code: string }).code
 }
@@ -49,6 +49,7 @@ export class NetSession implements Session {
   readonly code: string
   host = false
   mapPick: MapPick = 'shuffle'
+  rules: Rules = DEFAULT_RULES
   private cls: ClassId | undefined
   token: string | undefined
 
@@ -60,6 +61,8 @@ export class NetSession implements Session {
   /** Inputs the server has not acknowledged. */
   private pending: Input[] = []
   private snaps: Snapshot[] = []
+  /** The last list the server sent. */
+  private pieces: Snapshot['pieces'] = []
   /** Server time minus our clock, ms. */
   private offset = 0
   private self: State | null = null
@@ -120,6 +123,7 @@ export class NetSession implements Session {
         if (m.protocol !== PROTOCOL) return this.end('The game has been updated: reload the page')
         this.host = m.host
         this.mapPick = m.map
+        this.rules = m.rules
         if (joined) return
         joined = true
         this.retried = false
@@ -224,7 +228,9 @@ export class NetSession implements Session {
     this.predictedAt = performance.now()
   }
 
-  private snapshot({ s, ev, self }: { s: Snapshot; ev: GameEvent[]; self?: Self }) {
+  private snapshot({ s, ev, self, kept }: { s: Snapshot; ev: GameEvent[]; self?: Self; kept: boolean }) {
+    if (kept) s.pieces = this.pieces
+    this.pieces = s.pieces
     const now = performance.now()
     const sample = s.tick * TICK_MS - now
     // On a new map nothing predicted or drawn so far means anything. Unanswered inputs stay: the server
@@ -325,6 +331,7 @@ export class NetSession implements Session {
   onClose(cb: (reason: string) => void) { this.closeListeners.push(cb) }
   setMode(mode: ModeId) { this.send({ t: 'mode', mode }) }
   setMap(map: MapPick) { this.send({ t: 'map', map }) }
+  setRules(rules: Partial<Rules>) { this.send({ t: 'rules', rules }) }
   setClass(cls: ClassId) {
     this.cls = cls
     this.send({ t: 'class', cls })

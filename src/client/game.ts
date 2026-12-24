@@ -11,7 +11,7 @@ import { createRoom, NetSession } from './net/net.ts'
 import type { GameDeps, Sessions, Settings } from './ui/deps.ts'
 import { add, h } from './ui/dom.ts'
 import { createHud } from './ui/hud.ts'
-import { explain, inviteLink, parseClass, parseCode, parseMapPick, parseSettings, serverAddress } from './ui/logic.ts'
+import { CLASS_IDS, explain, inviteLink, parseClass, parseCode, parseMapPick, parseSettings, serverAddress } from './ui/logic.ts'
 import { createLoop } from './ui/loop.ts'
 import { classPanel, loadingScreen, pausePanel, roomPanel, settingsPanel, startScreen } from './ui/menu.ts'
 
@@ -67,6 +67,8 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
   let start: ReturnType<typeof startScreen> | null = null
   let backdrop: Session | null = null
   let orbit = 0
+  /** Down and waiting: the mouse is free to pick a class. */
+  let down = false
 
   const apply = (s: Settings) => {
     settings = s
@@ -309,6 +311,7 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
     match?.session.close()
     match?.hud.el.remove()
     match = null
+    down = false
     open('none', null)
   }
 
@@ -324,6 +327,8 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
     if (e.code === 'Tab' && overlay === 'none' && !match.loadingMap) {
       e.preventDefault()
       match.hud.hold(true)
+    } else if (down && overlay === 'none' && /^Digit[1-6]$/.test(e.code)) {
+      pickClass(CLASS_IDS[Number(e.code[5]) - 1])
     } else if (e.code === 'Escape' && !e.repeat) {
       if (match.loadingMap) return
       overlay === 'none' ? showPause() : resume()
@@ -333,7 +338,9 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
   addEventListener('blur', () => match?.hud.hold(false))
   // While the pointer is locked the browser keeps Escape to itself and only unlocks.
   document.addEventListener('pointerlockchange', () => { // The top-down camera frees the pointer on purpose.
-    if (!document.pointerLockElement && match && !match.loadingMap && overlay === 'none' && input.camera.mode !== 'top') showPause()
+    // A click beside the class buttons must not take the mouse away again.
+    if (document.pointerLockElement && down) return document.exitPointerLock()
+    if (!document.pointerLockElement && !down && match && !match.loadingMap && overlay === 'none' && input.camera.mode !== 'top') showPause()
   })
   const unlock = () => audio.unlock()
   addEventListener('pointerdown', unlock)
@@ -372,6 +379,10 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
 
     // Live distance readout when scoped.
     const me = view.players.find((p) => p.id === session.selfId)
+    const wasDown = down
+    down = !!me && !me.alive && view.phase === 'playing'
+    if (down && document.pointerLockElement) document.exitPointerLock()
+    if (wasDown && !down && me?.alive && overlay === 'none') input.capture?.()
     if (me?.alive && cam.aiming && WEAPONS[me.weapon].zoom && cam.mode !== 'top') {
       const { from, dir } = renderer.aim()
       const dist = aimDistance(from, dir, eyeOf(me), view.players, me, getMap(view.mapId), WEAPONS[me.weapon].range)
@@ -380,7 +391,7 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
       hud.setScopeDistance(null)
     }
 
-    hud.update(view, session.selfId, cam, session.ping(), innerHeight, !touch && !document.pointerLockElement && overlay === 'none')
+    hud.update(view, session.selfId, cam, session.ping(), innerHeight, !touch && !down && !document.pointerLockElement && overlay === 'none')
     room?.update(view.mode, session.mapPick, view.players, session.selfId, session.host)
     // The camera can also be switched from the keyboard: keep the choice.
     if (cam.mode !== settings.camera && overlay === 'none') { settings = { ...settings, camera: cam.mode }; write(local, 'prefs', JSON.stringify(settings)) }

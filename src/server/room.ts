@@ -2,12 +2,12 @@
 import { DurableObject } from 'cloudflare:workers'
 import { CODE_LETTERS, CODE_RE, MESSAGE_MAX, REJOIN_MS } from '../shared/protocol.ts'
 import type { MapPick } from '../shared/maps.ts'
-import type { MapId, ModeId } from '../shared/types.ts'
+import type { MapId, ModeId, Rules } from '../shared/types.ts'
 import { isMode, Match, type Conn, type Saved } from './match.ts'
-import { isMapPick, type Sim } from './sim.ts'
+import { cleanRules, DEFAULT_RULES, isMapPick, type Sim } from './sim.ts'
 
 /** Only what the routes call, spelled out: the generated stub type of a class factory does not resolve. */
-interface RoomStub { create(mode: ModeId, pick: MapPick): Promise<boolean>; fetch(request: Request): Promise<Response> }
+interface RoomStub { create(mode: ModeId, pick: MapPick, rules: Rules): Promise<boolean>; fetch(request: Request): Promise<Response> }
 export interface Env {
   ROOM: { idFromName(name: string): DurableObjectId; get(id: DurableObjectId): RoomStub }
   ASSETS: Fetcher
@@ -16,19 +16,19 @@ export interface Env {
 /** How long a new room waits for its first player. */
 const UNUSED_MS = 5 * 60_000
 /** expires is null while somebody is in the room. */
-/** pick and mapId are missing from rooms stored before there were maps. */
-interface Meta { mode: ModeId; pick?: MapPick; mapId?: MapId; expires: number | null; saved: Saved[] }
+/** pick, mapId and rules are missing from rooms stored before there were any. */
+interface Meta { mode: ModeId; pick?: MapPick; mapId?: MapId; rules?: Rules; expires: number | null; saved: Saved[] }
 
 export function roomClass(sim: Sim) {
   return class Room extends DurableObject<Env> {
     private match: Match | null = null
 
     /** False if the code is already taken. */
-    async create(mode: ModeId, pick: MapPick): Promise<boolean> {
+    async create(mode: ModeId, pick: MapPick, rules: Rules): Promise<boolean> {
       const meta = await this.ctx.storage.get<Meta>('meta')
       if (meta && (meta.expires === null || meta.expires > Date.now())) return false
       this.match = null
-      await this.ctx.storage.put<Meta>('meta', { mode, pick, expires: Date.now() + UNUSED_MS, saved: [] })
+      await this.ctx.storage.put<Meta>('meta', { mode, pick, rules, expires: Date.now() + UNUSED_MS, saved: [] })
       return true
     }
 
@@ -52,11 +52,11 @@ export function roomClass(sim: Sim) {
       }
       if (!this.match) {
         const match: Match = new Match(sim, {
-          code, mode: meta.mode, pick: meta.pick, mapId: meta.mapId, seed: crypto.getRandomValues(new Uint32Array(1))[0], saved: meta.saved,
+          code, mode: meta.mode, pick: meta.pick, mapId: meta.mapId, rules: meta.rules, seed: crypto.getRandomValues(new Uint32Array(1))[0], saved: meta.saved,
           // The stopped match stays in memory so a rejoin carries on where it was. Cloudflare may
           // evict it, which is why the scores are stored as well.
           onEmpty: (saved) => {
-            void this.ctx.storage.put<Meta>('meta', { mode: match.world.mode, pick: match.pick, mapId: match.world.mapId, expires: Date.now() + REJOIN_MS, saved })
+            void this.ctx.storage.put<Meta>('meta', { mode: match.world.mode, pick: match.pick, mapId: match.world.mapId, rules: match.rules, expires: Date.now() + REJOIN_MS, saved })
           },
         })
         this.match = match
@@ -102,7 +102,7 @@ export const worker = {
       if (!isMapPick(pick)) return new Response('unknown map', { status: 400, headers })
       for (let tries = 0; tries < 5; tries++) {
         const code = Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => CODE_LETTERS[b % CODE_LETTERS.length]).join('')
-        if (await env.ROOM.get(env.ROOM.idFromName(code)).create(body.mode, pick)) return Response.json({ code }, { headers })
+        if (await env.ROOM.get(env.ROOM.idFromName(code)).create(body.mode, pick, { ...DEFAULT_RULES, ...cleanRules(body) })) return Response.json({ code }, { headers })
       }
       return new Response('no free code', { status: 503, headers })
     }

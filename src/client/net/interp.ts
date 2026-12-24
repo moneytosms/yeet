@@ -28,9 +28,12 @@ function blend<T extends Moving>(from: T[], to: T[], t: number): T[] {
 export function lerpSnapshot(a: Snapshot, b: Snapshot, t: number): Snapshot {
   // A new map or a new match shares nothing with what came before.
   if (a.mapId !== b.mapId || a.mode !== b.mode || (a.phase === 'results' && b.phase === 'playing')) a = b
+  const from = a.objective.ball, to = b.objective.ball
+  const ball = to && from && distance(from.pos, to.pos) <= JUMP ? { ...to, pos: lerpVec(from.pos, to.pos, t) } : to
   return {
     tick: b.tick, mapId: b.mapId, chaos: b.chaos, mode: b.mode, phase: b.phase, timeLeft: b.timeLeft, teamScores: b.teamScores, winner: b.winner,
-    pickups: b.pickups, objective: b.objective,
+    pickups: b.pickups, objective: ball ? { ...b.objective, ball } : b.objective, build: b.build, pieces: b.pieces,
+    foes: blend(a.foes, b.foes, t),
     players: blend(a.players, b.players, t),
     vehicles: blend(a.vehicles, b.vehicles, t),
     projectiles: blend(a.projectiles, b.projectiles, t),

@@ -1,10 +1,10 @@
 import type { MapPick } from './maps.ts'
-import type { ClassId, GameEvent, Input, ModeId, Snapshot } from './types.ts'
+import type { ClassId, GameEvent, Input, ModeId, Rules, Snapshot } from './types.ts'
 
-export const PROTOCOL = 2
+export const PROTOCOL = 3
 
 /**
- * Rooms: POST /api/rooms {mode, map?} -> {code}; map is a MapPick, 'shuffle' when missing.
+ * Rooms: POST /api/rooms {mode, map?, build?, skill?} -> {code}; map is a MapPick, 'shuffle' when missing; build and skill are the Rules.
  * Then WebSocket /api/rooms/:code/ws?name=...[&token=...][&cls=ClassId], cls being the class to start as.
  * Client messages are JSON text. 'snap' is a binary frame (see codec.ts), everything else is JSON text.
  */
@@ -15,11 +15,13 @@ export type ClientMsg =
   | { t: 'map'; map: MapPick }
   /** Takes effect at the next spawn. */
   | { t: 'class'; cls: ClassId }
+  /** Host only. Applies at once; what is missing stays as it is. */
+  | { t: 'rules'; rules: Partial<Rules> }
   | { t: 'ping'; at: number }
 
 export type ServerMsg =
-  /** Sent on joining, and again when the host role or the map pick changes. The token rejoins the same player. */
-  | { t: 'hi'; protocol: number; id: number; code: string; host: boolean; token: string; map: MapPick }
+  /** Sent on joining, and again when the host role, the map pick or the rules change. The token rejoins the same player. */
+  | { t: 'hi'; protocol: number; id: number; code: string; host: boolean; token: string; map: MapPick; rules: Rules }
   | { t: 'snap'; s: Snapshot; ev: GameEvent[] }
   | { t: 'pong'; at: number }
   | { t: 'no'; reason: string }

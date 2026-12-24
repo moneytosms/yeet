@@ -1,4 +1,5 @@
 // One bot: looks, remembers, decides where to go, moves, aims and shoots. It only ever returns an Input.
+import { PLANS } from './plans.ts'
 import { BUGGY, CLASSES, DT, ROCKET, TICK_RATE, WEAPONS } from '../constants.ts'
 import { random } from '../rng.ts'
 import { aimDir, canSee, eyeOf, rayWorld, type Bot, type World } from '../sim.ts'
@@ -473,6 +474,8 @@ export class Brain implements Bot {
 
   /** Goals from the mode. True when one was set. */
   private objective(w: World, p: Player): boolean {
+    const plan = PLANS[w.mode]?.(w, p)
+    if (plan) { this.setGoal(w, plan.at, 'objective', plan.seconds); return true }
     const { hill, flags } = w.objective
     if (hill) {
       const ours = hill.team === p.team && !hill.contested, defends = this.defends(w, p)
@@ -877,7 +880,7 @@ export class Brain implements Bot {
     if (k === 'rocket') return w.chaos?.kind === 'rockets' ? 500 : left && d > 8 && d < 55 ? 86 + stay : 5
     if (k === 'duck') return left && (duck || (d > 6 && d < 32)) ? (duck ? 300 : 88) + stay : 5
     if (k === 'blower') return left && d < 11 ? 87 + stay : 3
-    const base = { rifle: 62, smg: d < 20 ? 74 : 45, lmg: 64, burst: 63, shotgun: d < 10 ? 90 : d < 16 ? 58 : 12, sniper: d > 24 ? 85 : d > 12 ? 40 : 15, pistol: 44 }[k]
+    const base = { rifle: 62, smg: d < 20 ? 74 : 45, lmg: 64, burst: 63, shotgun: d < 10 ? 90 : d < 16 ? 58 : 12, sniper: d > 24 ? 85 : d > 12 ? 40 : 15, pistol: 44, claws: 200 }[k]
     // Drawing the pistol beats reloading in someone's face.
     return base + stay - (left === 0 && d < 20 ? 40 : 0)
   }

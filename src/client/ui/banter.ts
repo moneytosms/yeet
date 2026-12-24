@@ -125,6 +125,7 @@ const DEFAULT_CAUSES: Record<KillWeapon, string> = {
   smg: 'SMG', lmg: 'Machine gun', burst: 'Burst rifle', pistol: 'Pistol',
   duck: 'Duck', blower: 'Air cannon', buggy: 'Buggy', zone: 'Zone',
   fall: 'Sea', lava: 'Lava', bomb: 'Party bomb', turret: 'Turret',
+  claws: 'Claws', foe: 'Ducks', ball: 'Giant duck',
 }
 
 /** Deterministic non-repeating picker per key: never returns the same index twice in a row. */

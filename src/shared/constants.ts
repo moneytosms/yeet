@@ -1,4 +1,7 @@
-import type { ChaosKind, ClassId, ModeId, WeaponId } from './types.ts'
+import type { ChaosKind, ClassId, FoeKind, ModeId, PieceKind, WeaponId } from './types.ts'
+
+/** What the game is called, everywhere it says so. */
+export const GAME_NAME = 'Island Shooter'
 
 export const TICK_RATE = 30
 export const DT = 1 / TICK_RATE
@@ -36,6 +39,8 @@ export interface WeaponDef {
   zoom?: number
   /** Speed given to whoever is hit, away from the shooter. */
   shove?: number
+  /** Swung, not fired: uses no rounds and never reloads. Whoever holds it runs 15 percent faster. */
+  melee?: boolean
 }
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
   rifle: { damage: 12, headMul: 1.6, pellets: 1, spread: 0.02, aimSpread: 0.006, interval: 0.11, mag: 30, reload: 1.6, range: 120, auto: true },
@@ -47,17 +52,33 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   pistol: { damage: 22, headMul: 1.8, pellets: 1, spread: 0.016, aimSpread: 0.006, interval: 0.2, mag: 12, reload: 1.1, range: 70, auto: false },
   duck: { damage: 70, headMul: 1, pellets: 1, spread: 0.02, aimSpread: 0.01, interval: 0.5, mag: 5, reload: 2.4, range: 200, auto: false },
   blower: { damage: 0, headMul: 1, pellets: 1, spread: 0, aimSpread: 0, interval: 0.7, mag: 8, reload: 1.8, range: 14, auto: true, shove: 22 },
+  claws: { damage: 55, headMul: 1, pellets: 1, spread: 0, aimSpread: 0, interval: 0.45, mag: 1, reload: 0, range: 2.8, auto: true, shove: 6, melee: true },
   rocket: { damage: 95, headMul: 1, pellets: 1, spread: 0.01, aimSpread: 0.004, interval: 1, mag: 2, reload: 2.6, range: 200, auto: false },
 }
 export const ROCKET = { speed: 34, radius: 5, selfMul: 0.35, push: 20 }
 
-export const MODES: Record<ModeId, { name: string; teams: boolean; target: number }> = {
+/** `seconds` is the length of a match, MATCH_SECONDS when missing. */
+export const MODES: Record<ModeId, { name: string; teams: boolean; target: number; seconds?: number }> = {
   ffa: { name: 'Free-for-all', teams: false, target: 25 },
   tdm: { name: 'Team deathmatch', teams: true, target: 50 },
   koth: { name: 'King of the hill', teams: true, target: 120 },
   ctf: { name: 'Capture the flag', teams: true, target: 3 },
   zone: { name: 'Shrinking zone', teams: false, target: 1 },
+  gungame: { name: 'Gun game', teams: false, target: 10 },
+  infection: { name: 'Infection', teams: true, target: 1, seconds: 180 },
+  duckball: { name: 'Duck ball', teams: true, target: 5, seconds: 300 },
+  missions: { name: 'Missions', teams: true, target: 1, seconds: 900 },
 }
+/** Modes fit to play, in menu order. Add one when it is merged. */
+export const OPEN_MODES: ModeId[] = ['ffa', 'tdm', 'koth', 'ctf', 'zone']
+/** Health of each foe, and its size as a standing cylinder. The boss gets more health per player. */
+export const FOES: Record<FoeKind, { hp: number; radius: number; height: number }> = {
+  nipper: { hp: 40, radius: 0.45, height: 1.1 }, gunner: { hp: 90, radius: 0.5, height: 1.7 }, roller: { hp: 320, radius: 1.2, height: 2.4 },
+  flyer: { hp: 55, radius: 0.6, height: 0.9 }, boss: { hp: 1800, radius: 3.5, height: 8 },
+}
+/** Building. `most` pieces stand per player and `total` per room; `hold` is what a player can carry, one more every `every` seconds. */
+export const BUILD = { grid: 3, reach: 7, hp: 150, most: 12, total: 72, hold: 8, every: 2.5 }
+export const PIECE_NAMES: Record<PieceKind, string> = { wall: 'Wall', floor: 'Floor', ramp: 'Ramp' }
 
 export interface ClassDef { name: string; line: string; guns: [WeaponId, WeaponId]; ability: string; abilityLine: string; hp: number; speed: number; cooldown: number }
 export const CLASSES: Record<ClassId, ClassDef> = {

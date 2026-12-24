@@ -228,5 +228,6 @@ test('a room is created with a checked map pick', async () => {
   expect((await post({ mode: 'ffa' })).status).toBe(200)
   expect((await post({ mode: 'tdm', map: 'city' })).status).toBe(200)
   expect((await post({ mode: 'ffa', map: 'mars' })).status).toBe(400)
-  expect(made).toEqual([['ffa', 'shuffle'], ['tdm', 'city']])
+  const rules = { build: false, skill: 'normal' }
+  expect(made).toEqual([['ffa', 'shuffle', rules], ['tdm', 'city', rules]])
 })

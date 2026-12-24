@@ -124,6 +124,7 @@ const WEAPON_GAIN: Record<WeaponId, number> = {
   rocket: 0.8,
   duck: 0.72,
   blower: 0.68,
+  claws: 0.5,
 }
 
 const WEAPON_THUMP: Partial<Record<WeaponId, number>> = {
@@ -148,6 +149,7 @@ const WEAPON_REMOTE_RANGE: Record<WeaponId, [number, number, number]> = {
   rocket: [8, 0.05, 150],
   duck: [7, 0.055, 120],
   blower: [6, 0.075, 80],
+  claws: [4, 0.1, 40],
 }
 
 /** Every weapon now has its own dedicated CC0 recording. */
@@ -162,6 +164,8 @@ const SHOT: Record<WeaponId, SoundId> = {
   rocket: 'rocket',
   duck: 'duck_1',
   blower: 'blower',
+  // Until it has a sound of its own.
+  claws: 'bonk',
 }
 
 const CHAOS_STING: Record<ChaosKind, SoundId> = {

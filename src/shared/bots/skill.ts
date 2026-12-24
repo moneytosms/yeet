@@ -1,4 +1,5 @@
 // How good a bot is (difficulty) and what it likes (personality, from the seed).
+import type { BotSkill } from '../types.ts'
 import type { Way } from './nav.ts'
 
 export type Difficulty = 'easy' | 'normal' | 'hard'
@@ -30,6 +31,13 @@ export const SKILLS: Record<Difficulty, Skill> = {
  * The order shares them evenly between the two teams in team modes.
  */
 export const soloDifficulties = (): Difficulty[] => ['normal', 'hard', 'easy', 'easy', 'easy', 'normal', 'easy']
+
+/** The same seven for a room's setting. */
+export function botLevels(skill: BotSkill): Difficulty[] {
+  if (skill === 'easy') return Array(7).fill('easy')
+  if (skill === 'hard') return ['hard', 'hard', 'normal', 'hard', 'normal', 'hard', 'normal']
+  return soloDifficulties()
+}
 
 /** Bots people will remember. The rest are ordinary. */
 export type Character = 'coward' | 'showoff' | 'duck' | 'grudge' | 'plain'
