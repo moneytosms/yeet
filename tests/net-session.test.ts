@@ -3,14 +3,26 @@ import { LocalSession } from '../src/client/net/local.ts'
 import { NetSession } from '../src/client/net/net.ts'
 import { Match, type Conn } from '../src/server/match.ts'
 import { SIM, type Sim } from '../src/server/sim.ts'
+import { MAP_IDS } from '../src/shared/maps.ts'
 import type { MovingPlayer } from '../src/shared/sim.ts'
-import { Button, type Input } from '../src/shared/types.ts'
+import { Button, type Input, type MapDef, type MapId } from '../src/shared/types.ts'
 import { TEST_MAP } from './helpers.ts'
+
+/** The test map under each id, raised by a storey on the others, so that predicting on the wrong one shows. */
+const built = new Map<MapId, MapDef>()
+function getMap(id: MapId) {
+  const up = MAP_IDS.indexOf(id) * 3
+  if (!built.has(id)) built.set(id, {
+    ...TEST_MAP, id, heightAt: (x, z) => TEST_MAP.heightAt(x, z) + up,
+    spawns: TEST_MAP.spawns.map((s) => ({ ...s, pos: { ...s.pos, y: s.pos.y + up } })),
+  })
+  return built.get(id)!
+}
 
 /** The real simulation on the test map, with bots that stand and turn so their age can be read from their yaw. */
 const sim: Sim = {
   ...SIM,
-  map: TEST_MAP,
+  getMap,
   createBot: () => ({ think: (w) => ({ seq: 0, moveX: 0, moveZ: 0, yaw: w.tick / 60, pitch: 0, buttons: 0, viewTick: w.tick }) }),
 }
 
@@ -41,9 +53,9 @@ class FakeSocket {
     send: (data) => typeof data === 'string' && data.includes('"hi"') ? void setTimeout(() => this.onmessage?.({ data }), line.delay) : this.down(() => this.onmessage?.({ data })),
     close: (code) => this.drop(code),
   }
-  constructor(url: URL) {
+  constructor(readonly url: URL) {
     sockets.push(this)
-    setTimeout(() => match.join(this.conn, url.searchParams.get('name'), url.searchParams.get('token')), 40)
+    setTimeout(() => match.join(this.conn, url.searchParams.get('name'), url.searchParams.get('token'), url.searchParams.get('cls')), 40)
   }
   send(data: string) {
     if (data.startsWith('{"t":"in"')) sent++
@@ -65,7 +77,7 @@ beforeEach(() => {
   sent = 0
   line = { delay: 40, jitter: 0, loss: 0 }
   random = 1
-  match = new Match(sim, { code: 'ABCDE', mode: 'ffa', seed: 1, onEmpty: () => {} })
+  match = new Match(sim, { code: 'ABCDE', mode: 'ffa', seed: 1, pick: 'island', onEmpty: () => {} })
 })
 afterEach(() => { match.stop(); vi.useRealTimers(); vi.unstubAllGlobals() })
 
@@ -132,7 +144,7 @@ test('reconnects once to the same player, and reports a second failure', async (
 })
 
 test('solo plays against 7 bots', async () => {
-  const s = new LocalSession({ name: 'Ana', mode: 'ffa', seed: 3, sim })
+  const s = new LocalSession({ name: 'Ana', mode: 'ffa', seed: 3, map: 'island', sim })
   expect(s.view().players.filter((p) => p.bot).length).toBe(7)
   const z = s.view().players.find((p) => p.id === s.selfId)!.pos.z
   await play(s, 30)
@@ -143,7 +155,7 @@ test('solo keeps running when bots throw', async () => {
   const unborn: Sim = { ...sim, createBot: () => { throw new Error('not built yet') } }
   const dim: Sim = { ...sim, createBot: () => ({ think: () => { throw new Error('not built yet') } }) }
   for (const broken of [unborn, dim]) {
-    const s = new LocalSession({ name: 'Ana', mode: 'ffa', sim: broken })
+    const s = new LocalSession({ name: 'Ana', mode: 'ffa', map: 'island', sim: broken })
     await play(s, 5)
     expect(s.view().tick).toBe(5)
   }

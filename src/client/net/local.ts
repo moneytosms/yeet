@@ -1,8 +1,8 @@
 // Solo: the same simulation in the page, with bots. It advances one tick per sendInput.
-import { BOT_NAMES, botInput, makeBot, SIM, type Sim } from '../../server/sim.ts'
+import { advance, BOT_NAMES, botInput, chooseClass, firstMap, makeBot, pickMap, randomClass, SIM, type Sim } from '../../server/sim.ts'
 import { MAX_PLAYERS, TICK_RATE } from '../../shared/constants.ts'
-import { getMap, type MapPick } from '../../shared/maps.ts'
-import { setClass, setMap, snapshot, type Bot, type World } from '../../shared/sim.ts'
+import type { MapPick } from '../../shared/maps.ts'
+import { snapshot, type Bot, type World } from '../../shared/sim.ts'
 import type { ClassId, GameEvent, Input, ModeId, Snapshot } from '../../shared/types.ts'
 import type { Session } from '../session.ts'
 import { lerpSnapshot } from './interp.ts'
@@ -11,6 +11,7 @@ export class LocalSession implements Session {
   readonly selfId: number
   readonly code = null
   readonly host = true
+  mapPick: MapPick
   private world: World
   private bots = new Map<number, Bot | null>()
   private seq = 0
@@ -21,13 +22,17 @@ export class LocalSession implements Session {
   private closed = false
   private sim: Sim
 
-  constructor(o: { name: string; mode: ModeId; seed?: number; sim?: Sim }) {
+  constructor(o: { name: string; mode: ModeId; seed?: number; sim?: Sim; map?: MapPick; cls?: ClassId }) {
     const sim = this.sim = o.sim ?? SIM
     const seed = o.seed ?? Math.floor(Math.random() * 2 ** 32)
-    this.world = sim.createWorld({ mode: o.mode, seed, map: sim.map })
+    this.mapPick = o.map ?? 'shuffle'
+    this.world = sim.createWorld({ mode: o.mode, seed, map: sim.getMap(firstMap(this.mapPick, seed)) })
     this.selfId = sim.addPlayer(this.world, { name: o.name, bot: false })
+    if (o.cls) chooseClass(this.world, this.selfId, o.cls, true)
+    const dice = { rng: seed | 0 }
     for (let n = 0; n < MAX_PLAYERS - 1; n++) {
       const id = sim.addPlayer(this.world, { name: BOT_NAMES[n], bot: true })
+      chooseClass(this.world, id, randomClass(dice), true)
       this.bots.set(id, makeBot(sim, seed + n + 1))
     }
     this.before = this.after = this.copy()
@@ -45,7 +50,7 @@ export class LocalSession implements Session {
       const thought = botInput(bot, this.world, id)
       if (thought) inputs.set(id, thought)
     }
-    const events = this.sim.step(this.world, inputs)
+    const events = advance(this.sim, this.world, inputs, this.mapPick)
     this.before = this.after
     this.after = this.copy()
     this.at = performance.now()
@@ -63,8 +68,11 @@ export class LocalSession implements Session {
   onEvents(cb: (events: GameEvent[]) => void) { this.listeners.push(cb) }
   onClose() {}
   setMode(mode: ModeId) { this.sim.setMode(this.world, mode) }
-  setMap(pick: MapPick) { setMap(this.world, getMap(pick === 'shuffle' ? this.world.mapId : pick)) }
-  setClass(cls: ClassId) { setClass(this.world, this.selfId, cls) }
+  setMap(pick: MapPick) {
+    this.mapPick = pick
+    pickMap(this.sim, this.world, pick)
+  }
+  setClass(cls: ClassId) { chooseClass(this.world, this.selfId, cls) }
   ping() { return 0 }
   close() { this.closed = true }
 }
