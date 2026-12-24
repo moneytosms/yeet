@@ -4,8 +4,8 @@ import { heightAt } from './terrain.ts'
 
 export const look: MapLook = {
   skyTop: 0x0b1512, skyLow: 0x3c4a3a, haze: 0x2e3a30, hazeFrom: 60, hazeTo: 300,
-  sun: { x: -0.45, y: 0.72, z: 0.5 }, sunColour: 0xffd9a8, sunPower: 1.7, ambientSky: 0xa9c4b0, ambientGround: 0x8a6a42, ambientPower: 1.5,
-  ground: [0x46504a, 0x525a52, 0x3a443f], shore: 0x5a564a, road: 0xb98a4e, cliff: [0x4c5049, 0x5f6259],
+  sun: { x: -0.45, y: 0.72, z: 0.5 }, sunColour: 0xffd9a8, sunPower: 1.7, ambientSky: 0xc3cdbd, ambientGround: 0x8a6a42, ambientPower: 1.5,
+  ground: [0x545a54, 0x60645c, 0x484e49], shore: 0x5a564a, road: 0xb98a4e, cliff: [0x4c5049, 0x5f6259],
   waterDeep: 0x0d1f1b, waterShallow: 0x2f5a4c, tufts: 0, night: true, air: 'rain',
 }
 
