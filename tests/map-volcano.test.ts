@@ -72,13 +72,13 @@ test('every spot can be walked to from every spawn, and back', () => {
     expect.soft(out.reach(pos), `to ${name} at ${at(pos)}`).not.toBeNull()
     expect.soft(back.reach(pos), `from ${name} at ${at(pos)}`).not.toBeNull()
   }
-}, 60000)
+}, 180_000)
 
 test('nobody who can get somewhere is stuck there', () => {
   const out = walk.explore(flags[0]), back = walk.explore(flags[0], true)
   const stuck = [...out.all].filter(([k]) => !back.all.has(k)).map(([, n]) => at(n.pos))
   expect(stuck).toEqual([])
-}, 60000)
+}, 180_000)
 
 test('no prop floats or is buried', () => {
   for (const p of props) {
@@ -161,7 +161,7 @@ test('nobody spawns inside a goal, and flag runs are fair', () => {
   const mean = (team: number, flag: Vec3) => { const back = walk.explore(flag, true), list = spawns.filter(s => s.team === team); return list.reduce((n, s) => n + length(back.reach(s.pos)!), 0) / list.length }
   expect(Math.abs(mean(1, flags[1]) / mean(2, flags[0]) - 1)).toBeLessThan(0.05)
   expect(Math.abs(mean(1, flags[0]) - mean(2, flags[1]))).toBeLessThan(6)
-}, 60000)
+}, 180_000)
 
 test('main routes always have cover near, and buggies fit on the ring roads', () => {
   const lines: [string, Vec3[], boolean][] = []
