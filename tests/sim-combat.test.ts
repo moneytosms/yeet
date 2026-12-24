@@ -444,8 +444,13 @@ test('a buggy blown up by a rocket flies', () => {
   expect(v.hp).toBeLessThan(BUGGY.hp)
 })
 
-test('class health and guns apply at the next spawn and stay', () => {
+test('class health and guns apply at once while unused, else at the next spawn, and stay', () => {
   const { w, p: [a] } = setup(1)
+  a.hp = 50
+  setClass(w, a.id, 'medic')
+  expect(a).toMatchObject({ cls: 'medic', hp: 50, weapon: 'burst' })
+  setClass(w, a.id, 'trooper')
+  a.ammo.rifle = 29
   addPlayer(w, { name: 'Scout', bot: false, cls: 'scout' })
   expect(w.players[1]).toMatchObject({ cls: 'scout', hp: 90, weapon: 'smg' })
   setClass(w, a.id, 'heavy')

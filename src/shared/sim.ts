@@ -135,12 +135,19 @@ export function setMap(w: World, map: MapDef): void {
   startMatch(w)
 }
 
-/** Takes effect at the next spawn, or with `now` at once, for someone who has only just been added. */
+/** Takes effect at once for someone who has not yet done anything with their class, else at the next spawn. `now` skips that check. */
 export function setClass(w: World, id: number, cls: ClassId, now = false): void {
   const s = w.secrets.get(id), p = w.players.find(p => p.id === id)
   if (!s || !p || !Object.hasOwn(CLASSES, cls)) return
   s.cls = cls
-  if (now && p.alive) dress(w, p, s)
+  if (!p.alive) return
+  if (now) return dress(w, p, s)
+  const unused = p.vehicle === null && p.abilityWait === 0 && Object.entries(p.ammo).every(([g, n]) => n === WEAPONS[g as keyof typeof WEAPONS].mag)
+  if (!unused || w.chaos?.kind === 'rockets') return
+  // Wounds stay, so changing is no way to heal.
+  const health = p.hp / CLASSES[p.cls].hp
+  dress(w, p, s)
+  p.hp = Math.max(1, Math.round(p.hp * health))
 }
 
 /** Full health and guns of the class picked, or a rocket launcher while everyone has one. */
