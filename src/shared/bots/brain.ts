@@ -240,7 +240,8 @@ export class Brain implements Bot {
 
   private decide(w: World, p: Player) {
     const zone = w.objective.zone
-    if (zone && Math.hypot(p.pos.x - zone.x, p.pos.z - zone.z) > zone.radius * 0.85) {
+    // Once heading in, go well in: footwork at the edge would otherwise jitter on the spot.
+    if (zone && Math.hypot(p.pos.x - zone.x, p.pos.z - zone.z) > zone.radius * (this.goal?.why === 'zone' ? 0.6 : 0.85)) {
       this.cover = null
       if (!trip(this.goal) || Math.hypot(this.goal!.x - zone.x, this.goal!.z - zone.z) > zone.radius * 0.8)
         this.setGoal(w, { x: zone.x, y: w.map.heightAt(zone.x, zone.z), z: zone.z }, 'zone', 4)
