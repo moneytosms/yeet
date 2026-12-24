@@ -122,7 +122,7 @@ const trooper: Figure = {
     v.box(0, 8, 0, 12, 1, 12, over(v, p.strap))
     for (const x of [0, 11]) v.box(x, 2, 3, 1, 5, 1, p.strap)
     // The hat, worn exactly straight
-    for (let y = 0; y < 10; y++) v.cyl(1, 6, 11 + y, 6, 4.3 - y * 0.36, 1, y % 4 < 2 ? p.team : p.linen)
+    for (let y = 0; y < 10; y++) slab(v, 6, 11 + y, 6, 5.4 - Math.floor(y / 2) * 1.1, 1, y % 4 < 2 ? p.team : p.linen)
     v.box(5, 20, 4, 2, 4, 4, p.linen).box(4, 20, 5, 4, 4, 2, p.linen).box(4, 21, 4, 4, 2, 4, p.linen)
   },
 }
@@ -231,13 +231,15 @@ const sniper: Figure = {
     face(v, p.skinDeep, p.hair)
     v.box(1, 2, 1, 10, 2, 1, over(v, p.leafC)).box(2, 7, 1, 8, 1, 1, p.leafC)
     // A clipped bush with a letterbox to see through
-    foliage(v, 6, 7.4, 6.4, 8.2, 7.4, 8, 11, (x, y, z) => !(z < 2.6 && y > 3 && y < 7.4 && x > 1.4 && x < 10.6) && y > 0)
+    foliage(v, 6.4, 8, 7, 10.4, 7.6, 9.8, 11, (x, y, z) => !(z < 2.6 && y > 3 && y < 7.4 && x > 1.4 && x < 10.6) && y > 0 && !(z < -1 && y < 9))
+    // One branch nobody clipped
+    v.box(14, 10, 6, 6, 1, 1, p.bark).box(19, 10, 5, 1, 3, 1, p.bark).box(18, 11, 6, 3, 2, 2, p.leafB).box(15, 8, 7, 2, 2, 2, p.leafA)
     v.box(2, 7, -1, 8, 1, 2, p.leafC)
-    for (const [x, y, z] of [[-1, 9, 2], [11, 11, 4], [3, 12, -1], [12, 5, 8], [0, 12, 9], [8, 9, 13], [2, 6, 13]] as const) v.box(x, y, z, 2, 2, 2, p.bloomFlat).set(x, y, z, p.linen)
+    for (const [x, y, z] of [[-3, 9, 3], [13, 12, 5], [5, 12, -2], [14, 5, 10], [-2, 12, 11], [9, 9, 16], [1, 6, 16], [18, 13, 6]] as const) v.box(x, y, z, 2, 2, 2, p.bloomFlat).set(x, y, z, p.linen)
     // A robin who has not noticed
-    slab(v, 6, 15, 6, 4, 1, p.rope); slab(v, 6, 14, 6, 3, 1, p.barkDark)
-    v.box(4, 16, 4, 4, 3, 5, p.feather).box(4, 16, 3, 4, 3, 1, p.orange).box(4, 19, 3, 4, 3, 4, p.feather).box(4, 19, 2, 4, 2, 1, p.orange).box(5, 20, 1, 2, 1, 1, p.iron)
-    v.box(3, 20, 3, 6, 1, 1, p.eye).box(3, 17, 5, 6, 2, 3, p.duckCanvasDark).box(5, 18, 9, 2, 1, 2, p.feather).box(5, 19, 10, 2, 1, 2, p.feather).box(5, 16, 3, 2, 1, 1, p.linen)
+    slab(v, 4, 16, 7, 4, 1, p.rope); slab(v, 4, 15, 7, 3, 1, p.barkDark)
+    v.box(2, 17, 5, 4, 3, 5, p.feather).box(2, 17, 4, 4, 3, 1, p.orange).box(2, 20, 4, 4, 3, 4, p.feather).box(2, 20, 3, 4, 2, 1, p.orange).box(3, 21, 2, 2, 1, 1, p.iron)
+    v.box(1, 21, 4, 6, 1, 1, p.eye).box(1, 18, 6, 6, 2, 3, p.duckCanvasDark).box(3, 19, 10, 2, 1, 2, p.feather).box(3, 20, 11, 2, 1, 2, p.feather).box(3, 17, 4, 2, 1, 1, p.linen)
   },
 }
 
@@ -369,7 +371,7 @@ const medic: Figure = {
     // Long coat, open at the front over scrubs
     v.box(0, 0, 1, 12, 13, 6, p.team).box(1, 0, 0, 10, 12, 1, p.team).box(1, 0, 7, 10, 12, 1, p.team)
     v.box(4, 0, 0, 4, 12, 1, p.scrubs).box(3, 8, -1, 1, 5, 1, p.linen).box(8, 8, -1, 1, 5, 1, p.linen).box(4, 6, -1, 1, 2, 1, p.linen).box(7, 6, -1, 1, 2, 1, p.linen)
-    v.box(-1, -5, 1, 2, 7, 6, p.team).box(11, -5, 1, 2, 7, 6, p.team).box(1, -5, 7, 10, 7, 1, p.team).box(-1, -5, 7, 14, 1, 1, p.teamShade)
+    v.box(-1, -5, 0, 2, 7, 7, p.team).box(11, -5, 0, 2, 7, 7, p.team).box(1, -5, 7, 10, 7, 1, p.team).box(-1, -5, 7, 14, 1, 1, p.teamShade)
     // Stethoscope
     v.box(4, 8, -1, 1, 4, 1, p.rubber).box(7, 9, -1, 1, 3, 1, p.rubber).box(4, 7, -1, 1, 1, 1, p.chrome).box(3, 5, -1, 2, 2, 1, p.chrome).box(9, 4, -1, 2, 3, 1, p.linen).box(9, 6, -1, 1, 2, 1, p.redPaint)
     // The bag. It was issued to a horse
@@ -411,7 +413,7 @@ interface Shape { head: B[]; body: B[]; sleeve: Mat; hand: Mat; leg: Mat; foot: 
 const FAR_SHAPES: Record<string, Shape> = {
   trooper: {
     sleeve: p.team, hand: blend([p.glove, p.skin], [2, 1]), leg: blend([p.trousers, p.strap, p.armour], [6, 1, 1]), foot: p.leather,
-    head: [[1, 0, 1, 10, 7, 10, blend([p.skin, p.hair], [3, 1]), 'yY'], [0, 6.5, -0.5, 12, 4.3, 12.5, p.helmet], [2, 10.8, 2, 8, 2.4, 8, p.team, 'y'], [2.8, 13.2, 2.8, 6.4, 2.2, 6.4, p.linen, 'y'], [3.6, 15.4, 3.6, 4.8, 2.4, 4.8, p.team, 'y'], [4.2, 17.8, 4.2, 3.6, 2.2, 3.6, p.linen, 'yY'], [3.8, 20, 3.8, 4.4, 4, 4.4, p.linen]],
+    head: [[1, 0, 1, 10, 7, 10, blend([p.skin, p.hair], [3, 1]), 'yY'], [0, 6.5, -0.5, 12, 4.3, 12.5, p.helmet], [1, 10.8, 1, 10, 2.4, 10, p.team, 'y'], [2.2, 13.2, 2.2, 7.6, 2.2, 7.6, p.linen, 'y'], [3.4, 15.4, 3.4, 5.2, 2.4, 5.2, p.team, 'y'], [4.4, 17.8, 4.4, 3.2, 2.2, 3.2, p.linen, 'yY'], [3.8, 20, 3.8, 4.4, 4, 4.4, p.linen]],
     body: [[0, 0, 1, 12, 13, 6, p.team, 'yz'], [0, 3, 0, 12, 8, 1, blend([p.vest, p.pouch]), 'ZyY'], [0, 0, 1, 12, 3, 0.2, p.trousers, 'ZyYxX'], [0, 1, 7, 12, 10, 6, p.paper, 'z'], [5, 1, 12.6, 2, 10, 0.7, p.team, 'z'], [0, 5, 12.6, 12, 2, 0.6, p.team, 'z'], [1, 11, 9, 10, 2.6, 2, p.team, 'y']],
   },
   scout: {
@@ -421,7 +423,7 @@ const FAR_SHAPES: Record<string, Shape> = {
   },
   sniper: {
     sleeve: blend([p.team]), hand: blend([p.glove, p.skinDeep], [2, 1]), leg: p.duckCanvasDark, foot: p.barkDark,
-    head: [[-1.6, 1, -0.4, 15.2, 10, 13.6, p.leafA], [0.4, 7.4, -1.2, 11.2, 7, 15.2, blend([p.leafB, p.leafA])], [1.6, 4, -0.7, 8.8, 3, 0.4, blend([p.skinDeep, p.eye, p.eyeWhite], [2, 1, 1]), 'ZyYxX'], [11, 11, 3, 2.4, 2.4, 2.4, p.bloomFlat, 'xy'], [-1, 9, 1.6, 2.4, 2.4, 2.4, p.bloomFlat, 'y'], [8, 8.5, 12.6, 2.4, 2.4, 2.4, p.bloomFlat, 'z'], [4, 14.4, 3, 4, 7.4, 5, p.feather, 'y'], [4, 16, 2, 4, 4.8, 1, p.orange, 'Z']],
+    head: [[-3.6, 1, -0.4, 20, 10, 16.4, p.leafA], [-1.6, 8, -2, 16, 7.4, 18, blend([p.leafB, p.leafA])], [16, 10, 5, 5, 3, 3, p.leafB, 'x'], [1.6, 4, -0.7, 8.8, 3, 0.4, blend([p.skinDeep, p.eye, p.eyeWhite], [2, 1, 1]), 'ZyYxX'], [-2.4, 11.5, -2.6, 2.4, 2.4, 2.4, p.bloomFlat, 'yZ'], [8, 9.5, 14.6, 2.4, 2.4, 2.4, p.bloomFlat, 'z'], [2, 15.4, 4, 4, 7.4, 6, p.feather, 'y'], [2, 17, 3, 4, 4.8, 1, p.orange, 'Z']],
     body: [[-2, -3, -4, 16, 7, 16, p.potClay, 'Y'], [-3, 4, -5, 18, 2, 18, p.potClay], [0, 6, 0.5, 12, 7, 6.5, p.team, 'y'], [0, 6, 7, 12, 7.5, 5, blend([p.leafA, p.leafC]), 'yz'], [-0.4, 8, 7, 12.8, 2, 5.5, p.team, 'z'], [7, -3, -5.4, 5, 5, 0.6, p.linen, 'ZY']],
   },
   heavy: {

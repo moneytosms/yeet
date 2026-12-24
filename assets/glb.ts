@@ -1,6 +1,6 @@
 // Turns voxel parts into a GLB: vertex colours, one plain material, plus "team" where a part uses it.
 import { Document, Logger, NodeIO, type Node } from '@gltf-transform/core'
-import { quantize } from '@gltf-transform/functions'
+import { quantize, weld } from '@gltf-transform/functions'
 import { solidMesh, type Solids } from './solids.ts'
 import { emptyMeshes, mesh, type Mesh, type MeshOpts, type Vox } from './voxel.ts'
 
@@ -59,7 +59,8 @@ export async function writeGlb(root: Part, path: string, tint: Tint = PLAIN): Pr
   scene.addChild(add(root))
   // Only normals shrink: positions stay in metres so geometry can be instanced without node transforms.
   doc.setLogger(new Logger(Logger.Verbosity.SILENT))
-  await doc.transform(quantize({ pattern: /^NORMAL$/, quantizeNormal: 8 }))
+  // Neighbouring faces of one tone share corners exactly, so welding costs nothing to look at.
+  await doc.transform(weld(), quantize({ pattern: /^NORMAL$/, quantizeNormal: 8 }))
   await new NodeIO().write(path, doc)
   return triangles
 }
