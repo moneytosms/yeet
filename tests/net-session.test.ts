@@ -274,8 +274,7 @@ test('the grapple is predicted at once, under the running chaos', async () => {
     ...sim,
     movePlayer: (p, i, map, chaos) => {
       seen.push(chaos)
-      if (i.buttons & Button.Grapple) Object.assign(p, { hook: { x: 1, y: 2, z: 3 }, hookWait: 3 })
-      SIM.movePlayer(p, i, map, chaos)
+      return SIM.movePlayer(p, i, map, chaos)
     },
   }
   const joining = NetSession.connect({ code: 'abcde', name: 'Ana', server: 'http://test', sim: hooked })
@@ -284,8 +283,11 @@ test('the grapple is predicted at once, under the running chaos', async () => {
   match.world.chaos = { kind: 'moon', left: 20 }
   await play(s, 15)
   expect(seen.at(-1)).toBe('moon')
-  s.sendInput({ ...forward, buttons: Button.Grapple })
-  expect(s.view()!.players.find((p) => p.id === s.selfId)).toMatchObject({ hook: { x: 1, y: 2, z: 3 }, hookWait: 3 })
+  const me = () => s.view()!.players.find((p) => p.id === s.selfId)!
+  expect(me().hook).toBe(null)
+  // At the ground ahead.
+  s.sendInput({ ...forward, pitch: -0.3, buttons: Button.Grapple })
+  expect(me().hook).toMatchObject({ x: expect.any(Number), y: expect.any(Number), z: expect.any(Number) })
   s.close()
 })
 
