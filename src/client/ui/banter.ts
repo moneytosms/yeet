@@ -236,7 +236,7 @@ export function createKillTracker(now: () => number = () => 0) {
           kind = 'decoy'
           if (by === null && decoyHit.owner > 0) by = decoyHit.owner
           decoyPops.splice(decoyIdx, 1)
-        } else if ((e.weapon === 'fall' || e.weapon === 'lava') && shoved) {
+        } else if ((e.weapon === 'fall' || e.weapon === 'lava') && shoved && (by !== null || shove!.by > 0)) {
           kind = 'roof'
           if (by === null && shove!.by > 0) by = shove!.by
         } else if (e.weapon === 'duck') {

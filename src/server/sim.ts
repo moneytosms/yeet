@@ -1,7 +1,7 @@
 // The simulation as one object, so tests can swap the map or the bots.
 import { createBot, type Difficulty } from '../shared/bots.ts'
 import { CLASSES } from '../shared/constants.ts'
-import { getMap, MAP_IDS, MAPS, mapAfter, type MapPick } from '../shared/maps.ts'
+import { getMap, MAPS, READY, mapAfter, type MapPick } from '../shared/maps.ts'
 import { random } from '../shared/rng.ts'
 import { addPlayer, createWorld, driveBuggy, movePlayer, removePlayer, setClass, setMap, setMode, step, type Bot, type World } from '../shared/sim.ts'
 import type { ClassId, Input, MapId } from '../shared/types.ts'
@@ -24,7 +24,7 @@ export const isMapPick = (v: unknown): v is MapPick => typeof v === 'string' && 
 export const isClass = (v: unknown): v is ClassId => typeof v === 'string' && Object.hasOwn(CLASSES, v)
 
 /** Where a new room starts: the picked map, or any of them. */
-export const firstMap = (pick: MapPick, seed: number): MapId => (pick === 'shuffle' ? MAP_IDS[(seed >>> 0) % MAP_IDS.length] : pick)
+export const firstMap = (pick: MapPick, seed: number): MapId => (pick === 'shuffle' ? READY[(seed >>> 0) % READY.length] : pick)
 
 /** During the results, sets the map the next match starts on. */
 export function aimNext(sim: Sim, w: World, pick: MapPick) {

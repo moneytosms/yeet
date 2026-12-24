@@ -1,13 +1,13 @@
 // The parts of the interface that need no page.
 import { CLASSES, MODES, WEAPONS } from '../../shared/constants.ts'
-import { MAP_IDS, MAPS, type MapPick } from '../../shared/maps.ts'
+import { MAPS, READY, type MapPick } from '../../shared/maps.ts'
 import { CODE_RE, NAME_MAX } from '../../shared/protocol.ts'
 import type { ClassId, GadgetKind, MapId, ModeId, Player, Snapshot, Team, Vec3, WeaponId } from '../../shared/types.ts'
 import type { Settings } from './deps.ts'
 
 export const MODE_IDS = Object.keys(MODES) as ModeId[]
 export const CLASS_IDS = Object.keys(CLASSES) as ClassId[]
-export const MAP_PICKS: MapPick[] = [...MAP_IDS, 'shuffle']
+export const MAP_PICKS: MapPick[] = [...READY, 'shuffle']
 
 export const WEAPON_NAMES: Record<WeaponId, string> = {
   rifle: 'Rifle', shotgun: 'Shotgun', sniper: 'Sniper', rocket: 'Rocket launcher',
@@ -24,7 +24,7 @@ export const stepMapPick = (pick: MapPick, by: number) => MAP_PICKS[(MAP_PICKS.i
 export const MAP_THUMBS: Partial<Record<MapId, string>> = {}
 
 export const mapPickLabel = (pick: MapPick) => pick === 'shuffle' ? 'Shuffle' : MAPS[pick].name
-export const mapPickLine = (pick: MapPick) => pick === 'shuffle' ? 'All four maps in turn' : MAPS[pick].line
+export const mapPickLine = (pick: MapPick) => pick === 'shuffle' ? 'Every map in turn' : MAPS[pick].line
 
 export function parseMapPick(raw: string | null): MapPick {
   return raw && MAP_PICKS.includes(raw as MapPick) ? raw as MapPick : 'shuffle'
