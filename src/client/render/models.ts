@@ -6,7 +6,6 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { CLASSES, WEAPONS } from '../../shared/constants.ts'
 import type { ClassId, MapDef, WeaponId } from '../../shared/types.ts'
-import type { Level } from './lod.ts'
 import { standIn, type ModelName } from './standins.ts'
 
 export interface Joint { name: string; parent: string; pivot: THREE.Vector3; geo: THREE.BufferGeometry | null }
@@ -144,7 +143,7 @@ export class Library {
   }
 
   /** The light detail levels, or the full model where there are none. */
-  private first(name: ModelName) {
+  private first(name: ModelName): Promise<{ lods: Lods; whole: boolean }> {
     let p = this.light.get(name)
     if (!p) this.light.set(name, p = (async () => {
       const usable = (m: Model | null) => (m && needsOf(name).every((n) => joint(m, n).geo) ? m : null)

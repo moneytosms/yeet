@@ -116,18 +116,27 @@ function tileGeometry(map: MapDef, x0: number, z0: number, size: number, { cell,
 async function groundMask(map: MapDef, pace: Pace): Promise<{ tex: THREE.DataTexture; data: Uint8Array; size: number; extent: number }> {
   const extent = extentOf(map), size = extent > 120 ? 512 : 256, data = new Uint8Array(size * size * 4)
   const at = (i: number) => ((i + 0.5) / size) * extent * 2 - extent
-  for (let j = 0; j < size; j++) {
-    const z = at(j)
-    for (let i = 0; i < size; i++) {
-      const x = at(i), k = (j * size + i) * 4
-      data[k] = 255 * (map.roadAt?.(x, z) ?? 0)
-      let glow = 0
-      for (const l of map.lava) {
-        const away = Math.hypot(x - l.pos.x, z - l.pos.z) - l.radius
-        if (away < 14) glow = Math.max(glow, Math.exp(-Math.max(0, away) / 4) * Math.exp(-Math.max(0, Math.abs(map.heightAt(x, z) - l.pos.y) - 1.5) / 4))
+  // Asking for roads can be slow, so look closely only where a coarse grid finds one or the lava is near.
+  const block = 4, n = size / block, coarse = new Uint8Array((n + 1) * (n + 1))
+  const { roadAt } = map
+  if (roadAt) for (let j = 0; j <= n; j++) {
+    for (let i = 0; i <= n; i++) coarse[j * (n + 1) + i] = 255 * roadAt(at(i * block), at(j * block))
+    const wait = pace.rest()
+    if (wait) await wait
+  }
+  for (let bj = 0; bj < n; bj++) {
+    for (let bi = 0; bi < n; bi++) {
+      const c = [0, 1, n + 1, n + 2].map((k) => coarse[bj * (n + 1) + bi + k]), plain = c.every((v) => v === c[0])
+      const x0 = at((bi + 0.5) * block), z0 = at((bj + 0.5) * block), hot = map.lava.filter((l) => Math.hypot(x0 - l.pos.x, z0 - l.pos.z) < l.radius + 16)
+      for (let j = bj * block; j < (bj + 1) * block; j++) for (let i = bi * block; i < (bi + 1) * block; i++) {
+        const x = at(i), z = at(j), k = (j * size + i) * 4
+        data[k] = plain ? c[0] : 255 * roadAt!(x, z)
+        for (const l of hot) {
+          const away = Math.max(0, Math.hypot(x - l.pos.x, z - l.pos.z) - l.radius), off = Math.max(0, Math.abs(map.heightAt(x, z) - l.pos.y) - 1.5)
+          data[k + 1] = Math.max(data[k + 1], 255 * Math.exp(-(away + off) / 4))
+        }
+        data[k + 3] = 255
       }
-      data[k + 1] = 255 * glow
-      data[k + 3] = 255
     }
     const wait = pace.rest()
     if (wait) await wait
@@ -166,6 +175,8 @@ function groundMaterial(map: MapDef, mask: THREE.Texture, extent: number): THREE
       float patchy = vnoise(q * 0.16), fine = vnoise(q * 0.9), clump = vnoise(q * 2.6);
       vec3 base = mix(groundA, groundB, smoothstep(0.3, 0.8, patchy + (fine - 0.5) * 0.4));
       base = mix(base, groundC, smoothstep(0.45, 0.85, vnoise(q * 0.09 + 31.0) + (clump - 0.5) * 0.3) * 0.85);
+      // Broad light and dark drifts, and a little less colour than the palette: big fields of it add up.
+      base = mix(vec3(dot(base, vec3(0.3, 0.6, 0.1))), base, 0.93) * (0.86 + 0.3 * vnoise(q * 0.045 + 11.0) + (clump - 0.5) * 0.1);
       float above = vW.y - uWater + (fine - 0.5) * 0.7 + (clump - 0.5) * 0.35;
       // Voxel by voxel dithering blends one ground into the next.
       float dither = (grain - 0.5) * detail;

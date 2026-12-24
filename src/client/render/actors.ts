@@ -1,6 +1,6 @@
 // Soldiers, their guns and name tags, buggies, and the first-person view model.
 import * as THREE from 'three'
-import { CLASSES, MODES, PLAYER, ZIP } from '../../shared/constants.ts'
+import { MODES, PLAYER, ZIP } from '../../shared/constants.ts'
 import type { ClassId, Gadget, MapDef, MapLook, Player, Snapshot, Vec3, Vehicle, WeaponId } from '../../shared/types.ts'
 import type { CameraState } from './api.ts'
 import { Body, MIDDLE } from './bodies.ts'
@@ -18,7 +18,7 @@ const LONERS = [0xc85a3a, 0x3d8f86, 0x7d8f3f, 0xb4607a, 0xe3d7bd, 0x5c7182, 0x8c
 export const colourOf = (p: { id: number; team: number }) => (p.team ? TEAM_COLOURS[p.team] : LONERS[p.id % LONERS.length])
 
 /** Head size while the big heads event runs. */
-const BIG_HEAD = 2.3
+const BIG_HEAD = 2.5
 /** Seconds a body lies there before it sinks away. */
 const LIE = 2.6
 
@@ -210,8 +210,7 @@ export class Actors {
   }
 
   /** The head springs towards its size, past it, and back. */
-  private swell(a: Actor, big: boolean, dt: number, calm: boolean) {
-    const want = big ? BIG_HEAD : 1
+  private swell(a: Actor, want: number, dt: number, calm: boolean) {
     if (calm) { a.head += (want - a.head) * (1 - Math.exp(-6 * dt)); return }
     const h = Math.min(dt, 0.033)
     a.headSpeed += ((want - a.head) * 210 - a.headSpeed * 8.5) * h
@@ -235,7 +234,7 @@ export class Actors {
     if (f.dt > 0) s.speed += (Math.min(14, Math.hypot(g.pos.x - s.at.x, g.pos.z - s.at.z) / f.dt) - s.speed) * (1 - Math.exp(-5 * f.dt))
     s.at.set(g.pos.x, g.pos.y, g.pos.z)
     a.phase += f.dt * (3 + s.speed * 1.15)
-    this.swell(a, f.view.chaos?.kind === 'bigheads', f.dt, f.calm)
+    this.swell(a, f.view.chaos?.kind === 'bigheads' ? BIG_HEAD : 1, f.dt, f.calm)
     if (!f.frustum.intersectsSphere(new THREE.Sphere(new THREE.Vector3(g.pos.x, g.pos.y + 1, g.pos.z), 2))) return
     const fake: Player = { ...owner, pos: g.pos, vel: { x: -Math.sin(g.yaw) * s.speed, y: 0, z: -Math.cos(g.yaw) * s.speed }, yaw: g.yaw, pitch: 0, grounded: true, sliding: false, hook: null, zip: null, vehicle: null, reloading: false }
     const P = pose(fake, a, g.yaw, 0, false, f.time)
@@ -270,7 +269,8 @@ export class Actors {
       a.flinch *= Math.exp(-9 * dt)
       a.airborne = p.grounded ? 0 : a.airborne + dt
       a.deadFor = p.alive ? 0 : a.deadFor + dt
-      this.swell(a, view.chaos?.kind === 'bigheads' && p.alive, dt, f.calm)
+      // Your own stays small enough to see past.
+      this.swell(a, view.chaos?.kind !== 'bigheads' || !p.alive ? 1 : self ? 1.5 : BIG_HEAD, dt, f.calm)
       const tagged = !self && p.alive && me !== undefined && MODES[view.mode].teams && me.team !== 0 && p.team === me.team
       const tagKey = `${p.name}:${p.team}`
       if (tagged && a.tagKey !== tagKey) {
@@ -341,7 +341,9 @@ export class Actors {
     if (a.deadFor > LIE + 0.6) return
     const map = f.near.map
     if (!a.body) {
-      const vel = a.blow.clone().addScaledVector(a.vel, 0.6)
+      const vel = new THREE.Vector3(p.vel.x, p.vel.y, p.vel.z)
+      if (vel.lengthSq() < 1) vel.copy(a.vel).multiplyScalar(0.6)
+      vel.add(a.blow)
       if (vel.lengthSq() < 4) vel.add(new THREE.Vector3(Math.sin(yaw) * 2.5, 3, Math.cos(yaw) * 2.5))
       a.body = new Body(new THREE.Vector3(p.pos.x, p.pos.y, p.pos.z), yaw, vel, p.id * 5 + p.deaths, f.calm)
       a.blow.set(0, 0, 0)
@@ -366,12 +368,10 @@ export class Actors {
   }
 }
 
-/** The arm from just above the rolled sleeve down: cuff, forearm, wrap and glove. */
+/** The arm with its sleeve drawn out, so that it leaves the picture instead of ending in it. */
 function forearm(arm: THREE.BufferGeometry): THREE.BufferGeometry {
-  const g = arm.clone()
-  const P = g.attributes.position
-  // Squash rather than cut: greedy-meshed faces are long, and cutting them leaves holes.
-  for (let i = 0; i < P.count; i++) P.setY(i, Math.min(P.getY(i), -0.36))
+  const g = arm.clone(), P = g.attributes.position
+  for (let i = 0; i < P.count; i++) if (P.getY(i) > -0.36) P.setY(i, -0.36 + (P.getY(i) + 0.36) * 2.6)
   return g
 }
 
@@ -439,7 +439,7 @@ export class ViewModel {
         arm.scale.set(0.52, 1, 0.52)
         this.rig.add(arm)
         return arm
-      }) as [THREE.Mesh, THREE.Mesh]
+      }) as unknown as [THREE.Mesh, THREE.Mesh]
       this.arms.set(c, pair)
       this.hang(pair[0], [0.02, -0.06, 0.03], [-0.34, 0.56, -0.75])
     }

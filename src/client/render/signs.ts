@@ -22,7 +22,7 @@ export interface Sign {
   back?: number
 }
 
-const MAX = 300
+const MAX = 500
 const FORWARD = new THREE.Vector3(0, 0, 1), DOWN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2)
 
 export class Signs {

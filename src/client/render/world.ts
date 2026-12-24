@@ -150,7 +150,7 @@ class Scatter {
 }
 
 /** Looks are written against plain light sums; these bring them to what the tone curve needs. */
-const SUN_GAIN = 1.05, AMBIENT_GAIN = 1.8
+const SUN_GAIN = 1.05, AMBIENT_GAIN = 1.8, NIGHT_GAIN = 2.5
 
 export class World {
   /** Everything here belongs to this map and goes with it. */
@@ -168,6 +168,8 @@ export class World {
   private blades: THREE.Color[]
   private tuftAt = new THREE.Vector2(1e9, 1e9)
   private time = 0
+  /** Below 1 while steep, busy ground would take more than its share of triangles. */
+  private thrift = 1
   private fog
   /** Set by quality: how far each terrain tier and the grass reach. */
   tiers: Reach = { near: 20, mid: 60, fine: false }
@@ -190,15 +192,15 @@ export class World {
     this.fog = new THREE.Fog(look.haze, look.hazeFrom, look.hazeTo)
     this.sunDir = sunDirection(look)
     this.sun = new THREE.DirectionalLight(look.sunColour, look.sunPower * SUN_GAIN)
-    const hemi = new THREE.HemisphereLight(look.ambientSky, look.ambientGround, look.ambientPower * AMBIENT_GAIN)
+    const hemi = new THREE.HemisphereLight(look.ambientSky, look.ambientGround, look.ambientPower * (look.night ? NIGHT_GAIN : AMBIENT_GAIN))
     // Cool bounce light from the far side, so shaded faces keep their colour.
     const fill = new THREE.DirectionalLight(look.ambientSky, look.ambientPower * 0.55)
     fill.position.set(-this.sunDir.x, 0.35, -this.sunDir.z)
     const s = this.sun.shadow
     s.camera.near = 1
     s.camera.far = 190
-    s.bias = -0.0004
-    s.normalBias = 0.04
+    s.bias = -0.0005
+    s.normalBias = 0.07
     s.radius = 3
     this.sky = sky(look)
     this.lava = lava(map)
@@ -261,8 +263,8 @@ export class World {
     this.fog.far = far ? Math.max(hazeTo, r * 5) : hazeTo
   }
 
-  /** focus is the point shadows and fine detail follow. */
-  update(camera: THREE.Camera, frustum: THREE.Frustum, focus: THREE.Vector3, zoom: number, dt: number) {
+  /** load is the last picture's triangles over the budget. focus is the point shadows and fine detail follow. */
+  update(camera: THREE.Camera, frustum: THREE.Frustum, focus: THREE.Vector3, zoom: number, dt: number, load: number) {
     this.time += dt
     this.water.material.uniforms.uTime.value = this.time
     if (this.lava) this.lava.material.uniforms.uTime.value = this.time
@@ -277,7 +279,10 @@ export class World {
     t.addScaledVector(up, Math.round(t.dot(up) / texel) * texel - t.dot(up))
     this.sun.target.position.copy(t)
     this.sun.position.copy(t).addScaledVector(d, 100)
-    this.terrain.update(focus, frustum, this.tiers, zoom)
+    if (load > 1) this.thrift = Math.max(0.35, this.thrift * 0.95)
+    else if (load < 0.85) this.thrift = Math.min(1, this.thrift * 1.004)
+    const { near, mid, fine } = this.tiers
+    this.terrain.update(focus, frustum, { near: near * this.thrift, mid: mid * this.thrift, fine }, zoom)
     for (const s of [this.grass, this.pebbles, this.flowers]) s.mesh.visible = this.tufts > 0 && s.mesh.count > 0
     if (this.tufts > 0 && Math.hypot(this.tuftAt.x - focus.x, this.tuftAt.y - focus.z) > 4) this.placeDetails(focus.x, focus.z)
   }

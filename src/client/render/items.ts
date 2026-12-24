@@ -4,7 +4,6 @@ import { PROPS } from '../../shared/props.ts'
 import type { MapDef, PropId } from '../../shared/types.ts'
 import { TEAM_COLOURS, type Frame } from './actors.ts'
 import { apparent, pickLevel, type Level } from './lod.ts'
-import type { Pool } from './pool.ts'
 import { release } from './world.ts'
 
 const UP = new THREE.Vector3(0, 1, 0)
@@ -61,7 +60,7 @@ const BUILDINGS: string[] = ['house_a', 'house_b', 'tower', 'warehouse']
 /** Props that hang over water or lie flat get no blob. */
 const NO_BLOB: string[] = ['dock', 'bridge', 'boat', 'ramp', 'fence']
 
-interface Placed { model: PropId; matrix: THREE.Matrix4; pos: THREE.Vector3; sphere: THREE.Sphere; radius: number; blob: number; away: number; casts: boolean; level?: Level }
+interface Placed { model: PropId; matrix: THREE.Matrix4; pos: THREE.Vector3; sphere: THREE.Sphere; radius: number; blob: number; lamp: boolean; away: number; casts: boolean; level?: Level }
 /** Remembers a duck between frames, to squash it when it bounces. */
 interface Hop { vy: number; squash: number; speed: number }
 
@@ -82,7 +81,7 @@ export class Items {
       const [w, h, d] = PROPS[p.model].size
       const pos = new THREE.Vector3(p.pos.x, p.pos.y + h / 2, p.pos.z), radius = Math.hypot(w, h, d) / 2
       return {
-        model: p.model, pos, radius, away: 0, casts: false, sphere: new THREE.Sphere(pos, radius + 1),
+        model: p.model, pos, radius, lamp: /lamp|lantern/.test(p.model), away: 0, casts: false, sphere: new THREE.Sphere(pos, radius + 1),
         matrix: new THREE.Matrix4().makeRotationAxis(UP, (p.rot * Math.PI) / 2).setPosition(p.pos.x, p.pos.y, p.pos.z),
         blob: NO_BLOB.includes(p.model) ? 0 : Math.min(9, Math.max(w, d) * 0.68),
       }
@@ -96,11 +95,18 @@ export class Items {
     release(this.group)
   }
 
+  /** A pool of light on the ground under a lamp, and a halo round it. */
+  private shine(p: Placed, fx: Frame['fx']) {
+    const foot = p.matrix.elements[13], high = (p.pos.y - foot) * 2
+    fx.signs.add({ shape: 'glow', at: new THREE.Vector3(p.pos.x, foot + 0.09, p.pos.z), flat: true, size: 6 + high * 1.4, colour: 0xffb46a, alpha: 0.34, light: true })
+    fx.signs.add({ shape: 'glow', at: new THREE.Vector3(p.pos.x, foot + high * 0.9, p.pos.z), size: 2.6, colour: 0xffc27d, alpha: 0.4, light: true })
+  }
+
   /**
    * Draws every prop in view, near ones in full. When that would not fit what is left of the
    * triangle budget, detail comes nearer and the smallest distant things go.
    */
-  private drawProps({ camera, frustum, focus, detail: d, pool }: Frame) {
+  private drawProps({ camera, frustum, focus, detail: d, pool, fx }: Frame) {
     const lens = apparent(1, d.fov), room = Math.max(d.budget * 0.35, d.budget - (d.used - this.spent))
     const seen = this.props.filter((p) => {
       const casts = d.shadows > 0 && Math.hypot(p.pos.x - focus.x, p.pos.z - focus.z) - p.radius < d.shadows
@@ -125,6 +131,7 @@ export class Items {
       }
       return total
     }
+    if (this.map.look.night) for (const p of seen) if (p.lamp && p.away < 110) this.shine(p, fx)
     let need = plan(this.thrift, false)
     while (need > room && this.thrift > 0.12) need = plan((this.thrift *= 0.88), false)
     this.spent = plan(this.thrift, true)

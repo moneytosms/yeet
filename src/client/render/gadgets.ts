@@ -1,22 +1,25 @@
 // What class abilities leave behind: bombs, turrets, shields and healing rings. Decoys are drawn with the soldiers.
 import * as THREE from 'three'
+import { HEAL_RING } from '../../shared/gadgets.ts'
 import type { Vec3 } from '../../shared/types.ts'
 import { colourOf, type Frame } from './actors.ts'
 import { casterOf, levelOf } from './items.ts'
 import type { Level } from './lod.ts'
-
-/** Reach of the healing ring, as drawn. */
-const HEAL_RADIUS = 4
+import { joint, type Models } from './models.ts'
 
 interface Seen { age: number; hp: number; jolt: number; recoil: number; drip: number; level?: Level }
 const one = new THREE.Vector3(1, 1, 1), UP = new THREE.Vector3(0, 1, 0)
 
 export class Gadgets {
   private seen = new Map<number, Seen>()
+  /** Where the turret's head turns. */
+  private head = new THREE.Vector3()
+
+  load(models: Models) { this.head = joint(models.turret[0], 'head').pivot }
 
   /** A shot that started at a turret, not at its owner. */
   kick(from: Vec3, view: Frame['view'] | null): boolean {
-    const g = view?.gadgets.find((g) => g.kind === 'turret' && Math.hypot(g.pos.x - from.x, g.pos.y + 0.6 - from.y, g.pos.z - from.z) < 1.3)
+    const g = view?.gadgets.find((g) => g.kind === 'turret' && Math.hypot(g.pos.x - from.x, g.pos.y + 0.9 - from.y, g.pos.z - from.z) < 1.3)
     const s = g && this.seen.get(g.id)
     if (s) s.recoil = 1
     return !!g
@@ -46,7 +49,7 @@ export class Gadgets {
         if (Math.random() < dt * 40) fx.spark({ x: at.x, y: at.y + 0.38, z: at.z })
       } else if (g.kind === 'turret') {
         pool.add('turret:base', s.level, m.compose(at, new THREE.Quaternion(), one.clone().multiplyScalar(pop)), draw)
-        const back = 0.09 * s.recoil, h = pool.pivot('turret:head')
+        const back = 0.09 * s.recoil, h = this.head
         const head = new THREE.Vector3(at.x + Math.sin(g.yaw) * back, at.y + h.y * pop, at.z + Math.cos(g.yaw) * back)
         pool.add('turret:head', s.level, m.compose(head, spin.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), s.jolt * 0.25)), one.clone().multiplyScalar(pop)), draw)
         if (g.left < 3 && Math.random() < dt * 8) fx.dust({ x: at.x, y: at.y + 0.9, z: at.z }, 1)
@@ -55,13 +58,13 @@ export class Gadgets {
         pool.add('shield', s.level, m.compose(at.setX(at.x + shake), spin, new THREE.Vector3(1, pop * (g.left < 1 ? 0.3 + g.left * 0.7 : 1), 1)), draw)
       } else {
         pool.add('heal_ring', s.level, m.compose(at, spin, one.clone().multiplyScalar(pop)), draw)
-        const reach = HEAL_RADIUS * 2 * pop, low = { at: at.clone().setY(at.y + 0.08), flat: true, colour: 0x63dca3 } as const
+        const reach = HEAL_RING.radius * 2 * pop, low = { at: at.clone().setY(at.y + 0.08), flat: true, colour: 0x63dca3 } as const
         fx.signs.add({ ...low, shape: 'ring', size: reach, thick: 0.045, alpha: 0.95 })
         fx.signs.add({ ...low, shape: 'glow', size: reach * 1.05, alpha: 0.42 })
         if (!calm) fx.signs.add({ ...low, shape: 'ring', size: reach * ((time * 0.6) % 1), thick: 0.05, alpha: 0.6 * (1 - ((time * 0.6) % 1)) })
         s.drip += dt * 9
         for (; s.drip > 1; s.drip--) {
-          const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * HEAL_RADIUS
+          const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * HEAL_RING.radius
           fx.heal({ x: at.x + Math.cos(a) * r, y: at.y + 0.2, z: at.z + Math.sin(a) * r })
         }
       }

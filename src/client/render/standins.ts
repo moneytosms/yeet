@@ -91,7 +91,7 @@ function prop(id: PropId): B[] {
       return b
     }
     case 'ramp': return solid(0xa9835a)
-    default: return solid([0xa9835a, 0x8d8a82, 0x9b6f55, 0x7d8a86][id.length % 4])
+    default: return solid([0xa9835a, 0x8d8a82, 0x9b6f55, 0x7d8a86][(id as string).length % 4])
   }
 }
 
@@ -139,7 +139,7 @@ export function standIn(name: ModelName): THREE.Object3D {
     add('head', [0, 0.52, 0], [[0, 0.52, 0.02, 0.44, 0.3, 0.46, 0x8b9a7a], [0, 0.62, -0.42, 0.1, 0.1, 0.44, DARK]], [[0, 0.82, 0.05, 0.3, 0.06, 0.3, 0xffffff]])
     add('muzzle', [0, 0.67, -0.66], [])
   } else if (name === 'shield') {
-    add('shield', [0, 0, 0], [[0, 0.05, 0, 3, 1.95, 0.12, 0x9fd3d0], [0, 0, 0, 3.1, 0.14, 0.4, DARK], [-1.5, 0, 0, 0.12, 2.1, 0.2, METAL], [1.5, 0, 0, 0.12, 2.1, 0.2, METAL]], [[0, 1.98, 0, 3.1, 0.12, 0.2, 0xffffff]])
+    add('shield', [0, 0, 0], [[0, 0.05, 0, 4.7, 2.45, 0.12, 0x9fd3d0], [0, 0, 0, 4.8, 0.14, 0.5, DARK], [-2.34, 0, 0, 0.12, 2.6, 0.2, METAL], [2.34, 0, 0, 0.12, 2.6, 0.2, METAL]], [[0, 2.48, 0, 4.8, 0.12, 0.2, 0xffffff]])
   } else if (name === 'heal_ring') {
     add('kit', [0, 0, 0], [[0, 0, 0, 0.5, 0.3, 0.5, 0xe9e5da], [0, 0.3, 0, 0.32, 0.03, 0.1, 0x3fae7a], [0, 0.3, 0, 0.1, 0.03, 0.32, 0x3fae7a]])
   } else if (name === 'pad') {
