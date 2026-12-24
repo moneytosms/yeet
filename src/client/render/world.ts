@@ -73,7 +73,8 @@ async function water(map: MapDef, pace: Pace): Promise<THREE.Mesh<THREE.PlaneGeo
       }`,
   })
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600).rotateX(-Math.PI / 2), mat)
-  mesh.position.y = map.waterY
+  // A little under the step the land has at exactly this height, or the two flicker through each other.
+  mesh.position.y = map.waterY - 0.05
   return mesh
 }
 
