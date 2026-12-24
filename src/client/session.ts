@@ -7,6 +7,8 @@ export interface Session {
   /** Room code, or null when playing solo. */
   readonly code: string | null
   readonly host: boolean
+  /** What the host chose to play: one map, or 'shuffle'. */
+  readonly mapPick: MapPick
   /** Call at 30 Hz with fresh intent. */
   sendInput(input: Omit<Input, 'seq' | 'viewTick'>): void
   /** State to draw now: self predicted, others interpolated. Null until the first snapshot. */
