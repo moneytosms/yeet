@@ -11,7 +11,7 @@ export const fakeSim: Sim = {
     map, rng: seed, tick: 0, mode, phase: 'playing', timeLeft: MATCH_SECONDS, teamScores: [0, 0, 0], winner: null,
     players: [], vehicles: [], projectiles: [], objective: {},
     pickups: Array.from({ length: 12 }, (_, id) => ({ id, kind: 'health' as const, pos: { x: id * 3, y: 0, z: -8 }, available: true })),
-  }),
+  }) as unknown as World,
   addPlayer(w, { name, bot }) {
     const id = w.rng++ % 60000
     w.players.push({
