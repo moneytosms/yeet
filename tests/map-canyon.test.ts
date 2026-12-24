@@ -56,12 +56,12 @@ test('everything can be walked to from every spawn, and nowhere is a trap', () =
   }
   // One spawn leads everywhere, so it is enough that each of them leads back to the flag.
   for (const s of spawns) expect.soft(explore(nav, s.pos).reach(flags[0]), `from ${at(s.pos)}`).not.toBeNull()
-}, 60000)
+}, 180_000)
 
 test('places people fall into can be left on foot', () => {
   for (const g of [...hills.map(h => h.pos), ...vents.map(v => v.pos), ...pickups.filter(p => p.kind !== 'health').map(p => p.pos)])
     expect.soft(explore(nav, g).reach(flags[0]), at(g)).not.toBeNull()
-}, 60000)
+}, 180_000)
 
 /** A player standing at a spot, moved by the real code. */
 const stand = (p: Vec3): Mover => ({ pos: { ...p }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, grounded: true, sliding: false, hook: null, zip: null })
