@@ -48,7 +48,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
   const frustum = new THREE.Frustum(), eyes = new THREE.Matrix4()
   let place: Place | null = null
   let time = 0, smooth = 1 / 60, last = 0, building = 0
-  let hidden = false, overview = false
+  let hidden = false, overview = false, warming = false
   let seen: Snapshot | null = null
   /** Who to watch while waiting to respawn. */
   let killer: number | null = null
@@ -106,12 +106,16 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     // The old world goes first, so two never have to fit in memory. The last picture stays up meanwhile.
     clear()
     const { models, full } = await library.load(modelsFor(map), (done) => tell(done * 0.7))
+    // On their way while the ground is built.
+    const rest = full()
     const pace = createPace()
     const world = await World.create(scene, map, pace, (done) => tell(0.7 + done * 0.28))
     // Room for every prop, plus 8 players and as many decoys in pieces, buggies, pickups, gadgets and what flies.
     const pool = new Pool(scene, map.props.length + 16 * 10 + map.vehicleSpawns.length * 5 + map.pickups.length + map.pads.length + map.vents.length + map.ziplines.length * 2 + 60)
     const next: Place = { map, world, pool, items: new Items(scene, map), routes: new Routes(scene, map), near: new Near(map, 40) }
-    use(next, models)
+    // Usually all here by now. Swapping them in during play costs a slow frame, so wait a little, but not on a slow line.
+    const whole = await Promise.race([rest, new Promise<null>((done) => setTimeout(done, 1000, null))])
+    use(next, whole ?? models)
     world.sun.shadow.camera.layers.enable(CASTER_LAYER)
     actors.setMap(map)
     rig.setMap(map)
@@ -120,8 +124,38 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     place = next
     last = 0
     apply()
+    warming = true
+    try { await warm(next) } finally { warming = false }
+    last = 0
     tell(1)
-    ready = full().then((m) => { if (place === next) use(next, m) })
+    ready = whole ? Promise.resolve() : rest.then((m) => { if (place === next) use(next, m) })
+  }
+  /** Compiles every shader and sends everything to the graphics card, behind the loading screen. */
+  const warm = async ({ map, world, routes, items, pool, near }: Place) => {
+    const { camera, focus } = rig, at = map.spawns[0]
+    if (!at) return
+    focus.set(at.pos.x, at.pos.y, at.pos.z)
+    camera.position.set(at.pos.x, at.pos.y + 2, at.pos.z)
+    camera.rotation.set(0, at.yaw, 0)
+    camera.updateMatrixWorld()
+    await Promise.all([gl.compileAsync(scene, camera), gl.compileAsync(viewModel.scene, viewModel.camera)])
+    near.follow(focus.x, focus.z)
+    frustum.setFromProjectionMatrix(eyes.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+    const view: Snapshot = { tick: 0, mapId: map.id, mode: 'ffa', phase: 'playing', timeLeft: 0, teamScores: [0, 0, 0], winner: null, players: [], vehicles: [], projectiles: [], pickups: [], gadgets: [], chaos: null, objective: {} }
+    const f: Frame = { view, selfId: -1, cam: { mode: 'third', yaw: at.yaw, pitch: 0, aiming: false }, time, dt: 0, camera, frustum, focus, detail, pool, fx, near, calm: true, hidden: false }
+    pool.begin()
+    routes.update(f)
+    items.update(f)
+    pool.warm(new THREE.Matrix4().setPosition(at.pos.x, at.pos.y, at.pos.z))
+    pool.end()
+    fx.update(0, camera)
+    world.update(camera, frustum, focus, 1, 0, 0)
+    gl.info.reset()
+    gl.autoClear = true
+    gl.render(scene, camera)
+    gl.autoClear = false
+    gl.clearDepth()
+    gl.render(viewModel.scene, viewModel.camera)
   }
   const setMap = (map: MapDef, tell: (done: number) => void = () => {}) => {
     wanted = map
@@ -130,7 +164,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
   }
 
   const draw = (view: Snapshot, selfId: number, cam: CameraState, dt: number, angle: number | null) => {
-    if (!place) return
+    if (!place || warming) return
     // Measured from the clock: the caller may clamp or fix dt.
     const now = performance.now()
     if (last) {
