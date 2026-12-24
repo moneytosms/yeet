@@ -87,7 +87,11 @@ export function houseA(): Part {
   pot(v, 6, 0, 56, 2.4); pot(v, 66, 0, 56, 2.4, p.leafPale)
   const ground = floor(66, 60, p.checker)
   ground.vox.box(18, 0, 16, 30, 1, 26, p.coral).box(20, 0, 18, 26, 1, 22, p.linen).box(22, 0, 20, 22, 1, 18, p.tealPale)
-  return prop('house_a', { vox: v, opts: { ...LOOK, origin: [36, 0, 32], tol: 0.21 } }, ground)
+  return prop('house_a', {
+    vox: v, opts: { ...LOOK, origin: [36, 0, 32], tol: 0.21 },
+    // From afar the room is just shade behind the door.
+    far: (g) => { g.box(3, 0, 3, 66, 32, 58, p.shadow) },
+  }, { ...ground, far: () => false })
 }
 
 export function houseB(): Part {
@@ -253,5 +257,8 @@ export function warehouse(): Part {
   ground.vox.box(20, 0, 0, 1, 1, 128, p.linen).box(67, 0, 0, 1, 1, 128, p.linen)
   for (let z = 4; z < 124; z += 16) ground.vox.box(43, 0, z, 2, 1, 8, p.linen)
   ground.vox.fill(0, 0, 0, 88, 1, 128, (x, _y, z) => noise(x / 9, 0, z / 11, 4) > 0.8, p.stoneDark)
-  return prop('warehouse', { vox: v, opts: { ...LOOK, origin: [48, 0, 64], tol: 0.24 } }, ground)
+  return prop('warehouse', {
+    vox: v, opts: { ...LOOK, origin: [48, 0, 64], tol: 0.24 },
+    far: (g) => { g.box(5, 0, 0, 86, 43, 128, null).box(5, 43, 3, 86, 2, 122, p.steel) },
+  }, { ...ground, far: (g) => { g.box(0, 0, 0, 88, 1, 128, p.concrete) } })
 }

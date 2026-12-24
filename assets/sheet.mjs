@@ -1,8 +1,10 @@
-// node assets/sheet.mjs [name "query" [width] [height]]: contact sheets into shots/. No arguments renders every model from two angles.
+// node assets/sheet.mjs [only=text] or [name "query" [width] [height]]: contact sheets into shots/. No arguments renders every model from two angles.
 import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
-const [name, query, w = '1600', h = '900'] = process.argv.slice(2)
+const only = process.argv[2]?.match(/^only=(.*)/)?.[1]
+const [name, query, w = '1600', h = '900'] = only ? [] : process.argv.slice(2)
+const lods = (...names) => `m=${names.flatMap((n) => [n, n + '.lod1', n + '.lod2']).join(',')}&a=35&cols=3`
 const jobs = name ? [[name, query, +w, +h]] : [
   ['models-houses', 'm=house_a,house_b', 1600, 1500], ['models-tower', 'm=tower,warehouse', 1600, 1700],
   ['models-shore', 'm=dock,boat,bridge', 1600, 1700], ['models-cargo', 'm=container,crate,barrel', 1600, 1700],
@@ -10,7 +12,10 @@ const jobs = name ? [[name, query, +w, +h]] : [
   ['models-rocks', 'm=rock_a,rock_b,lamp', 1600, 1700], ['models-soldier', 'm=soldier&a=205,25', 1600, 900],
   ['models-guns', 'm=rifle,shotgun,sniper,rocket,rocket_shell&a=125,305&near=1.7', 1600, 1900], ['models-buggy', 'm=buggy&a=215,40&near=1.15', 1600, 800], ['models-gear', 'm=health,flag', 1600, 1200],
   ['models-squad', 'm=soldier&a=215,140&pose=rifle&team=c4583c&near=1.2', 1600, 900], ['models-inside', 'm=house_a,warehouse&a=0,180&p=6&near=1.5', 1600, 1300],
-]
+  ['lod-buildings', lods('house_a', 'house_b', 'tower', 'warehouse'), 1500, 1700], ['lod-shore', lods('dock', 'boat', 'bridge', 'container'), 1500, 1600],
+  ['lod-plants', lods('palm', 'pine', 'bush', 'lamp'), 1500, 1700], ['lod-small', lods('crate', 'barrel', 'wall', 'rock_a', 'rock_b'), 1500, 1800],
+  ['lod-cover', lods('sandbags', 'fence', 'ramp'), 1500, 1200], ['lod-actors', lods('soldier', 'buggy').replace('a=35', 'a=215'), 1500, 1000], ['lod-guns', lods('rifle', 'shotgun', 'sniper', 'rocket', 'rocket_shell').replace('a=35', 'a=125'), 1500, 1500],
+].filter(([file]) => !only || file.includes(only))
 mkdirSync('shots', { recursive: true })
 const server = await createServer({ server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' })
 await server.listen()

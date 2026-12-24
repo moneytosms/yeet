@@ -55,6 +55,14 @@ export function mat(base: string | string[], o: MatOpts = {}): Mat {
   return m
 }
 
+/** One plain colour, for resampled models. */
+export function plain(tone: RGB, team = false, glow = false): Mat {
+  const m: Mat = { id: MATS.length + 1, tones: [tone], pattern: () => 0, edge: 0, team, glow }
+  MATS.push(m)
+  return m
+}
+export const matById = (id: number): Mat => MATS[id - 1]!
+
 /** Large soft patches, with outlines snapped to a few voxels so faces still merge. */
 export const patches = (scale: number, seed = 1, stretchY = 1): Pattern => {
   const g = Math.max(1, Math.round(scale / 4)), q = (n: number) => Math.floor(n / g) * g / scale
@@ -177,8 +185,8 @@ export class Face {
 // ---------- mesher ----------
 
 export interface MeshOpts {
-  /** Edge length of a voxel in metres. */
-  size: number
+  /** Edge length of a voxel in metres, or one length per axis. */
+  size: number | [number, number, number]
   /** Voxel coordinates that land on the node origin. */
   origin: [number, number, number]
   /** Treat y < 0 as solid ground: darkens the base and drops hidden faces. */
@@ -208,7 +216,7 @@ const RAYS: RGB[] = Array.from({ length: 56 }, (_, i) => {
 })
 
 /** Air cells reachable from outside, so sealed cavities cost nothing. */
-function openAir(v: Vox): Uint8Array {
+export function openAir(v: Vox): Uint8Array {
   const { nx, ny, nz, data } = v, open = new Uint8Array(data.length), stack: number[] = []
   const visit = (i: number) => { if (!open[i] && !data[i]) { open[i] = 1; stack.push(i) } }
   for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++)
@@ -239,6 +247,7 @@ function tone(v: Vox, x: number, y: number, z: number, soft: number, wear: numbe
 
 export function mesh(v: Vox, o: MeshOpts, out: Meshes = emptyMeshes()): Meshes {
   const { data, nx, ny, nz, pad } = v
+  const size = typeof o.size === 'number' ? [o.size, o.size, o.size] : o.size
   const N = [nx, ny, nz], step = [1, nx, nx * ny]
   const reach = o.reach ?? 11, dark = o.dark ?? 0.3, tol = o.tol ?? 0.05, [g0, g1] = o.grad ?? [0.88, 1.04]
   const open = openAir(v), groundY = o.ground ? pad : -1
@@ -344,7 +353,7 @@ export function mesh(v: Vox, o: MeshOpts, out: Meshes = emptyMeshes()): Meshes {
           const p = [0, 0, 0]; p[ax] = plane; p[u] = i + x; p[w] = j + y
           const l = m.glow ? 1 : lights[n]!
           const g = m.glow ? 1 : mix(g0, g1, Math.min(1, Math.max(0, (p[1]! - pad) / v.h)))
-          mx.pos.push(...p.map((c, n) => (c - pad - o.origin[n]!) * o.size))
+          mx.pos.push(...p.map((c, n) => (c - pad - o.origin[n]!) * size[n]!))
           mx.nor.push(...[0, 1, 2].map((n) => (n === ax ? s : 0)))
           // Shadow keeps a little warmth, as if light bounced off the plaster.
           mx.col.push(lin(base[0]) * l ** 0.88 * g, lin(base[1]) * l * g, lin(base[2]) * l ** 1.06 * g)
