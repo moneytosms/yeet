@@ -1,6 +1,6 @@
 import { equip, record, stepProjectiles, damage, unseat, useWeapon, type Track } from './combat.ts'
 import { BUGGY, DT, MATCH_SECONDS, MAX_PLAYERS, MODES, PICKUP_SECONDS, PLAYER, RESULTS_SECONDS, TICK_RATE, WEAPONS } from './constants.ts'
-import { RULES } from './modes/index.ts'
+import { RULES, type ModeState } from './modes/index.ts'
 import { cleanInput, movePlayer, type MoveState } from './movement.ts'
 import { random } from './rng.ts'
 import { Button, type GameEvent, type Input, type MapDef, type ModeId, type Player, type Snapshot, type Team } from './types.ts'
@@ -42,6 +42,8 @@ export interface World extends Snapshot {
   pickupBack: Map<number, number>
   /** Events raised between steps, sent with the next one. */
   pending: GameEvent[]
+  /** Per-mode state the rules keep between ticks. */
+  modeState: ModeState
 }
 export interface Bot { think(world: World, id: number): Input }
 
@@ -58,7 +60,7 @@ export function createWorld(o: { mode: ModeId; seed: number; map: MapDef }): Wor
     vehicles: o.map.vehicleSpawns.map((s, n) => ({ id: n + 1, pos: { ...s.pos }, yaw: s.yaw, vel: { x: 0, y: 0, z: 0 }, hp: BUGGY.hp, alive: true, seats: [null, null] })),
     pickups: o.map.pickups.map((p, n) => ({ id: n + 1, kind: p.kind, pos: { ...p.pos }, available: true })),
     map: o.map, rng: o.seed | 0, phaseEnds: 0, nextPlayer: 1, nextProjectile: 1, secrets: new Map(),
-    tracks: { players: new Map(), vehicles: new Map() }, vehicleBack: new Map(), pickupBack: new Map(), pending: [],
+    tracks: { players: new Map(), vehicles: new Map() }, vehicleBack: new Map(), pickupBack: new Map(), pending: [], modeState: {},
   }
   startMatch(w)
   w.pending = []
@@ -83,8 +85,8 @@ export function addPlayer(w: World, o: { name: string; bot: boolean }): number {
   p.team = pickTeam(w)
   w.players.push(p)
   w.secrets.set(id, { input: cleanInput({ seq: 0, moveX: 0, moveZ: 0, yaw: 0, pitch: 0, buttons: 0, viewTick: 0 }), held: 0, wait: 0, click: 0, reload: 0, respawnAt: 0, ramAfter: 0 })
-  // With one life each, latecomers wait for the next match.
-  if (RULES[w.mode].respawns || w.phase === 'results') spawn(w, w.pending, p)
+  // With one life each, latecomers wait for the next match unless the mode still lets them in.
+  if (RULES[w.mode].respawns || w.phase === 'results' || RULES[w.mode].joinable?.(w)) spawn(w, w.pending, p)
   return id
 }
 
@@ -211,6 +213,12 @@ export function step(w: World, inputs: Map<number, Input>): GameEvent[] {
     } else s.input = { ...s.input, buttons: s.input.buttons & REPEATED }
     if (!p.alive) continue
     if ((pressed.get(p.id) ?? 0) & Button.Use) useBuggy(w, p)
+    // A mode can bar the driver's seat: the rider moves to the gunner's seat, or gets out if that is taken.
+    if (p.vehicle !== null && p.seat === 0 && RULES[w.mode].canDrive?.(w, p) === false) {
+      const v = w.vehicles.find(v => v.id === p.vehicle)!
+      if (v.seats[1] === null) { v.seats[0] = null; v.seats[1] = p.id; p.seat = 1 }
+      else useBuggy(w, p)
+    }
     if (p.vehicle !== null) { p.yaw = s.input.yaw; p.pitch = s.input.pitch; continue }
     const rise = p.vel.y
     movePlayer(p, s.input, w.map)
