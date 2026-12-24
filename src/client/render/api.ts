@@ -1,7 +1,7 @@
 import type { GameEvent, MapDef, Snapshot } from '../../shared/types.ts'
 
 export type CameraMode = 'third' | 'first' | 'top'
-export interface CameraState { mode: CameraMode; yaw: number; pitch: number; aiming: boolean }
+export interface CameraState { mode: CameraMode; yaw: number; pitch: number; aiming: boolean; /** Third person looks over the right (1) or left (-1) shoulder. */ shoulder?: 1 | -1 }
 export interface GameRenderer {
   /** Draws one frame. */
   frame(view: Snapshot, selfId: number, cam: CameraState, dt: number): void
