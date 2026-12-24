@@ -28,7 +28,7 @@ test('reaching the target ends the match; level scores draw', () => {
   w.teamScores[1] = MODES.tdm.target - 1
   put(a, 0, 0, 10); put(b, 0, 0, 0); b.hp = 1
   run(w, 1, [[a, { ...aimAt(a, b), buttons: Button.Fire | Button.Aim }]])
-  expect(w).toMatchObject({ phase: 'results', winner: { team: 1 }, teamScores: [0, 50, 0] })
+  expect(w).toMatchObject({ phase: 'results', winner: { team: 1 }, teamScores: [0, MODES.tdm.target, 0] })
   const draw = setup(2).w
   run(draw, MATCH_SECONDS * TICK_RATE)
   expect(draw.winner).toBe(null)
