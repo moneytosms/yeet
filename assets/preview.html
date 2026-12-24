@@ -30,6 +30,8 @@ for (const [i, [name, angle]] of cells.entries()) {
   }
   if (q.get('team')) obj.traverse((o) => { if (o.material?.name === 'team') o.material.color.set('#' + q.get('team')) })
   obj.traverse((o) => { o.castShadow = o.receiveShadow = true })
+  // &flat=1 draws black shapes, to judge silhouettes.
+  if (q.get('flat')) obj.traverse((o) => { if (o.isMesh) o.material = new THREE.MeshBasicMaterial({ color: '#1c1a18' }) })
   scene.add(obj)
   const box = new THREE.Box3().setFromObject(obj), c = box.getCenter(new THREE.Vector3()), r = box.getSize(new THREE.Vector3()).length() / 2
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(r * 30, r * 30), new THREE.MeshStandardMaterial({ color: '#cdb994', roughness: 1 }))

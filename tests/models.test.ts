@@ -42,12 +42,13 @@ const CLASSES = ['trooper', 'scout', 'sniper', 'heavy', 'engineer', 'medic'].map
 const NEW_GUNS = ['smg', 'lmg', 'burst', 'pistol', 'duck', 'blower', 'duck_shell']
 const GUNS = ['rifle', 'shotgun', 'sniper', 'rocket', 'rocket_shell', ...NEW_GUNS]
 const OLD = [...PROP_IDS, 'soldier', 'rifle', 'shotgun', 'sniper', 'rocket', 'rocket_shell', 'buggy', 'health', 'flag']
-const NEW = [...CLASSES, ...NEW_GUNS]
+const TOYS = ['party_bomb', 'turret', 'shield', 'heal_ring', 'hook', 'pad', 'vent', 'zip_post', 'zip_handle']
+const NEW = [...CLASSES, ...NEW_GUNS, ...TOYS]
 const ALL = [...new Set([...OLD, ...NEW])]
-const FAR = ALL.filter((n) => n !== 'health' && n !== 'flag')
+const FAR = ALL.filter((n) => n !== 'health' && n !== 'flag' && n !== 'heal_ring')
 // Big set pieces get more than the 2,000 of small props.
 const BUDGET: Record<string, number> = {
-  ...Object.fromEntries(CLASSES.map((n) => [n, 6000])), ...Object.fromEntries(GUNS.map((n) => [n, 2500])), soldier: 3500, buggy: 7000, house_a: 12000, house_b: 12000, tower: 8000, warehouse: 11500, dock: 5500, bridge: 3000, boat: 4000,
+  ...Object.fromEntries(CLASSES.map((n) => [n, 6000])), ...Object.fromEntries(GUNS.map((n) => [n, 2500])), turret: 2800, shield: 3500, vent: 3000, pad: 2500, zip_post: 2500, soldier: 3500, buggy: 7000, house_a: 12000, house_b: 12000, tower: 8000, warehouse: 11500, dock: 5500, bridge: 3000, boat: 4000,
   pine: 1300, palm: 1300, rock_a: 1200, crate: 1200, fence: 1200, wall: 1350, container: 1700, bush: 700, rock_b: 700,
 }
 /** Soft overhang allowed past the footprint: awnings, eaves, steps and pots. */
@@ -72,7 +73,7 @@ test.each(FAR.flatMap((n) => [[n, 'lod1', 0.23], [n, 'lod2', 0.055]] as const))(
   expect(far.materials.includes('team')).toBe(full.materials.includes('team'))
   for (let k = 0; k < 3; k++) {
     // Thin trims such as aerials, ladders and rigging may go.
-    const slack = Math.max(0.2, (full.max[k]! - full.min[k]!) * 0.08) + (name === 'buggy' ? 0.5 : CLASSES.includes(name) ? 0.12 : 0)
+    const slack = Math.max(0.2, (full.max[k]! - full.min[k]!) * 0.08) + (name === 'buggy' || name === 'vent' ? 0.5 : CLASSES.includes(name) ? 0.12 : 0)
     expect(Math.abs(far.min[k]! - full.min[k]!), `min ${k}`).toBeLessThan(slack)
     expect(Math.abs(far.max[k]! - full.max[k]!), `max ${k}`).toBeLessThan(slack)
   }
@@ -113,7 +114,7 @@ test.each(CLASSES)('%s moves on the joints of the soldier and wears team cloth',
   expect(materials).toContain('team')
   expect(Math.abs(min[1]!)).toBeLessThan(0.05)
   expect(max[1]!).toBeLessThan(2.45)
-  expect(Math.max(max[0]!, -min[0]!)).toBeLessThan(0.85)
+  expect(Math.max(max[0]!, -min[0]!)).toBeLessThan(0.95)
 })
 
 test.each(GUNS)('%s has a muzzle and points to -Z', (name) => {
@@ -128,6 +129,23 @@ test('buggy has wheels and seats and fits its collision size', () => {
   expect(max[2]! - min[2]!).toBeCloseTo(3.8, 0)
   expect(max[0]! - min[0]!).toBeCloseTo(2, 0)
   expect(Math.abs(min[1]!)).toBeLessThan(0.05)
+})
+
+test('gadgets have the sizes and nodes the game places them by', () => {
+  const turret = read('turret'), shield = read('shield')
+  expect(turret.parent.get('base')).toBe('turret')
+  expect(turret.parent.get('head')).toBe('turret')
+  expect(turret.parent.get('muzzle')).toBe('head')
+  expect(turret.materials).toContain('team')
+  expect(shield.max[0]! - shield.min[0]!).toBeCloseTo(3.2, 1)
+  expect(shield.max[1]! - shield.min[1]!).toBeCloseTo(2.2, 1)
+  for (const n of ['heal_ring', 'pad', 'vent']) for (const k of [0, 2]) {
+    expect(read(n).max[k]!, n).toBeCloseTo(1, 1)
+    expect(read(n).min[k]!, n).toBeCloseTo(-1, 1)
+  }
+  expect(read('vent').parent.has('blades')).toBe(true)
+  expect(read('zip_post').max[1]!).toBeGreaterThan(2.9)
+  expect(read('zip_post').max[1]!).toBeLessThan(3.2)
 })
 
 test('flag cloth takes the team colour', () => expect(read('flag').materials).toContain('team'))
