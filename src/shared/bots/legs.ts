@@ -250,7 +250,6 @@ export class Legs {
     const r = this.ride!, { special: s } = r, { nav } = this, to = nav.point(s.to), start = nav.point(s.from)
     const spent = (w.tick - r.since) / TICK_RATE, d = flat(p.pos, to)
     const stage = (n: number) => { r.stage = n; r.since = w.tick }
-    this.still(w, p)
     if ((w.tick - r.begun) / TICK_RATE > 14) return this.finish(false)
     this.head(p, to, move)
     if (s.way === 'leap') {
@@ -262,9 +261,11 @@ export class Legs {
       } else if (p.grounded) this.finish(Math.abs(p.pos.y - to.y) < 1.2)
       else if (spent > 2.5) this.finish(false)
     } else if (s.way === 'drop') {
-      if (p.grounded && (p.pos.y < start.y - 1 || (d < 1.2 && Math.abs(p.pos.y - to.y) < 1))) this.finish(true)
+      if (p.grounded && (p.pos.y < start.y - 1 || (d < 0.8 && Math.abs(p.pos.y - to.y) < 1))) this.finish(true)
       else if (spent > (p.grounded ? 1.2 : 6)) this.finish(false)
       else if (!p.grounded && d < 0.6) move.dx = move.dz = 0
+      // A crack or a kerb in the way.
+      else if (p.grounded && spent > 0.3 && Math.hypot(p.vel.x, p.vel.z) < 2) move.jump = true
     } else if (s.way === 'pad') {
       if (r.stage === 0) {
         this.head(p, s.at, move)
@@ -299,7 +300,11 @@ export class Legs {
       else if (p.hookWait <= 0 && spent > 0.15 && this.aimed(p, move.gaze!, r.special.at) && this.tap(w)) { move.buttons |= Button.Grapple; r.fired = true }
     }
     // Held to the end, the pull lands us over the edge.
-    if (r.stage === 1 && p.hook) move.buttons |= Button.Grapple
+    if (r.stage === 1 && p.hook) {
+      // Dangling under the ledge: that is as far as it goes.
+      if (spent > 0.6 && Math.hypot(p.vel.x, p.vel.y, p.vel.z) < 1.5) return this.finish(false)
+      move.buttons |= Button.Grapple
+    }
     else if (r.stage === 1) { r.stage = 2; r.since = w.tick }
     if (r.stage === 2 && p.grounded) this.finish(p.pos.y > to.y - 1.5)
     else if (r.stage === 2 && spent > 3) this.finish(false)
@@ -330,13 +335,13 @@ export class Legs {
 
   /** On land too steep to stand on or climb: stop pushing uphill and slide down, or along when lava waits below. */
   slip(w: World, p: Player, move: Move) {
-    const { nav } = this, { x, y, z } = p.pos
+    const { nav } = this, { x, y, z } = p.pos, land = w.map.heightAt
     if (w.tick >= this.slideUntil) {
-      const stalled = !p.grounded && !p.hook && p.zip === null && Math.abs(p.vel.y) < 2 && Math.hypot(p.vel.x, p.vel.z) < 2.5 && y - nav.ground(x, z) < 0.6
+      const stalled = !p.grounded && !p.hook && p.zip === null && Math.abs(p.vel.y) < 2 && Math.hypot(p.vel.x, p.vel.z) < 2.5 && y - land(x, z) < 0.6
       if (!stalled) { this.slipping = 0; return }
       if (++this.slipping < 9) return
-      // Wedged between a cliff and a wall: only the hook gets anyone out.
-      if (this.wedged > 2 && (p.hookWait ?? 0) <= 0 && !this.swing) {
+      // Wedged between a cliff and a wall: the hook, or a shuffle along the wall.
+      if (this.wedged > 0 && (p.hookWait ?? 0) <= 0 && !this.swing) {
         const o = { x, y: y + PLAYER.eye, z }
         let far = 3, at: Vec3 | null = null
         for (let n = 0; n < 24; n++) {
@@ -346,14 +351,15 @@ export class Legs {
         if (at) { this.ride = null; this.stunt(w, at); this.wedged = 0; this.slipping = 0; return }
       }
       this.wedged++
-      let gx = nav.ground(x + 0.8, z) - nav.ground(x - 0.8, z), gz = nav.ground(x, z + 0.8) - nav.ground(x, z - 0.8)
+      let gx = land(x + 0.3, z) - land(x - 0.3, z), gz = land(x, z + 0.3) - land(x, z - 0.3)
       const len = Math.hypot(gx, gz)
-      if (len < 1) { this.slipping = 0; return }
+      if (len < 0.3) { this.slipping = 0; return }
       gx /= -len; gz /= -len
       const ends = (dx: number, dz: number) => [2, 4, 7].some(r => nav.fatal(x + dx * r, z + dz * r, y))
-      const way = [[gx, gz], [gx - gz, gz + gx], [gx + gz, gz - gx], [-gz, gx], [gz, -gx], [-gx, -gz]].find(([dx, dz]) => !ends(dx * 0.8, dz * 0.8)) ?? [gx, gz]
+      const sides = [[-gz, gx], [gz, -gx]], down = [[gx, gz], [gx - gz, gz + gx], [gx + gz, gz - gx], ...sides, [-gx, -gz]]
+      const way = (this.wedged > 1 ? [sides[this.wedged % 2], ...down] : down).find(([dx, dz]) => !ends(dx * 0.8, dz * 0.8)) ?? [gx, gz]
       this.slideWay = yawTo(way[0], way[1])
-      this.slideUntil = w.tick + 18
+      this.slideUntil = w.tick + (this.wedged > 1 ? 24 : 12)
       this.slipping = 0
       this.ride = null
       this.path = []

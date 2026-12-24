@@ -607,7 +607,8 @@ export class Nav {
       const x = from.x + dx * t / len, z = from.z + dz * t / len, a = this.nodeAt(x, z, y)
       if (a < 0 || this.weight[a] > 2.5 || Math.abs(this.floor[a] - y) > PLAYER.step) return false
       y = this.floor[a]
-      if (this.hits(x, z, y + PLAYER.step, 0.42, TALL - PLAYER.step) > -Infinity) return false
+      // The real footing here may be higher than the middle of the cell, and the headroom less.
+      if (this.hits(x, z, Math.max(y, this.stairAt(x, z, y)) + PLAYER.step, 0.42, TALL - PLAYER.step) > -Infinity) return false
     }
     return Math.abs(this.floor[to] - y) <= PLAYER.step
   }
@@ -616,7 +617,7 @@ export class Nav {
    *  Edges of lava are out, unless they stand on one as bad already (`edgy`). */
   safe(x: number, z: number, y: number, drop = 2.5, edgy = 0): boolean {
     const a = this.nodeAt(x, z, y)
-    return a >= 0 && !this.fatal(x, z, y + 0.6) && this.floor[a] - y < 1 && y - this.floor[a] < drop && (this.weight[a] < 4 || this.weight[a] <= edgy) && this.hits(x, z, y + PLAYER.step, R, 1.2) === -Infinity
+    return a >= 0 && !this.fatal(x, z, y + 0.6) && this.floor[a] - y < 1 && y - this.floor[a] < drop && (this.weight[a] < 4 || this.weight[a] <= edgy) && this.hits(x, z, y + PLAYER.step, R, TALL - PLAYER.step) === -Infinity
   }
   /** Would someone at height y who goes to (x, z) end in lava or the sea? */
   fatal(x: number, z: number, y: number): boolean { return this.bad(x, z, this.stairAt(x, z, y), 0.3) }
