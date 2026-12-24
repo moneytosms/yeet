@@ -75,14 +75,14 @@ export const CANYON_PROPS = {
   rope_half: { size: [3, 3.2, 21], stand: true, solid: ROPE },
   arch_half: { size: [7.2, 15, 22], stand: true, solid: ARCH },
   // Timber stand with a mast. The boom reaches out along +Z.
-  crane: { size: [3.6, 14, 26], stand: true, solid: [
+  crane: { size: [3.6, 14, 27.4], stand: true, solid: [
     box(-1.8, 1.8, 8.7, 9.1, -11, -7.4), box(-0.4, 0.4, 0, 13.5, -9.6, -8.8), box(-0.7, 0.7, 8.7, 9.1, -7.4, 12.6),
     ...[-1.7, 1.4].flatMap(x => [-10.9, -7.8].map(z => box(x, x + 0.3, 0, 8.7, z, z + 0.3))), box(-0.9, 0.9, 9.1, 10.3, -12.4, -11),
   ] },
-  hotel_posh: { size: [12, 10.4, 10], stand: true, solid: HOTEL },
-  hotel_rust: { size: [12, 10.4, 10], stand: true, solid: HOTEL },
-  shop_posh: { size: [10.4, 6.6, 8], stand: true, solid: SHOP },
-  shop_rust: { size: [10.4, 6.6, 8], stand: true, solid: SHOP },
+  hotel_posh: { size: [12, 10.2, 10.6], stand: true, solid: HOTEL },
+  hotel_rust: { size: [12, 10.2, 10.6], stand: true, solid: HOTEL },
+  shop_posh: { size: [10.4, 6.6, 9.5], stand: true, solid: SHOP },
+  shop_rust: { size: [10.4, 6.6, 9.5], stand: true, solid: SHOP },
   tank_posh: { size: [8.4, 17, 8.4], stand: true, solid: TOWER },
   tank_rust: { size: [8.4, 17, 8.4], stand: true, solid: TOWER },
   outhouse: { size: [2.6, 3.4, 2.6], stand: false, solid: [box(-1.2, 1.2, 0, 2.8, -1.2, -1), box(-1.2, -1, 0, 2.8, -1, 1.2), box(1, 1.2, 0, 2.8, -1, 1.2), box(-1.2, 1.2, 2.8, 3, -1.2, 1.2)] },

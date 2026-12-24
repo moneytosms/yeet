@@ -60,19 +60,24 @@ const GLYPHS: Record<string, string> = {
 }
 const rows = (c: string) => (GLYPHS[c] ?? GLYPHS[' ']!).split(' ')
 export const textWidth = (t: string) => [...t].reduce((n, c) => n + rows(c)[0]!.length + 1, -1)
-/** Rectangles that make up a line of text, in letter pixels from its lower left. */
+/** Strokes that make up a line of text, in letter pixels from its lower left. They may cross, which saves triangles. */
 export function letters(t: string): [x: number, y: number, w: number, h: number][] {
   const out: [number, number, number, number][] = []
   let at = 0
   for (const c of t) {
-    const g = rows(c), w = g[0]!.length, left = g.map((r) => [...r].map(Number))
+    if (c === ' ') { at += 3; continue }
+    const g = rows(c), w = g[0]!.length, on = (i: number, j: number) => g[j]?.[i] === '1', done = new Set<number>(), runs: number[][][] = []
     for (let j = 0; j < 5; j++) for (let i = 0; i < w; i++) {
-      if (!left[j]![i]) continue
-      let a = 1, b = 1
-      while (left[j]![i + a]) a++
-      if (a === 1) while (left[j + b]?.[i] && !left[j + b]![i - 1] && !left[j + b]![i + 1]) b++
-      for (let y = 0; y < b; y++) for (let x = 0; x < a; x++) left[j + y]![i + x] = 0
-      out.push([at + i, 5 - j - b, a, b])
+      if (on(i, j) && !on(i - 1, j)) { const r: number[][] = []; for (let k = i; on(k, j); k++) r.push([k, j]); runs.push(r) }
+      if (on(i, j) && !on(i, j - 1)) { const r: number[][] = []; for (let k = j; on(i, k); k++) r.push([i, k]); runs.push(r) }
+    }
+    const left = (r: number[][]) => r.filter(([i, j]) => !done.has(j! * 9 + i!)).length
+    for (;;) {
+      const r = runs.reduce((a, b) => (left(b) > left(a) ? b : a))
+      if (!left(r)) break
+      for (const [i, j] of r) done.add(j! * 9 + i!)
+      const [a, b] = r[0] as [number, number], [c2, d] = r[r.length - 1] as [number, number]
+      out.push([at + a, 4 - d, c2 - a + 1, d - b + 1])
     }
     at += w + 1
   }

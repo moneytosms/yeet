@@ -33,7 +33,7 @@ export function archHalf(): Part {
   return model('arch_half', v, { size: 0.25, ground: false, tol: 0.34, dark: 0.45, soft: 3 })
 }
 const ARCH = [[0, 5.5, 12.8, 15], [5.5, 10, 11.2, 14.2], [10, 14, 9.3, 12.9], [14, 18, 6.2, 11.3], [18, 22, 0, 9.4]] as const
-export const archFar1 = () => far('arch_half', solids('arch_half', (n) => (n % 2 ? null : rock)).flatMap(([x, y, z, w, h, d]): Block[] => [[x, y, z, w, h, d + 1, rock], [x, y + h, z, w, 0.02, d + 1, rockTop, 'xXyzZ']]))
+export const archFar1 = () => far('arch_half', solids('arch_half', (n) => (n % 2 ? rock : null)).flatMap(([x, y, z, w, h, d]): Block[] => [[x, y, z - 1, w, h, d + 1, rock], [x, y + h - 0.02, z - 1, w, 0.03, d + 1, rockTop, 'xXyzZ']]))
 export const archFar2 = () => far('arch_half', ARCH.map(([a, b, lo, hi]) => B(rock, 0, lo, (a + b) / 2 - 11, 6.8, hi - lo, b - a)))
 
 /** Stacked ledges with chunky outlines. */

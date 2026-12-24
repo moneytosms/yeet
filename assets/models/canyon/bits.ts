@@ -46,6 +46,9 @@ export function throne(): Part {
   return model('throne', v, { size: 0.0625, tol: 0.3, soft: 2.5 })
 }
 
+export const throneFar = () => far('throne', [B(p.stone, 0, 0, 0, 2.38, 0.5, 2.38), B(enamel, 0, 0.5, 0.1, 1, 0.9, 1.1), B(enamel, 0, 1.3, -0.75, 1.2, 1.3, 0.45), B(rust, 0, 2.5, -0.8, 1.1, 0.4, 0.15)])
+export const sageFar = () => far('sagebrush', [B(sageLeaf, 0, 0, 0, 1.6, 0.4, 1, 'z'), B(sageLeaf, 0, 0, 0, 1, 0.4, 1.6), B(sageLeaf, 0, 0.4, 0, 0.9, 0.42, 0.9)])
+
 interface Sign { lines: string[]; board: Mat; ink: Mat; rough: boolean }
 const posh = (...lines: string[]): Sign => ({ lines, board: enamel, ink: tealDeep, rough: false }), rough = (...lines: string[]): Sign => ({ lines, board: sheetPale, ink: clay, rough: true })
 export const SIGNS: Record<string, Sign> = {
@@ -66,10 +69,12 @@ export const sign = (id: string) => (): Part => {
   if (s.rough) for (let i = 0; i < 9; i++) v.box(Math.floor(hash(i, 1) * 118), hash(i, 2) > 0.5 ? 84 : 26, 2, 4 + Math.floor(hash(i, 3) * 6), 2, 4, null)
   else v.box(0, 26, 6, 128, 2, 1, tealDeep).box(0, 84, 6, 128, 2, 1, tealDeep).box(0, 26, 6, 2, 60, 1, tealDeep).box(126, 26, 6, 2, 60, 1, tealDeep)
   for (const { t, k, x, y } of lay(s)) for (const [i, j, w, h] of letters(t)) v.box(x + i * k, y + j * k, 5, w * k, h * k, 1, s.ink)
-  return model(id, v, { size: 0.0625, tol: 0.6, soft: 12 })
+  // Both towns also sign the back, for whoever is still reading.
+  const back = s.rough ? ['OUT OF', 'PAINT', 'SORRY'] : ['STOP', 'READING', 'THE BACK']
+  back.forEach((t, n) => { for (const [i, j, w, h] of letters(t)) v.box(64 + textWidth(t) - (i + w) * 2, 68 - n * 16 + j * 2, 1, w * 2, h * 2, 1, s.ink) })
+  return model(id, v, { size: 0.0625, tol: s.rough ? 0.42 : 0.2, soft: 10 })
 }
 const board = (s: Sign): Block[] => [B(s.board, 0, 1.62, 0, 8, 3.76, 0.25), B(s.rough ? timber : timberPale, -3, 0, -0.1, 0.38, 5.6, 0.2), B(s.rough ? timber : timberPale, 3, 0, -0.1, 0.38, 5.6, 0.2)]
 /** Still readable across the canyon: every letter keeps its strokes as flat faces. */
 export const signFar1 = (id: string) => () => far(id, [...board(SIGNS[id]!), ...lay(SIGNS[id]!).flatMap(({ t, k, x, y }) => letters(t).map(([i, j, w, h]): Block => [(x + i * k) / 16 - 4, (y + j * k) / 16, 0.13, (w * k) / 16, (h * k) / 16, 0.02, SIGNS[id]!.ink, 'xXyYz']))])
 export const signFar2 = (id: string) => () => far(id, [...board(SIGNS[id]!)])
-void dark

@@ -117,13 +117,11 @@ function tank(id: 'tank_posh' | 'tank_rust', o: Style): Part {
   // Bracing between the legs.
   for (const [a, b] of [[4, 44], [46, 88]] as const) for (const z of [14, 52]) { v.line([15, a, z], [52, b, z], 0.6, leg); v.line([52, a, z], [15, b, z], 0.6, leg) }
   // The town's name, or what is left of it.
-  const f = v.side('front')
   for (const s of ['front', 'back', 'left', 'right'] as const) {
     const g = v.side(s), d = s === 'front' ? -9 : s === 'back' ? -22 : s === 'left' ? -16 : -16
     g.box(16, 109, d, 35, 16, 1, o.posh ? enamel : sheetPale)
     write(g, 33.5, 118, d + 1, o.posh ? 'UPPER' : 'RUST', o.posh ? tealDeep : clay); write(g, 33.5, 111, d + 1, o.posh ? 'CRUST' : 'BOTTOM', o.posh ? tealDeep : clay)
   }
-  void f
   return model(id, v, { tol: 0.36, soft: 7 })
 }
 export const tankPosh = () => tank('tank_posh', POSH), tankRust = () => tank('tank_rust', RUST)
@@ -139,7 +137,7 @@ export const tankPoshFar = [tankFar('tank_posh', POSH, true), tankFar('tank_posh
 export const tankRustFar = [tankFar('tank_rust', RUST, true), tankFar('tank_rust', RUST, false)] as const
 
 export function crane(): Part {
-  const v = solidVox('crane', (n) => (n === 0 || n === 2 ? plankPale : n === 7 ? rust : timber)), Z = v.d
+  const v = solidVox('crane', (n) => (n === 0 || n === 2 ? plankPale : n === 7 ? rust : timber))
   // Boom rails and trusses under the walkway, stays from the masthead.
   for (let z = 30; z < 200; z += 14) { v.line([10, 68, z], [10, 61, z + 7], 0.5, timber); v.line([10, 61, z + 7], [10, 68, z + 14], 0.5, timber); v.line([18, 68, z], [18, 61, z + 7], 0.5, timber); v.line([18, 61, z + 7], [18, 68, z + 14], 0.5, timber) }
   for (const x of [9, 18]) v.box(x, 60, 32, 2, 2, 168, timber)
@@ -149,7 +147,6 @@ export function crane(): Part {
   // Hook block hanging from the tip. Nobody remembers what it was meant to lift.
   v.box(14, 34, 200, 1, 34, 1, iron).box(11, 28, 198, 7, 6, 5, rust).box(13, 24, 200, 3, 4, 1, iron).box(15, 22, 200, 3, 2, 1, iron)
   for (const y of [10, 38]) for (const z of [9, 34]) { v.line([1, y, z], [27, y + 24, z], 0.6, timberPale); v.line([27, y, z], [1, y + 24, z], 0.6, timberPale) }
-  void Z
   return model('crane', v, { tol: 0.4, soft: 6, ground: false })
 }
 const craneFar = (fine: boolean) => () => far('crane', [

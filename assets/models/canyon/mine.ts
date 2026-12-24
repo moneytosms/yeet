@@ -109,3 +109,6 @@ const ropeLine = (n: number) => [-1.44, 1.44].flatMap((x) => Array.from({ length
 const ropePosts = [-1.38, 1.38].map((x) => B(timber, x, 0.7, 10.2, 0.25, 2.5, 0.35))
 export const ropeFar1 = () => far('rope_half', [...ropeSteps(14), ...ropeLine(7), ...ropePosts])
 export const ropeFar2 = () => far('rope_half', [...ropeSteps(4), ...ropePosts])
+
+export const frameFar = () => far('mine_frame', [B(timber, -2.4, 0, 0, 0.4, 4.2, 0.4, 'Y'), B(timber, 2.4, 0, 0, 0.4, 4.2, 0.4, 'Y'), B(timber, 0, 4.2, 0, 5.4, 0.4, 0.6)])
+export const railFar = () => far('rail', [B(iron, -0.72, 0.02, 0, 0.12, 0.17, 8, 'yzZ'), B(iron, 0.72, 0.02, 0, 0.12, 0.17, 8, 'yzZ'), ...[-3, -1, 1, 3].map((z) => B(timber, 0, 0, z, 1.88, 0.08, 0.4, 'xXzZ'))])
