@@ -2,16 +2,17 @@ import * as THREE from 'three'
 import { rayWorld } from '../input/logic.ts'
 import type { Snapshot } from '../../shared/types.ts'
 import type { CameraState, CreateRenderer, GameRenderer } from './api.ts'
-import { Actors, ViewModel } from './actors.ts'
+import { Actors, kinds, ViewModel } from './actors.ts'
 import { CameraRig } from './camera.ts'
 import { Effects } from './effects.ts'
-import { Items } from './items.ts'
-import { loadModels } from './models.ts'
+import { Items, type Detail } from './items.ts'
+import { loadModels, type Models } from './models.ts'
+import { CASTER_LAYER, Pool } from './pool.ts'
 import { Quality } from './quality.ts'
 import { World } from './world.ts'
 
-export const createRenderer: CreateRenderer = async (canvas, map): Promise<GameRenderer> => {
-  const models = await loadModels()
+export const createRenderer: CreateRenderer = async (canvas, map, progress): Promise<GameRenderer> => {
+  const { models, full } = await loadModels(progress)
   const gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
   gl.toneMapping = THREE.NeutralToneMapping
   gl.toneMappingExposure = 1.02
@@ -23,10 +24,21 @@ export const createRenderer: CreateRenderer = async (canvas, map): Promise<GameR
   const world = new World(scene, map)
   const fx = new Effects(scene)
   const actors = new Actors(scene, models, map)
-  const items = new Items(scene, models, map)
+  const items = new Items(scene, map)
   const viewModel = new ViewModel(models)
+  // Room for every prop, plus 8 players in pieces, buggies, pickups, flags and rockets.
+  const pool = new Pool(scene, map.props.length + 8 * 9 + map.vehicleSpawns.length * 5 + map.pickups.length + 40)
+  const use = (m: Models) => {
+    actors.load(m)
+    viewModel.load(m)
+    pool.load(kinds(m), (kind) => kind.startsWith('soldier:'))
+  }
+  use(models)
+  world.sun.shadow.camera.layers.enable(CASTER_LAYER)
   const rig = new CameraRig(map)
-  const quality = new Quality(matchMedia('(pointer: coarse)').matches ? 1 : 2)
+  const phone = matchMedia('(pointer: coarse)').matches
+  const quality = new Quality(phone ? 1 : 2, phone ? 1 : 2)
+  const detail: Detail = { fov: 65, lodScale: 1, shadows: 0, distance: 200 }
   let time = 0, smooth = 1 / 60, last = 0
   let firstPerson = false, overview = false
   /** Who to watch while waiting to respawn. */
@@ -43,12 +55,15 @@ export const createRenderer: CreateRenderer = async (canvas, map): Promise<GameR
   const apply = () => {
     const l = quality.level
     // The menu view sees the whole island at once: shadows reach further, fine detail is pointless.
-    world.setShadows(l.shadowSize, overview ? map.radius : l.shadowReach)
-    world.detail = overview ? 0 : l.terrain
-    world.tuftsOn = l.tufts && !overview
+    world.setShadows(l.shadowSize, l.shadowReach)
+    // From the menu's height nothing is near: coarse ground, lod2 models and blobs.
+    world.tiers = overview ? { near: 0, mid: l.name === 'low' ? 0 : Infinity, fine: false } : l
+    world.tufts = overview ? 0 : l.tufts
     world.haze(overview)
     world.refresh()
-    items.distance = overview ? Infinity : l.props
+    detail.lodScale = l.lodScale
+    detail.shadows = overview || !l.shadowSize ? 0 : l.shadowReach
+    detail.distance = overview ? Infinity : l.props
     resize()
   }
   apply()
@@ -69,10 +84,11 @@ export const createRenderer: CreateRenderer = async (canvas, map): Promise<GameR
     if (self?.alive) killer = null
     if (angle !== null) rig.overview(angle)
     else if (self) rig.update(view, self, cam, dt, view.players.find((p) => p.id === killer))
-    actors.begin()
-    actors.update(view, selfId, cam, time, dt, fx)
-    items.update(view, rig.camera, actors.gunBatches, time, dt, fx)
-    actors.end()
+    detail.fov = rig.camera.fov
+    pool.begin()
+    actors.update(view, selfId, cam, time, dt, fx, rig.camera, rig.focus, detail, pool)
+    items.update(view, rig.camera, rig.focus, detail, pool, time, dt, fx)
+    pool.end()
     if (firstPerson) viewModel.update(self!, cam, dt)
     fx.update(dt, rig.camera)
     world.update(rig.camera, rig.focus, dt)
@@ -86,7 +102,10 @@ export const createRenderer: CreateRenderer = async (canvas, map): Promise<GameR
     }
   }
 
+  const ready = full().then(use)
+
   return {
+    ready,
     frame(view, selfId, cam, dt) { draw(view, selfId, cam, dt, null) },
     orbit(view, angle, dt) { draw(view, -1, { mode: 'third', yaw: angle, pitch: 0, aiming: false }, dt, angle) },
     setQuality(name) { quality.set(name); apply() },
@@ -129,7 +148,7 @@ export const createRenderer: CreateRenderer = async (canvas, map): Promise<GameR
       return { from: { x: p.x, y: p.y, z: p.z }, dir: { x: d.x, y: d.y, z: d.z } }
     },
     resize,
-    stats: () => ({ calls: gl.info.render.calls, triangles: gl.info.render.triangles, fps: Math.round(1 / smooth) }),
+    stats: () => ({ calls: gl.info.render.calls, triangles: gl.info.render.triangles, fps: Math.round(1 / smooth), quality: quality.level.name }),
     dispose() {
       for (const s of [scene, viewModel.scene]) s.traverse((o) => {
         const m = o as THREE.Mesh

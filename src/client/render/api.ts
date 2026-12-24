@@ -15,7 +15,10 @@ export interface GameRenderer {
   /** World direction through the crosshair, and the camera position. */
   aim(): { from: { x: number; y: number; z: number }; dir: { x: number; y: number; z: number } }
   resize(): void
-  stats(): { calls: number; triangles: number; fps: number }
+  stats(): { calls: number; triangles: number; fps: number; quality?: string }
+  /** Resolves once the full-detail models have replaced the light ones. */
+  readonly ready?: Promise<void>
   dispose(): void
 }
-export type CreateRenderer = (canvas: HTMLCanvasElement, map: MapDef) => Promise<GameRenderer>
+/** progress runs from 0 to 1 while the first models load. */
+export type CreateRenderer = (canvas: HTMLCanvasElement, map: MapDef, progress?: (done: number) => void) => Promise<GameRenderer>

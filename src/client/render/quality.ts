@@ -1,10 +1,26 @@
 // Picks low, medium or high from measured frame time.
-export interface Level { name: 'low' | 'medium' | 'high'; pixelRatio: number; shadowSize: number; shadowReach: number; terrain: number; props: number; tufts: boolean }
+export interface Level {
+  name: 'low' | 'medium' | 'high'
+  pixelRatio: number
+  shadowSize: number
+  /** Metres round the player that cast real shadows. */
+  shadowReach: number
+  /** Below 1 switches to coarser models sooner. */
+  lodScale: number
+  /** Finest terrain within this many metres, then middle, then coarse. */
+  near: number
+  mid: number
+  fine: boolean
+  /** Radius of grass, pebbles and flowers; 0 for none. */
+  tufts: number
+  /** Props beyond this are not drawn. */
+  props: number
+}
 
 export const LEVELS: Level[] = [
-  { name: 'low', pixelRatio: 0.8, shadowSize: 0, shadowReach: 20, terrain: 12, props: 90, tufts: false },
-  { name: 'medium', pixelRatio: 1.25, shadowSize: 1024, shadowReach: 24, terrain: 18, props: 140, tufts: true },
-  { name: 'high', pixelRatio: 2, shadowSize: 2048, shadowReach: 30, terrain: 24, props: 240, tufts: true },
+  { name: 'low', pixelRatio: 0.8, shadowSize: 0, shadowReach: 0, lodScale: 0.75, near: 8, mid: 36, fine: false, tufts: 0, props: 110 },
+  { name: 'medium', pixelRatio: 1.25, shadowSize: 1024, shadowReach: 30, lodScale: 1, near: 13, mid: 55, fine: false, tufts: 17, props: 180 },
+  { name: 'high', pixelRatio: 2, shadowSize: 2048, shadowReach: 35, lodScale: 1.25, near: 24, mid: 90, fine: true, tufts: 26, props: 260 },
 ]
 
 export class Quality {
@@ -12,16 +28,20 @@ export class Quality {
   private n = 0
   private good = 0
   private warmup = 2
-  private ceiling = LEVELS.length - 1
+  private ceiling: number
   private auto = true
   private readonly start: number
-  constructor(public index: number) { this.start = index }
+  /** top is the best level auto may reach: phones stop at medium. */
+  constructor(public index: number, private top = LEVELS.length - 1) {
+    this.start = index
+    this.ceiling = top
+  }
 
   /** Fix a level by name, or go back to following frame time. */
   set(name: 'auto' | Level['name']) {
     this.auto = name === 'auto'
     this.index = this.auto ? this.start : LEVELS.findIndex((l) => l.name === name)
-    this.ceiling = LEVELS.length - 1
+    this.ceiling = this.top
     this.sum = this.n = this.good = 0
     this.warmup = 2
   }

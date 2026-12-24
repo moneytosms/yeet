@@ -6,6 +6,18 @@ import type { CameraState } from './api.ts'
 
 const UP = new THREE.Vector3(0, 1, 0)
 
+/** The warehouse model hangs a sign beam over each open end that nobody can touch, so it has no
+ * collision box. The camera still has to treat it as solid. */
+function withHeaders(map: MapDef): MapDef {
+  const headers = map.props.filter((p) => p.model === 'warehouse').flatMap((p) => [-7.8, 7.8].map((end) => {
+    const turned = p.rot % 2 === 1
+    const x = p.pos.x + (turned ? end : 0), z = p.pos.z + (turned ? 0 : end)
+    const hx = turned ? 0.3 : 6, hz = turned ? 6 : 0.3
+    return { min: { x: x - hx, y: p.pos.y + 4.3, z: z - hz }, max: { x: x + hx, y: p.pos.y + 6.5, z: z + hz } }
+  }))
+  return { ...map, boxes: [...map.boxes, ...headers] }
+}
+
 export class CameraRig {
   readonly camera = new THREE.PerspectiveCamera(65, 16 / 9, 0.15, 700)
   /** What shadows and detail follow. */
@@ -21,14 +33,22 @@ export class CameraRig {
   private side = 0.65
   private fov = 65
 
-  constructor(private map: MapDef) {}
+  private map: MapDef
+  constructor(map: MapDef) { this.map = withHeaders(map) }
+
+  /** How much of the line from one point to another is open. */
+  private sees(from: Vec3, to: Vec3): boolean {
+    const d = { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z }
+    const len = Math.hypot(d.x, d.y, d.z) || 1
+    return rayWorld(from, { x: d.x / len, y: d.y / len, z: d.z / len }, this.map, len) > len - 0.7
+  }
 
   /** How far the camera can go from pivot towards want before something is in the way. */
   private clear(pivot: Vec3, want: THREE.Vector3): number {
     const d = { x: want.x - pivot.x, y: want.y - pivot.y, z: want.z - pivot.z }
     const len = Math.hypot(d.x, d.y, d.z)
     if (len < 1e-3) return 1
-    const t = rayWorld(pivot, { x: d.x / len, y: d.y / len, z: d.z / len }, this.map, len, 0.2)
+    const t = rayWorld(pivot, { x: d.x / len, y: d.y / len, z: d.z / len }, this.map, len, 0.35)
     return t / len
   }
 
@@ -61,14 +81,29 @@ export class CameraRig {
     let fov = 65
     const look = () => quat.setFromEuler(new THREE.Euler(cam.pitch + this.recoil, cam.yaw, 0, 'YXZ'))
     this.focus.set(feet.x, feet.y, feet.z)
+    /** The camera must be able to see this point: walls pull it in towards it. */
+    let anchor: Vec3 | null = null
 
     if (!self.alive) {
       // Pull back from the body, on the far side from whoever did it, and watch them.
       const at = killer?.pos
-      const yaw = at ? Math.atan2(feet.x - at.x, feet.z - at.z) : cam.yaw
+      const behind = at ? Math.atan2(feet.x - at.x, feet.z - at.z) : cam.yaw
       const pivot = { x: feet.x, y: feet.y + 1.6, z: feet.z }
-      const want = new THREE.Vector3(feet.x + Math.sin(yaw) * 6, feet.y + 4, feet.z + Math.cos(yaw) * 6)
-      pos.copy(want).lerp(new THREE.Vector3(pivot.x, pivot.y, pivot.z), 1 - this.clear(pivot, want))
+      // Straight behind if that works, otherwise swing round, and climb, until there is room
+      // and the killer is in sight.
+      let best = -1
+      search: for (const height of [4, 7]) for (const turn of [0, 0.6, -0.6, 1.3, -1.3, 2.2, -2.2, Math.PI]) {
+        const want = new THREE.Vector3(feet.x + Math.sin(behind + turn) * 6, feet.y + height, feet.z + Math.cos(behind + turn) * 6)
+        const room = this.clear(pivot, want)
+        want.lerp(new THREE.Vector3(pivot.x, pivot.y, pivot.z), 1 - room)
+        const seen = !at || this.sees(want, { x: at.x, y: at.y + 1.2, z: at.z })
+        const score = room + (seen ? 1 : 0)
+        if (score <= best) continue
+        best = score
+        pos.copy(want)
+        if (score > 1.9) break search
+      }
+      anchor = pivot
       const target = at ? new THREE.Vector3(at.x, at.y + 1, at.z) : new THREE.Vector3(feet.x, feet.y + 0.4, feet.z)
       quat.setFromRotationMatrix(new THREE.Matrix4().lookAt(pos, target, UP))
       fov = 58
@@ -81,9 +116,12 @@ export class CameraRig {
     } else if (car) {
       const fwd = direction(cam.yaw, cam.pitch * 0.7 - 0.12)
       const pivot = { x: car.pos.x, y: car.pos.y + 2.3, z: car.pos.z }
-      const back = cam.mode === 'first' ? 6 : 8.5
-      const want = new THREE.Vector3(pivot.x - fwd.x * back, pivot.y - fwd.y * back + 0.6, pivot.z - fwd.z * back)
+      // Under a roof the camera comes in low and close.
+      const roofed = rayWorld(pivot, { x: 0, y: 1, z: 0 }, this.map, 5) < 5
+      const back = roofed ? 5.5 : cam.mode === 'first' ? 6 : 8.5
+      const want = new THREE.Vector3(pivot.x - fwd.x * back, roofed ? pivot.y + 0.4 : pivot.y - fwd.y * back + 0.6, pivot.z - fwd.z * back)
       pos.copy(want).lerp(new THREE.Vector3(pivot.x, pivot.y, pivot.z), 1 - this.clear(pivot, want))
+      anchor = pivot
       look()
       fov = 70
       this.focus.set(car.pos.x, car.pos.y, car.pos.z)
@@ -101,6 +139,7 @@ export class CameraRig {
       const pivot = new THREE.Vector3(head.x, head.y, head.z).lerp(shoulder, k)
       const want = pivot.clone().addScaledVector(new THREE.Vector3(fwd.x, fwd.y, fwd.z), -this.dist)
       pos.copy(pivot).lerp(want, this.clear(pivot, want))
+      anchor = head
       look()
       fov = cam.aiming ? (scoped ? 30 : 50) : self.sliding ? 72 : 65
     }
@@ -115,6 +154,11 @@ export class CameraRig {
       c.position.lerpVectors(this.fromPos, pos, t)
       c.quaternion.slerpQuaternions(this.fromQuat, quat, t)
       f = this.fromFov + (this.fov - this.fromFov) * t
+    }
+    // Also while blending between views, which would otherwise cut through walls.
+    if (anchor) {
+      const room = this.clear(anchor, c.position)
+      if (room < 1) c.position.lerp(new THREE.Vector3(anchor.x, anchor.y, anchor.z), 1 - room)
     }
     if (this.shake > 0.002) {
       c.rotateZ((Math.random() - 0.5) * this.shake * 0.06)

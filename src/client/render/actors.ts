@@ -1,11 +1,13 @@
 // Soldiers, their guns and name tags, buggies, and the first-person view model.
 import * as THREE from 'three'
-import { PLAYER } from '../../shared/constants.ts'
+import { MODES, PLAYER } from '../../shared/constants.ts'
 import type { MapDef, Player, Snapshot, Vehicle, WeaponId } from '../../shared/types.ts'
 import type { CameraState } from './api.ts'
 import { FLASH_SECONDS, starFlash, type Effects } from './effects.ts'
-import { Batch, flat, joint, type Model } from './models.ts'
-import type { StandName } from './standins.ts'
+import { casterOf, levelOf, type Detail } from './items.ts'
+import type { Level } from './lod.ts'
+import { flat, joint, type Model, type Models } from './models.ts'
+import { paintMaterial, type Pool } from './pool.ts'
 
 export const TEAM_COLOURS = [new THREE.Color(0xe9e4d6), new THREE.Color(0xd4503c), new THREE.Color(0x1f97a2)]
 const LONERS = [0xc85a3a, 0x3d8f86, 0x7d8f3f, 0xb4607a, 0xe3d7bd, 0x5c7182, 0x8c4a3c, 0x4e9a64].map((c) => new THREE.Color(c))
@@ -15,7 +17,7 @@ const GUNS: WeaponId[] = ['rifle', 'shotgun', 'sniper', 'rocket']
 type Angles = [number, number, number]
 interface Pose { body: Angles; head: Angles; arm_l: Angles; arm_r: Angles; leg_l: Angles; leg_r: Angles; drop: number; gunPitch: number; gunYaw: number; gun: boolean }
 
-interface Actor { phase: number; deadFor: number; recoil: number; muzzle: THREE.Vector3; tag?: THREE.Sprite; tagKey?: string }
+interface Actor { phase: number; deadFor: number; recoil: number; muzzle: THREE.Vector3; tag?: THREE.Sprite; tagKey?: string; level?: Level }
 
 const v = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1)
 /** out = parent * translate(x, y, z) * rotate(angles) */
@@ -48,49 +50,47 @@ function nameTag(name: string, colour: THREE.Color): THREE.Sprite {
   return s
 }
 
+const WHEELS = ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr']
+
+/** Every posable or movable piece, as [full, lod1, lod2] under the names used to draw it. */
+export function kinds(models: Models): Map<string, THREE.BufferGeometry[]> {
+  const out = new Map<string, THREE.BufferGeometry[]>()
+  const add = (kind: string, levels: (THREE.BufferGeometry | null)[]) => {
+    const any = levels.find((g) => g)
+    // A level without this piece borrows from a finer one.
+    if (any) out.set(kind, levels.map((g, i) => g ?? levels[i - 1] ?? any))
+  }
+  for (const [name, levels] of Object.entries(models)) {
+    if (name === 'soldier') for (const j of levels[0]) add(`soldier:${j.name}`, levels.map((m) => joint(m, j.name).geo))
+    else if (name === 'buggy') {
+      // Chassis, seats and anything unnamed move as one body.
+      add('buggy:body', levels.map((m) => flat(m, (n) => !n.startsWith('wheel'))))
+      for (const n of WHEELS) add(`buggy:${n}`, levels.map((m) => joint(m, n).geo))
+    } else add(name, levels.map((m) => flat(m)))
+  }
+  return out
+}
+
 export class Actors {
   private actors = new Map<number, Actor>()
-  private joints = new Map<string, Batch>()
-  private guns = new Map<WeaponId, Batch>()
-  private car = new Map<string, Batch>()
-  private cars = new Map<number, { yaw: number; spin: number; steer: number; roll: number; pitch: number; speed: number; dust: number; matrix: THREE.Matrix4 }>()
+  private cars = new Map<number, { yaw: number; spin: number; steer: number; roll: number; pitch: number; speed: number; dust: number; matrix: THREE.Matrix4; level?: Level }>()
   private m = { root: new THREE.Matrix4(), body: new THREE.Matrix4(), head: new THREE.Matrix4(), arm_l: new THREE.Matrix4(), arm_r: new THREE.Matrix4(), hand: new THREE.Matrix4(), leg_l: new THREE.Matrix4(), leg_r: new THREE.Matrix4(), gun: new THREE.Matrix4() }
-  private soldier: Model
-  private buggy: Model
+  private soldier!: Model
+  private buggy!: Model
   private muzzles = new Map<WeaponId, THREE.Vector3>()
 
-  constructor(private scene: THREE.Scene, models: Record<StandName, Model>, private map: MapDef) {
-    this.soldier = models.soldier
-    this.buggy = models.buggy
-    for (const j of this.soldier) if (j.parts.length) this.joints.set(j.name, new Batch(scene, j.parts, 8))
-    for (const id of GUNS) {
-      // Room for every player plus pickups of the same weapon.
-      this.guns.set(id, new Batch(scene, flat(models[id]), 8 + map.pickups.filter((p) => p.kind === id).length, false))
-      this.muzzles.set(id, joint(models[id], 'muzzle').pivot.clone())
-    }
-    // Chassis, seats and anything unnamed move as one body.
-    const bodyParts = flat(this.buggy.filter((j) => !j.name.startsWith('wheel')))
-    this.car.set('chassis', new Batch(scene, bodyParts, 8))
-    for (const n of ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr']) this.car.set(n, new Batch(scene, joint(this.buggy, n).parts, 8))
+  constructor(private scene: THREE.Scene, models: Models, private map: MapDef) { this.load(models) }
+
+  load(models: Models) {
+    this.soldier = models.soldier[0]
+    this.buggy = models.buggy[0]
+    for (const id of GUNS) this.muzzles.set(id, joint(models[id][0], 'muzzle').pivot.clone())
   }
 
-  get gunBatches() { return this.guns }
   muzzleOf(id: number): THREE.Vector3 | undefined { return this.actors.get(id)?.muzzle }
   kick(id: number) { const a = this.actors.get(id); if (a) a.recoil = 1 }
 
-  /** Call before update; pickups add to the gun batches in between. */
-  begin() {
-    for (const b of this.joints.values()) b.begin()
-    for (const b of this.guns.values()) b.begin()
-    for (const b of this.car.values()) b.begin()
-  }
-  end() {
-    for (const b of this.joints.values()) b.end()
-    for (const b of this.guns.values()) b.end()
-    for (const b of this.car.values()) b.end()
-  }
-
-  private updateCar(c: Vehicle, dt: number, fx: Effects) {
+  private updateCar(c: Vehicle, dt: number, fx: Effects, camera: THREE.Camera, focus: THREE.Vector3, d: Detail, pool: Pool) {
     let s = this.cars.get(c.id)
     if (!s) this.cars.set(c.id, (s = { yaw: c.yaw, spin: 0, steer: 0, roll: 0, pitch: 0, speed: 0, dust: 0, matrix: new THREE.Matrix4() }))
     const fx0 = -Math.sin(c.yaw), fz0 = -Math.cos(c.yaw)
@@ -112,10 +112,14 @@ export class Actors {
     s.matrix.compose(v.set(c.pos.x, c.pos.y, c.pos.z), q.setFromEuler(e.set(s.pitch, c.yaw, side, 'YXZ')), one)
     if (!c.alive) return
     const body = child(new THREE.Matrix4(), s.matrix, 0, 0, 0, [0, 0, s.roll])
-    this.car.get('chassis')!.add(body, TEAM_COLOURS[0])
-    for (const n of ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr']) {
+    s.level = levelOf(s.level, camera.position.distanceTo(v.set(c.pos.x, c.pos.y, c.pos.z)) - 2, d)
+    const casts = Math.hypot(c.pos.x - focus.x, c.pos.z - focus.z) < d.shadows
+    const draw = { colour: TEAM_COLOURS[0], shadow: casts ? casterOf(s.level) : 0 } as const
+    if (!casts) pool.blob(c.pos.x, H(0, 0), c.pos.z, 2.4)
+    pool.add('buggy:body', s.level, body, draw)
+    for (const n of WHEELS) {
       const p = joint(this.buggy, n).pivot
-      this.car.get(n)!.add(child(new THREE.Matrix4(), s.matrix, p.x, p.y, p.z, [s.spin, n[6] === 'f' ? s.steer : 0, 0], 'YXZ'))
+      pool.add(`buggy:${n}`, s.level, child(new THREE.Matrix4(), s.matrix, p.x, p.y, p.z, [s.spin, n[6] === 'f' ? s.steer : 0, 0], 'YXZ'), draw)
     }
     s.dust += dt * (grounded && Math.abs(speed) > 6 ? Math.abs(speed) : 0)
     while (s.dust > 1.6) {
@@ -183,8 +187,8 @@ export class Actors {
     return P
   }
 
-  update(view: Snapshot, selfId: number, cam: CameraState, time: number, dt: number, fx: Effects) {
-    for (const c of view.vehicles) this.updateCar(c, dt, fx)
+  update(view: Snapshot, selfId: number, cam: CameraState, time: number, dt: number, fx: Effects, camera: THREE.Camera, focus: THREE.Vector3, d: Detail, pool: Pool) {
+    for (const c of view.vehicles) this.updateCar(c, dt, fx, camera, focus, d, pool)
     const me = view.players.find((p) => p.id === selfId)
     const seen = new Set<number>()
     for (const p of view.players) {
@@ -196,7 +200,7 @@ export class Actors {
       a.phase += dt * (3 + speed * 1.15)
       a.recoil *= Math.exp(-14 * dt)
       a.deadFor = p.alive ? 0 : a.deadFor + dt
-      const tagged = !self && p.alive && me !== undefined && me.team !== 0 && p.team === me.team
+      const tagged = !self && p.alive && me !== undefined && MODES[view.mode].teams && me.team !== 0 && p.team === me.team
       const tagKey = `${p.name}:${p.team}`
       if (tagged && a.tagKey !== tagKey) {
         this.dropTag(a)
@@ -238,12 +242,16 @@ export class Actors {
       place('hand', 'arm_r', [0, 0, 0])
       place('leg_l', 'root', P.leg_l)
       place('leg_r', 'root', P.leg_r)
-      const colour = colourOf(p)
-      for (const [name, batch] of this.joints) batch.add(name ? m[name as keyof typeof m] : m.root, colour)
+      a.level = levelOf(a.level, camera.position.distanceTo(v.set(p.pos.x, p.pos.y + 1, p.pos.z)) - 1, d)
+      const casts = Math.hypot(p.pos.x - focus.x, p.pos.z - focus.z) < d.shadows
+      const enemy = !self && p.alive && me !== undefined && (me.team === 0 || p.team !== me.team)
+      const draw = { colour: colourOf(p), shadow: casts ? casterOf(a.level) : 0, outline: enemy } as const
+      if (!casts && !car && p.grounded) pool.blob(p.pos.x, p.pos.y, p.pos.z, 0.65)
+      for (const j of this.soldier) if (j.geo) pool.add(`soldier:${j.name}`, a.level, j.name ? m[j.name as keyof typeof m] : m.root, draw)
       if (P.gun) {
         v.setFromMatrixPosition(m.hand)
         m.gun.compose(v, q.setFromEuler(e.set(P.gunPitch, yaw + P.gunYaw, p.reloading ? 0.5 : 0, 'YXZ')), one)
-        this.guns.get(p.weapon)!.add(m.gun)
+        pool.add(p.weapon, a.level, m.gun)
         a.muzzle.copy(this.muzzles.get(p.weapon)!).applyMatrix4(m.gun)
       }
     }
@@ -262,13 +270,21 @@ export class Actors {
   }
 }
 
+/** The arm from just above the rolled sleeve down: cuff, forearm, wrap and glove. */
+function forearm(arm: THREE.BufferGeometry): THREE.BufferGeometry {
+  const g = arm.clone()
+  const P = g.attributes.position
+  // Squash rather than cut: greedy-meshed faces are long, and cutting them leaves holes.
+  for (let i = 0; i < P.count; i++) P.setY(i, Math.min(P.getY(i), -0.36))
+  return g
+}
+
 /** Gun and arms drawn over the world in first person. */
 export class ViewModel {
   readonly scene = new THREE.Scene()
   readonly camera = new THREE.PerspectiveCamera(58, 16 / 9, 0.05, 10)
   private hold = new THREE.Group()
-  private guns = new Map<WeaponId, THREE.Group>()
-  private team: THREE.MeshLambertMaterial[] = []
+  private guns = new Map<WeaponId, THREE.Mesh>()
   private kickback = 0
   private bob = 0
   private reload = 0
@@ -279,36 +295,48 @@ export class ViewModel {
   private muzzles = new Map<WeaponId, THREE.Vector3>()
   private weapon: WeaponId = 'rifle'
 
-  constructor(models: Record<StandName, Model>) {
+  private rig = new THREE.Group()
+  private team = { value: new THREE.Color() }
+  private material = paintMaterial(this.team)
+
+  constructor(models: Models) {
     const fill = new THREE.DirectionalLight(0xbfd8ee, 0.8)
     fill.position.set(-0.5, 0.2, 0.7)
-    this.scene.add(fill)
     const sun = new THREE.DirectionalLight(0xffd8ac, 2.4)
     sun.position.set(0.6, 0.8, 0.4)
-    this.scene.add(sun, new THREE.HemisphereLight(0xd3e9f7, 0xb39d76, 2.6), this.hold)
-    for (const id of GUNS) {
-      const g = new THREE.Group()
-      for (const part of flat(models[id])) g.add(new THREE.Mesh(part.geo, part.mat))
-      g.scale.setScalar(0.8)
-      this.guns.set(id, g)
-      this.hold.add(g)
-      this.muzzles.set(id, joint(models[id], 'muzzle').pivot.clone().multiplyScalar(0.8))
-    }
-    for (const [name, x, y, z, rx, rz] of [['arm_r', 0.14, -0.2, 0.42, 1.72, -0.2], ['arm_l', -0.3, -0.24, 0.2, 1.82, 0.62]] as const) {
-      const g = new THREE.Group()
-      for (const part of joint(models.soldier, name).parts) {
-        let mat = part.mat
-        if (part.team) { const t = (part.mat as THREE.MeshLambertMaterial).clone(); this.team.push(t); mat = t }
-        g.add(new THREE.Mesh(part.geo, mat))
-      }
-      g.position.set(x, y, z)
-      g.rotation.set(rx, 0, rz)
-      this.hold.add(g)
-    }
+    this.scene.add(fill, sun, new THREE.HemisphereLight(0xd3e9f7, 0xb39d76, 2.6), this.hold)
     const star = starFlash()
     this.flash = new THREE.Mesh(star.geo, star.mat)
     this.flash.visible = false
-    this.hold.add(this.flash, this.spill)
+    this.hold.add(this.rig, this.flash, this.spill)
+    this.load(models)
+  }
+
+  load(models: Models) {
+    this.rig.clear()
+    for (const id of GUNS) {
+      const g = new THREE.Mesh(flat(models[id][0])!, this.material)
+      g.scale.setScalar(0.9)
+      this.guns.set(id, g)
+      this.rig.add(g)
+      this.muzzles.set(id, joint(models[id][0], 'muzzle').pivot.clone().multiplyScalar(0.9))
+    }
+    // Where the gloves hold the gun, and the way each forearm runs from there.
+    for (const [name, at, along] of [
+      ['arm_r', [0.02, -0.06, 0.03], [-0.34, 0.56, -0.75]],
+      ['arm_l', [-0.045, 0.0, -0.36], [0.74, 0.5, -0.45]],
+    ] as const) {
+      const whole = joint(models.soldier[0], name).geo
+      if (!whole) continue
+      const arm = new THREE.Mesh(forearm(whole), this.material)
+      const dir = new THREE.Vector3(...along).normalize()
+      arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir)
+      // Slimmer than in the world: this close, the chunky arm would hide the gun.
+      arm.scale.set(0.52, 1, 0.52)
+      // The glove sits about 0.6 below the shoulder pivot.
+      arm.position.set(at[0], at[1], at[2]).addScaledVector(dir, -0.6)
+      this.rig.add(arm)
+    }
   }
 
   kick() {
@@ -339,7 +367,7 @@ export class ViewModel {
     this.flash.visible = this.flashLeft > 0
     this.spill.intensity = this.flashLeft > 0 ? 2.5 : 0
     this.flashLeft -= dt
-    for (const m of this.team) m.color.copy(colourOf(p))
+    this.team.value.copy(colourOf(p))
     const speed = p.grounded && !p.sliding ? Math.hypot(p.vel.x, p.vel.z) : 0
     this.bob += dt * speed * 1.5
     this.kickback *= Math.exp(-13 * dt)
@@ -347,11 +375,11 @@ export class ViewModel {
     this.ads += ((cam.aiming ? 1 : 0) - this.ads) * (1 - Math.exp(-16 * dt))
     const sway = Math.min(1, speed / PLAYER.walk) * (1 - this.ads * 0.85)
     this.hold.position.set(
-      0.27 * (1 - this.ads) + Math.cos(this.bob) * 0.012 * sway,
-      -0.27 + this.ads * 0.11 + Math.abs(Math.sin(this.bob)) * 0.016 * sway - this.reload * 0.16,
-      -0.66 + this.kickback * 0.09,
+      0.3 * (1 - this.ads) + Math.cos(this.bob) * 0.012 * sway,
+      -0.33 + this.ads * 0.06 + Math.abs(Math.sin(this.bob)) * 0.016 * sway - this.reload * 0.16,
+      -0.74 + this.kickback * 0.09,
     )
-    this.hold.rotation.set(this.kickback * 0.1 - this.reload * 0.6, this.reload * 0.3, this.reload * 0.5)
+    this.hold.rotation.set(this.kickback * 0.1 - this.reload * 0.6, 0.07 * (1 - this.ads) + this.reload * 0.3, this.reload * 0.5)
   }
 
   /** Narrow screens need the gun pulled towards the middle. */
