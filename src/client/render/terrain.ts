@@ -89,12 +89,14 @@ function tileGeometry(map: MapDef, x0: number, z0: number, size: number, { cell,
       const edge = dx > 0 ? i === n - 1 : dx < 0 ? i === 0 : dz > 0 ? j === n - 1 : j === 0
       return edge ? Math.min(next, y - Math.max(0.75, cell, Math.abs(next - y))) : next
     }
+    const nextTo = (b: number) => (dx ? at(a + dx, b) : at(b, a + dz))
     for (let b = 0; b < n;) {
-      const y = dx ? at(a, b) : at(b, a), low = lowAt(b)
+      const y = dx ? at(a, b) : at(b, a), low = lowAt(b), next = nextTo(b)
       let len = 1
-      while (b + len < n && (dx ? at(a, b + len) : at(b + len, a)) === y && lowAt(b + len) === low) len++
+      while (b + len < n && (dx ? at(a, b + len) : at(b + len, a)) === y && lowAt(b + len) === low && nextTo(b + len) === next) len++
       if (y > floor && low < y) {
-        const cliff = Math.max(0, Math.min(1, ((y - low) / cell - 0.9) / 0.9)), s = 0.74
+        // From the real drop: a skirt must not turn a grassy step at a tile's edge into rock.
+        const cliff = Math.max(0, Math.min(1, ((y - next) / cell - 0.9) / 0.9)), s = 0.92 - cliff * 0.18
         const v = (x: number, yy: number, z: number) => out.v(x, yy, z, dx, 0, dz, yy === low ? s : 1, cliff)
         if (dx) {
           const x = x0 + (a + (dx > 0 ? 1 : 0)) * cell, za = z0 + b * cell, zb = za + len * cell
@@ -153,14 +155,16 @@ function groundMaterial(map: MapDef, mask: THREE.Texture, extent: number): THREE
   const colour = (c: number) => ({ value: new THREE.Color(c) })
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, {
-      uMask: { value: mask }, uWater: { value: map.waterY },
+      uMask: { value: mask }, uBounce: { value: new THREE.Color(map.look.haze).multiplyScalar(map.look.night ? 0.12 : 0.8) }, uWater: { value: map.waterY },
       groundA: colour(ground[0]), groundB: colour(ground[1]), groundC: colour(ground[2]),
       shore: colour(shore), road: colour(road), cliffA: colour(cliff[0]), cliffB: colour(cliff[1]),
     })
     s.vertexShader = 'varying vec3 vW; varying vec3 vN;\n' + s.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\n vW = position; vN = normal;')
+      // Low steps are lit almost like the slope they make up; only real cliffs get a hard side.
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n objectNormal = normalize(mix(vec3(0.0, 1.0, 0.0), objectNormal, 0.3 + 0.7 * color.g));')
     s.fragmentShader = `varying vec3 vW; varying vec3 vN;
-      uniform sampler2D uMask; uniform float uWater; uniform vec3 groundA, groundB, groundC, shore, road, cliffA, cliffB;
+      uniform sampler2D uMask; uniform vec3 uBounce; uniform float uWater; uniform vec3 groundA, groundB, groundC, shore, road, cliffA, cliffB;
       float hash(vec3 p){ return fract(sin(dot(p, vec3(12.99, 78.23, 37.72))) * 43758.55); }
       float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
         return mix(mix(hash(vec3(i,1.0)), hash(vec3(i+vec2(1,0),1.0)), f.x), mix(hash(vec3(i+vec2(0,1),1.0)), hash(vec3(i+vec2(1,1),1.0)), f.x), f.y); }
@@ -192,11 +196,13 @@ function groundMaterial(map: MapDef, mask: THREE.Texture, extent: number): THREE
       if (vN.y < 0.5) {
         vec3 side = mix(rock, shore * 0.85, sand);
         // Low steps keep mostly the top colour, so gentle slopes do not read as stripes.
-        base = mix(mix(side, base * 0.86, clump > 0.55 ? 0.85 : 0.68), side, vColor.g);
+        base = mix(mix(side, base * 0.95, clump > 0.55 ? 0.94 : 0.84), side, vColor.g);
       } else base = mix(base, rock, vColor.g * 0.8 * (1.0 - sand));
       diffuseColor.rgb = base * vColor.r * (1.0 + (grain - 0.5) * 0.11 * detail + (clump - 0.5) * 0.09 * detail + (fine - 0.5) * 0.08);
       float heat = mask.g;
-      `).replace('#include <emissivemap_fragment>', `
+      `).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      // Light thrown back by the land around: the tone curve would turn shaded dark rock black.
+      if (vN.y < 0.5) reflectedLight.indirectDiffuse += vColor.g * uBounce * (diffuseColor.rgb * 0.6 + 0.045);`).replace('#include <emissivemap_fragment>', `
       totalEmissiveRadiance += vec3(1.0, 0.27, 0.06) * heat * heat * (0.75 + 0.25 * clump);`)
   }
   return m

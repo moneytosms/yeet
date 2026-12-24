@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import { abilityWaitText, bearing, buggyHint, classMarks, classStatWord, clock, crosshairGap, explain, firstTimeHint, inviteLink, mapPickLabel, markers, parseClass, parseCode, parseMapPick, parseSettings, pickHint, serverAddress, speedStreakIntensity, stepMapPick, stepMode, verdict, DEFAULT_SETTINGS } from '../src/client/ui/logic.ts'
+import { READY } from '../src/shared/maps.ts'
 import type { Player, Snapshot } from '../src/shared/types.ts'
 
 const player = (o: Partial<Player> = {}): Player => ({
@@ -79,7 +80,7 @@ test('marks the objective, off-height teammates and names the winner', () => {
 test('map pick, class marks and first-time hints', () => {
   expect(parseMapPick('volcano')).toBe('volcano')
   expect(parseMapPick('nonsense')).toBe('shuffle')
-  expect(stepMapPick('city', 1)).toBe('shuffle')
+  expect(stepMapPick(READY.at(-1)!, 1)).toBe('shuffle')
   expect(stepMapPick('shuffle', 1)).toBe('island')
   expect(mapPickLabel('shuffle')).toBe('Shuffle')
   expect(parseClass('engineer')).toBe('engineer')

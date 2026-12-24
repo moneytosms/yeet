@@ -229,6 +229,8 @@ test('a joiner starts as their class, changes it for the next spawn, and keeps i
   await vi.advanceTimersByTimeAsync(200)
   const s = await joining
   expect(player(s.selfId)).toMatchObject({ cls: 'sniper', weapon: 'sniper', hp: CLASSES.sniper.hp })
+  // A shot fired means the class is in use, so the change has to wait.
+  player(s.selfId).ammo.sniper = 4
   s.setClass('heavy')
   await vi.advanceTimersByTimeAsync(200)
   expect(player(s.selfId).cls).toBe('sniper')
