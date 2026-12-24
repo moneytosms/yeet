@@ -9,7 +9,8 @@ import type { Box, MapDef, Vec3 } from '../types.ts'
 /** Highest ledge a jump gets onto. */
 export const JUMP = 1.42
 const R = PLAYER.radius - 0.02
-const TALL = PLAYER.height
+/** A bit of headroom, for floors that rise under low eaves. */
+const TALL = PLAYER.height + 0.12
 const DEEP = 0.95
 /** Land steeper than this cannot be stood on. */
 const STEEP = 1.12
@@ -30,6 +31,8 @@ export interface Special {
   at: Vec3
   /** Next special from the same node. */
   next: number
+  /** Tried with the real movement: undefined until someone wants to use it. */
+  works?: boolean
 }
 interface Pass { to: number; cost: number; special: number; wide: boolean }
 
@@ -124,12 +127,12 @@ export class Nav {
     return top
   }
   /** Is a player at this spot over lava they would touch? */
-  burns(x: number, z: number, y: number, grow = 0.6): boolean {
+  burns(x: number, z: number, y: number, grow = 0.9): boolean {
     for (const l of this.map.lava) if (y < l.pos.y + 0.35 && Math.hypot(x - l.pos.x, z - l.pos.z) < l.radius + grow) return true
     return false
   }
   /** Deadly or deep. */
-  bad(x: number, z: number, y: number) { return this.map.waterY - y > DEEP || this.burns(x, z, y) }
+  bad(x: number, z: number, y: number, grow = 0.9) { return this.map.waterY - y > DEEP || this.burns(x, z, y, grow) }
 
   // ---- building ----
 
@@ -329,6 +332,8 @@ export class Nav {
     const { map, floor } = this
     for (const { a, b } of map.ziplines) for (const [p, q] of [[a, b], [b, a]]) {
       const from = this.close(p.x, p.y, p.z, 4, 5, 1), to = this.close(q.x, q.y, q.z, 5, 7, 1)
+      // Let go over a slope down to lava, and it is the last ride.
+      if (to >= 0 && Math.hypot(this.x(to) - q.x, this.z(to) - q.z) > 1.8 && map.lava.some(l => l.pos.y < q.y && Math.hypot(l.pos.x - q.x, l.pos.z - q.z) < l.radius + 10)) continue
       this.special('zip', from, to, Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) / ZIP.speed * 7 + 3, p)
     }
     for (const pad of map.pads) {
@@ -348,10 +353,11 @@ export class Nav {
       }
       const from = this.close(pad.pos.x, pad.pos.y, pad.pos.z, 1.5, 1, 1)
       this.special('pad', from, to, 9, pad.pos)
-      // Nobody strolls across a pad by accident.
+      // Nobody strolls across a pad or a vent by accident.
       this.each(pad.pos, pad.radius + 0.6, pad.pos.y, b => { this.weight[b] += 6 })
     }
     for (const v of map.vents) {
+      this.each(v.pos, v.radius + 0.6, v.pos.y, b => { this.weight[b] += 6 })
       const from = this.close(v.pos.x, v.pos.y, v.pos.z, v.radius + 1.5, 2, 2), seen: number[] = []
       for (let turn = 0; turn < 12; turn++) for (let r = 0.5; r < v.radius + 7; r += 0.7) {
         const x = v.pos.x + Math.cos(turn * 0.524) * r, z = v.pos.z + Math.sin(turn * 0.524) * r, c = this.column(x, z)
@@ -421,7 +427,9 @@ export class Nav {
       const qx = x + ux * 0.5, qz = z + uz * 0.5
       // A door right below the edge would let us fly in under it.
       if (this.ground(x, z) < y - 1.5 && this.hits(x - ux * 0.05, z - uz * 0.05, y - 1.6, 0.01, 0.1) === -Infinity) return null
-      return this.hits(qx, qz, y - 2, R, TALL + 2.3) > -Infinity || this.hits(x - ux * 0.3, z - uz * 0.3, y + 0.27) > -Infinity ? null : { x, y, z }
+      return this.hits(qx, qz, y - 2, R, TALL + 2.3) > -Infinity || this.hits(x - ux * 0.3, z - uz * 0.3, y + 0.27) > -Infinity ? null
+        // A little lower forgives a shaky hand.
+        : { x, y: this.hits(x - ux * 0.02, z - uz * 0.02, y - 0.6, 0.01, 0.1) > -Infinity && this.ground(x, z) < y - 1 ? y - 0.45 : y, z }
     }
     return null
   }
@@ -470,8 +478,19 @@ export class Nav {
       if (wide) flags[a] |= WIDE
       if (wide && road(a)) flags[a] |= ROAD
       if (map.waterY - this.floor[a] > 0.5) this.weight[a] += 2
-      if (map.lava.length && this.burns(this.x(a), this.z(a), this.floor[a], 2.2)) this.weight[a] += 3
-      for (let d = 0; d < 8; d++) if (link[a * 8 + d] < 0) this.weight[a] += 0.12
+      if (map.lava.length && this.burns(this.x(a), this.z(a), this.floor[a], 3)) {
+        // A brave path at best, and no road.
+        this.weight[a] += this.burns(this.x(a), this.z(a), this.floor[a], 1.8) ? 14 : 4
+        flags[a] &= ~(WIDE | ROAD)
+      }
+      let brink = false
+      for (let d = 0; d < 8; d++) if (link[a * 8 + d] < 0) {
+        this.weight[a] += 0.12
+        const x = this.x(a) + DI[d], z = this.z(a) + DJ[d]
+        brink ||= map.lava.length > 0 && this.burns(x, z, this.ground(x, z), 0.3)
+      }
+      // Keep to the middle of a bridge over lava.
+      if (brink) this.weight[a] += 3
     }
     const pass = (ra: number, rb: number, cost: number, special: number, wide: boolean) => {
       const list = this.out[ra], old = list.find(p => p.to === rb)
@@ -486,13 +505,30 @@ export class Nav {
         if (b >= 0 && region[b] !== ra) pass(ra, region[b], gap(ra, region[b]) + (this.hops[a] >> d & 1 ? 2 : 0), -1, (flags[a] & flags[b] & WIDE) > 0)
       }
       for (let s = head[a]; s >= 0; s = specials[s].next) {
-        const { to, cost, way } = specials[s], rb = region[to]
+        const { to, way } = specials[s], rb = region[to]
         if (rb === ra) continue
-        // The walk to the start and from the end, plus the ride.
-        const p = this.mid[ra], q = this.mid[rb]
-        pass(ra, rb, way === 'hop' || way === 'leap' || way === 'drop' ? gap(ra, rb) + 3
-          : cost + (Math.hypot(this.x(a) - p.x, this.z(a) - p.z) + Math.hypot(this.x(to) - q.x, this.z(to) - q.z)) * 0.7, s, false)
+        pass(ra, rb, way === 'hop' || way === 'leap' || way === 'drop' ? gap(ra, rb) + 3 : this.trip(s), s, false)
       }
+    }
+  }
+
+  /** The walk to the start of a special and from its end, plus the ride. */
+  private trip(s: number): number {
+    const { from, to, cost } = this.specials[s], p = this.mid[this.region[from]], q = this.mid[this.region[to]]
+    return cost + (Math.hypot(this.x(from) - p.x, this.z(from) - p.z) + Math.hypot(this.x(to) - q.x, this.z(to) - q.z)) * 0.7
+  }
+  /** A special that does not work after all: only for those with no other way. */
+  spoil(s: number) {
+    const { specials, region } = this, bad = specials[s], ra = region[bad.from], rb = region[bad.to]
+    bad.works = false
+    bad.cost = 2000
+    const pass = this.out[ra].find(p => p.to === rb)
+    if (pass?.special !== s) return
+    pass.cost = 2000
+    for (let a = 0; a < specials.length; a++) {
+      const o = specials[a]
+      if (region[o.from] !== ra || region[o.to] !== rb || o.works === false || this.trip(a) >= pass.cost) continue
+      pass.cost = this.trip(a); pass.special = a
     }
   }
 
@@ -530,6 +566,20 @@ export class Nav {
     return best
   }
 
+  /** The usable node someone at a point can simply step to, or -1. */
+  here(p: Vec3): number {
+    const c = this.column(p.x, p.z), n = this.n
+    let best = -1, near = 2.2
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) for (let e = c + j * n + i, k = this.first[e] ?? 0; k < (this.first[e + 1] ?? 0); k++) {
+      const x = this.x(k), z = this.z(k), d = Math.hypot(x - p.x, z - p.z) + Math.abs(this.floor[k] - p.y) * 0.8
+      if (!(this.flags[k] & OPEN) || d >= near) continue
+      const y = Math.max(p.y, this.floor[k]) + PLAYER.step
+      if (this.hits((x + p.x) / 2, (z + p.z) / 2, y, 0.3, 1.2) > -Infinity) continue
+      near = d; best = k
+    }
+    return best
+  }
+
   /** The closest usable node to a point. */
   nearest(x: number, z: number, y: number): number {
     const c = this.column(x, z), n = this.n, i0 = c % n, j0 = (c - i0) / n
@@ -557,18 +607,22 @@ export class Nav {
       const x = from.x + dx * t / len, z = from.z + dz * t / len, a = this.nodeAt(x, z, y)
       if (a < 0 || this.weight[a] > 2.5 || Math.abs(this.floor[a] - y) > PLAYER.step) return false
       y = this.floor[a]
-      if (this.hits(x, z, y + PLAYER.step, 0.42, 1.2) > -Infinity) return false
+      if (this.hits(x, z, y + PLAYER.step, 0.42, TALL - PLAYER.step) > -Infinity) return false
     }
     return Math.abs(this.floor[to] - y) <= PLAYER.step
   }
 
-  /** May someone at height y step to (x, z) without hitting a wall, lava, the sea or a drop deeper than `drop`? */
-  safe(x: number, z: number, y: number, drop = 2.5): boolean {
+  /** May someone at height y step to (x, z) without hitting a wall, lava, the sea or a drop deeper than `drop`?
+   *  Edges of lava are out, unless they stand on one as bad already (`edgy`). */
+  safe(x: number, z: number, y: number, drop = 2.5, edgy = 0): boolean {
     const a = this.nodeAt(x, z, y)
-    return a >= 0 && this.floor[a] - y < 1 && y - this.floor[a] < drop && this.weight[a] < 4 && this.hits(x, z, y + PLAYER.step, R, 1.2) === -Infinity
+    return a >= 0 && !this.fatal(x, z, y + 0.6) && this.floor[a] - y < 1 && y - this.floor[a] < drop && (this.weight[a] < 4 || this.weight[a] <= edgy) && this.hits(x, z, y + PLAYER.step, R, 1.2) === -Infinity
   }
+  /** Would someone at height y who goes to (x, z) end in lava or the sea? */
+  fatal(x: number, z: number, y: number): boolean { return this.bad(x, z, this.stairAt(x, z, y), 0.3) }
   /** The first thing below a point: a floor height, or null for lava, deep water or land too steep to stand on. */
   below(x: number, z: number, y: number): number | null {
+    if (this.fatal(x, z, y)) return null
     const c = this.column(x, z)
     let best: number | null = null
     for (let b = this.first[c]; b < this.first[c + 1]; b++) if (this.floor[b] <= y + 0.3) best = this.floor[b]

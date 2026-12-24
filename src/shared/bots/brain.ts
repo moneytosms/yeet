@@ -103,6 +103,8 @@ export class Brain implements Bot {
   private heading = 0
   private danceUntil = 0
   private stuntAt = 0
+  /** At the spot it is meant to hold. */
+  private posted = false
   /** Standing still on purpose. */
   holding = false
 
@@ -127,7 +129,7 @@ export class Brain implements Bot {
     this.w = w
     if (this.map !== w.map) {
       this.map = w.map
-      this.legs = new Legs(w, { ways: this.me.ways, danger: new Map(), salt: 0, drive: false, zone: null }, () => this.random())
+      this.legs = new Legs(w, { ways: this.me.ways, hook: 1, danger: new Map(), salt: 0, drive: false, zone: null }, () => this.random())
       this.alive = false
     }
     if (!p.alive) {
@@ -578,7 +580,8 @@ export class Brain implements Bot {
     if ((w.phase === 'results' || (w.tick < this.danceUntil && !this.engaged))) return this.dance(w, p, move)
 
     const hill = w.objective.hill
-    const posted = goal?.why === 'post' && flat(p.pos, goal) < 2.5 && Math.abs(p.pos.y - goal.y) < 1.5
+    const posted = goal?.why === 'post' && flat(p.pos, goal) < (this.posted ? 3 : 1.3) && Math.abs(p.pos.y - goal.y) < 1.5
+    this.posted = posted
     const errand = goal && (ERRANDS.includes(goal.why) || (goal.why === 'post' && !posted)
       // Fighting happens on the hill, not wherever the fight drifts to.
       || (goal.why === 'objective' && (hill ? flat(p.pos, hill.pos) > hill.radius * 0.75 || Math.abs(p.pos.y - hill.pos.y) > 3 : flat(p.pos, goal) > 6)))
@@ -588,7 +591,8 @@ export class Brain implements Bot {
       this.holding = true
       legs.still(w, p)
       // Pace about up there without stepping off.
-      if (p.cls !== 'sniper' || !t) this.step(p, Math.cos(goal.until) * this.strafe * 0.6, Math.sin(goal.until) * this.strafe * 0.6, move, true)
+      if (flat(p.pos, goal) > 2) this.step(p, (goal.x - p.pos.x) / 4, (goal.z - p.pos.z) / 4, move, true)
+      else if (p.cls !== 'sniper' || !t) this.step(p, Math.cos(goal.until) * this.strafe * 0.6, Math.sin(goal.until) * this.strafe * 0.6, move, true)
       if (chaos === 'moon' && this.often(1)) move.jump = true
     } else if (goal) {
       // On a buggy trip, the buggy comes first and the destination after.
@@ -610,19 +614,37 @@ export class Brain implements Bot {
       // Circling the hill or the flag beats standing on the exact spot.
       if (!move.dx && !move.dz && !legs.busy) this.step(p, Math.cos(w.tick / 25) * this.strafe, Math.sin(w.tick / 25) * this.strafe, move, true)
     }
-    if (!p.grounded && this.engaged && !errand) legs.catchFall(p, move)
+    // Never stroll into lava or the deep, whatever the plan says.
+    if (!legs.busy && p.grounded && this.deadly(p, move.dx * 1.4 + p.vel.x * 0.12, move.dz * 1.4 + p.vel.z * 0.12)) {
+      this.step(p, move.dx, move.dz, move)
+      move.jump = move.sprint = false
+      move.buttons &= ~Button.Slide
+    }
+    if (!p.grounded && !legs.busy) legs.catchFall(p, move)
 
     // Standing still too long, for whatever reason.
     if (!this.holding && !legs.busy && legs.unstick(w, p, move)) { this.goal = null; this.cover = null }
+    legs.slip(w, p, move)
+    // Look before leaping.
+    if (move.jump && !legs.busy && p.grounded && this.w.map.waterY - p.pos.y < 0.5) {
+      const speed = Math.max(4, Math.hypot(p.vel.x, p.vel.z)), t = w.chaos?.kind === 'moon' ? 1.5 : 0.8
+      if ([0.6, 1].some(k => this.deadly(p, (move.dx || p.vel.x / speed) * speed * t * k, (move.dz || p.vel.z / speed) * speed * t * k))) move.jump = false
+    }
     if (move.dx || move.dz) this.heading = yawTo(move.dx, move.dz)
+  }
+
+  /** Would going this much further end in lava or the sea? */
+  private deadly(p: Player, dx: number, dz: number): boolean {
+    return this.legs.nav.fatal(p.pos.x + dx, p.pos.z + dz, p.pos.y + 0.6)
   }
 
   /** Steps in a direction if there is floor that way, else the other way. */
   private step(p: Player, dx: number, dz: number, move: Move, timid = false) {
     const { nav } = this.legs, len = Math.hypot(dx, dz) || 1, reach = 1.3 / len, drop = timid ? 0.8 : 2.5
+    const own = nav.nodeAt(p.pos.x, p.pos.z, p.pos.y), edgy = own < 0 ? 99 : nav.weight[own]
     for (const turn of timid ? [0, Math.PI] : [0, 0.9, -0.9, 1.8, -1.8, Math.PI]) {
       const cos = Math.cos(turn), sin = Math.sin(turn), x = dx * cos - dz * sin, z = dx * sin + dz * cos
-      if (!nav.safe(p.pos.x + x * reach, p.pos.z + z * reach, p.pos.y, drop)) continue
+      if (!nav.safe(p.pos.x + x * reach, p.pos.z + z * reach, p.pos.y, drop, edgy)) continue
       if (turn === Math.PI) this.strafe = -this.strafe
       move.dx = x; move.dz = z
       return
@@ -697,7 +719,7 @@ export class Brain implements Bot {
 
   /** The buggy this trip is for: an empty one, or a teammate's with the second seat free. */
   private buggyFor(w: World, p: Player, ride: boolean, within: number) {
-    return w.vehicles.find(v => v.alive && v.id !== this.wedged && far(p.pos, v.pos) < within && (ride
+    return w.vehicles.find(v => v.alive && v.id !== this.wedged && far(p.pos, v.pos) < within && !this.legs.nav.bad(v.pos.x, v.pos.z, v.pos.y) && (ride
       ? v.seats[1] === null && p.team !== 0 && this.driverOf(w, v)?.team === p.team && Math.hypot(v.vel.x, v.vel.z) < 6
       : v.seats[0] === null && v.seats[1] === null))
   }
@@ -747,12 +769,25 @@ export class Brain implements Bot {
     // As near as the road goes.
     if (next === goal && !legs.path.length && flat(p.pos, goal) < 30) return leave()
     const turn = wrap(yawTo(next.x - p.pos.x, next.z - p.pos.z) - v.yaw)
+    // The way leads over lava: the rest is on foot.
+    if (legs.path.slice(0, 14).some(s => legs.nav.weight[s.node] > 4)) {
+      if (speed < 6) { this.wedged = v.id; return leave() }
+      out.moveZ = -1
+      out.moveX = clamp(-turn * 2, -1, 1)
+      this.heading = v.yaw
+      return
+    }
     if (w.tick - this.driveAt > TICK_RATE * 0.8) {
       this.driveAt = w.tick
       if (++this.driveStuck > 2) { this.wedged = v.id; return leave() }
       this.reversing = w.tick + TICK_RATE * 0.7
     }
-    if (w.tick < this.reversing) { out.moveZ = -1; out.moveX = turn > 0 ? 1 : -1 }
+    // Lava right behind or ahead: go the other way, and get out when it is all around.
+    const nose = 3.2, ahead = this.deadly(p, -Math.sin(v.yaw) * nose, -Math.cos(v.yaw) * nose), behind = this.deadly(p, Math.sin(v.yaw) * nose, Math.cos(v.yaw) * nose)
+    if (ahead && speed < 3) { this.wedged = v.id; return leave() }
+    if (behind) this.reversing = 0
+    if (speed > 3 && [0.2, 0.45, 0.7].some(t => this.deadly(p, v.vel.x * t, v.vel.z * t))) { out.moveZ = -1; out.moveX = clamp(-turn * 2, -1, 1) }
+    else if (w.tick < this.reversing) { out.moveZ = -1; out.moveX = turn > 0 ? 1 : -1 }
     else {
       // Clumsy driving: full throttle unless the corner is sharp.
       out.moveX = clamp(-turn * 2, -1, 1)
@@ -873,6 +908,14 @@ export class Brain implements Bot {
     }
   }
 
+  /** Six metres of firm ground the way it is going. */
+  private dashable(p: Player): boolean {
+    const v = Math.hypot(p.vel.x, p.vel.z)
+    if (v < 3) return false
+    for (let r = 2; r <= 8; r += 1.5) if (this.deadly(p, p.vel.x / v * r, p.vel.z / v * r)) return false
+    return true
+  }
+
   /** The class ability, when it makes sense. */
   private ability(w: World, p: Player, out: Input) {
     if (p.abilityWait > 0 || this.legs.busy || w.phase !== 'playing') return
@@ -882,7 +925,7 @@ export class Brain implements Bot {
     let use = false
     switch (p.cls) {
       case 'trooper': use = (facing && d < 13 && this.often(1.5)) || (chaos === 'moon' && !t && p.grounded && this.often(0.15)); break
-      case 'scout': use = p.grounded && this.legs.nav.safe(p.pos.x + p.vel.x * 0.6, p.pos.z + p.vel.z * 0.6, p.pos.y)
+      case 'scout': use = p.grounded && this.dashable(p)
         && ((close && d < 25 && this.often(1.2)) || (goal !== null && ERRANDS.includes(goal.why) && this.often(0.8)) || hurt && this.often(3)); break
       case 'sniper': use = (hurt && d < 60) || (this.shots >= 2 && this.often(1.5)); break
       case 'heavy': use = facing && d > 6 && d < 50 && this.often(hurt ? 5 : 0.7); break

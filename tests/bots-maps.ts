@@ -40,9 +40,10 @@ export function tallMap(r = 170, size = 5): MapDef {
     const d = Math.hypot(x, z), out = d - (r - 8)
     if (out > 0) return -out * 0.5
     const m = Math.hypot(x - cx, z) / k
-    // Foot at 62 m, a moat of lava at 50, terraces up to the rim at 14, a crater inside.
+    // Foot at 62 m, a moat of lava at 50, terraces up to the rim at 18, a crater inside 14.
     if (m < 14) return peak - 8 + Math.max(0, m - 8) * 1.33
-    if (m < 46) { const s = (46 - m) / 32 * 4, step = Math.floor(s), f = s - step; return (step + Math.max(0, (f - 0.6) / 0.4)) * peak / 4 }
+    if (m < 18) return peak
+    if (m < 46) { const s = (46 - m) / 28 * 4, step = Math.floor(s), f = s - step; return (step + Math.max(0, (f - 0.6) / 0.4)) * peak / 4 }
     if (m > 48 && m < 54) return -0.6
     return 0
   }
@@ -60,7 +61,7 @@ export function tallMap(r = 170, size = 5): MapDef {
       ziplines.push({ a: at(px(i + 1) - 5.5, heights(i + 1, j) * FLOOR + 2.2, pz(j)), b: at(px(i) + 5.5, heights(i, j) * FLOOR + 2.2, pz(j)) })
   }
   // From the tallest roof to the mountain, and from the rim back to town.
-  ziplines.push({ a: at(cx - 15 * k, peak + 2.2, 0), b: at(cx - 66 * k, 2.4, 18) })
+  ziplines.push({ a: at(cx - 16 * k, peak + 3.7, 0), b: at(cx - 66 * k, 2.4, 18) })
   for (const s of [-1, 1]) {
     boxes.push(box(cx, 0, s * 51 * k, 5, 0.5, 9 * k), box(cx + s * 51 * k, 0, 0, 9 * k, 0.5, 5))
     pads.push({ pos: at(cx + s * 20, 0, 58 * k), radius: 1.4, vel: at(-s * 3, 21, -14) })
