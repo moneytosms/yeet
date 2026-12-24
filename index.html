@@ -6,5 +6,6 @@
 <link rel="icon" href="data:,">
 <title>Island shooter</title>
 </head>
-<body><canvas id="game"></canvas><div id="ui"></div><script type="module" src="/src/client/main.ts"></script></body>
+<body><canvas id="game"></canvas><div id="ui"></div><script type="module" src="/src/client/main.ts"></script>
+<script type="module">if (new URLSearchParams(location.search).has('ui')) import('/src/client/ui/preview.ts')</script></body>
 </html>

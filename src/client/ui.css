@@ -1,0 +1,208 @@
+@font-face { font-family: 'Shoulders'; font-weight: 600; font-display: swap; src: url('./ui/fonts/big-shoulders-600.woff2') format('woff2'); }
+@font-face { font-family: 'Shoulders'; font-weight: 800; font-display: swap; src: url('./ui/fonts/big-shoulders-800.woff2') format('woff2'); }
+
+:root {
+  --plaster: #efe3cc; --plaster-light: #f6eedd; --terracotta: #b0502f; --teal: #3c7871;
+  --drift: #8a755f; --green: #1f3b2f; --ink: #17261f;
+  --top: max(12px, env(safe-area-inset-top)); --right: max(12px, env(safe-area-inset-right));
+  --bottom: max(12px, env(safe-area-inset-bottom)); --left: max(12px, env(safe-area-inset-left));
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--green); }
+body { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+#game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+#ui { position: fixed; inset: 0; z-index: 10; pointer-events: none; font: 600 19px/1.2 'Shoulders', sans-serif; letter-spacing: .02em; color: var(--ink); font-variant-numeric: tabular-nums; }
+#ui [hidden] { display: none !important; }
+h1, h2, h3, p, ul { margin: 0; padding: 0; }
+h1, h2, h3 { font-weight: 800; }
+h2 { font-size: 30px; line-height: 1; }
+h3 { font-size: 18px; }
+
+/* Buttons and fields: painted boards with a thick lower edge. */
+#ui button, #ui input { font: inherit; letter-spacing: inherit; color: inherit; }
+#ui button { pointer-events: auto; cursor: pointer; touch-action: manipulation; }
+.btn { min-height: 48px; padding: 0 18px; border: 0; border-radius: 3px; background: var(--plaster-light); box-shadow: inset 0 -4px 0 rgb(23 38 31 / .22), 0 0 0 2px var(--ink); font-weight: 800 !important; font-size: 21px !important; white-space: nowrap; }
+.btn:hover { filter: brightness(1.07); }
+.btn:active { box-shadow: inset 0 -1px 0 rgb(23 38 31 / .22), 0 0 0 2px var(--ink); transform: translateY(2px); }
+#ui .primary { background: var(--terracotta); color: var(--plaster-light); }
+#ui .primary.btn { font-size: 26px !important; }
+#ui .second { background: var(--teal); color: var(--plaster-light); }
+#ui .quiet { background: transparent; box-shadow: 0 0 0 2px var(--drift); }
+#ui :focus-visible { outline: 3px solid var(--plaster-light); outline-offset: 3px; }
+#ui .slab :focus-visible { outline-color: var(--teal); }
+.text { pointer-events: auto; width: 100%; min-width: 0; height: 48px; padding: 0 12px; border: 2px solid var(--ink); border-radius: 3px; background: var(--plaster-light); user-select: text; -webkit-user-select: text; }
+.text::placeholder { color: var(--drift); }
+
+.screen { position: absolute; inset: 0; padding: var(--top) var(--right) var(--bottom) var(--left); }
+.slab { pointer-events: auto; background: var(--plaster); border-radius: 4px; padding: 16px; box-shadow: 0 0 0 2px var(--ink), 0 8px 0 var(--drift), 0 8px 0 2px var(--ink); max-height: 100%; overflow: auto; touch-action: pan-y; }
+
+/* Start: everything keeps to the left, the island stays in view. */
+.start { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 18px; padding-left: max(32px, env(safe-area-inset-left)); }
+.start h1 { font-size: clamp(44px, 14vh, 116px); line-height: .94; text-transform: uppercase; color: var(--plaster-light); text-shadow: 0 4px 0 var(--ink); }
+.start .slab { display: flex; flex-direction: column; gap: 10px; width: 320px; flex: 0 1 auto; min-height: 0; }
+.start .slab > * { flex: none; }
+.start .corner { position: absolute; top: var(--top); right: var(--right); }
+.start.busy .slab { pointer-events: none; }
+.start.busy .slab .btn { filter: saturate(.3); opacity: .7; }
+.join { display: flex; gap: 8px; }
+.join .code { flex: 1; text-transform: uppercase; }
+.invite b, .roomcode { font-weight: 800; letter-spacing: .14em; color: var(--terracotta); }
+.error { color: #8d2f17; font-size: 17px; }
+.error:empty { display: none; }
+
+.stepper { display: flex; align-items: center; background: var(--green); color: var(--plaster); border-radius: 3px; }
+.stepper output { flex: 1; text-align: center; white-space: nowrap; }
+#ui .stepper button { width: 48px; height: 48px; border: 0; background: none; font-size: 30px; line-height: 1; }
+.stepper.locked button { visibility: hidden; }
+
+/* Sheets over a match: room, pause, settings. */
+#ui:has(.sheet) .hud { visibility: hidden; }
+.sheet { display: grid; place-items: center; grid-template: minmax(0, 1fr) / minmax(0, 1fr); background: rgb(23 38 31 / .5); pointer-events: auto; }
+.narrow { display: flex; flex-direction: column; gap: 12px; width: 300px; }
+.narrow h2, .settings h2 { margin-bottom: 4px; }
+.room { display: grid; grid-template-columns: 360px 190px; gap: 14px 22px; }
+.col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.row { display: flex; gap: 8px; }
+.row > * { flex: 1; }
+.foot { grid-column: 1 / -1; justify-content: flex-end; border-top: 2px solid var(--drift); padding-top: 14px; }
+.link { font-size: 17px !important; }
+.note { font-size: 16px; color: #66533f; }
+.qr svg { display: block; width: 150px; height: 150px; margin: 0 auto; border: 2px solid var(--ink); }
+.who { list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; font-size: 17px; overflow-wrap: anywhere; }
+
+.settings { display: flex; flex-direction: column; gap: 10px; width: 520px; max-width: 100%; }
+.field { display: grid; grid-template-columns: 120px 1fr auto; align-items: center; gap: 10px; min-height: 48px; }
+.field output { min-width: 48px; text-align: right; }
+.field input { pointer-events: auto; width: 100%; height: 48px; margin: 0; accent-color: var(--terracotta); touch-action: none; }
+.seg { grid-column: 2 / -1; display: flex; border: 2px solid var(--ink); border-radius: 3px; overflow: hidden; }
+#ui .seg button { flex: 1; min-height: 48px; padding: 0 4px; border: 0; background: var(--plaster-light); }
+#ui .seg button + button { border-left: 2px solid var(--ink); }
+#ui .seg button[aria-pressed=true] { background: var(--green); color: var(--plaster); }
+
+/* In play. Light lettering with a hard ink edge reads over sea, sand and sky. */
+.hud { position: absolute; inset: 0; color: var(--plaster-light); text-shadow: 0 2px 0 var(--ink), 1px 0 0 var(--ink), -1px 0 0 var(--ink), 0 -1px 0 var(--ink); }
+.hud > * { position: absolute; }
+.hud.over > :not(.results, .tools) { display: none; }
+.top { top: var(--top); left: 50%; transform: translateX(-50%); display: flex; flex-direction: column-reverse; align-items: center; }
+.timer { font-weight: 800; font-size: 40px; line-height: 1; }
+.score { display: flex; gap: 8px; align-items: baseline; white-space: pre; order: -1; }
+.score span { padding: 1px 10px; min-width: 48px; text-align: center; font-weight: 800; border-radius: 2px; }
+.score .team1 { background: var(--terracotta); }
+.score .team2 { background: var(--teal); }
+.ping { top: var(--top); left: var(--left); font-size: 15px; }
+.marks { top: calc(var(--top) + 76px); left: 50%; transform: translateX(-50%); display: flex; gap: 18px; white-space: nowrap; }
+.mark { display: flex; align-items: center; gap: 6px; font-size: 17px; }
+.mark i { width: 16px; height: 18px; background: var(--plaster-light); clip-path: polygon(50% 0, 100% 100%, 50% 75%, 0 100%); transform: rotate(var(--angle)); }
+.mark.team1 i { background: #e07a55; }
+.mark.team2 i { background: #74c0b5; }
+.mark b { min-width: 42px; }
+.banner { top: 24%; left: 50%; transform: translateX(-50%); font-size: 28px; font-weight: 800; white-space: nowrap; border-bottom: 4px solid var(--plaster-light); }
+.banner[data-team='1'] { border-color: var(--terracotta); }
+.banner[data-team='2'] { border-color: var(--teal); }
+.tools { top: var(--top); right: var(--right); display: flex; gap: 10px; text-shadow: none; color: var(--ink); }
+.tools .btn { font-size: 18px !important; min-width: 64px; }
+.feed { top: calc(var(--top) + 62px); right: var(--right); display: flex; flex-direction: column; align-items: flex-end; gap: 4px; font-size: 17px; }
+.line { display: flex; gap: 8px; padding: 2px 8px; background: rgb(23 38 31 / .7); border-radius: 2px; text-shadow: none; }
+.line span { color: #d5c4a5; }
+.line.me { background: var(--terracotta); }
+.line.me span { color: var(--plaster-light); }
+
+.crosshair, .hitmark, .hurt, .reload { left: 50%; top: 50%; }
+.crosshair i { position: absolute; background: var(--plaster-light); box-shadow: 0 0 0 1px var(--ink); width: 2px; height: 9px; left: -1px; }
+.crosshair i:nth-child(1) { bottom: var(--gap, 8px); }
+.crosshair i:nth-child(2) { top: var(--gap, 8px); }
+.crosshair i:nth-child(n+3) { width: 9px; height: 2px; top: -1px; left: auto; }
+.crosshair i:nth-child(3) { right: var(--gap, 8px); }
+.crosshair i:nth-child(4) { left: var(--gap, 8px); }
+.hitmark i { position: absolute; width: 11px; height: 3px; margin: -1.5px -5.5px; background: var(--plaster-light); box-shadow: 0 0 0 1px var(--ink); }
+.hitmark i:nth-child(1) { transform: translate(-10px, -10px) rotate(45deg); }
+.hitmark i:nth-child(2) { transform: translate(10px, -10px) rotate(-45deg); }
+.hitmark i:nth-child(3) { transform: translate(-10px, 10px) rotate(-45deg); }
+.hitmark i:nth-child(4) { transform: translate(10px, 10px) rotate(45deg); }
+/* A headshot is larger and terracotta. */
+.hitmark.head i { width: 17px; height: 5px; margin: -2.5px -8.5px; background: #ee6a3c; }
+.hurt { width: 0; height: 0; transform: rotate(var(--angle, 0rad)); }
+.hurt::before { content: ''; position: absolute; width: 260px; height: 260px; left: -130px; top: -130px; border-radius: 50%; border: 14px solid transparent; border-top-color: #c2401f; }
+.hurt.all::before { border-color: #c2401f; }
+.reload { width: 90px; height: 7px; margin: 34px 0 0 -45px; background: var(--ink); border: 1px solid var(--ink); }
+.reload i, .bar i { display: block; height: 100%; background: var(--plaster-light); }
+.hint { left: 50%; top: 66%; transform: translateX(-50%); white-space: nowrap; padding: 4px 12px; background: rgb(23 38 31 / .7); border-radius: 2px; }
+
+.health { left: var(--left); bottom: var(--bottom); display: flex; align-items: flex-end; gap: 10px; }
+.health b, .ammo b { font-weight: 800; font-size: 54px; line-height: .85; }
+.bar { width: 190px; height: 14px; margin-bottom: 3px; background: rgb(23 38 31 / .75); border: 2px solid var(--ink); }
+.health.low b { color: #ff8a5c; }
+.health.low .bar i { background: #d9542c; }
+.ammo { right: var(--right); bottom: var(--bottom); display: grid; grid-template-columns: auto auto; justify-content: end; align-items: end; column-gap: 6px; }
+.ammo small { font-size: 22px; }
+.ammo span { grid-column: 1 / -1; grid-row: 1; justify-self: end; margin-bottom: 4px; }
+.ammo.low b { color: #ff8a5c; }
+.down { left: 50%; top: 38%; transform: translateX(-50%); white-space: nowrap; font-weight: 800; font-size: 40px; }
+
+.board, .results { left: 50%; top: 50%; transform: translate(-50%, -50%); width: max-content; max-width: calc(100% - 24px); max-height: calc(100% - 24px); overflow: auto; padding: 14px 16px; background: var(--plaster); color: var(--ink); text-shadow: none; border-radius: 4px; box-shadow: 0 0 0 2px var(--ink), 0 8px 0 var(--drift), 0 8px 0 2px var(--ink); text-align: center; }
+.board { pointer-events: none; }
+.results { pointer-events: auto; touch-action: pan-y; }
+.results h2 { font-size: 44px; text-transform: uppercase; }
+.results p { margin-top: 8px; }
+.tables { display: flex; gap: 16px; align-items: flex-start; margin-top: 10px; text-align: left; }
+table { border-collapse: collapse; font-size: 18px; line-height: 1.15; }
+th, td { padding: 2px 8px; text-align: right; }
+th { text-align: left; font-weight: 600; min-width: 130px; }
+thead { border-bottom: 2px solid var(--ink); }
+thead th { font-weight: 800; }
+th small { font-size: 14px; color: var(--drift); }
+tr.me { background: var(--green); color: var(--plaster); }
+.team1 thead { background: var(--terracotta); color: var(--plaster-light); }
+.team2 thead { background: var(--teal); color: var(--plaster-light); }
+.tables .team1 th, .tables .team2 th { min-width: 100px; }
+
+/* Touch: the stick has the bottom left and fire the bottom right, so both readouts sit in the middle. */
+.is-touch .health, .is-touch .ammo { left: 50%; right: auto; }
+.is-touch .health { transform: translateX(calc(-100% - 12px)); }
+.is-touch .ammo { transform: translateX(12px); justify-content: start; }
+.is-touch .ammo span { justify-self: start; }
+.is-touch .bar { width: 100px; }
+.is-touch .health b, .is-touch .ammo b { font-size: 40px; }
+.is-touch .ping { top: auto; bottom: 2px; left: 50%; transform: translateX(-50%); font-size: 13px; display: none; }
+.is-touch .tools { flex-direction: row; }
+.is-touch .marks { top: calc(var(--top) + 70px); }
+.is-touch .feed { font-size: 15px; right: calc(var(--right) + 56px); top: calc(var(--top) + 66px); }
+.is-touch .feed .line:nth-last-child(n+4) { display: none; }
+
+/* The input module's touch controls (.touch): hidden behind menus, camera button clear of Scores and Menu. */
+#ui.idle > .touch { display: none; }
+#ui .touch [data-b=camera] { top: calc(var(--top) + 62px); right: var(--right); }
+
+/* Short screens: phones held sideways. */
+@media (max-height: 500px) {
+  .start { flex-direction: row; justify-content: flex-start; align-items: center; gap: 0; padding-left: var(--left); }
+  .start h1 { position: absolute; right: var(--right); bottom: var(--bottom); text-align: right; font-size: 54px; }
+  .start .slab { width: 300px; padding: 12px; gap: 8px; }
+  .settings { display: grid; grid-template-columns: 1fr 1fr; width: 100%; max-width: 780px; gap: 6px 20px; align-content: start; }
+  .settings h2 { grid-column: 1 / -1; }
+  .settings .field { grid-template-columns: 92px 1fr auto; font-size: 17px; }
+  .room { grid-template-columns: 340px 200px; padding: 12px 16px; gap: 10px 20px; }
+  .room .col { gap: 8px; }
+  .qr svg { width: 112px; height: 112px; }
+  .who { font-size: 15px; line-height: 1.1; }
+  .foot { padding-top: 10px; }
+  .results h2 { font-size: 34px; }
+  .results p { margin-top: 4px; }
+  table { font-size: 16px; line-height: 1.05; }
+  .banner { top: 30%; font-size: 22px; }
+  .hurt::before { width: 160px; height: 160px; left: -80px; top: -80px; border-width: 10px; }
+  .hint { top: 64%; }
+}
+
+.rotate { display: none; }
+@media (orientation: portrait) {
+  .is-touch .rotate { display: block; position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; padding: 10px 12px var(--bottom); background: var(--green); color: var(--plaster); text-align: center; }
+  .room { grid-template-columns: minmax(0, 340px); }
+  .start { justify-content: flex-start; }
+  .start h1 { position: static; text-align: left; font-size: min(21vw, 92px); }
+  .start { flex-direction: column; align-items: flex-start; padding-top: 72px; gap: 14px; }
+}
+
+/* Screenshot states, shown before there is an island to draw. */
+.preview #game { display: none; }
+.preview, .preview body { background: #7d9c95; }
