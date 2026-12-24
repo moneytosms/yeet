@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest'
 import { BUGGY, TICK_RATE } from '../src/shared/constants.ts'
-import { removePlayer } from '../src/shared/sim.ts'
-import { Button } from '../src/shared/types.ts'
-import { aimAt, only, put, run, setup } from './helpers.ts'
+import { driveBuggy, removePlayer } from '../src/shared/sim.ts'
+import { Button, type Box, type ChaosKind, type MapDef, type Vehicle } from '../src/shared/types.ts'
+import { TEST_MAP, aimAt, input, only, put, run, setup } from './helpers.ts'
 
 function crew(count = 2) {
   const { w, p } = setup(count)
@@ -96,4 +96,48 @@ test('buggies push each other apart', () => {
   expect(other.pos.z).toBeLessThan(5)
   expect(Math.hypot(v.pos.x - other.pos.x, v.pos.z - other.pos.z)).toBeGreaterThan(2.9)
   expect(other.hp).toBeLessThan(BUGGY.hp)
+})
+
+const flat = (o: Partial<MapDef>): MapDef => ({ ...TEST_MAP, radius: 200, heightAt: () => 0, boxes: [], ...o })
+const buggy = (): Vehicle => ({ id: 1, pos: { x: 0, y: 0, z: 0 }, yaw: 0, vel: { x: 0, y: 0, z: 0 }, hp: 1, alive: true, seats: [1, null] })
+
+test('a jump flies far, and much further on the moon', () => {
+  // Up 5 m over 15 m, then nothing.
+  const map = flat({ heightAt: (_x, z) => z > -10 || z < -25 ? 0 : (-10 - z) / 3 })
+  const air = (chaos: ChaosKind | null) => {
+    const v = buggy()
+    v.vel.z = -22
+    let ticks = 0
+    for (let n = 0; n < 250; n++) { driveBuggy(v, input({ moveZ: 1 }), map, chaos); if (v.pos.z < -25 && v.pos.y > 0.1) ticks++ }
+    return ticks / 30
+  }
+  expect(air(null)).toBeGreaterThan(1.1)
+  expect(air('moon')).toBeGreaterThan(air(null) * 2)
+})
+
+test('pads throw buggies and tell who drove', () => {
+  const map = flat({ pads: [{ pos: { x: 0, y: 0, z: -8 }, radius: 1.5, vel: { x: 0, y: 18, z: -6 } }] }), v = buggy()
+  v.vel.z = -15
+  const thrown = Array.from({ length: 60 }, () => driveBuggy(v, input({ moveZ: 1 }), map))
+  expect(thrown.filter(Boolean)).toHaveLength(1)
+  const { w, p: [a], v: real } = crew()
+  w.map = { ...w.map, pads: [{ pos: { x: 0, y: 0, z: 0 }, radius: 1.5, vel: { x: 0, y: 18, z: 0 } }] }
+  place(real, 0, 0, 1)
+  expect(only(run(w, 5, [[a, { moveZ: 1 }]]), 'pad')).toMatchObject([{ by: a.id }])
+  run(w, 10)
+  expect(real.pos.y).toBeGreaterThan(3)
+})
+
+test('no wall or roof is skipped at any speed', () => {
+  const box = (x: number, y: number, z: number, w: number, h: number, d: number): Box => ({ min: { x: x - w / 2, y, z: z - d / 2 }, max: { x: x + w / 2, y: y + h, z: z + d / 2 } })
+  const map = flat({ boxes: [box(0, 0, -20, 60, 8, 0.4), box(0, 5, 0, 60, 0.4, 60)] })
+  for (const speed of [10, 24, 34, 100, 700, 5000]) {
+    const v = buggy()
+    v.vel.z = -speed
+    for (let n = 0; n < 90; n++) { driveBuggy(v, input({ moveZ: 1 }), map); expect(v.pos.z).toBeGreaterThan(-19.8) }
+    const u = buggy()
+    u.vel.y = speed; u.pos.y = 0.5
+    for (let n = 0; n < 90; n++) { driveBuggy(u, null, map); expect(u.pos.y).toBeLessThanOrEqual(3.5) }
+    expect(u.pos.y).toBe(0)
+  }
 })
