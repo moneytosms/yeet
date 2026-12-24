@@ -62,7 +62,9 @@ async function water(map: MapDef, pace: Pace): Promise<THREE.Mesh<THREE.PlaneGeo
         float wob = sin(p.x * 1.7 + uTime * 1.1) * sin(p.y * 1.5 - uTime * 0.9);
         float edge = 1.0 - smoothstep(0.08, 0.34 + 0.12 * wob, depth);
         float ring = smoothstep(0.75, 0.95, sin(depth * 9.0 - uTime * 1.8 + wob)) * (1.0 - smoothstep(0.3, 1.1, depth));
-        float f = clamp(edge + ring * 0.75, 0.0, 1.0);
+        // Only where the bed climbs to a shore: a flat shallow river would break out in spots.
+        vec2 climb = vec2(texture2D(uBed, uv + vec2(0.002, 0.0)).r - texture2D(uBed, uv - vec2(0.002, 0.0)).r, texture2D(uBed, uv + vec2(0.0, 0.002)).r - texture2D(uBed, uv - vec2(0.0, 0.002)).r);
+        float f = clamp(edge + ring * 0.75, 0.0, 1.0) * smoothstep(0.004, 0.012, length(climb));
         c = mix(c, foam, f);
         gl_FragColor = vec4(c, max(mix(0.55, 0.96, smoothstep(0.0, 1.6, depth)), f));
         #include <tonemapping_fragment>
