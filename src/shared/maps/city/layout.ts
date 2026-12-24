@@ -2,6 +2,7 @@
 import { propBoxes } from '../../props.ts'
 import type { Box, Prop, PropId } from '../../types.ts'
 import { PADS, VENTS } from './moves.ts'
+import { BUGGIES } from './spots.ts'
 import { G, heightAt, STREETS, TUNNEL } from './terrain.ts'
 
 type Rot = Prop['rot']
@@ -142,7 +143,9 @@ function kerb(line: number, from: number, to: number, east: boolean, side: numbe
     const off = line + (n % 2 ? side : -side), [x, z] = east ? [at, off] : [off, at]
     const model = KERB[turn++ % KERB.length], y = heightAt(x, z), long = model === 'city_bus' ? 5.5 : 2.5
     const flat = [-long, long].every(d => Math.abs(heightAt(east ? x + d : x, east ? z : z + d) - y) < 0.05 && Math.abs(heightAt(east ? x + d : x + 1.6, east ? z + 1.6 : z + d) - y) < 0.05)
-    const free = !boxes.some(b => b.min.y < y + 4 && b.max.y > y - 1 && gap(b, x, z) < long + 0.8) && !near(x, z, PADS, 5) && !near(x, z, VENTS, 5)
+    // Crossings stay open, so a buggy can take the corner.
+    const crossing = STREETS.some(s => s !== line && Math.abs(s - at) < 6.5)
+    const free = !crossing && !BUGGIES.some(([bx, , bz]) => Math.hypot(bx - x, bz - z) < 6) && !boxes.some(b => b.min.y < y + 4 && b.max.y > y - 1 && gap(b, x, z) < long + 0.8) && !near(x, z, PADS, 5) && !near(x, z, VENTS, 5)
     // Lengthwise things run along the street, the rest face it.
     if (flat && free) put(model, x, y, z, model === 'city_taxi' || model === 'city_bus' ? (east ? 1 : 0) + (n % 2 ? 2 : 0) : east ? (n % 2 ? 2 : 0) : n % 2 ? 3 : 1)
   }

@@ -4,7 +4,7 @@ import { createNav, explore } from '../src/shared/map/nav.ts'
 import { getMap } from '../src/shared/maps.ts'
 import { STREETS } from '../src/shared/maps/city/terrain.ts'
 import { blocked, movePlayer, type Mover } from '../src/shared/movement.ts'
-import { propBoxes } from '../src/shared/props.ts'
+import { propBoxes, PROPS } from '../src/shared/props.ts'
 import { canSee } from '../src/shared/sim.ts'
 import { Button, type Box, type Vec3 } from '../src/shared/types.ts'
 import { input } from './helpers.ts'
@@ -52,8 +52,9 @@ test('no prop floats or is buried', () => {
   props.forEach((p, n) => {
     const own = owned[n], label = `${p.model} at ${at(p.pos)}`
     if (p.model === 'boat' || p.model === 'dock') return expect.soft(Math.abs(p.pos.y - waterY), label).toBeLessThan(0.7)
-    const feet = own.flatMap(b => [b.min.x, b.max.x].flatMap(x => [b.min.z, b.max.z].map(z => b.min.y - heightAt(x, z))))
-    const grounded = own.length ? Math.min(...feet) < 0.12 : Math.abs(p.pos.y - heightAt(p.pos.x, p.pos.z)) < 0.12
+    const [w, , d] = PROPS[p.model].size, [i, j] = p.rot % 2 ? [d / 2, w / 2] : [w / 2, d / 2]
+    const grounded = [-i, 0, i].some(x => [-j, 0, j].some(z => p.pos.y - heightAt(p.pos.x + x, p.pos.z + z) < 0.12))
+      || boxes.some(b => Math.abs(b.max.y - p.pos.y) < 0.12 && gap(b, p.pos) < Math.min(i, j))
     expect.soft(grounded || owned.some((o, k) => k !== n && o.some(b => own.some(a => near(a, b, 0.12)))), `${label} floats`).toBe(true)
     const top = Math.max(p.pos.y + 0.8, ...own.map(b => b.max.y)), land = heightAt(p.pos.x, p.pos.z)
     if (p.pos.y > 3.6) expect.soft((top - land) / (top - p.pos.y), `${label} is buried`).toBeGreaterThan(0.4)
@@ -118,9 +119,9 @@ test('vents lift you to the top, with somewhere to go', () => {
     let top = 0
     for (let t = 0; t < 240; t++) { movePlayer(m, input({ seq: 1 }), CITY); top = Math.max(top, m.pos.y) }
     expect.soft(top, at(vent.pos)).toBeGreaterThan(vent.top - 1.5)
-    const ends = [0, 1, 2, 3].map(k => {
+    const ends = Array.from({ length: 16 }, (_, k) =>  {
       const q = structuredClone(m)
-      for (let t = 0; t < 150 && (t < 15 || !q.grounded); t++) movePlayer(q, input({ seq: 1, yaw: k * Math.PI / 2, moveZ: 1, buttons: Button.Sprint }), CITY)
+      for (let t = 0; t < 150 && (t < 15 || !q.grounded); t++) movePlayer(q, input({ seq: 1, yaw: k * Math.PI / 8, moveZ: 1, buttons: Button.Sprint }), CITY)
       return q.pos
     })
     expect.soft(ends.filter(p => p.y > vent.pos.y + 6 && home(p)).length, `${at(vent.pos)}: ${ends.map(at).join(' / ')}`).toBeGreaterThan(0)

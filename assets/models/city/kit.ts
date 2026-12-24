@@ -16,7 +16,7 @@ export const c = {
   amberPaint: one('#c98a5a'), leaf: one('#55784a'), leafB: one('#6f9458'), glass: one('#3b5a53'), glassB: one('#2e4742'), skin: one('#d99a70'),
   hazard: mat(['#d8cdb2', '#33403a'], { pattern: (x, y, z) => ((((x + y + z) % 8) + 8) % 8 < 4 ? 0.2 : 0.8) }),
   duck: one('#f3e08c'), duckShade: one('#dfc873'), bill: one('#dd6a3f'), water: one('#5fae9f'), waterPale: one('#8fd0bd'),
-  // Light: these three hues are the ones the renderer lets shine.
+  // Light. The renderer makes these shine at night.
   warm: warmGlass, red: redGlass, amber: ember, mintGlow: mat('#a4f0cf', { pattern: flat, steps: [0], glow: true }),
 }
 /** Big square slabs in two tones. */
@@ -76,7 +76,7 @@ export const D = (m: Mat, side: 'x' | 'X' | 'z' | 'Z', at: number, u: number, y:
   const s = side < 'a' ? 1 : -1, t = 0.03, only = 'xXyYzZ'.replace(side, '')
   return side.toLowerCase() === 'x' ? [s > 0 ? at : -at - t, y, u - w / 2, t, h, w, m, only] : [u - w / 2, y, s > 0 ? at : -at - t, w, h, t, m, only]
 }
-/** The renderer knows light by its exact colour, so everything except the lamps is toned until the whole needs no correction. */
+/** Lamps keep their exact brightness from afar: everything else is toned until the whole needs no correction. */
 export function far(name: CityPropId, full: () => Part, blocks: Block[]): () => Part {
   return () => {
     const target = measure(full())
