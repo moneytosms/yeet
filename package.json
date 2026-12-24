@@ -14,7 +14,8 @@
     "app:android": "node tools/apps.mjs",
     "app:linux": "npm run build && electron-builder --linux AppImage",
     "app:mac": "npm run build && electron-builder --mac zip --arm64",
-    "play": "node tools/play.mjs"
+    "play": "node tools/play.mjs",
+    "modes": "node tools/modes.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.1",
