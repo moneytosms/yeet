@@ -1,0 +1,34 @@
+// node assets/sheet.mjs [name "query" [width] [height]]: contact sheets into shots/. No arguments renders every model from two angles.
+import { mkdirSync } from 'node:fs'
+import { chromium } from 'playwright'
+import { createServer } from 'vite'
+const [name, query, w = '1600', h = '900'] = process.argv.slice(2)
+const jobs = name ? [[name, query, +w, +h]] : [
+  ['models-houses', 'm=house_a,house_b', 1600, 1500], ['models-tower', 'm=tower,warehouse', 1600, 1700],
+  ['models-shore', 'm=dock,boat,bridge', 1600, 1700], ['models-cargo', 'm=container,crate,barrel', 1600, 1700],
+  ['models-walls', 'm=wall,fence,sandbags,ramp', 1600, 1800], ['models-plants', 'm=palm,pine,bush', 1600, 1900],
+  ['models-rocks', 'm=rock_a,rock_b,lamp', 1600, 1700], ['models-soldier', 'm=soldier&a=205,25', 1600, 900],
+  ['models-guns', 'm=rifle,shotgun,sniper,rocket,rocket_shell&a=125,305&near=1.7', 1600, 1900], ['models-buggy', 'm=buggy&a=215,40&near=1.15', 1600, 800], ['models-gear', 'm=health,flag', 1600, 1200],
+  ['models-squad', 'm=soldier&a=215,140&pose=rifle&team=c4583c&near=1.2', 1600, 900], ['models-inside', 'm=house_a,warehouse&a=0,180&p=6&near=1.5', 1600, 1300],
+]
+mkdirSync('shots', { recursive: true })
+const server = await createServer({ server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' })
+await server.listen()
+const browser = await chromium.launch({ channel: 'chromium', args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] })
+let errors = 0
+try {
+  const draw = async ([file, search, width, height]) => {
+    const page = await browser.newPage({ viewport: { width, height } })
+    const failed = new Promise((_, no) => page.on('pageerror', no))
+    try {
+      await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/assets/preview.html?${search}`)
+      await Promise.race([failed, page.waitForFunction(() => window.__ready > 0, null, { timeout: 20000 })])
+      await page.screenshot({ path: `shots/${file}.png` })
+      console.log(`shots/${file}.png`)
+    } catch (e) { errors++; console.log(file, e.message) }
+    await page.close()
+  }
+  const work = async () => { for (let j = jobs.shift(); j; j = jobs.shift()) await draw(j) }
+  await Promise.all([work(), work(), work()])
+} finally { await browser.close(); await server.close() }
+process.exit(errors ? 1 : 0)
