@@ -10,9 +10,14 @@
     "build": "vite build",
     "check": "node tools/check.mjs",
     "models": "tsx assets/build.ts",
-    "shot": "node tools/shot.mjs"
+    "shot": "node tools/shot.mjs",
+    "app:android": "node tools/apps.mjs android",
+    "app:linux": "npm run build && electron-builder --linux AppImage",
+    "app:mac": "npm run build && electron-builder --mac zip --arm64"
   },
   "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/core": "^9.2.1",
     "three": "^0.188.0"
   },
   "devDependencies": {
@@ -24,6 +29,29 @@
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2",
-    "wrangler": "^4.177.0"
-  }
+    "wrangler": "^4.177.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "@capacitor/cli": "^9.2.1"
+  },
+  "main": "electron/main.cjs",
+  "build": {
+    "appId": "com.islandshooter.game",
+    "productName": "Island Shooter",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**",
+      "electron/**"
+    ],
+    "linux": {
+      "target": "AppImage"
+    },
+    "mac": {
+      "target": "zip",
+      "category": "public.app-category.games"
+    }
+  },
+  "version": "1.0.0"
 }

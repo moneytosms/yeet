@@ -1,0 +1,12 @@
+appId: com.islandshooter.game
+productName: Island Shooter
+directories:
+  output: release
+files:
+  - dist/**
+  - electron/**
+linux:
+  target: AppImage
+mac:
+  target: zip
+  category: public.app-category.games
