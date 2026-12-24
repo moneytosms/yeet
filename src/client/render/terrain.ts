@@ -94,7 +94,7 @@ function tileGeometry(map: MapDef, x0: number, z0: number, size: number, { cell,
       let len = 1
       while (b + len < n && (dx ? at(a, b + len) : at(b + len, a)) === y && lowAt(b + len) === low) len++
       if (y > floor && low < y) {
-        const cliff = Math.max(0, Math.min(1, ((y - low) / cell - 0.9) / 0.9)), s = 0.74
+        const cliff = Math.max(0, Math.min(1, ((y - low) / cell - 0.9) / 0.9)), s = 0.92 - cliff * 0.18
         const v = (x: number, yy: number, z: number) => out.v(x, yy, z, dx, 0, dz, yy === low ? s : 1, cliff)
         if (dx) {
           const x = x0 + (a + (dx > 0 ? 1 : 0)) * cell, za = z0 + b * cell, zb = za + len * cell
@@ -159,6 +159,8 @@ function groundMaterial(map: MapDef, mask: THREE.Texture, extent: number): THREE
     })
     s.vertexShader = 'varying vec3 vW; varying vec3 vN;\n' + s.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\n vW = position; vN = normal;')
+      // Low steps are lit almost like the slope they make up; only real cliffs get a hard side.
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n objectNormal = normalize(mix(vec3(0.0, 1.0, 0.0), objectNormal, 0.3 + 0.7 * color.g));')
     s.fragmentShader = `varying vec3 vW; varying vec3 vN;
       uniform sampler2D uMask; uniform float uWater; uniform vec3 groundA, groundB, groundC, shore, road, cliffA, cliffB;
       float hash(vec3 p){ return fract(sin(dot(p, vec3(12.99, 78.23, 37.72))) * 43758.55); }
@@ -192,7 +194,7 @@ function groundMaterial(map: MapDef, mask: THREE.Texture, extent: number): THREE
       if (vN.y < 0.5) {
         vec3 side = mix(rock, shore * 0.85, sand);
         // Low steps keep mostly the top colour, so gentle slopes do not read as stripes.
-        base = mix(mix(side, base * 0.86, clump > 0.55 ? 0.85 : 0.68), side, vColor.g);
+        base = mix(mix(side, base * 0.95, clump > 0.55 ? 0.94 : 0.84), side, vColor.g);
       } else base = mix(base, rock, vColor.g * 0.8 * (1.0 - sand));
       diffuseColor.rgb = base * vColor.r * (1.0 + (grain - 0.5) * 0.11 * detail + (clump - 0.5) * 0.09 * detail + (fine - 0.5) * 0.08);
       float heat = mask.g;

@@ -156,6 +156,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     frustum.setFromProjectionMatrix(eyes.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
     const f: Frame = { view, selfId, cam, time, dt, camera, frustum, focus, detail, pool, fx, near, calm: rig.reduceMotion, hidden }
     fx.calm = rig.reduceMotion
+    pool.shown.value = rig.shown
     pool.begin()
     actors.update(f)
     gadgets.update(f)

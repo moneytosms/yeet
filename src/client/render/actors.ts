@@ -209,7 +209,7 @@ export class Actors {
     if (!P.gun) return
     v.setFromMatrixPosition(m.hand)
     m.gun.compose(v, q.setFromEuler(e.set(P.gunPitch, gunYaw + P.gunYaw, gunRoll, 'YXZ')), one)
-    pool.add(weapon, a.level!, m.gun)
+    pool.add(weapon, a.level!, m.gun, { faded: draw?.faded })
     a.muzzle.copy(this.muzzles.get(weapon)!).applyMatrix4(m.gun)
   }
 
@@ -253,7 +253,7 @@ export class Actors {
     a.level = levelOf(a.level, f.camera.position.distanceTo(v.set(x, y + 1, z)) - 1, d)
     const casts = Math.hypot(x - focus.x, z - focus.z) < d.shadows
     if (!casts && p.vehicle === null && p.grounded) pool.blob(x, y, z, 0.65)
-    this.figure(p.cls, P, a, p.weapon, yaw, p.reloading ? 0.5 : 0, { colour: colourOf(p), shadow: casts ? casterOf(a.level) : 0, outline: enemy }, pool)
+    this.figure(p.cls, P, a, p.weapon, yaw, p.reloading ? 0.5 : 0, { colour: colourOf(p), shadow: casts ? casterOf(a.level) : 0, outline: enemy, faded: p.id === f.selfId && !enemy && f.pool.shown.value < 0.98 }, pool)
   }
 
   update(f: Frame) {
