@@ -1,7 +1,8 @@
 import { BUGGY, DT, PLAYER } from './constants.ts'
 import { damage, damageVehicle, friends, unseat } from './combat.ts'
-import { blocked, cleanInput, keepInside } from './movement.ts'
+import { blocked, cleanInput, keepInside, letGo } from './movement.ts'
 import type { World } from './sim.ts'
+import { boxesNear } from './space.ts'
 import type { GameEvent, Input, MapDef, Player, Vehicle } from './types.ts'
 
 const GRAVITY = 23
@@ -14,8 +15,10 @@ const RAM_GAP_TICKS = 15
 
 function groundAt(map: MapDef, x: number, y: number, z: number): number {
   let h = map.heightAt(x, z)
-  for (const b of map.boxes)
+  for (const n of boxesNear(map, x, z)) {
+    const b = map.boxes[n]
     if (b.max.y > h && b.max.y <= y + CLIMB && x > b.min.x && x < b.max.x && z > b.min.z && z < b.max.z) h = b.max.y
+  }
   return h
 }
 
@@ -28,7 +31,9 @@ function stance(v: Vehicle, map: MapDef) {
 
 function hitWalls(v: Vehicle, map: MapDef) {
   const { pos, vel } = v, r = BUGGY.radius
-  for (const b of map.boxes) {
+  let near = boxesNear(map, pos.x, pos.z)
+  for (let k = 0; k < near.length; k++) {
+    const n = near[k], b = map.boxes[n]
     if (b.max.y <= pos.y + CLIMB || b.min.y >= pos.y + BUGGY.height) continue
     let nx = pos.x - Math.min(b.max.x, Math.max(b.min.x, pos.x)), nz = pos.z - Math.min(b.max.z, Math.max(b.min.z, pos.z))
     let d = Math.hypot(nx, nz)
@@ -40,6 +45,10 @@ function hitWalls(v: Vehicle, map: MapDef) {
       d = -depth; nx = sx; nz = sz
     }
     pos.x += nx * (r - d); pos.z += nz * (r - d)
+    // Being pushed can bring other boxes near: carry on with the ones after this.
+    near = boxesNear(map, pos.x, pos.z)
+    const next = near.findIndex(m => m > n)
+    k = (next < 0 ? near.length : next) - 1
     const into = vel.x * nx + vel.z * nz
     if (into < 0) { vel.x -= nx * into * 1.2; vel.z -= nz * into * 1.2 }
   }
@@ -120,6 +129,7 @@ export function useBuggy(w: World, p: Player) {
   best.seats[p.seat] = p.id
   p.vehicle = best.id
   p.reloading = false
+  letGo(p)
   placeRiders(w, best)
 }
 

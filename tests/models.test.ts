@@ -1,6 +1,9 @@
 import { readFileSync, statSync } from 'node:fs'
 import { expect, test } from 'vitest'
 import { PROPS } from '../src/shared/props.ts'
+import { CANYON_PROPS } from '../src/shared/props/canyon.ts'
+import { CITY_PROPS } from '../src/shared/props/city.ts'
+import { VOLCANO_PROPS } from '../src/shared/props/volcano.ts'
 import type { PropId } from '../src/shared/types.ts'
 
 interface Gltf {
@@ -38,37 +41,44 @@ function read(name: string) {
 }
 
 const PROP_IDS = Object.keys(PROPS) as PropId[]
+const CLASSES = ['trooper', 'scout', 'sniper', 'heavy', 'engineer', 'medic'].map((n) => `soldier_${n}`)
 const GUNS = ['rifle', 'shotgun', 'sniper', 'rocket', 'rocket_shell']
-const ALL = [...PROP_IDS, 'soldier', ...GUNS, 'buggy', 'health', 'flag']
+const MAPS: Record<string, string[]> = { volcano: Object.keys(VOLCANO_PROPS), canyon: Object.keys(CANYON_PROPS), city: Object.keys(CITY_PROPS) }
+const MAP_PROPS = Object.values(MAPS).flat()
+const OLD = [...PROP_IDS.filter((n) => !MAP_PROPS.includes(n)), 'soldier', 'rifle', 'shotgun', 'sniper', 'rocket', 'rocket_shell', 'buggy', 'health', 'flag']
+const NEW = [...CLASSES]
+const ALL = [...new Set([...OLD, ...NEW, ...MAP_PROPS])]
 const FAR = ALL.filter((n) => n !== 'health' && n !== 'flag')
 // Big set pieces get more than the 2,000 of small props.
 const BUDGET: Record<string, number> = {
-  soldier: 3500, buggy: 7000, house_a: 12000, house_b: 12000, tower: 8000, warehouse: 11500, dock: 5500, bridge: 3000, boat: 4000,
+  ...Object.fromEntries(CLASSES.map((n) => [n, 6000])), soldier: 3500, buggy: 7000, house_a: 12000, house_b: 12000, tower: 8000, warehouse: 11500, dock: 5500, bridge: 3000, boat: 4000,
   pine: 1300, palm: 1300, rock_a: 1200, crate: 1200, fence: 1200, wall: 1350, container: 1700, bush: 700, rock_b: 700,
 }
 /** Soft overhang allowed past the footprint: awnings, eaves, steps and pots. */
 const OVERHANG: Partial<Record<PropId, number>> = { house_a: 1.05, house_b: 0.9, tower: 0.55, warehouse: 0.38 }
 
 test.each(ALL)('%s stays in its triangle budget', (name) => {
-  expect(read(name).triangles).toBeLessThanOrEqual(BUDGET[name] ?? 2000)
+  expect(read(name).triangles).toBeLessThanOrEqual(BUDGET[name] ?? (MAP_PROPS.includes(name) ? 12000 : 2000))
 })
 
-test('all models together stay under 6 MB', () => {
-  const files = [...ALL, ...FAR.flatMap((n) => [`${n}.lod1`, `${n}.lod2`])]
-  expect(files.reduce((a, n) => a + statSync(path(n)).size, 0)).toBeLessThan(6 * 1024 * 1024)
-})
+/** Bytes of some models with their distant versions. */
+const bytes = (names: string[]) => names.flatMap((n) => (FAR.includes(n) ? [n, `${n}.lod1`, `${n}.lod2`] : [n])).reduce((a, n) => a + statSync(path(n)).size, 0)
+test('the island models stay under 6 MB', () => expect(bytes(OLD)).toBeLessThan(6 * 1024 * 1024))
+// A player downloads one map's own models at a time.
+test.each(Object.keys(MAPS))('the %s models stay under 4 MB', (map) => expect(bytes(MAPS[map]!)).toBeLessThan(4 * 1024 * 1024))
+test('classes, new guns and gadgets stay under 3 MB', () => expect(bytes(NEW)).toBeLessThan(3 * 1024 * 1024))
 
 // Small models need a few more than 4% to keep their shape, hence the floor of 60.
 test.each(FAR.flatMap((n) => [[n, 'lod1', 0.23], [n, 'lod2', 0.055]] as const))('%s.%s is lighter and swaps in place', (name, level, share) => {
   const full = read(name), far = read(`${name}.${level}`)
   expect(far.triangles).toBeGreaterThan(0)
-  expect(far.triangles).toBeLessThanOrEqual(Math.max(60, full.triangles * share))
+  expect(far.triangles).toBeLessThanOrEqual(CLASSES.includes(name) ? (level === 'lod1' ? 1200 : 250) : Math.max(60, full.triangles * share))
   expect([...far.parent].sort()).toEqual([...full.parent].sort())
   expect(far.pivots).toEqual(full.pivots)
   expect(far.materials.includes('team')).toBe(full.materials.includes('team'))
   for (let k = 0; k < 3; k++) {
     // Thin trims such as aerials, ladders and rigging may go.
-    const slack = Math.max(0.2, (full.max[k]! - full.min[k]!) * 0.08) + (name === 'buggy' ? 0.5 : 0)
+    const slack = Math.max(0.2, (full.max[k]! - full.min[k]!) * 0.08) + (name === 'buggy' ? 0.5 : CLASSES.includes(name) ? 0.12 : 0)
     expect(Math.abs(far.min[k]! - full.min[k]!), `min ${k}`).toBeLessThan(slack)
     expect(Math.abs(far.max[k]! - full.max[k]!), `max ${k}`).toBeLessThan(slack)
   }
@@ -98,6 +108,18 @@ test('soldier has jointed parts, a hand and team cloth', () => {
   expect(materials).toContain('team')
   expect(max[1]! - min[1]!).toBeGreaterThan(1.7)
   expect(max[1]! - min[1]!).toBeLessThan(1.95)
+})
+
+test.each(CLASSES)('%s moves on the joints of the soldier and wears team cloth', (name) => {
+  const { min, max, parent, pivots, materials } = read(name), base = read('soldier')
+  for (const n of ['body', 'head', 'arm_l', 'arm_r', 'hand', 'leg_l', 'leg_r']) {
+    expect(parent.get(n), n).toBe(base.parent.get(n) === 'soldier' ? name : base.parent.get(n))
+    pivots[n]!.forEach((c, k) => expect(c, n).toBeCloseTo(base.pivots[n]![k]!, 2))
+  }
+  expect(materials).toContain('team')
+  expect(Math.abs(min[1]!)).toBeLessThan(0.05)
+  expect(max[1]!).toBeLessThan(2.45)
+  expect(Math.max(max[0]!, -min[0]!)).toBeLessThan(0.85)
 })
 
 test.each(GUNS)('%s has a muzzle and points to -Z', (name) => {

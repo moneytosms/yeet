@@ -1,11 +1,14 @@
 import { MODES, TICK_RATE } from '../constants.ts'
+import { floorBelow } from '../gadgets.ts'
 import type { World } from '../sim.ts'
-import type { Objective, Player, Team } from '../types.ts'
+import type { Objective, Player, Team, Vec3 } from '../types.ts'
 import type { ModeRules } from './index.ts'
 
 const RETURN_TICKS = 15 * TICK_RATE
 /** Horizontal reach for touching a flag. */
 const REACH = 1.6
+/** And up or down: enough to catch a flag with a jump, not from the floor above. */
+const REACH_UP = 2.5
 
 export interface CtfState {
   /** Tick each dropped flag goes home, by flag index. */
@@ -15,7 +18,7 @@ export interface CtfState {
 type Flag = NonNullable<Objective['flags']>[number]
 
 const flags = (w: World): Flag[] => w.objective.flags!
-const near = (p: Player, at: { x: number; z: number }) => Math.hypot(p.pos.x - at.x, p.pos.z - at.z) <= REACH
+const near = (p: Player, at: Vec3) => Math.hypot(p.pos.x - at.x, p.pos.z - at.z) <= REACH && Math.abs(p.pos.y - at.y) <= REACH_UP
 /** Index of the flag this player carries, or -1. Index 0 is team 1's flag, 1 is team 2's. */
 const carried = (w: World, p: Player) => flags(w).findIndex(f => f.carrier === p.id)
 
@@ -43,8 +46,9 @@ export const ctf: ModeRules = {
       }
       const carrier = w.players.find(p => p.id === f.carrier)
       if (carrier?.alive) { f.pos = { ...carrier.pos }; continue }
-      // Dropped where the carrier died or left.
-      if (carrier) f.pos = { ...carrier.pos }
+      // Dropped where the carrier died or left, down to the floor if that was in the air.
+      const at = carrier?.pos ?? f.pos
+      f.pos = { ...at, y: Math.min(at.y, floorBelow(w.map, { ...at, y: at.y + 0.1 }).y) }
       f.carrier = null; f.home = false; s.back[i] = w.tick + RETURN_TICKS
       ev.push({ t: 'objective', text: `Team ${team} flag dropped`, team })
     }

@@ -22,7 +22,7 @@ let drawn = 0
 for (const [i, [name, angle]] of cells.entries()) {
   const scene = new THREE.Scene(); scene.background = new THREE.Color('#d9cfbc')
   const obj = await load(name)
-  if (name === 'soldier' && q.get('pose')) {
+  if (name.startsWith('soldier') && q.get('pose')) {
     const get = (n) => obj.getObjectByName(n), gun = await load(q.get('pose'))
     get('arm_r').rotation.x = 1.45; get('arm_l').rotation.set(1.4, -0.7, 0, 'YXZ')
     get('leg_l').rotation.x = 0.5; get('leg_r').rotation.x = -0.45; get('head').rotation.y = 0.15
