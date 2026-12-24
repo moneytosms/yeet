@@ -1,0 +1,408 @@
+// Gets a bot from where it is to where it wants to be: plans, follows the path, takes rides, and gets unstuck.
+import { HOOK, PLAYER, TICK_RATE, ZIP } from '../constants.ts'
+import { movePlayer, type Mover } from '../movement.ts'
+import { rayWorld } from '../space.ts'
+import type { World } from '../sim.ts'
+import { Button, type MapDef, type Player, type Vec3 } from '../types.ts'
+import { navFor, type Nav, type Special } from './nav.ts'
+import { overview, stretch, type Step, type Taste } from './route.ts'
+
+/** What the legs want this tick. */
+export interface Move {
+  /** Direction over the ground, length 0 to 1. */
+  dx: number; dz: number
+  sprint: boolean
+  jump: boolean
+  buttons: number
+  /** The view is needed for this, such as to aim the hook. */
+  gaze: { yaw: number; pitch: number } | null
+}
+export const still = (): Move => ({ dx: 0, dz: 0, sprint: false, jump: false, buttons: 0, gaze: null })
+
+export const wrap = (a: number) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2))
+export const flat = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(b.x - a.x, b.z - a.z)
+export const yawTo = (x: number, z: number) => Math.atan2(-x, -z)
+export const lookAt = (p: Player, at: Vec3) => {
+  const x = at.x - p.pos.x, y = at.y - p.pos.y - PLAYER.eye, z = at.z - p.pos.z
+  return { yaw: yawTo(x, z), pitch: Math.atan2(y, Math.hypot(x, z)) }
+}
+
+/** One bot plans per tick in each world, so that costs never pile up. */
+const turns = new WeakMap<World, number>()
+function myTurn(w: World): boolean {
+  if (turns.get(w) === w.tick) return false
+  turns.set(w, w.tick)
+  return true
+}
+
+/** Rides a special once with the real movement, slow feet and a slow neck, before anyone trusts it. */
+export function works(nav: Nav, map: MapDef, k: number): boolean {
+  const special = nav.specials[k]
+  if (special.works !== undefined || special.way === 'hop' || special.way === 'zip') return special.works ?? true
+  const w = { map, tick: 0 } as World, start = nav.point(special.from), end = nav.point(special.to)
+  const body: Mover = { pos: start, vel: { x: 0, y: 0, z: 0 }, yaw: yawTo(end.x - start.x, end.z - start.z), pitch: 0, grounded: true, sliding: false, cls: 'heavy', hook: null, zip: null, hookWait: 0 }
+  const legs = new Legs(w, { ways: {} as Taste['ways'], hook: 1, danger: new Map(), salt: 0, drive: false, zone: null }, () => 0.5), p = body as Player
+  legs.ride = { special, index: k, stage: 0, since: 0, begun: 0 }
+  while (legs.ride && w.tick < 7 * TICK_RATE) {
+    w.tick++
+    const m = still()
+    legs.riding(w, p, m)
+    if (m.gaze) { p.yaw += wrap(m.gaze.yaw - p.yaw) * 0.3; p.pitch += (m.gaze.pitch - p.pitch) * 0.3 } else if (m.dx || m.dz) p.yaw = yawTo(m.dx, m.dz)
+    const sin = Math.sin(p.yaw), cos = Math.cos(p.yaw)
+    movePlayer(p, { seq: 0, viewTick: 0, yaw: p.yaw, pitch: p.pitch, moveX: m.dx * cos - m.dz * sin, moveZ: -m.dx * sin - m.dz * cos,
+      buttons: m.buttons | (m.jump ? Button.Jump : 0) | (m.sprint ? Button.Sprint : 0) }, map)
+    if (nav.bad(p.pos.x, p.pos.z, p.pos.y, 0)) break
+  }
+  special.works = !legs.ride && flat(p.pos, end) < 6 && Math.abs(p.pos.y - end.y) < 1.8
+  if (!special.works) nav.spoil(k)
+  return special.works
+}
+
+interface Ride { special: Special; index: number; stage: number; since: number; begun: number; fired?: boolean }
+
+export class Legs {
+  readonly nav: Nav
+  /** Specials that failed, and nodes it got stuck at. */
+  private avoid = new Set<number>()
+  private route: number[] = []
+  path: Step[] = []
+  private goal: Vec3 | null = null
+  private end = -1
+  private replanAt = 0
+  private driving = false
+  ride: Ride | null = null
+  /** A hook thrown for speed or show, not as part of a path. */
+  private swing: { at: Vec3; until: number; bit: boolean } | null = null
+  private anchor: Vec3 = { x: 0, y: 0, z: 0 }
+  private anchorTick = 0
+  /** The spot before this one: it got here from there, so it can go back. */
+  private last: Vec3 = { x: 0, y: 0, z: 0 }
+  /** Times in a row it noticed that it was not getting anywhere. */
+  stuck = 0
+  private shoveUntil = 0
+  private shoveYaw = 0
+  private hopping = false
+  private tapped = -9
+  private slipping = 0
+  private wedged = 0
+  private slideUntil = 0
+  private slideWay = 0
+  /** Tick it trusts the hook again after a miss. */
+  private noHook = 0
+
+  constructor(w: World, readonly taste: Taste, private readonly random: () => number) { this.nav = navFor(w.map) }
+
+  reset(w: World, p: Player) {
+    this.forget()
+    this.taste.salt = Math.floor(this.random() * 1e9)
+    this.still(w, p)
+    this.shoveUntil = 0
+  }
+  /** Drops the plan. */
+  forget() { this.path = []; this.route = []; this.goal = null; this.end = -1; this.ride = null; this.swing = null; this.replanAt = 0 }
+  /** Standing here is fine. */
+  still(w: World, p: Player) { this.anchor = { ...p.pos }; this.anchorTick = w.tick; this.stuck = 0 }
+  get busy() { return this.ride !== null || this.swing !== null }
+
+  /** A press the simulation can tell from the last one. */
+  tap(w: World) {
+    if (w.tick - this.tapped < 4) return false
+    this.tapped = w.tick
+    return true
+  }
+
+  /** True when a buggy can get close to a place. */
+  drivable(w: World, p: Player, to: Vec3): boolean {
+    if (!myTurn(w)) return false
+    const { nav } = this, way = overview(nav, nav.nearest(p.pos.x, p.pos.z, p.pos.y), nav.nearest(to.x, to.z, to.y), { ...this.taste, drive: true })
+    return way.length > 3 && flat(nav.mid[way[way.length - 1]], to) < 25
+  }
+
+  private plan(w: World, p: Player, to: Vec3, drive: boolean) {
+    const { nav } = this
+    if (!this.goal || Math.hypot(this.goal.x - to.x, this.goal.y - to.y, this.goal.z - to.z) > 1.5) {
+      this.goal = { ...to }
+      this.end = nav.nearest(to.x, to.z, to.y)
+    }
+    const { path } = this, last = path.length ? path[path.length - 1].node : -1
+    const next = path.length ? path[0] : null
+    const lost = next !== null && next.via < 0 && Math.hypot(nav.x(next.node) - p.pos.x, (nav.floor[next.node] - p.pos.y) * 1.5, nav.z(next.node) - p.pos.z) > (drive ? 14 : 6)
+    // A goal that moved a little does not spoil a long path at once.
+    const moved = this.route.length > 0 && nav.region[this.end] !== this.route[this.route.length - 1]
+    const fresh = !path.length || lost || drive !== this.driving || w.tick >= this.replanAt || (moved && w.tick >= this.replanAt - 7 * TICK_RATE)
+    if (fresh) {
+      const here = nav.here(p.pos), from = here >= 0 ? here : nav.nearest(p.pos.x, p.pos.z, p.pos.y)
+      if (from === this.end && !drive) { this.path = flat(p.pos, nav.point(from)) > 0.4 && flat(p.pos, to) > 1 ? [{ node: from, via: -1 }] : []; return }
+      if ((!p.grounded && p.vehicle === null && path.length) || !myTurn(w)) return
+      this.taste.drive = this.driving = drive
+      this.taste.hook = w.tick < this.noHook || p.hookWait > 2 ? 30 : 1
+      this.route = overview(nav, from, this.end, this.taste)
+      this.path = stretch(nav, from, this.end, this.route, this.taste, this.avoid)
+      this.replanAt = w.tick + 8 * TICK_RATE
+    } else if (path.length < (drive ? 14 : 7) && last !== this.end && nav.region[last] !== this.route[this.route.length - 1] && myTurn(w)) {
+      this.taste.drive = drive
+      path.push(...stretch(nav, last, this.end, this.route, this.taste, this.avoid))
+    } else if (path.length < 7 && last !== this.end && nav.region[last] === nav.region[this.end] && myTurn(w)) {
+      path.push(...stretch(nav, last, this.end, this.route, this.taste, this.avoid))
+    }
+  }
+
+  /** Tries out the next ride of the path ahead of time, one a tick. */
+  private vet(w: World) {
+    const { nav } = this, next = this.path.find(s => s.via >= 0 && nav.specials[s.via].works === undefined && nav.specials[s.via].way !== 'hop' && nav.specials[s.via].way !== 'zip')
+    if (next && myTurn(w) && !works(nav, w.map, next.via)) {
+      // Keep walking that way while thinking again.
+      this.path.splice(this.path.indexOf(next))
+      this.replanAt = w.tick
+    }
+  }
+
+  private plain(s: Step) { return s.via < 0 || this.nav.specials[s.via].way === 'hop' }
+
+  /** The next point to drive towards. */
+  steer(w: World, p: Player, to: Vec3): Vec3 {
+    this.plan(w, p, to, true)
+    const { path, nav } = this
+    let from = 0
+    for (let k = 0; k < Math.min(10, path.length); k++) if (flat(p.pos, nav.point(path[k].node)) < 3) from = k + 1
+    path.splice(0, from)
+    return path.length ? nav.point(path[Math.min(3, path.length - 1)].node) : to
+  }
+
+  /** Walks towards a place, however far. */
+  go(w: World, p: Player, to: Vec3, move: Move) {
+    if (this.swing) return this.swinging(w, p, move)
+    if (this.ride) return this.riding(w, p, move)
+    this.plan(w, p, to, false)
+    this.vet(w)
+    const { nav, path } = this
+    // Hanging over an air vent on the way elsewhere: step off it.
+    const vent = p.grounded ? undefined : w.map.vents.find(v => flat(p.pos, v.pos) < v.radius + 0.6 && p.pos.y > v.top - 1.5 && p.pos.y < v.top + 2)
+    if (vent) {
+      const from = nav.nearest(vent.pos.x, vent.pos.z, vent.pos.y)
+      let out = to
+      for (let s = nav.ways(from); s >= 0; s = nav.specials[s].next) if (nav.specials[s].way === 'vent') { out = nav.point(nav.specials[s].to); break }
+      const x = flat(out, vent.pos) > 1 ? out.x - vent.pos.x : 1, z = flat(out, vent.pos) > 1 ? out.z - vent.pos.z : 0
+      this.head(p, { x: p.pos.x + x, z: p.pos.z + z }, move)
+      return
+    }
+    let from = 0
+    for (let k = 0; k < Math.min(8, path.length) && this.plain(path[k]); k++) {
+      const c = path[k].node
+      // Beside a ledge is not on it.
+      if (!p.grounded && path[k].via === -2 && flat(p.pos, nav.point(c)) > 0.4) break
+      if (Math.abs(nav.floor[c] - p.pos.y) < 0.9 && Math.hypot(nav.x(c) - p.pos.x, nav.z(c) - p.pos.z) < 1) from = k + 1
+    }
+    // Not round the corner yet: the next one is behind an edge, or under a low eave.
+    if (from && from < path.length && path[from].via === -1 && p.grounded) {
+      const c = path[from - 1].node
+      if (Math.hypot(nav.x(c) - p.pos.x, nav.z(c) - p.pos.z) > 0.45 && !nav.straight(p.pos, path[from].node)) from--
+    }
+    if (from) path.splice(0, from)
+    let next: Vec3 = to
+    if (path.length) {
+      const first = path[0]
+      if (!this.plain(first)) {
+        const special = nav.specials[first.via], start = nav.point(special.from), off = flat(p.pos, start)
+        if (off < 0.8 && Math.abs(start.y - p.pos.y) < 1 && p.grounded) {
+          // The hook is still winding in: find another way.
+          if (special.way === 'hook' && p.hookWait > 0.7) { this.avoid.add(-first.via - 1); this.path = []; return }
+          this.ride = { special, index: first.via, stage: 0, since: w.tick, begun: w.tick }
+          return this.riding(w, p, move)
+        }
+        if (off > 5 || Math.abs(start.y - p.pos.y) > 3) this.replanAt = Math.min(this.replanAt, w.tick)
+        next = start
+      } else {
+        next = nav.point(first.node)
+        // Cut across open ground.
+        if (p.grounded && first.via === -1) for (let k = Math.min(7, path.length - 1); k > 0; k--) {
+          let open = true
+          for (let j = 1; open && j <= k; j++) open = path[j].via === -1
+          if (open && nav.straight(p.pos, path[k].node)) { next = nav.point(path[k].node); break }
+        }
+        if (first.via !== -1 && flat(p.pos, next) < 1.7) move.jump = true
+      }
+    } else if (nav.nodeAt(to.x, to.z, to.y) < 0 || (flat(p.pos, to) > 1.5 && !nav.safe(p.pos.x, p.pos.z, p.pos.y))) {
+      next = nav.point(nav.nearest(p.pos.x, p.pos.z, p.pos.y))
+    }
+    this.head(p, next, move)
+    if (!p.grounded) this.catchFall(p, move)
+    // In the sea: keep hopping towards shore.
+    if (w.map.waterY - p.pos.y > 0.5) move.jump = true
+  }
+  private head(p: Player, to: { x: number; z: number }, move: Move) {
+    const x = to.x - p.pos.x, z = to.z - p.pos.z, len = Math.hypot(x, z)
+    if (len > 0.25) { move.dx = x / len; move.dz = z / len } else move.dx = move.dz = 0
+  }
+
+  /** In the air with something deadly below: steer for firm ground. */
+  catchFall(p: Player, move: Move) {
+    const { nav } = this, t = 0.35, x = p.pos.x + p.vel.x * t, z = p.pos.z + p.vel.z * t
+    if (nav.below(x, z, p.pos.y) !== null) return
+    this.head(p, nav.point(nav.nearest(p.pos.x + p.vel.x * 0.15, p.pos.z + p.vel.z * 0.15, p.pos.y)), move)
+  }
+
+  /** The step onto this special is done, or was given up. */
+  private finish(ok: boolean) {
+    const r = this.ride!
+    this.ride = null
+    if (this.path.length && this.path[0].via === r.index) this.path.shift()
+    if (ok) return
+    this.avoid.add(-r.index - 1)
+    if (this.avoid.size > 60) this.avoid.clear()
+    this.path = []
+  }
+
+  riding(w: World, p: Player, move: Move) {
+    this.slip(w, p, move)
+    if (!this.ride) return
+    const r = this.ride!, { special: s } = r, { nav } = this, to = nav.point(s.to), start = nav.point(s.from)
+    const spent = (w.tick - r.since) / TICK_RATE, d = flat(p.pos, to)
+    const stage = (n: number) => { r.stage = n; r.since = w.tick }
+    if ((w.tick - r.begun) / TICK_RATE > 14) return this.finish(false)
+    this.head(p, to, move)
+    if (s.way === 'leap') {
+      move.sprint = true
+      if (r.stage === 0) {
+        const ahead = nav.nodeAt(p.pos.x + move.dx * 0.45, p.pos.z + move.dz * 0.45, p.pos.y)
+        if (ahead < 0 || nav.floor[ahead] < p.pos.y - 0.7 || flat(p.pos, start) > 0.9) { move.jump = true; if (!p.grounded) stage(1) }
+        if (spent > 1.2) this.finish(false)
+      } else if (p.grounded) this.finish(Math.abs(p.pos.y - to.y) < 1.2)
+      else if (spent > 2.5) this.finish(false)
+    } else if (s.way === 'drop') {
+      if (p.grounded && (p.pos.y < Math.min(start.y - 1, to.y + 1.6) || (d < 0.8 && Math.abs(p.pos.y - to.y) < 1))) this.finish(true)
+      else if (spent > (p.grounded && Math.hypot(p.vel.x, p.vel.z) < 3 ? 1.2 : 6)) this.finish(false)
+      else if (!p.grounded && d < 0.6) move.dx = move.dz = 0
+      // A crack or a kerb in the way.
+      else if (p.grounded && spent > 0.3 && Math.hypot(p.vel.x, p.vel.z) < 2) move.jump = true
+    } else if (s.way === 'pad') {
+      if (r.stage === 0) {
+        this.head(p, s.at, move)
+        if (!p.grounded && p.vel.y > 6) stage(1)
+        else if (spent > 3) this.finish(false)
+      } else if (p.grounded && spent > 0.3) this.finish(true)
+      else if (d < 1) move.dx = move.dz = 0
+    } else if (s.way === 'vent') {
+      if (p.pos.y < to.y + 0.3) this.head(p, s.at, move)
+      if (r.stage === 0 && !p.grounded && p.pos.y > start.y + 1.5) stage(1)
+      if (r.stage === 0 ? spent > 3 : spent > 9) this.finish(false)
+      else if (r.stage === 1 && p.grounded) this.finish(p.pos.y > to.y - 1.5)
+    } else if (s.way === 'zip') {
+      if (r.stage === 0) {
+        this.head(p, s.at, move)
+        if (p.zip !== null) stage(1)
+        else if (spent > 3) this.finish(false)
+        else if (flat(p.pos, s.at) < ZIP.reach - 0.3 && this.tap(w)) move.buttons |= Button.Use
+      } else if (p.zip === null && p.grounded) this.finish(true)
+      // The cable scrapes along something: hop off.
+      else if (p.zip !== null && spent > 0.7 && Math.hypot(p.vel.x, p.vel.y, p.vel.z) < 2) { move.jump = true; this.finish(false) }
+    } else this.hooking(w, p, move, r, to)
+  }
+
+  private hooking(w: World, p: Player, move: Move, r: Ride, to: Vec3) {
+    const spent = (w.tick - r.since) / TICK_RATE
+    move.gaze = r.stage < 2 ? lookAt(p, r.special.at) : null
+    if (r.stage === 0) {
+      move.dx = move.dz = 0
+      if (p.hook) { r.stage = 1; r.since = w.tick }
+      else if (spent > 2.2 || (r.fired && p.hookWait > 0)) { this.noHook = w.tick + 5 * TICK_RATE; return this.finish(false) }
+      else if (p.hookWait <= 0 && spent > 0.15 && this.aimed(p, move.gaze!, r.special.at) && this.tap(w)) { move.buttons |= Button.Grapple; r.fired = true }
+    }
+    // Held to the end, the pull lands us over the edge.
+    if (r.stage === 1 && p.hook) {
+      // Dangling under the ledge: that is as far as it goes.
+      if (spent > 0.6 && Math.hypot(p.vel.x, p.vel.y, p.vel.z) < 1.5) return this.finish(false)
+      move.buttons |= Button.Grapple
+    }
+    else if (r.stage === 1) { r.stage = 2; r.since = w.tick }
+    if (r.stage === 2 && p.grounded) this.finish(p.pos.y > to.y - 1.5)
+    else if (r.stage === 2 && spent > 3) this.finish(false)
+  }
+  private aimed(p: Player, gaze: { yaw: number; pitch: number }, at: Vec3) {
+    const slack = 0.22 / Math.max(5, Math.hypot(at.x - p.pos.x, at.y - p.pos.y, at.z - p.pos.z))
+    return Math.abs(wrap(p.yaw - gaze.yaw)) < slack * 2 && Math.abs(p.pitch - gaze.pitch) < slack
+  }
+
+  /** Throws the hook at a point and swings off it. */
+  stunt(w: World, at: Vec3) { this.swing = { at, until: w.tick + 2.6 * TICK_RATE, bit: false } }
+  private swinging(w: World, p: Player, move: Move) {
+    const s = this.swing!
+    move.gaze = lookAt(p, s.at)
+    move.sprint = true
+    this.head(p, s.at, move)
+    const near = Math.hypot(s.at.x - p.pos.x, s.at.y - p.pos.y - 1, s.at.z - p.pos.z)
+    if (p.hook) {
+      if (!s.bit) { s.bit = true; s.until = w.tick + 1.6 * TICK_RATE }
+      // Let go in full flight, not dangling at the end of the rope.
+      const speed = Math.hypot(p.vel.x, p.vel.y, p.vel.z)
+      if (near > 5 && (speed > 6 || s.until - w.tick > 1.2 * TICK_RATE)) move.buttons |= Button.Grapple
+    }
+    else if (s.bit) { this.swing = null; this.path = []; return }
+    else if (this.aimed(p, move.gaze, s.at) && p.hookWait <= 0 && this.tap(w)) move.buttons |= Button.Grapple
+    if (w.tick > s.until) { this.swing = null; this.path = [] }
+  }
+
+  /** On land too steep to stand on or climb: stop pushing uphill and slide down, or along when lava waits below. */
+  slip(w: World, p: Player, move: Move) {
+    const { nav } = this, { x, y, z } = p.pos, land = w.map.heightAt
+    if (w.tick >= this.slideUntil) {
+      const stalled = !p.grounded && !p.hook && p.zip === null && Math.abs(p.vel.y) < 2 && Math.hypot(p.vel.x, p.vel.z) < 2.5 && y - land(x, z) < 0.6
+      if (!stalled) { this.slipping = 0; return }
+      if (++this.slipping < 9) return
+      // Wedged between a cliff and a wall: the hook, or a shuffle along the wall.
+      if (this.wedged > 0 && (p.hookWait ?? 0) <= 0 && !this.swing) {
+        const o = { x, y: y + PLAYER.eye, z }
+        let far = 3, at: Vec3 | null = null
+        for (let n = 0; n < 24; n++) {
+          const a = n * 0.785, up = [1.3, 0.8, 0.35][n >> 3], d = { x: Math.cos(a) * Math.cos(up), y: Math.sin(up), z: Math.sin(a) * Math.cos(up) }, t = rayWorld(w.map, o, d, HOOK.range)
+          if (t < HOOK.range - 1 && t > far) { far = t; at = { x: o.x + d.x * t, y: o.y + d.y * t, z: o.z + d.z * t } }
+        }
+        if (at) { this.ride = null; this.stunt(w, at); this.wedged = 0; this.slipping = 0; return }
+      }
+      this.wedged++
+      let gx = land(x + 0.3, z) - land(x - 0.3, z), gz = land(x, z + 0.3) - land(x, z - 0.3)
+      const len = Math.hypot(gx, gz)
+      if (len < 0.3) { this.slipping = 0; return }
+      gx /= -len; gz /= -len
+      const ends = (dx: number, dz: number) => [2, 4, 7].some(r => nav.fatal(x + dx * r, z + dz * r, y))
+      // The roomier side first.
+      const room = (dx: number, dz: number) => rayWorld(w.map, { x, y: y + 1, z }, { x: dx, y: 0, z: dz }, 12), sides = [[-gz, gx], [gz, -gx]]
+      if (room(gz, -gx) > room(-gz, gx)) sides.reverse()
+      const down = [[gx, gz], [gx - gz, gz + gx], [gx + gz, gz - gx], ...sides, [-gx, -gz]]
+      const way = (this.wedged > 0 ? [sides[this.wedged % 4 > 2 ? 1 : 0], ...down] : down).find(([dx, dz]) => !ends(dx * 0.8, dz * 0.8)) ?? [gx, gz]
+      this.slideWay = yawTo(way[0], way[1])
+      this.slideUntil = w.tick + (this.wedged > 0 ? 24 : 12)
+      this.slipping = 0
+      this.ride = null
+      this.path = []
+    }
+    move.dx = -Math.sin(this.slideWay); move.dz = -Math.cos(this.slideWay)
+    move.jump = false
+    move.gaze = null
+    if (p.grounded) this.slideUntil = this.wedged = 0
+  }
+
+  /** Standing about for no reason: hop, step aside and think again. Returns true when the goal itself looks hopeless. */
+  unstick(w: World, p: Player, move: Move): boolean {
+    let hopeless = false
+    if (Math.hypot(this.anchor.x - p.pos.x, this.anchor.y - p.pos.y, this.anchor.z - p.pos.z) > 1.2) { this.last = this.anchor; this.still(w, p) }
+    else if (w.tick - this.anchorTick > TICK_RATE) {
+      this.anchorTick = w.tick
+      this.stuck++
+      this.shoveUntil = w.tick + Math.round((0.4 + this.random() * 0.5) * TICK_RATE)
+      this.shoveYaw = this.random() * 6.3
+      for (let n = 0; n < 8; n++) {
+        this.shoveYaw += 0.785
+        if ([0.4, 1.6].every(r => this.nav.safe(p.pos.x + Math.cos(this.shoveYaw) * r, p.pos.z + Math.sin(this.shoveYaw) * r, p.pos.y))) break
+      }
+      this.hopping = this.stuck % 2 === 1 || flat(p.pos, this.last) > 6
+      if (!this.hopping) this.shoveYaw = Math.atan2(this.last.z - p.pos.z, this.last.x - p.pos.x)
+      if (this.path.length) this.avoid.add(this.path[0].node)
+      if (this.avoid.size > 60) this.avoid.clear()
+      this.path = []
+      hopeless = this.stuck > 1
+    }
+    if (w.tick < this.shoveUntil) { move.dx = Math.cos(this.shoveYaw); move.dz = Math.sin(this.shoveYaw); move.jump = this.hopping }
+    return hopeless
+  }
+}
