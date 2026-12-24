@@ -1,10 +1,12 @@
 import { expect, test, vi } from 'vitest'
-import { PLAYER } from '../src/shared/constants.ts'
-import { movePlayer, step, type MovingPlayer } from '../src/shared/sim.ts'
+import { addSelf, decodeSnap, encodeSnap } from '../src/shared/codec.ts'
+import { CLASSES, HOOK, PLAYER, TICK_RATE, ZIP } from '../src/shared/constants.ts'
+import { letGo, Moved, ZERO_MOVE } from '../src/shared/movement.ts'
+import { movePlayer, snapshot, step, type MovingPlayer } from '../src/shared/sim.ts'
 import { driveBuggy } from '../src/shared/vehicles.ts'
 import { boxesNear, canSee, NEAR, rayBox, rayWorld } from '../src/shared/space.ts'
 import { random } from '../src/shared/rng.ts'
-import { Button, type Box, type Input, type MapDef, type Vec3, type Vehicle } from '../src/shared/types.ts'
+import { Button, type Box, type ChaosKind, type Input, type MapDef, type Vec3, type Vehicle } from '../src/shared/types.ts'
 import { TEST_MAP, input, only, put, run, setup } from './helpers.ts'
 
 const speed = (p: { vel: { x: number; z: number } }) => Math.hypot(p.vel.x, p.vel.z)
@@ -228,4 +230,264 @@ test('walking and driving through the grid match the plain loop exactly', async 
       expect(v).toEqual(u)
     }
   }
+})
+
+const solid = (x: number, y: number, z: number, w: number, h: number, d: number): Box => ({ min: { x: x - w / 2, y, z: z - d / 2 }, max: { x: x + w / 2, y: y + h, z: z + d / 2 } })
+const field = (o: Partial<MapDef>): MapDef => ({ ...TEST_MAP, radius: 200, heightAt: () => 0, boxes: [], ...o })
+/** A lone player at a place. */
+function body(x: number, y: number, z: number, o: Partial<MovingPlayer> = {}): MovingPlayer {
+  const { p: [a] } = setup(1)
+  put(a, x, y, z)
+  return Object.assign(a, o)
+}
+const look = (p: { pos: Vec3 }, x: number, y: number, z: number) => {
+  const dx = x - p.pos.x, dy = y - p.pos.y - PLAYER.eye, dz = z - p.pos.z
+  return { yaw: Math.atan2(-dx, -dz), pitch: Math.atan2(dy, Math.hypot(dx, dz)) }
+}
+/** Moves until `until` or `max` ticks. Returns the ticks taken and everything reported. */
+function move(p: MovingPlayer, map: MapDef, i: Partial<Input>, max: number, until = () => false, chaos: ChaosKind | null = null) {
+  let did = 0, n = 0
+  while (n < max) { did |= movePlayer(p, input(i), map, chaos); n++; if (until()) break }
+  return { did, n }
+}
+
+test('the hook bites, and puts you on a roof 12 m up in under 1.5 s', () => {
+  const map = field({ boxes: [solid(0, 0, -20, 20, 12, 12)] })
+  for (const z of [-12, -8, -4, 0]) for (const aim of [11.8, 11, 10]) for (const x of [-3, 0, 4]) {
+    const a = body(x, 0, z), at = look(a, 0, aim, -14)
+    expect(movePlayer(a, input({ ...at, buttons: Button.Grapple }), map)).toBe(Moved.Hook)
+    expect(a.hook!.y).toBeCloseTo(aim)
+    expect(a.hookWait).toBe(0)
+    const { n } = move(a, map, { ...at, buttons: Button.Grapple }, 90, () => a.pos.y >= 12)
+    expect(n / TICK_RATE).toBeLessThan(1.5)
+    // Hands off: still lands on top.
+    move(a, map, {}, 40, () => a.grounded)
+    expect(a).toMatchObject({ grounded: true, hook: null, pos: { y: 12 } })
+    expect(a.pos.z).toBeLessThan(-13.6)
+  }
+})
+
+test('one swing crosses a 30 m gap, under a beam or straight at the far roof', () => {
+  const ends = [solid(0, 0, 10, 20, 10, 20), solid(0, 0, -40, 20, 10, 20)]
+  const beam = field({ boxes: [...ends, solid(0, 24, -15, 20, 1, 1)] })
+  const a = body(0, 10, 0.2), at = look(a, 0, 24.5, -14.5)
+  move(a, beam, { ...at, buttons: Button.Grapple }, 17)
+  expect(a.hook).not.toBe(null)
+  const fast = speed(a)
+  move(a, beam, at, 1)
+  expect(a.hook).toBe(null)
+  expect(speed(a)).toBeCloseTo(fast, 0)
+  move(a, beam, at, 90, () => a.grounded)
+  expect(a.pos).toMatchObject({ y: 10 })
+  expect(a.pos.z).toBeLessThan(-30)
+
+  const roof = field({ boxes: [ends[0], solid(0, 0, -40, 20, 14, 20)] }), b = body(0, 10, 0.2)
+  move(b, roof, { ...look(b, 0, 13, -30), buttons: Button.Grapple }, 90, () => b.grounded && !b.hook)
+  expect(b.pos).toMatchObject({ y: 14 })
+})
+
+test('letting go keeps the speed and starts the cooldown; a miss costs less; hanging has a limit', () => {
+  const map = field({ boxes: [solid(0, 0, -30, 20, 40, 1)] })
+  const a = body(0, 0, 0), at = look(a, 0, 20, -29.5), hold = { ...at, buttons: Button.Grapple }
+  move(a, map, hold, 15)
+  const before = { ...a.vel }
+  move(a, map, at, 1)
+  expect(a.vel.z).toBeCloseTo(before.z)
+  expect(a.vel.y).toBeCloseTo(before.y - PLAYER.gravity / TICK_RATE)
+  expect(a.hookWait).toBeCloseTo(HOOK.cooldown)
+  expect(move(a, map, hold, HOOK.cooldown * TICK_RATE - 5).did & Moved.Hook).toBe(0)
+
+  // Jumping off adds a hop and counts as a jump.
+  const b = body(0, 0, 0)
+  move(b, map, hold, 20)
+  const up = b.vel.y
+  expect(movePlayer(b, input({ ...at, buttons: Button.Grapple | Button.Jump }), map)).toBe(Moved.Jump)
+  expect(b.hook).toBe(null)
+  expect(b.vel.y).toBeGreaterThan(up)
+
+  const c = body(0, 0, 0), sky = { yaw: 1, pitch: 1, buttons: Button.Grapple }
+  expect(move(c, map, sky, 1).did).toBe(0)
+  expect(c.hookWait).toBeCloseTo(HOOK.miss)
+  expect(move(c, map, { yaw: 1 }, HOOK.miss * TICK_RATE + 1).did).toBe(0)
+  expect(move(c, map, hold, 1).did).toBe(Moved.Hook)
+  // No edge in reach: hangs still, then drops.
+  move(c, map, hold, 60)
+  expect(c.hook).not.toBe(null)
+  expect(c.pos.y).toBeGreaterThan(17)
+  expect(Math.hypot(c.vel.x, c.vel.y, c.vel.z)).toBeLessThan(1)
+  move(c, map, hold, 20)
+  expect(c.hook).toBe(null)
+})
+
+test('the hook holds on terrain and climbs a cliff', () => {
+  const map = field({ heightAt: (_x, z) => Math.max(0, Math.min(14, (-z - 12) * 14)) })
+  const a = body(0, 0, 0), at = look(a, 0, 13, -13)
+  move(a, map, { ...at, buttons: Button.Grapple }, 60, () => a.pos.y >= 14)
+  move(a, map, {}, 30, () => a.grounded)
+  expect(a).toMatchObject({ grounded: true, pos: { y: 14 } })
+  // On foot the same cliff is a wall.
+  const b = body(0, 0, 0)
+  move(b, map, { moveZ: 1, buttons: Button.Sprint | Button.Jump }, 200)
+  expect(b.pos.z).toBeGreaterThan(-12.5)
+})
+
+test('nothing gets out of a room with 0.4 m walls, at any speed', () => {
+  const t = 0.4, boxes = [solid(0, -t, 0, 12, t, 12), solid(0, 6, 0, 12, t, 12), solid(-6, -t, 0, t, 7, 12), solid(6, -t, 0, t, 7, 12), solid(0, -t, -6, 12, 7, t), solid(0, -t, 6, 12, 7, t), solid(2, 0, 2, 2, 1.5, 2), solid(-3, 3, 0, 3, 0.4, 3)]
+  const dice = { rng: 5 }, r = (lo: number, hi: number) => lo + random(dice) * (hi - lo), kinds = [null, 'moon', 'speed'] as const
+  // Hanging above low ground, and with a hill pushing up through the floor.
+  for (const heightAt of [() => -50, (x: number, z: number) => 3 - Math.hypot(x, z) * 1.1]) {
+    const map = field({ boxes, heightAt, ziplines: [{ a: { x: -20, y: 4, z: 1 }, b: { x: 20, y: 5, z: 1 } }] })
+    for (let n = 0; n < 40; n++) {
+      const a = body(-4, 0.5, -4, { cls: 'scout', grounded: false })
+      let i = input()
+      for (let k = 0; k < 400; k++) {
+        if (k % 25 === 0) { const f = 10 ** r(0, 3.5); a.vel = { x: r(-f, f), y: r(-f, f), z: r(-f, f) } }
+        if (k % 6 === 0) i = input({ moveX: r(-1, 1), moveZ: r(-1, 1), yaw: r(0, 7), pitch: r(-1.5, 1.5), buttons: Math.floor(r(0, 1024)) | (n % 2 ? Button.Grapple : 0) })
+        if (k % 50 === 0 && a.move) a.move = { ...ZERO_MOVE }
+        movePlayer(a, i, map, kinds[n % 3])
+        const { x, y, z } = a.pos
+        if (!(Math.abs(x) <= 5.401 && Math.abs(z) <= 5.401 && y > -0.01 && y <= 4.201)) throw new Error(`out at ${x} ${y} ${z}, run ${n} tick ${k}`)
+      }
+    }
+  }
+})
+
+test('ziplines: grab with Use or a jump, ride the way you look, jump off fast', () => {
+  const map = field({ boxes: [solid(0, 0, 4, 6, 10, 8), solid(0, 0, -64, 6, 4, 8)], ziplines: [{ a: { x: 0, y: 12.3, z: 1 }, b: { x: 0, y: 6.3, z: -61 } }] })
+  const a = body(0.8, 10, 1)
+  // At the end there is only one way, whichever way you look.
+  expect(movePlayer(a, input({ yaw: Math.PI, buttons: Button.Use }), map)).toBe(Moved.Zip)
+  expect(a.zip).toBe(0)
+  move(a, map, {}, 40)
+  expect(-a.vel.z).toBeGreaterThan(ZIP.speed * 0.98)
+  expect(a.pos.x).toBeCloseTo(0, 1)
+  const ride = move(a, map, {}, 200, () => a.grounded)
+  expect(ride.n).toBeLessThan(150)
+  expect(a).toMatchObject({ zip: null, grounded: true, pos: { y: 4 } })
+
+  // Mid-cable, by jumping, looking back up.
+  const low = field({ ziplines: [{ a: { x: 0, y: 4, z: 40 }, b: { x: 0, y: 4, z: -40 } }] }), b = body(0, 0, 0)
+  const back = { yaw: Math.PI }
+  expect(move(b, low, { ...back, buttons: Button.Jump }, 5).did).toBe(Moved.Jump | Moved.Zip)
+  move(b, low, back, 30)
+  expect(b.vel.z).toBeCloseTo(ZIP.speed)
+  expect(b.pos.y).toBeCloseTo(4 - ZIP.hang, 1)
+  expect(movePlayer(b, input({ ...back, buttons: Button.Jump }), low)).toBe(Moved.Jump)
+  expect(b.zip).toBe(null)
+  expect(b.vel.z).toBeCloseTo(ZIP.speed)
+  expect(b.vel.y).toBeGreaterThan(5)
+  // Does not catch the same cable on the way.
+  expect(move(b, low, back, 40, () => b.grounded).did).toBe(0)
+
+  // Knocked off by a shove, and out of reach.
+  const c = body(0, 0, 0)
+  move(c, low, { buttons: Button.Use }, 10)
+  c.vel.x += 9
+  move(c, low, {}, 1)
+  expect(c.zip).toBe(null)
+  expect(c.vel.x).toBeGreaterThan(8)
+  expect(move(body(4, 0, 0), low, { buttons: Button.Use }, 1).did).toBe(0)
+  // The hook works from the cable too.
+  const d = body(0, 0, 0)
+  move(d, low, { buttons: Button.Use }, 10)
+  expect(move(d, low, { pitch: -0.4, buttons: Button.Grapple }, 1).did).toBe(Moved.Hook)
+  expect(d.zip).toBe(null)
+  letGo(d)
+  expect(d.hook).toBe(null)
+})
+
+test('pads throw you, once per step', () => {
+  const map = field({ pads: [{ pos: { x: 0, y: 0, z: -5 }, radius: 1.5, vel: { x: 3, y: 20, z: -10 } }] })
+  const a = body(0, 0, 0)
+  const { did } = move(a, map, { moveZ: 1 }, 60, () => !a.grounded)
+  expect(did).toBe(Moved.Pad)
+  expect(a.vel).toEqual({ x: 3, y: 20, z: -10 })
+  let top = 0
+  expect(move(a, map, {}, 90, () => { top = Math.max(top, a.pos.y); return a.grounded }).did).toBe(0)
+  expect(top).toBeGreaterThan(8)
+  expect(a.pos.z).toBeLessThan(-18)
+})
+
+test('vents carry you to the top, hold you there and let you steer off', () => {
+  const map = field({ boxes: [solid(0, 0, -8, 10, 20, 10)], vents: [{ pos: { x: 0, y: 0, z: 0 }, radius: 2.5, top: 20 }] })
+  const a = body(0, 0, 1)
+  expect(move(a, map, {}, 90, () => a.pos.y > 19.5).n).toBeLessThan(60)
+  move(a, map, {}, 60)
+  expect(a.pos.y).toBeGreaterThan(20)
+  expect(a.pos.y).toBeLessThan(21)
+  move(a, map, { moveZ: 1 }, 40, () => a.grounded)
+  expect(a.pos.y).toBe(20)
+})
+
+test('the scout dashes twice, then waits; nobody else does', () => {
+  const map = field({}), press = { buttons: Button.Ability }
+  const a = body(0, 0, 0, { cls: 'scout' })
+  expect(move(a, map, press, 1).did).toBe(Moved.Dash)
+  expect(a.abilityWait).toBe(0)
+  move(a, map, {}, 7)
+  const first = -a.pos.z
+  expect(first).toBeGreaterThan(4)
+  expect(speed(a)).toBeLessThan(14)
+  expect(move(a, map, { ...press, moveX: 1 }, 1).did).toBe(Moved.Dash)
+  expect(a.vel.x).toBeGreaterThan(25)
+  expect(a.abilityWait).toBeCloseTo(CLASSES.scout.cooldown)
+  move(a, map, {}, 10)
+  expect(move(a, map, press, 1).did).toBe(0)
+  move(a, map, {}, CLASSES.scout.cooldown * TICK_RATE)
+  expect(a.abilityWait).toBe(0)
+  // Unused, the second one runs out and the wait starts. In the air it stops the fall.
+  a.pos.y = 20; a.grounded = false; a.vel.y = -15
+  expect(move(a, map, press, 1).did).toBe(Moved.Dash)
+  expect(a.vel.y).toBe(0)
+  move(a, map, {}, 90)
+  expect(a.abilityWait).toBeGreaterThan(5)
+  const b = body(0, 0, 0, { cls: 'medic', abilityWait: 4 })
+  expect(move(b, map, press, 5).did).toBe(0)
+  expect(b.abilityWait).toBe(4)
+})
+
+test('class speed, moon gravity and coffee', () => {
+  const map = field({}), top = (o: Partial<MovingPlayer>, chaos: ChaosKind | null = null) => {
+    const a = body(0, 0, 0, o)
+    move(a, map, { moveZ: 1, buttons: Button.Sprint }, 20, () => false, chaos)
+    return speed(a)
+  }
+  expect(top({ cls: 'heavy' })).toBeCloseTo(PLAYER.sprint * CLASSES.heavy.speed)
+  expect(top({ cls: 'scout' })).toBeCloseTo(PLAYER.sprint * CLASSES.scout.speed)
+  expect(top({ cls: undefined })).toBeCloseTo(PLAYER.sprint)
+  expect(top({}, 'speed')).toBeCloseTo(PLAYER.sprint * PLAYER.coffee)
+  const jump = (chaos: ChaosKind | null) => {
+    const a = body(0, 0, 0)
+    let high = 0
+    move(a, map, { buttons: Button.Jump }, 1, undefined, chaos)
+    move(a, map, {}, 120, () => { high = Math.max(high, a.pos.y); return a.grounded }, chaos)
+    return high
+  }
+  expect(jump('moon')).toBeGreaterThan(jump(null) * 3)
+})
+
+test('prediction restarted from the wire follows the simulation', () => {
+  const { w, p: [a] } = setup(1)
+  a.cls = 'scout'
+  w.map = { ...bigMap(3).map, waterY: -50, ziplines: [{ a: { x: 10, y: 14, z: 0 }, b: { x: -60, y: 20, z: -20 } }], pads: [{ pos: { x: 0, y: 5, z: 0 }, radius: 6, vel: { x: 5, y: 18, z: 5 } }], vents: [{ pos: { x: 20, y: 0, z: 20 }, radius: 8, top: 30 }] }
+  const dice = { rng: 8 }, r = (lo: number, hi: number) => lo + random(dice) * (hi - lo)
+  put(a, 0, 6, 0)
+  const seen = { hook: 0, zip: 0 }
+  let mine = a as MovingPlayer, i = input()
+  for (let n = 0; n < 6000; n++) {
+    if (n % 300 === 0) put(a, r(-20, 20), r(6, 14), r(-20, 20))
+    if (n % 12 === 0) {
+      const { s, self } = decodeSnap(addSelf(encodeSnap(snapshot(w), []), { move: (a as MovingPlayer).move ?? ZERO_MOVE, pos: a.pos, vel: a.vel, hook: a.hook, hookWait: a.hookWait, abilityWait: a.abilityWait }))
+      mine = { ...s.players[0], ...self }
+    }
+    if (n % 9 === 0) i = input({ moveX: r(-1, 1), moveZ: 1, yaw: r(0, 7), pitch: r(-0.3, 1.2), buttons: Math.floor(r(0, 1024)) & ~Button.Fire })
+    step(w, new Map([[a.id, i]]))
+    movePlayer(mine, i, w.map, w.chaos?.kind)
+    if (a.hook) seen.hook++
+    if (a.zip !== null) seen.zip++
+    expect(Math.hypot(mine.pos.x - a.pos.x, mine.pos.y - a.pos.y, mine.pos.z - a.pos.z)).toBeLessThan(0.01)
+    expect([mine.zip, !mine.hook, mine.grounded]).toEqual([a.zip, !a.hook, a.grounded])
+  }
+  expect(seen.hook).toBeGreaterThan(200)
+  expect(seen.zip).toBeGreaterThan(20)
 })

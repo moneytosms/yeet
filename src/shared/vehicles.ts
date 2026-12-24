@@ -3,9 +3,8 @@ import { damage, damageVehicle, friends, unseat } from './combat.ts'
 import { blocked, cleanInput, keepInside, letGo } from './movement.ts'
 import type { World } from './sim.ts'
 import { boxesNear } from './space.ts'
-import type { GameEvent, Input, MapDef, Player, Vehicle } from './types.ts'
+import type { ChaosKind, GameEvent, Input, MapDef, Player, Vehicle } from './types.ts'
 
-const GRAVITY = 23
 const REVERSE = 9
 /** Boxes this much higher than the wheels are driven over. Enough for the steps of the ramp prop, less than a fence. */
 const CLIMB = 1.05
@@ -54,8 +53,22 @@ function hitWalls(v: Vehicle, map: MapDef) {
   }
 }
 
-/** One tick of driving. Uses only public Vehicle fields, so a client can predict its own buggy with it. */
-export function driveBuggy(v: Vehicle, raw: Input | null, map: MapDef): void {
+/** How far the buggy can rise before its roof meets a box. */
+function headroom(v: Vehicle, map: MapDef, up: number) {
+  const { pos } = v, side = BUGGY.width / 2
+  for (const n of boxesNear(map, pos.x, pos.z)) {
+    const { min, max } = map.boxes[n], roof = pos.y + BUGGY.height
+    if (min.y >= roof - 0.01 && min.y < roof + up && pos.x > min.x - side && pos.x < max.x + side && pos.z > min.z - side && pos.z < max.z + side) up = Math.max(0, min.y - roof)
+  }
+  return up
+}
+
+/**
+ * One tick of driving. Uses only public Vehicle fields, so a client can predict its own buggy with it.
+ * Pass the running chaos kind, like for movePlayer. Returns true when a jump pad threw it.
+ */
+export function driveBuggy(v: Vehicle, raw: Input | null, map: MapDef, chaos: ChaosKind | null = null): boolean {
+  const gravity = PLAYER.gravity * (chaos === 'moon' ? PLAYER.moon : 1)
   const i = raw && cleanInput(raw), { pos, vel } = v
   const { height, slope } = stance(v, map), onGround = pos.y <= height + 0.08
   const sin = Math.sin(v.yaw), cos = Math.cos(v.yaw)
@@ -67,7 +80,7 @@ export function driveBuggy(v: Vehicle, raw: Input | null, map: MapDef): void {
       const top = (gas > 0 ? BUGGY.maxSpeed : REVERSE) * limit, braking = ahead * gas < 0
       ahead += gas * BUGGY.accel * (braking ? 2 : Math.max(-1, 1 - Math.abs(ahead) / top)) * DT
     } else ahead -= Math.sign(ahead) * Math.min(Math.abs(ahead), (i ? 7 : 14) * DT)
-    if (gas !== 0 || Math.abs(ahead) > 1) ahead -= GRAVITY * slope * 0.35 * DT
+    if (gas !== 0 || Math.abs(ahead) > 1) ahead -= gravity * slope * 0.35 * DT
     if (slope * Math.sign(ahead) > 1.1) ahead = 0
     side *= Math.max(0, 1 - BUGGY.grip * DT)
   }
@@ -76,19 +89,32 @@ export function driveBuggy(v: Vehicle, raw: Input | null, map: MapDef): void {
   vel.x = -sin * ahead + cos * side
   vel.z = -cos * ahead - sin * side
   // Following the slope upwards carries over a crest, which is what makes jumps.
-  vel.y = onGround ? Math.max(Math.min(9, ahead * slope), vel.y > 2 ? vel.y - GRAVITY * DT : -Infinity) : Math.max(-40, vel.y - GRAVITY * DT)
+  vel.y = onGround ? Math.max(Math.min(BUGGY.launch, ahead * slope), vel.y > 2 ? vel.y - gravity * DT : -Infinity) : Math.max(-40, vel.y - gravity * BUGGY.float * DT)
 
-  for (let n = 0; n < 2; n++) {
-    pos.x += vel.x * DT / 2; pos.z += vel.z * DT / 2
+  // Short parts, so no wall is skipped at any speed.
+  const parts = Math.max(2, Math.ceil(Math.hypot(vel.x, vel.z) * DT / 0.5))
+  for (let n = 0; n < parts; n++) {
+    pos.x += vel.x * DT / parts; pos.z += vel.z * DT / parts
     hitWalls(v, map)
   }
   keepInside(v, map)
   const floor = stance(v, map).height
-  pos.y += vel.y * DT
+  const rise = vel.y > 0 ? headroom(v, map, vel.y * DT) : vel.y * DT
+  if (rise < vel.y * DT) vel.y = 0
+  pos.y += rise
   if (pos.y <= floor || (onGround && vel.y <= 0 && pos.y - floor < 0.3)) {
     pos.y = floor
     vel.y = Math.max(0, vel.y)
   }
+  for (const pad of map.pads) {
+    if (vel.y > pad.vel.y / 2 || Math.abs(pos.y - pad.pos.y) > 0.8 || Math.hypot(pos.x - pad.pos.x, pos.z - pad.pos.z) > pad.radius + 0.6) continue
+    // Keeps its own way and adds the pad's.
+    vel.x += pad.vel.x; vel.z += pad.vel.z; vel.y = pad.vel.y
+    const keep = Math.min(1, BUGGY.boost / Math.max(1, Math.hypot(vel.x, vel.z)))
+    vel.x *= keep; vel.z *= keep
+    return true
+  }
+  return false
 }
 
 /** Puts riders in their seats: driver on the left. */
@@ -149,7 +175,7 @@ export function stepVehicles(w: World, ev: GameEvent[]) {
   for (const v of w.vehicles) {
     if (!v.alive) { if (w.tick >= (w.vehicleBack.get(v.id) ?? 0)) resetVehicle(w, v); continue }
     const driver = driverOf(v)
-    driveBuggy(v, driver && w.secrets.get(driver.id)!.input, w.map)
+    if (driveBuggy(v, driver && w.secrets.get(driver.id)!.input, w.map, w.chaos?.kind) && driver) ev.push({ t: 'pad', by: driver.id, pos: { ...v.pos } })
     if (w.map.waterY - v.pos.y > 1 && w.tick % 10 === 0) damageVehicle(w, ev, v, null, 25, 'fall')
   }
   // Buggy against buggy: push apart and trade speed along the line between them.
