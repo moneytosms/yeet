@@ -19,4 +19,4 @@ export const FAR: Record<string, { lod1?: () => Part; lod2?: () => Part }> = {
   hotel_posh: pair(town.hotelPoshFar), hotel_rust: pair(town.hotelRustFar), shop_posh: pair(town.shopPoshFar), shop_rust: pair(town.shopRustFar), tank_posh: pair(town.tankPoshFar), tank_rust: pair(town.tankRustFar),
   ...Object.fromEntries(Object.keys(SIGNS).map((id) => [id, { lod1: signFar1(id), lod2: signFar2(id) }])),
 }
-export const COVER: Record<string, number> = { mine_frame: 0.2, rail: 0.2, cart: 0.3, cart_spill: 0.3, cactus: 0.2, sagebrush: 0.25, outhouse: 0.2, well: 0.2, goat_mayor: 0.3, throne: 0.15, boulder: 0.4, hoodoo: 0.4 }
+export const COVER: Record<string, number> = { mine_frame: 0.2, rail: 0.2, cart: 0.3, cart_spill: 0.3, cactus: 0.2, sagebrush: 0.25, outhouse: 0.2, well: 0.2, goat_mayor: 0.15, throne: 0.15, boulder: 0.4, hoodoo: 0.4 }

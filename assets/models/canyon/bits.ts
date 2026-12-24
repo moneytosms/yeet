@@ -27,7 +27,9 @@ export function goatMayor(): Part {
   v.box(17, 23, 6, 8, 8, 8, goat).box(18, 23, 13, 6, 5, 6, goat).box(19, 19, 15, 4, 4, 2, bone).box(20, 26, 19, 2, 1, 1, dark)
   for (const x of [16, 25]) v.box(x, 28, 10, 1, 2, 2, dark)
   v.box(12, 27, 8, 5, 2, 2, goat).box(25, 27, 8, 5, 2, 2, goat)
-  for (const x of [17, 23]) v.box(x, 31, 4, 2, 4, 2, timberPale).box(x, 33, 2, 2, 2, 3, timberPale)
+  // Pale muzzle and blaze, a long beard, and horns that sweep out from under the hat.
+  v.box(18, 23, 18, 6, 4, 1, bone).box(20, 27, 13, 2, 4, 1, bone).box(20, 16, 16, 2, 4, 2, bone)
+  for (const [a, b] of [[14, 12], [26, 28]] as const) v.box(a, 30, 6, 2, 3, 3, timberPale).box(b, 32, 4, 2, 5, 3, timberPale).box(b, 35, 1, 2, 2, 4, timberPale)
   // Sash of office and a top hat.
   for (let i = 0; i < 12; i++) v.box(15 + i, 21 - i, 13, 2, 3, 1, clay)
   v.box(15, 31, 6, 12, 1, 9, dark).box(17, 32, 7, 8, 9, 7, dark).box(17, 33, 7, 8, 2, 7, clay)

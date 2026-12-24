@@ -7,7 +7,8 @@ import { PADS } from '../src/shared/maps/canyon/spots.ts'
 import { blocked, movePlayer, type Mover } from '../src/shared/movement.ts'
 import { propBoxes, PROPS } from '../src/shared/props.ts'
 import { canSee } from '../src/shared/sim.ts'
-import { Button, type Box, type Vec3 } from '../src/shared/types.ts'
+import { Button, type Box, type Vec3, type Vehicle } from '../src/shared/types.ts'
+import { driveBuggy } from '../src/shared/vehicles.ts'
 import { input } from './helpers.ts'
 
 const began = performance.now(), MAP = build(), took = performance.now() - began
@@ -145,5 +146,27 @@ test('roads are open to buggies and never far from cover', () => {
         expect.soft(bare, `bare road at ${at(p)}`).toBeLessThan(12)
       }
     }
+  }
+})
+
+/** Drives a buggy flat out through the points. Gives the time it took, or Infinity when it got stuck. */
+function drive(points: [number, number][]) {
+  const [a, b] = points, v: Vehicle = { id: 1, pos: { x: a[0], y: heightAt(...a), z: a[1] }, yaw: Math.atan2(a[0] - b[0], a[1] - b[1]), vel: { x: 0, y: 0, z: 0 }, hp: 1, alive: true, seats: [1, null] }
+  let next = 1, top = -Infinity
+  for (let tick = 0; tick < 30 * 90; tick++) {
+    const dx = points[next][0] - v.pos.x, dz = points[next][1] - v.pos.z
+    if (Math.hypot(dx, dz) < 6 && ++next === points.length) return { time: tick / 30, top }
+    const turn = Math.atan2(-dx, -dz) - v.yaw, off = Math.atan2(Math.sin(turn), Math.cos(turn))
+    driveBuggy(v, input({ moveX: Math.max(-1, Math.min(1, -off * 2)), moveZ: Math.abs(off) > 0.6 && Math.hypot(v.vel.x, v.vel.z) > 9 ? 0 : 1 }), MAP)
+    top = Math.max(top, v.pos.y)
+  }
+  return { time: Infinity, top }
+}
+test('a buggy can drive the whole lap and clear the jump both ways', () => {
+  expect(drive([...LAP, ...LAP.slice(1).map(([x, z]): [number, number] => [-x, -z])]).time).toBeLessThan(60)
+  for (const s of [1, -1]) {
+    const jump = drive([[-88 * s, -90 * s], [-24 * s, -90 * s], [30 * s, -90 * s], [60 * s, -90 * s]])
+    expect(jump.time).toBeLessThan(9)
+    expect(jump.top).toBeGreaterThan(14)
   }
 })

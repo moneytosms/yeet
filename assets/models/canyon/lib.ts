@@ -23,7 +23,7 @@ export const iron = mat('#4c4843', { steps: [-0.12, 0, 0.08], pattern: patches(5
 export const dark = mat('#3a302a', { steps: [0], pattern: () => 0 })
 export const lampGlow = mat('#f6d49a', { steps: [0], pattern: () => 0, glow: true })
 export const ore = mat(['#5f9d92', '#7bb5a6', '#c9b795'], { pattern: (x, y, z) => hash(x >> 1, y >> 1, z >> 1, 315) })
-export const goat = mat('#e6dccb', { steps: [-0.07, 0, 0.04], pattern: patches(3, 316), edge: 0.4 })
+export const goat = mat('#a88a69', { steps: [-0.07, 0, 0.04], pattern: patches(3, 316), edge: 0.4 })
 export const cactusGreen = mat(['#6f8a63', '#7d976f'], { pattern: (x, _y, z) => ((x + z) & 1) * 0.6 + 0.1, edge: 0.3 })
 export const sageLeaf = mat(['#8d9c80', '#a3b094', '#788a70'], { pattern: patches(2.2, 317), edge: 0.3 })
 export const enamel = mat('#f1ebdd', { steps: [-0.04, 0], pattern: patches(5, 318), edge: 0.3 })
@@ -41,9 +41,9 @@ export const S = 0.125
 /** Broad patches and few splits: these models are seen by the dozen. */
 export const LOOK: Omit<MeshOpts, 'origin' | 'size'> = { ground: true, tol: 0.24, dark: 0.4, soft: 4, wear: 0 }
 
-/** A grid the size of a prop with its solid parts filled in. */
-export function solidVox(id: CanyonPropId, skin: (part: number) => Paint, s = S): Vox {
-  const [w, h, d] = size(id).map((n) => Math.round(n / s)) as [number, number, number], v = new Vox(w, h, d, 8)
+/** A grid the size of a prop, or of the part of it without overhangs, with its solid parts filled in. */
+export function solidVox(id: CanyonPropId, skin: (part: number) => Paint, s = S, room: readonly number[] = size(id)): Vox {
+  const [w, h, d] = room.map((n) => Math.round(n / s)) as [number, number, number], v = new Vox(w, h, d, 8)
   CANYON_PROPS[id].solid.forEach(([x, y, z, a, b, c], n) => {
     const lo = [w / 2 + (x - a / 2) / s, y / s, d / 2 + (z - c / 2) / s].map(Math.round), hi = [w / 2 + (x + a / 2) / s, (y + b) / s, d / 2 + (z + c / 2) / s].map(Math.round)
     v.box(lo[0]!, lo[1]!, lo[2]!, Math.max(1, hi[0]! - lo[0]!), Math.max(1, hi[1]! - lo[1]!), Math.max(1, hi[2]! - lo[2]!), skin(n))
@@ -58,7 +58,7 @@ export const model = (name: string, v: Vox, more: Partial<MeshOpts> = {}, far?: 
 /** Three wide unless it needs more; the shared lettering lacks a few of these. */
 const GLYPHS: Record<string, string> = {
   A: '010 101 111 101 101', B: '110 101 110 101 110', C: '011 100 100 100 011', D: '110 101 101 101 110', E: '111 100 110 100 111', F: '111 100 110 100 100', G: '011 100 101 101 011',
-  H: '101 101 111 101 101', I: '1 1 1 1 1', K: '101 101 110 101 101', L: '100 100 100 100 111', M: '10001 11011 10101 10001 10001', N: '1001 1101 1011 1001 1001', O: '010 101 101 101 010', P: '110 101 110 100 100',
+  H: '101 101 111 101 101', I: '1 1 1 1 1', K: '101 101 110 101 101', L: '100 100 100 100 111', M: '10001 11011 10101 10001 10001', N: '1001 1101 1011 1001 1001', O: '111 101 101 101 111', P: '110 101 110 100 100',
   R: '110 101 110 101 101', S: '011 100 010 001 110', T: '111 010 010 010 010', U: '101 101 101 101 111', V: '101 101 101 101 010', W: '10001 10001 10101 11011 10001', Y: '101 101 010 010 010', '-': '000 000 111 000 000', ' ': '00 00 00 00 00',
 }
 const rows = (c: string) => (GLYPHS[c] ?? GLYPHS[' ']!).split(' ')

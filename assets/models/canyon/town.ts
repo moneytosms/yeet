@@ -2,7 +2,7 @@
 import * as p from '../../palette.ts'
 import { awning, chip, door, lantern, window } from '../../kit.ts'
 import type { Side } from '../../voxel.ts'
-import { B, blend, bone, clay, dark, decal, decalX, enamel, far, farText, hash, iron, lampGlow, model, noise, plankDry, plankDryX, plankPale, rust, sageWall, sheet, sheetPale, soot, solids, solidVox, tealDeep, tealFaded, timber, timberPale, write, type Block, type Mat, type Part, type Vox } from './lib.ts'
+import { B, blend, bone, clay, dark, decal, decalX, enamel, far, farText, hash, iron, lampGlow, model, noise, plankDry, plankDryX, plankPale, rust, S, sageWall, sheet, sheetPale, soot, solids, solidVox, tealDeep, tealFaded, timber, timberPale, write, type Block, type Mat, type Part, type Vox } from './lib.ts'
 
 interface Style { posh: boolean; wall: Mat; trim: Mat; roof: Mat; floor: Mat; stair: Mat }
 const POSH: Style = { posh: true, wall: tealFaded, trim: bone, roof: plankPale, floor: plankPale, stair: timberPale }
@@ -22,7 +22,7 @@ const courses = (v: Vox, s: Side, y0: number, y1: number, m: Mat, gap = 6) => {
 
 function hotel(id: 'hotel_posh' | 'hotel_rust', o: Style): Part {
   const floors = [11, 12, 13], roofs = [26, 27, 28]
-  const v = solidVox(id, (n) => (n >= 31 ? o.stair : floors.includes(n) ? o.floor : roofs.includes(n) ? o.roof : n >= 29 ? o.trim : o.wall))
+  const v = solidVox(id, (n) => (n >= 31 ? o.stair : floors.includes(n) ? o.floor : roofs.includes(n) ? o.roof : n >= 29 ? o.trim : o.wall), S, [12, 10.4, 10])
   for (const s of SIDES) {
     const f = v.side(s)
     for (const [y, h] of [[34, 3], [68, 4]] as const) for (let u = 0; u < f.w; u++) if (f.has(u, y, -1)) f.box(u, y, 0, 1, h, 1, o.trim)
@@ -66,7 +66,7 @@ export const hotelRustFar = [hotelFar('hotel_rust', RUST, true), hotelFar('hotel
 
 function shop(id: 'shop_posh' | 'shop_rust', o: Style): Part {
   const wall = o.posh ? sageWall : plankDry
-  const v = solidVox(id, (n) => (n === 6 ? o.roof : n === 7 ? (o.posh ? bone : sheet) : n > 7 ? o.stair : wall))
+  const v = solidVox(id, (n) => (n === 6 ? o.roof : n === 7 ? (o.posh ? bone : sheet) : n > 7 ? o.stair : wall), S, [10.4, 6.6, 8])
   const F = v.side('front'), Bk = v.side('back'), L = v.side('left'), R = v.side('right')
   // False front: a grand face on a small shed. Building runs from u 2 to 74.
   F.box(1, 34, 0, 74, 2, 2, o.trim).box(1, 50, 0, 74, 2, 2, o.trim).box(18, 52, -2, 40, 1, 3, o.trim)
@@ -136,7 +136,7 @@ export const tankPoshFar = [tankFar('tank_posh', POSH, true), tankFar('tank_posh
 export const tankRustFar = [tankFar('tank_rust', RUST, true), tankFar('tank_rust', RUST, false)] as const
 
 export function crane(): Part {
-  const v = solidVox('crane', (n) => (n === 0 || n === 2 ? plankPale : n === 7 ? rust : timber))
+  const v = solidVox('crane', (n) => (n === 0 || n === 2 ? plankPale : n === 7 ? rust : timber), S, [3.6, 14, 26])
   // Boom rails and trusses under the walkway, stays from the masthead.
   for (let z = 30; z < 200; z += 14) { v.line([10, 68, z], [10, 61, z + 7], 0.5, timber); v.line([10, 61, z + 7], [10, 68, z + 14], 0.5, timber); v.line([18, 68, z], [18, 61, z + 7], 0.5, timber); v.line([18, 61, z + 7], [18, 68, z + 14], 0.5, timber) }
   for (const x of [9, 18]) v.box(x, 60, 32, 2, 2, 168, timber)
