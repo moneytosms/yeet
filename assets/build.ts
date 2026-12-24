@@ -7,7 +7,7 @@ import { ISLAND } from '../src/shared/map.ts'
 import { writeGlb } from './glb.ts'
 import { distant, match, measure, triangles } from './lod.ts'
 import { FAR } from './models/far.ts'
-import { COVER, LOD, MODELS } from './models/index.ts'
+import { COVER, LOD, MODELS, TARGET } from './models/index.ts'
 
 const LEVELS = ['', '.lod1', '.lod2'], path = (name: string, level: string) => `public/models/${name}${level}.glb`
 const args = process.argv.slice(2)
@@ -15,7 +15,7 @@ if (args[0] === '--one') {
   const name = args[1]!, root = MODELS[name]!(), full = measure(root), count = triangles(full)
   await writeGlb(root, path(name, ''))
   if (LOD(name)) for (const [level, share] of [['lod1', 0.2], ['lod2', 0.04]] as const) {
-    const made = FAR[name]?.[level]?.(), far = made ? { root: made, tint: match(measure(made), full) } : distant(root, full, count * share, COVER[name] ?? 0.4)
+    const made = FAR[name]?.[level]?.(), far = made ? { root: made, tint: match(measure(made), full) } : distant(root, full, level === 'lod1' ? TARGET[name] ?? count * share : count * share, COVER[name] ?? 0.4)
     await writeGlb(far.root, path(name, '.' + level), far.tint)
   }
 } else {

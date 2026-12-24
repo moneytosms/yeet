@@ -32,18 +32,18 @@ export interface WeaponDef {
   shove?: number
 }
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
-  rifle: { damage: 17, headMul: 1.6, pellets: 1, spread: 0.02, aimSpread: 0.006, interval: 0.11, mag: 30, reload: 1.6, range: 120, auto: true },
-  shotgun: { damage: 11, headMul: 1.25, pellets: 9, spread: 0.075, aimSpread: 0.055, interval: 0.75, mag: 6, reload: 2.1, range: 32, auto: false },
-  sniper: { damage: 80, headMul: 2, pellets: 1, spread: 0.05, aimSpread: 0.0005, interval: 1.25, mag: 5, reload: 2.4, range: 320, auto: false, zoom: 5 },
-  smg: { damage: 12, headMul: 1.4, pellets: 1, spread: 0.032, aimSpread: 0.018, interval: 0.066, mag: 36, reload: 1.4, range: 60, auto: true },
-  lmg: { damage: 15, headMul: 1.4, pellets: 1, spread: 0.034, aimSpread: 0.013, interval: 0.09, mag: 80, reload: 3.2, range: 110, auto: true },
-  burst: { damage: 19, headMul: 1.6, pellets: 1, spread: 0.014, aimSpread: 0.003, interval: 0.42, mag: 27, reload: 1.7, range: 140, auto: true, burst: 3, zoom: 2 },
+  rifle: { damage: 12, headMul: 1.6, pellets: 1, spread: 0.02, aimSpread: 0.006, interval: 0.11, mag: 30, reload: 1.6, range: 120, auto: true },
+  shotgun: { damage: 11, headMul: 1.25, pellets: 9, spread: 0.075, aimSpread: 0.055, interval: 0.75, mag: 6, reload: 2.1, range: 32, auto: false, shove: 7 },
+  sniper: { damage: 80, headMul: 2, pellets: 1, spread: 0.09, aimSpread: 0.0005, interval: 1.25, mag: 5, reload: 2.4, range: 320, auto: false, zoom: 5, shove: 8 },
+  smg: { damage: 8, headMul: 1.4, pellets: 1, spread: 0.032, aimSpread: 0.018, interval: 0.066, mag: 36, reload: 1.4, range: 60, auto: true },
+  lmg: { damage: 10, headMul: 1.4, pellets: 1, spread: 0.034, aimSpread: 0.013, interval: 0.09, mag: 80, reload: 3.2, range: 110, auto: true },
+  burst: { damage: 14, headMul: 1.6, pellets: 1, spread: 0.014, aimSpread: 0.003, interval: 0.42, mag: 27, reload: 1.7, range: 140, auto: true, burst: 3, zoom: 2 },
   pistol: { damage: 22, headMul: 1.8, pellets: 1, spread: 0.016, aimSpread: 0.006, interval: 0.2, mag: 12, reload: 1.1, range: 70, auto: false },
   duck: { damage: 70, headMul: 1, pellets: 1, spread: 0.02, aimSpread: 0.01, interval: 0.5, mag: 5, reload: 2.4, range: 200, auto: false },
   blower: { damage: 0, headMul: 1, pellets: 1, spread: 0, aimSpread: 0, interval: 0.7, mag: 8, reload: 1.8, range: 14, auto: true, shove: 22 },
   rocket: { damage: 95, headMul: 1, pellets: 1, spread: 0.01, aimSpread: 0.004, interval: 1, mag: 2, reload: 2.6, range: 200, auto: false },
 }
-export const ROCKET = { speed: 34, radius: 4.5, selfMul: 0.5, push: 13 }
+export const ROCKET = { speed: 34, radius: 5, selfMul: 0.35, push: 20 }
 
 export const MODES: Record<ModeId, { name: string; teams: boolean; target: number }> = {
   ffa: { name: 'Free-for-all', teams: false, target: 25 },

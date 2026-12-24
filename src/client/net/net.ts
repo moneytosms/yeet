@@ -25,11 +25,13 @@ export interface NetOptions {
   token?: string
   /** Origin of the server. Defaults to the page's own; the wrapped apps must pass the deployed one. */
   server?: string
+  /** The class to start as. */
+  cls?: ClassId
   sim?: Sim
 }
 
-export async function createRoom(mode: ModeId, server: string = location.origin): Promise<string> {
-  const r = await fetch(new URL('/api/rooms', server), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode }) })
+export async function createRoom(mode: ModeId, server: string = location.origin, map: MapPick = 'shuffle'): Promise<string> {
+  const r = await fetch(new URL('/api/rooms', server), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode, map }) })
   if (!r.ok) throw new Error(`Could not create a room (${r.status})`)
   return ((await r.json()) as { code: string }).code
 }
@@ -46,6 +48,8 @@ export class NetSession implements Session {
   selfId = -1
   readonly code: string
   host = false
+  mapPick: MapPick = 'shuffle'
+  private cls: ClassId | undefined
   token: string | undefined
 
   private ws!: WebSocket
@@ -79,6 +83,7 @@ export class NetSession implements Session {
   private constructor(private o: NetOptions) {
     this.code = o.code.toUpperCase()
     this.token = o.token
+    this.cls = o.cls
     this.sim = o.sim ?? SIM
   }
 
@@ -97,6 +102,7 @@ export class NetSession implements Session {
     url.protocol = url.protocol === 'http:' ? 'ws:' : 'wss:'
     url.searchParams.set('name', this.o.name)
     if (this.token) url.searchParams.set('token', this.token)
+    if (this.cls) url.searchParams.set('cls', this.cls)
     const ws = this.ws = new WebSocket(url)
     ws.binaryType = 'arraybuffer'
     this.heard = performance.now()
@@ -113,6 +119,7 @@ export class NetSession implements Session {
       else if (m.t === 'hi') {
         if (m.protocol !== PROTOCOL) return this.end('The game has been updated: reload the page')
         this.host = m.host
+        this.mapPick = m.map
         if (joined) return
         joined = true
         this.retried = false
@@ -180,6 +187,11 @@ export class NetSession implements Session {
     return (performance.now() + this.offset - INTERP_MS) / TICK_MS
   }
 
+  /** The map and event of the newest snapshot, which prediction runs under. */
+  private map() {
+    return this.sim.getMap(this.snaps.at(-1)!.mapId)
+  }
+
   /** We predict walking and driving. Riding and being dead are left to the server. */
   private predicted(s: State) {
     return s.player.alive && (s.player.vehicle === null || s.buggy !== null)
@@ -189,12 +201,12 @@ export class NetSession implements Session {
     if (!this.predicted(state)) return state
     const { player, buggy } = state
     if (!buggy) {
-      const next: MovingPlayer = { ...player, pos: { ...player.pos }, vel: { ...player.vel }, move: player.move && { ...player.move } }
-      this.sim.movePlayer(next, input, this.sim.map)
+      const next: MovingPlayer = { ...player, pos: { ...player.pos }, vel: { ...player.vel }, hook: player.hook && { ...player.hook }, move: player.move && { ...player.move } }
+      this.sim.movePlayer(next, input, this.map(), this.snaps.at(-1)!.chaos?.kind)
       return { player: next, buggy: null }
     }
     const next = { ...buggy, pos: { ...buggy.pos }, vel: { ...buggy.vel } }
-    this.sim.driveBuggy(next, input, this.sim.map)
+    this.sim.driveBuggy(next, input, this.map())
     return { player, buggy: next }
   }
 
@@ -215,6 +227,12 @@ export class NetSession implements Session {
   private snapshot({ s, ev, self }: { s: Snapshot; ev: GameEvent[]; self?: Self }) {
     const now = performance.now()
     const sample = s.tick * TICK_MS - now
+    // On a new map nothing predicted or drawn so far means anything. Unanswered inputs stay: the server
+    // will apply them there too.
+    if (this.snaps.length && this.snaps.at(-1)!.mapId !== s.mapId) {
+      this.snaps = []
+      this.self = this.previous = null
+    }
     const last = this.snaps.at(-1)
     if (!last || s.tick < last.tick || Math.abs(sample - this.offset) > 250) {
       this.snaps = []
@@ -235,7 +253,7 @@ export class NetSession implements Session {
     while (this.pending.length && this.pending[0].seq <= server.lastSeq) this.pending.shift()
     const mine = self.buggy && s.vehicles.find((v) => v.id === server.vehicle)
     let state: State = {
-      player: { ...server, pos: self.pos, vel: self.vel, move: self.move },
+      player: { ...server, pos: self.pos, vel: self.vel, move: self.move, hook: self.hook, hookWait: self.hookWait, abilityWait: self.abilityWait },
       buggy: mine ? { ...mine, ...self.buggy } : null,
     }
     let previous = state
@@ -284,7 +302,9 @@ export class NetSession implements Session {
     if (server && this.self) {
       const n = out.players.findIndex((p) => p.id === this.selfId)
       const { player, buggy } = this.self
-      const me: Player = { ...server, pos: player.pos, vel: player.vel, grounded: player.grounded, sliding: player.sliding, ...this.look }
+      // The grapple comes from prediction too, so that it feels instant.
+      const { pos, vel, grounded, sliding, hook, zip, hookWait, abilityWait } = player
+      const me: Player = { ...server, pos, vel, grounded, sliding, hook, zip, hookWait, abilityWait, ...this.look }
       if (buggy) {
         const from = this.previous?.buggy ?? buggy
         const car = { ...buggy, pos: this.selfPosition(), yaw: lerpAngle(from.yaw, buggy.yaw, this.progress()) }
@@ -305,7 +325,10 @@ export class NetSession implements Session {
   onClose(cb: (reason: string) => void) { this.closeListeners.push(cb) }
   setMode(mode: ModeId) { this.send({ t: 'mode', mode }) }
   setMap(map: MapPick) { this.send({ t: 'map', map }) }
-  setClass(cls: ClassId) { this.send({ t: 'class', cls }) }
+  setClass(cls: ClassId) {
+    this.cls = cls
+    this.send({ t: 'class', cls })
+  }
   ping() { return Math.round(this.rtt) }
   close() { if (!this.closed) this.shut() }
 }

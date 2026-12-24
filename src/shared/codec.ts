@@ -9,6 +9,9 @@ export interface Self {
   move: MoveState
   pos: Vec3
   vel: Vec3
+  hook: Vec3 | null
+  hookWait: number
+  abilityWait: number
   buggy?: { pos: Vec3; vel: Vec3; yaw: number }
 }
 
@@ -81,6 +84,15 @@ class Reader {
   list<T>(item: () => T): T[] { return Array.from({ length: this.u16() }, item) }
 }
 
+/** Coordinates past this do not fit in an int16 of centimetres. */
+const FAR = 327
+/** The end of a shot, cut short along its line when it would not fit, so long misses keep their direction. */
+function shotEnd(from: Vec3, to: Vec3): Vec3 {
+  let k = 1
+  for (const a of ['x', 'y', 'z'] as const) if (Math.abs(to[a]) > FAR) k = Math.min(k, (Math.sign(to[a]) * FAR - from[a]) / (to[a] - from[a]))
+  return { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k, z: from.z + (to.z - from.z) * k }
+}
+
 export function encodeSnap(s: Snapshot, ev: GameEvent[]): ArrayBuffer {
   const w = new Writer()
   const list = <T>(items: T[], item: (v: T) => void) => { w.u16(items.length); items.forEach(item) }
@@ -117,7 +129,7 @@ export function encodeSnap(s: Snapshot, ev: GameEvent[]): ArrayBuffer {
     w.id(v.seats[0]); w.id(v.seats[1])
   })
   list(s.projectiles, (p) => { w.u16(p.id); w.u8(SHELLS.indexOf(p.kind)); w.u16(p.owner); w.vec(p.pos); w.vec(p.vel) })
-  list(s.pickups, (p) => { w.u16(p.id); w.u8(PICKUPS.indexOf(p.kind)); w.vec(p.pos); w.u8(p.available ? 1 : 0) })
+  list(s.pickups, (p) => { w.u16(p.id); w.u8(PICKUPS.indexOf(p.kind) | (p.available ? 128 : 0)); w.vec(p.pos) })
 
   list(s.gadgets, (g) => {
     w.u16(g.id); w.u8(GADGETS.indexOf(g.kind)); w.u16(g.owner); w.u8(g.team); w.vec(g.pos); w.yaw(g.yaw)
@@ -135,7 +147,7 @@ export function encodeSnap(s: Snapshot, ev: GameEvent[]): ArrayBuffer {
   list(ev, (e) => {
     w.u8(EVENTS.indexOf(e.t))
     switch (e.t) {
-      case 'shot': w.u16(e.by); w.u8(WEAPON_IDS.indexOf(e.weapon)); w.vec(e.from); list(e.to, (v) => w.vec(v)); break
+      case 'shot': w.u16(e.by); w.u8(WEAPON_IDS.indexOf(e.weapon)); w.vec(e.from); list(e.to, (v) => w.vec(shotEnd(e.from, v))); break
       case 'hit': w.u16(e.by); w.u16(e.to); w.u16(Math.round(e.dmg)); w.u8(e.head ? 1 : 0); w.vec(e.pos); break
       case 'kill': w.id(e.by); w.u16(e.to); w.u8(KILLERS.indexOf(e.weapon)); break
       case 'boom': w.vec(e.pos); break
@@ -159,9 +171,11 @@ export function encodeSnap(s: Snapshot, ev: GameEvent[]): ArrayBuffer {
 export function addSelf(snap: ArrayBuffer, self: Self): ArrayBuffer {
   const w = new Writer()
   const exact = (v: Vec3) => { w.f32(v.x); w.f32(v.y); w.f32(v.z) }
-  w.u8(self.buggy ? 1 : 0)
+  w.u8((self.buggy ? 1 : 0) | (self.hook ? 2 : 0))
   for (const k of MOVE_KEYS) w.f32(self.move[k])
   exact(self.pos); exact(self.vel)
+  w.f32(self.hookWait); w.f32(self.abilityWait)
+  if (self.hook) exact(self.hook)
   if (self.buggy) { exact(self.buggy.pos); exact(self.buggy.vel); w.f32(self.buggy.yaw) }
   const tail = new Uint8Array(w.done())
   const out = new Uint8Array(snap.byteLength + tail.length)
@@ -206,7 +220,10 @@ export function decodeSnap(buf: ArrayBuffer): { s: Snapshot; ev: GameEvent[]; se
     seats: [r.id(), r.id()] as [number | null, number | null],
   }))
   s.projectiles = r.list(() => ({ id: r.u16(), kind: SHELLS[r.u8()], owner: r.u16(), pos: r.vec(), vel: r.vec() }))
-  s.pickups = r.list(() => ({ id: r.u16(), kind: PICKUPS[r.u8()], pos: r.vec(), available: !!r.u8() }))
+  s.pickups = r.list(() => {
+    const id = r.u16(), k = r.u8()
+    return { id, kind: PICKUPS[k & 127], pos: r.vec(), available: k > 127 }
+  })
 
   s.gadgets = r.list(() => ({ id: r.u16(), kind: GADGETS[r.u8()], owner: r.u16(), team: team(), pos: r.vec(), yaw: r.yaw(), hp: r.u16(), left: r.u8() / 10 }))
   const chaos = r.u8()
@@ -239,8 +256,8 @@ export function decodeSnap(buf: ArrayBuffer): { s: Snapshot; ev: GameEvent[]; se
   })
   if (!r.more()) return { s, ev }
   const exact = (): Vec3 => ({ x: r.f32(), y: r.f32(), z: r.f32() })
-  const driving = !!r.u8()
-  const self: Self = { move: Object.fromEntries(MOVE_KEYS.map((k) => [k, r.f32()])) as MoveState, pos: exact(), vel: exact() }
-  if (driving) self.buggy = { pos: exact(), vel: exact(), yaw: r.f32() }
+  const flags = r.u8()
+  const self: Self = { move: Object.fromEntries(MOVE_KEYS.map((k) => [k, r.f32()])) as MoveState, pos: exact(), vel: exact(), hookWait: r.f32(), abilityWait: r.f32(), hook: flags & 2 ? exact() : null }
+  if (flags & 1) self.buggy = { pos: exact(), vel: exact(), yaw: r.f32() }
   return { s, ev, self }
 }
