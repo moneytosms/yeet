@@ -6,7 +6,7 @@ import { addPlayer, removePlayer, snapshot, createWorld, step } from '../src/sha
 import { Button, type Input, type Player } from '../src/shared/types.ts'
 import { flatMap, world } from './modes-helpers.ts'
 
-const STAGE = 60 * TICK_RATE
+const STAGE = 20 * TICK_RATE
 /** Players in a zone match, one tick in so the match has begun. */
 const zoneWorld = (count: number, seed = 1) => {
   const made = world('zone', Array<0>(count).fill(0), { seed })

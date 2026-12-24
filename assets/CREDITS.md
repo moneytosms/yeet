@@ -2,6 +2,10 @@
 
 Only CC0 downloads. Record: file, source, licence, URL.
 
+## Font
+
+Big Shoulders, copyright 2019 The Big Shoulders Project Authors, https://github.com/xotypeco/big_shoulders, SIL Open Font License 1.1 (`src/client/ui/fonts/OFL.txt`).
+
 ## Audio
 
 All files in `public/audio/` are mono AAC (`.m4a`) clips trimmed, loudness-matched by group, and (for loops) crossfaded from verified CC0 1.0 recordings.

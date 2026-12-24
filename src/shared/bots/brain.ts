@@ -514,13 +514,13 @@ export class Brain implements Bot {
     return { x: best.pos.x + (this.random() - 0.5) * 24, y: best.pos.y, z: best.pos.z + (this.random() - 0.5) * 24 }
   }
 
-  /** Somewhere worth a look: near a rumour, a pickup, a high place or any open ground. */
+  /** Somewhere worth a look: near a rumour, a pickup, a high place or any open ground. With one life, guns before trouble. */
   private roam(w: World, p: Player) {
     const { nav } = this.legs, zone = w.objective.zone, big = w.map.radius >= 110
     for (let n = 0; n < 6; n++) {
       const roll = this.random()
       const nodes = roll > 0.85 || !nav.perches.length ? nav.cells : nav.perches
-      const at = roll < (big ? 0.97 : 0.6) ? this.rumour(w, p) : roll < (big ? 0.98 : 0.7) && w.pickups.length ? w.pickups[Math.floor(this.random() * w.pickups.length)].pos
+      const at = roll < (zone ? 0.15 : big ? 0.97 : 0.6) ? this.rumour(w, p) : roll < (zone ? 0.6 : big ? 0.98 : 0.7) && w.pickups.length ? w.pickups[Math.floor(this.random() * w.pickups.length)].pos
         : nav.point(nodes[Math.floor(this.random() * nodes.length)] ?? 0)
       if (!at || flat(p.pos, at) < 10 || (zone && Math.hypot(at.x - zone.x, at.z - zone.z) > zone.radius * 0.75)) continue
       this.setGoal(w, at, 'roam', big ? 3 : 30)

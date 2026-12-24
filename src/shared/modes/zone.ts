@@ -5,7 +5,8 @@ import type { World } from '../sim.ts'
 import type { ModeRules } from './index.ts'
 
 const STAGES = 5
-const STAGE_TICKS = 60 * TICK_RATE
+/** One life each makes for short matches, so the circle has to hurry. */
+const STAGE_TICKS = 20 * TICK_RATE
 /** Radius once the last stage closes, in metres. */
 const FINAL_RADIUS = 10
 /** Damage a second outside the circle, per stage reached. */
