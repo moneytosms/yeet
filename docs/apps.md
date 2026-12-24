@@ -2,9 +2,9 @@
 
 ## Android
 
-Send your friend `release/app-debug.apk`. On Android, allow installation from the app used to open the file, then tap the APK and install it. Open Island Shooter. Solo play runs from the installed app; online rooms need the server URL included when the app was built.
+Send your friend `release/island-shooter.apk`. On Android, allow installation from the app used to open the file, then tap the APK and install it. Open Island Shooter. Solo play runs from the installed app; online rooms need the server URL included when the app was built.
 
-To build locally, install Android SDK platform 36 and Java 21, set `ANDROID_HOME` and `JAVA_HOME`, then run `npm ci && npm run app:android`. The debug APK is at `android/app/build/outputs/apk/debug/app-debug.apk`.
+To build locally, install Android SDK platform 36 and Java 21, set `ANDROID_HOME` and `JAVA_HOME`, then run `npm ci && npm run app:android`. The APK is at `release/island-shooter.apk`.
 
 ## Desktop
 
