@@ -1,6 +1,7 @@
 // Solo: the same simulation in the page, with bots. It advances one tick per sendInput.
 import { advance, BOT_NAMES, botInput, chooseClass, firstMap, makeBot, pickMap, randomClass, SIM, type Sim } from '../../server/sim.ts'
 import { MAX_PLAYERS, TICK_RATE } from '../../shared/constants.ts'
+import { soloDifficulties } from '../../shared/bots.ts'
 import type { MapPick } from '../../shared/maps.ts'
 import { snapshot, type Bot, type World } from '../../shared/sim.ts'
 import type { ClassId, GameEvent, Input, ModeId, Snapshot } from '../../shared/types.ts'
@@ -30,10 +31,11 @@ export class LocalSession implements Session {
     this.selfId = sim.addPlayer(this.world, { name: o.name, bot: false })
     if (o.cls) chooseClass(this.world, this.selfId, o.cls, true)
     const dice = { rng: seed | 0 }
+    const skills = soloDifficulties()
     for (let n = 0; n < MAX_PLAYERS - 1; n++) {
       const id = sim.addPlayer(this.world, { name: BOT_NAMES[n], bot: true })
       chooseClass(this.world, id, randomClass(dice), true)
-      this.bots.set(id, makeBot(sim, seed + n + 1))
+      this.bots.set(id, makeBot(sim, seed + n + 1, skills[n]))
     }
     this.before = this.after = this.copy()
   }

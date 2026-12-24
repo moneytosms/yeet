@@ -1,5 +1,5 @@
 // The simulation as one object, so tests can swap the map or the bots.
-import { createBot } from '../shared/bots.ts'
+import { createBot, type Difficulty } from '../shared/bots.ts'
 import { CLASSES, WEAPONS } from '../shared/constants.ts'
 import { getMap, MAP_IDS, MAPS, mapAfter, type MapPick } from '../shared/maps.ts'
 import { random } from '../shared/rng.ts'
@@ -70,8 +70,8 @@ export const idleInput = (seq: number, yaw: number, pitch: number, viewTick: num
   ({ seq, moveX: 0, moveZ: 0, yaw, pitch, buttons: 0, viewTick })
 
 /** A bot that throws, at birth or while thinking, just stands there instead of stopping the game. */
-export function makeBot(sim: Sim, seed: number): Bot | null {
-  try { return sim.createBot(seed, 'normal') } catch { return null }
+export function makeBot(sim: Sim, seed: number, difficulty: Difficulty): Bot | null {
+  try { return sim.createBot(seed, difficulty) } catch { return null }
 }
 export function botInput(bot: Bot | null, world: World, id: number): Input | null {
   try { return bot?.think(world, id) ?? null } catch { return null }

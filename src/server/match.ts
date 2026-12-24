@@ -1,5 +1,6 @@
 // One running room: who is connected, bots, the 30 Hz loop. No Cloudflare APIs, so it runs in tests.
 import { addSelf, encodeSnap } from '../shared/codec.ts'
+import { soloDifficulties } from '../shared/bots.ts'
 import { MAX_PLAYERS, MODES, SNAPSHOT_RATE, TICK_RATE } from '../shared/constants.ts'
 import type { MapPick } from '../shared/maps.ts'
 import { BATCH_MAX, CLOSE_ABUSE, CLOSE_LEAVE, MESSAGE_MAX, NAME_MAX, PROTOCOL, REJOIN_MS, type ServerMsg } from '../shared/protocol.ts'
@@ -162,7 +163,7 @@ export class Match {
       const n = this.botCount++
       const id = this.sim.addPlayer(this.world, { name: BOT_NAMES[n % BOT_NAMES.length], bot: true })
       chooseClass(this.world, id, randomClass(this.dice), true)
-      this.bots.set(id, makeBot(this.sim, this.seed + n + 1))
+      this.bots.set(id, makeBot(this.sim, this.seed + n + 1, soloDifficulties()[n % 7]))
     }
   }
 

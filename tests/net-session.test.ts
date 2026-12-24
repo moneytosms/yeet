@@ -3,8 +3,9 @@ import { LocalSession } from '../src/client/net/local.ts'
 import { NetSession } from '../src/client/net/net.ts'
 import { Match, type Conn } from '../src/server/match.ts'
 import { SIM, type Sim } from '../src/server/sim.ts'
-import { MAP_IDS } from '../src/shared/maps.ts'
-import type { MovingPlayer } from '../src/shared/sim.ts'
+import { CLASSES } from '../src/shared/constants.ts'
+import { MAP_IDS, mapAfter } from '../src/shared/maps.ts'
+import type { MovingPlayer, World } from '../src/shared/sim.ts'
 import { Button, type Input, type MapDef, type MapId } from '../src/shared/types.ts'
 import { TEST_MAP } from './helpers.ts'
 
@@ -219,4 +220,91 @@ test('lag: and while driving', async () => {
   expect(seen.drive).toBeGreaterThan(550)
   expect(seen.speed).toBeGreaterThan(18)
   expect(seen.worst).toBeLessThan(0.3)
+})
+
+const player = (id: number) => match.world.players.find((p) => p.id === id) as MovingPlayer
+
+test('a joiner starts as their class, changes it for the next spawn, and keeps it', async () => {
+  const joining = NetSession.connect({ code: 'abcde', name: 'Ana', server: 'http://test', cls: 'sniper', sim })
+  await vi.advanceTimersByTimeAsync(200)
+  const s = await joining
+  expect(player(s.selfId)).toMatchObject({ cls: 'sniper', weapon: 'sniper', hp: CLASSES.sniper.hp })
+  s.setClass('heavy')
+  await vi.advanceTimersByTimeAsync(200)
+  expect(player(s.selfId).cls).toBe('sniper')
+  player(s.selfId).alive = false
+  await vi.advanceTimersByTimeAsync(4000)
+  expect(player(s.selfId)).toMatchObject({ cls: 'heavy', weapon: 'lmg' })
+  // The reconnection brings the class with it.
+  sockets[0].drop(1006)
+  await vi.advanceTimersByTimeAsync(300)
+  expect(sockets[1].url.searchParams.get('cls')).toBe('heavy')
+  s.close()
+})
+
+test('the host changes the map while someone is mid-air, and prediction moves to the new one', async () => {
+  const s = await connect()
+  await play(s, 30)
+  await play(s, 9, { ...forward, buttons: Button.Jump })
+  expect(player(s.selfId).grounded).toBe(false)
+  s.setMap('canyon')
+  const up = MAP_IDS.indexOf('canyon') * 3
+  const state = s as unknown as { corrected: number }
+  let worst = 0
+  const heights: number[] = []
+  await play(s, 90, { ...forward, moveZ: 0 }, () => {
+    const view = s.view()!
+    if (view.mapId !== 'canyon') return
+    worst = Math.max(worst, state.corrected)
+    heights.push(view.players.find((p) => p.id === s.selfId)!.pos.y)
+  })
+  expect(s.view()!.mapId).toBe('canyon')
+  expect(s.mapPick).toBe('canyon')
+  // Never drawn gliding up from the old map, and never corrected there.
+  expect(heights.length).toBeGreaterThan(60)
+  expect(Math.min(...heights)).toBeGreaterThanOrEqual(up - 0.01)
+  expect(worst).toBeLessThan(0.3)
+  expect(s.view()!.players.find((p) => p.id === s.selfId)!.pos.y).toBeCloseTo(player(s.selfId).pos.y, 1)
+  s.close()
+})
+
+test('the grapple is predicted at once, under the running chaos', async () => {
+  const seen: unknown[] = []
+  const hooked: Sim = {
+    ...sim,
+    movePlayer: (p, i, map, chaos) => {
+      seen.push(chaos)
+      if (i.buttons & Button.Grapple) Object.assign(p, { hook: { x: 1, y: 2, z: 3 }, hookWait: 3 })
+      SIM.movePlayer(p, i, map, chaos)
+    },
+  }
+  const joining = NetSession.connect({ code: 'abcde', name: 'Ana', server: 'http://test', sim: hooked })
+  await vi.advanceTimersByTimeAsync(200)
+  const s = await joining
+  match.world.chaos = { kind: 'moon', left: 20 }
+  await play(s, 15)
+  expect(seen.at(-1)).toBe('moon')
+  s.sendInput({ ...forward, buttons: Button.Grapple })
+  expect(s.view()!.players.find((p) => p.id === s.selfId)).toMatchObject({ hook: { x: 1, y: 2, z: 3 }, hookWait: 3 })
+  s.close()
+})
+
+test('solo takes a class, gives bots theirs, and rotates maps', async () => {
+  const s = new LocalSession({ name: 'Ana', mode: 'ffa', seed: 3, cls: 'medic', sim })
+  const first = s.view().mapId
+  expect(s.view().players.find((p) => p.id === s.selfId)).toMatchObject({ cls: 'medic', weapon: 'burst' })
+  expect(new Set(s.view().players.filter((p) => p.bot).map((p) => p.cls)).size).toBeGreaterThan(1)
+  const world = (s as unknown as { world: World }).world
+  world.phaseEnds = world.tick + 1
+  await play(s, 1)
+  expect(s.view().phase).toBe('results')
+  expect(s.view().mapId).toBe(first)
+  world.phaseEnds = world.tick + 1
+  await play(s, 1)
+  expect(s.view()).toMatchObject({ phase: 'playing', mapId: mapAfter(first, 'shuffle') })
+  s.setClass('scout')
+  s.setMap('city')
+  await play(s, 1)
+  expect(s.view().mapId).toBe('city')
+  expect(s.view().players.find((p) => p.id === s.selfId)!.cls).toBe('scout')
 })
