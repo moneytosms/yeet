@@ -3,9 +3,11 @@ import { BUGGY, PLAYER, ZIP } from '../src/shared/constants.ts'
 import { build } from '../src/shared/maps/volcano.ts'
 import { polar, RAMPS } from '../src/shared/maps/volcano/terrain.ts'
 import { Walk } from '../src/shared/maps/volcano/walk.ts'
+import { PADS } from '../src/shared/maps/volcano/spots.ts'
+import { movePlayer, type Mover } from '../src/shared/movement.ts'
 import { propBoxes } from '../src/shared/props.ts'
 import { canSee } from '../src/shared/sim.ts'
-import type { Box, Vec3 } from '../src/shared/types.ts'
+import { Button, type Box, type Vec3 } from '../src/shared/types.ts'
 
 const began = performance.now()
 const map = build()
@@ -90,48 +92,52 @@ test('no prop floats or is buried', () => {
     if (p.model === 'catwalk') { expect.soft(boxes.some(b => b.max.y - b.min.y > 20 && Math.abs(b.max.y - p.pos.y) < 0.3 && b.min.z < p.pos.z + 4.2 && b.max.z > p.pos.z - 4.2) || corners.some(h => h > p.pos.y - 0.5), label).toBe(true); continue }
     // Stepping stones and legs stand in the lava.
     if (p.model === 'trestle' || p.model === 'basalt_b' && flat(p.pos, lava[0].pos) < lava[0].radius) { expect.soft(p.pos.y, label).toBeLessThan(lava[0].pos.y + 0.4); continue }
-    expect.soft(p.pos.y - Math.min(...corners), `${label} floats`).toBeLessThan(0.15)
+    // Small things may lean over an edge as long as their middle rests on something.
+    expect.soft(p.pos.y - (p.model === 'zip_post' || own.length === 1 && Math.max(...xs) - Math.min(...xs) < 2 ? heightAt(p.pos.x, p.pos.z) : Math.min(...corners)), `${label} floats`).toBeLessThan(0.15)
     const top = Math.max(...own.map(b => b.max.y), p.pos.y + 1)
     expect.soft((top - heightAt(p.pos.x, p.pos.z)) / (top - p.pos.y), `${label} is buried`).toBeGreaterThan(0.45)
   }
 })
 
-test('riders clear everything under the cables', () => {
-  for (const [n, { a, b }] of ziplines.entries()) {
-    const len = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z)
-    expect.soft(len, `zipline ${n}`).toBeGreaterThan(25)
-    for (let t = 0; t <= len; t += 0.5) {
-      const k = t / len, x = a.x + (b.x - a.x) * k, z = a.z + (b.z - a.z) * k, feet = a.y + (b.y - a.y) * k - ZIP.hang, label = `zipline ${n} at ${at({ x, y: feet, z })}`
-      expect.soft(feet - heightAt(x, z), `${label} hits the ground`).toBeGreaterThan(0)
-      expect.soft(boxes.filter(q => gap(q, { x, z }) < PLAYER.radius && feet + PLAYER.height > q.min.y && feet < q.max.y).length, `${label} hits a solid`).toBe(0)
-    }
+/** Somebody standing at a point, moved by the real movement code. */
+const stand = (pos: Vec3): Mover => ({ pos: { ...pos }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, grounded: true, sliding: false, zip: null, hook: null })
+const press = (yaw: number, buttons = 0, moveZ = 0) => ({ seq: 1, moveX: 0, moveZ, yaw, pitch: 0, buttons, viewTick: 0 })
+
+test('every cable carries a rider from end to end, both ways', () => {
+  for (const [n, { a, b }] of ziplines.entries()) for (const [from, to, way] of [[a, b, 'down'], [b, a, 'up']] as const) {
+    const m = stand({ x: from.x, y: from.y - ZIP.hang - 0.2, z: from.z }), yaw = Math.atan2(from.x - to.x, from.z - to.z)
+    expect.soft(flat(a, b), `zipline ${n}`).toBeGreaterThan(25)
+    movePlayer(m, press(yaw, Button.Use), map)
+    expect.soft(m.zip, `zipline ${n} ${way} cannot be grabbed`).toBe(n)
+    for (let t = 0; t < 600 && m.zip != null; t++) movePlayer(m, press(yaw), map)
+    expect.soft(flat(m.pos, to), `zipline ${n} ${way} drops its rider at ${at(m.pos)}`).toBeLessThan(1.5)
   }
 })
 
 test('pads throw clear of everything and land on safe ground', () => {
-  for (const [n, { pos, vel }] of pads.entries()) {
-    const m = { ...pos }, v = { ...vel }
-    let landed = false
-    for (let t = 0; t < 400 && !landed; t++) {
-      v.y -= PLAYER.gravity / 120
-      m.x += v.x / 120; m.z += v.z / 120; m.y += v.y / 120
-      const floor = under(m.x, m.y - v.y / 120, m.z)
-      if (m.y <= floor) { expect.soft(v.y, `pad ${n} flies into ${at(m)}`).toBeLessThan(0); m.y = floor; landed = true; break }
-      expect.soft(boxes.filter(q => gap(q, m) < PLAYER.radius && m.y + PLAYER.height > q.min.y && m.y + 0.1 < q.max.y).length, `pad ${n} hits a solid at ${at(m)}`).toBe(0)
-    }
-    expect.soft(landed, `pad ${n}`).toBe(true)
-    expect.soft(walk.nearest(m).length, `pad ${n} lands badly at ${at(m)}`).toBeGreaterThan(0)
-    expect.soft(burns(m), `pad ${n}`).toBe(false)
-    expect.soft(Math.abs(m.y - pos.y) > 7 || flat(m, pos) > 60, `pad ${n} goes nowhere`).toBe(true)
+  for (const [n, { pos }] of pads.entries()) {
+    const m = stand(pos), want = PADS[n].to
+    movePlayer(m, press(0), map)
+    let ticks = 0
+    do movePlayer(m, press(0), map); while (!m.grounded && ++ticks < 400)
+    expect.soft(flat(m.pos, want), `pad ${n} lands at ${at(m.pos)}`).toBeLessThan(2.5)
+    expect.soft(burns(m.pos), `pad ${n}`).toBe(false)
+    expect.soft(Math.abs(m.pos.y - pos.y) > 7 || flat(m.pos, pos) > 60, `pad ${n} goes nowhere: ${at(m.pos)}`).toBe(true)
   }
 })
 
-test('vents are open to their top and have a landing beside them', () => {
-  for (const [n, { pos, radius, top }] of vents.entries()) {
-    expect.soft(boxes.filter(q => gap(q, pos) < radius + 0.1 && q.max.y > pos.y + 0.6 && q.min.y < top + 2), `vent ${n} at ${at(pos)}`).toEqual([])
-    let near = Infinity
-    for (let x = -10; x <= 10; x++) for (let z = -10; z <= 10; z++) for (const y of walk.floors(Math.round(pos.x) + x, Math.round(pos.z) + z)) if (y > pos.y + 4 && y < top - 1) near = Math.min(near, Math.hypot(x, z))
-    expect.soft(near, `vent ${n} leads nowhere`).toBeLessThan(9.5)
+test('vents lift you up to somewhere you can stand', () => {
+  for (const [n, { pos, top }] of vents.entries()) {
+    let best = -Infinity
+    for (let yaw = 0; yaw < 6.3; yaw += 0.4) {
+      const m = stand(pos)
+      let ticks = 0
+      while (m.pos.y < top - 1.5 && ++ticks < 200) movePlayer(m, press(yaw), map)
+      expect.soft(m.pos.y, `vent ${n} at ${at(pos)} is blocked`).toBeGreaterThan(top - 2)
+      do movePlayer(m, press(yaw, Button.Sprint, 1), map); while (!m.grounded && ++ticks < 400)
+      best = Math.max(best, m.pos.y - pos.y)
+    }
+    expect.soft(best, `vent ${n} leads nowhere`).toBeGreaterThan(5)
   }
 })
 
@@ -142,7 +148,7 @@ test('spawns are out of sight of other sides, and cover is a second away', () =>
   // Wherever a shooter stands on the paths, a fresh player is hidden or can be within a second.
   const nests = [...walk.explore(flags[0]).all.values()].filter((_, n) => n % 97 === 0).map(n => n.pos)
   for (const [n, s] of spawns.entries()) {
-    const spots = [...walk.explore(s.pos).all.values()].filter(q => q.cost < PLAYER.sprint).map(q => q.pos)
+    const spots = [...walk.explore(s.pos, false, PLAYER.sprint).all.values()].filter(q => q.cost < PLAYER.sprint).map(q => q.pos)
     const seen = nests.filter(k => { const d = flat(k, s.pos); return d > 12 && d < 120 && sees(k, s.pos) })
     const caught = seen.filter(k => !spots.some(q => !sees(k, q)))
     expect.soft(caught.map(at), `spawn ${n} at ${at(s.pos)}`).toEqual([])

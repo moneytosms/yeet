@@ -44,7 +44,7 @@ export class Walk {
       .filter(q => Math.abs(q.y - p.y) < 0.9)
   }
   /** Cheapest routes from one point to everywhere. `back` follows every step the other way: from where can this point be reached? */
-  explore(start: Vec3, back = false) {
+  explore(start: Vec3, back = false, limit = Infinity) {
     const best = new Map<number, Spot>(), buckets: Spot[][] = [], done = new Set<Spot>()
     const key = (p: Vec3) => cell(p.x, p.z) * 512 + Math.round((p.y + 10) * 4)
     const add = (n: Spot) => {
@@ -55,7 +55,7 @@ export class Walk {
     }
     for (const pos of this.nearest(start).slice(0, 1)) add({ pos, cost: 0, from: null })
     for (let b = 0; b < buckets.length; b++) for (const n of buckets[b] ?? []) {
-      if (done.has(n) || best.get(key(n.pos)) !== n) continue
+      if (n.cost > limit || done.has(n) || best.get(key(n.pos)) !== n) continue
       done.add(n)
       for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
         if (!i && !j) continue

@@ -107,12 +107,12 @@ export function layOut(): { props: Prop[]; boxes: Box[] } {
   // Lava shore.
   ring(both, [['ember_rock', 40, 28.4], ['basalt_a', 60, 28.2], ['ember_rock', 80, 27.8, 1], ['basalt_a', 104, 28.4, 1], ['ember_rock', 126, 29, 1], ['basalt_b', 146, 29.5], ['basalt_a', 160, 31, 2], ['ember_rock', 178, 29.5], ['warning', 24, 27.2, 0]])
   // Low stones along the outer edge of the winding ledge.
-  for (const u of [34, 47, 60, 73, 108, 120, 132, 144, 156]) { const [x, z] = polar(u, ledgeAt(u).r - 1.2); bothAt(u % 2 ? 'barrel' : 'crate', x, ledgeAt(u).y - 0.35, z) }
+  for (const u of [34, 47, 60, 73, 108, 120, 132, 144, 156]) { const [x, z] = polar(u, ledgeAt(u).r - 1.0); bothAt(u % 2 ? 'barrel' : 'crate', x, heightAt(x, z) - 0.15, z) }
 
   // And along the ramps, on the side of the wall.
   for (const p of RAMPS) for (let n = 0, t = 0.12; t < 1; t += 9 / (Math.abs(p.to - p.from) * p.r * Math.PI / 180), n++) {
-    const u = p.from + (p.to - p.from) * t, [x, z] = polar(u, p.r - p.wide + 0.1)
-    bothAt((['crate', 'barrel', 'crate'] as const)[n % 3], x, p.low + (p.high - p.low) * t - 0.25, z)
+    const u = p.from + (p.to - p.from) * t, [x, z] = polar(u, p.r - p.wide + 0.7)
+    both((['crate', 'barrel', 'crate'] as const)[n % 3], x, z)
   }
 
   // ---- Rim ----------------------------------------------------------------------------------------------------
@@ -128,7 +128,7 @@ export function layOut(): { props: Prop[]; boxes: Box[] } {
   group(put, 0, 67, [['gondola', -4, -1.5], ['basalt_a', 9.6, 0.4], ['crate', 4.6, 2.6], ['crate', 4.6, 2.6, 0, 1.4], ['barrel', 3.2, 3], ['torch', -8, 5], ['torch', 8, 5.2], ['sandbags', -9.5, 1, 1]])
   group(put, 0, -67.5, [['ruin_arch', -7, 0, 1], ['ruin_arch', 7, 0, 1], ['idol', 0, 2.6, 2], ['ruin_wall', -2.5, -4.4], ['ruin_wall', 4, -4.6, 2], ['basalt_a', 11.5, 1], ['pillar', -11, -3], ['pillar', -11, 3], ['torch', 3, 1], ['torch', -3, 1]])
   ring(both, [
-    ['ember_rock', 14, 66], ['basalt_a', 24, 70], ['ember_rock', 32, 63.5, 1], ['basalt_b', 42, 69], ['basalt_a', 63, 69, 1],
+    ['ember_rock', 22, 64], ['basalt_a', 27, 70], ['ember_rock', 32, 63.5, 1], ['basalt_b', 42, 69], ['basalt_a', 63, 69, 1],
     ['ember_rock', 109, 65], ['basalt_b', 119, 70], ['basalt_a', 136, 68.5, 2], ['ember_rock', 146, 71, 1], ['ember_rock', 157, 66], ['basalt_b', 163, 71],
   ])
 
@@ -142,6 +142,9 @@ export function layOut(): { props: Prop[]; boxes: Box[] } {
     ['ruin_wall', 63, 90, 1], ['basalt_a', 68, 90], ['ruin_arch', 111, 89, 1], ['ruin_wall', 117, 89], ['pillar', 122, 90], ['ruin_wall', 129, 90, 1],
     ['ruin_wall', 152, 91], ['idol', 156, 88, 3], ['ruin_arch', 164, 90, 0], ['ember_rock', 170, 90],
   ])
+
+  bothAt('ember_rock', 101.3, MID, 0.4, 1); bothAt('ruin_wall', 91.4, MID, 9.6, 1)
+  ring(both, [['sandbags', 134.6, 124.6, 1]])
 
   // ---- Villages -----------------------------------------------------------------------------------------------
   // East, and the same again in the west.
@@ -160,7 +163,7 @@ export function layOut(): { props: Prop[]; boxes: Box[] } {
   ])
   // ---- North beach: Plan B ------------------------------------------------------------------------------------
   group(put, 0, -131, [
-    ['boat', 5, -4, 1], ['boat', -13, 3, 0], ['hut', 16, 1, 1], ['container', -3.4, 4.6, 1], ['container', 8, 5, 0], ['crate', 1.4, 5], ['crate', 1.4, 3.6], ['crate', -3.4, 4.6, 0, 2.6], ['barrel', 10.4, 0.6], ['barrel', 10.4, 1.7],
+    ['boat', 5, -4, 1], ['boat', -13, 1, 1], ['hut', 16, 1, 1], ['container', -3.4, 4.6, 1], ['container', 8, 5, 0], ['crate', 1.4, 5], ['crate', 1.4, 3.6], ['crate', -3.4, 4.6, 0, 2.6], ['barrel', 10.4, 0.6], ['barrel', 10.4, 1.7],
     ['basalt_a', -7.4, 7.4], ['sandbags', -4, -2.4, 1], ['idol', -21, -1, 3], ['hut', -27, 1, 3], ['crate', 24, -4], ['torch', -8, -6], ['torch', 11.6, -7], ['warning', 0, -9.6, 2],
   ])
   const dock = (deg: number, rot: Rot) => { const [x, z] = polar(deg, coastAt(deg) + 4); add('dock', x, WATER_Y + 0.3, z, rot) }
@@ -171,7 +174,7 @@ export function layOut(): { props: Prop[]; boxes: Box[] } {
   ring(both, [['ember_rock', CHUTE - 5, 126], ['ember_rock', CHUTE + 5, 126.4], ['torch', CHUTE - 3.2, 136], ['torch', CHUTE + 3.2, 136], ['warning', CHUTE - 5, 112, 1], ['palm', CHUTE - 1.6, 158], ['palm', CHUTE + 1.8, 157]])
 
   // ---- Cable ends ---------------------------------------------------------------------------------------------
-  for (const z of ZIPS) for (const e of [z.a, z.b]) if (!e.top) put('zip_post', e.x, e.z, 0)
+  for (const z of ZIPS) for (const e of [z.a, z.b]) if (!e.top) add('zip_post', e.x, heightAt(e.x, e.z) - 0.1, e.z)
 
   // ---- Rules from here on: road cover, then planting ------------------------------------------------------------
   const KEEP: [number, number, number][] = [
@@ -192,7 +195,7 @@ export function layOut(): { props: Prop[]; boxes: Box[] } {
   })
   const taken: Box[] = []
   const hits = (list: Iterable<Box>, o: Box, gap: number) => { for (const b of list) if (b.min.x < o.max.x + gap && b.max.x > o.min.x - gap && b.min.z < o.max.z + gap && b.max.z > o.min.z - gap) return true; return false }
-  const onRamp = (u: number, r: number) => RAMPS.some(p => (u - p.from + 3 * Math.sign(p.from - p.to)) * (u - p.to - 3 * Math.sign(p.from - p.to)) <= 0 && Math.abs(r - p.r) < p.wide + 1.6)
+  const onRamp = (u: number, r: number) => RAMPS.some(p => (u - p.from + 3 * Math.sign(p.from - p.to)) * (u - p.to - 3 * Math.sign(p.from - p.to)) <= 0 && Math.abs(r - p.r) < p.wide + 2.2)
   const TALL = new Set<PropId>(['jungle_tree', 'palm', 'dead_tree'])
   function tryPut(model: PropId, x: number, z: number, rot: Rot, gap: number, road: number, rough = 0.9): boolean {
     const r = Math.hypot(x, z), u = angleOf(x, z) % 180, s = x < 0 ? -1 : 1
@@ -231,7 +234,7 @@ export function layOut(): { props: Prop[]; boxes: Box[] } {
   scatter(['palm'], 420, 124, 143, 3, deg => !north(deg) || deg % 40 < 20, 1.2)
   scatter(['dead_tree'], 160, 58, 78, 4, undefined, 2)
   scatter(['ember_rock', 'basalt_b', 'basalt_a'], 110, 62, 145, 5, undefined, 1.2)
-  scatter(['fern'], 620, 82, 142, 1.4, (deg, r) => north(deg) || r < 104, 1.4)
+  scatter(['fern'], 620, 84, 142, 1.4, (deg, r) => north(deg) || r < 104, 0.8)
   scatter(['bush'], 160, 60, 140, 2, south, 1.2)
   return { props, boxes }
 }

@@ -39,8 +39,8 @@ const chute: [number, number][] = [[49, 46], [60, 37], [70, 30.4], [84, 22.2], [
 
 /** Ramps cut along the cliffs: angle and height at both ends, and how far out they run. */
 export const RAMPS = [
-  { from: 19, to: 45, low: 3.6, high: MID, r: 106.5, wide: 3 },
-  { from: 161, to: 135, low: 3.6, high: MID, r: 106.5, wide: 3 },
+  { from: 19, to: 45, low: 3.6, high: MID, r: 106.5, wide: 3.6 },
+  { from: 161, to: 135, low: 3.6, high: MID, r: 106.5, wide: 3.6 },
   { from: 100, to: 129, low: MID, high: UPPER, r: 79.5, wide: 2.6 },
   { from: 133, to: 166, low: UPPER, high: RIM, r: 56, wide: 2.3 },
 ]
@@ -50,7 +50,7 @@ const helix: [number, number][] = [[20, SHORE], [82, LEDGE], [98, LEDGE], [164, 
 export const ledgeAt = (u: number) => { const y = line(helix, u); return { y, r: 31.5 + (y - SHORE) / 38 * 8.5 } }
 
 /** The mountain has ears: a peak on the rim to the south and one to the north, walkable from inside. */
-const horn = (u: number, r: number) => 8 * mound(Math.abs(u - 84), 3, 11) * mound(Math.abs(r - 51.2), 0.8, 6.5)
+const horn = (u: number, r: number) => 8 * mound(Math.abs(u - 84), 3, 15) * mound(Math.abs(r - 51.2), 0.8, 6.5)
 /** Small open pools of lava on the terraces: angle, distance, radius, surface. */
 export const POOLS = [{ u: 38, r: 66, radius: 3.6, y: UPPER - 0.7 }, { u: 146, r: 88.6, radius: 3.6, y: MID - 0.7 }]
 

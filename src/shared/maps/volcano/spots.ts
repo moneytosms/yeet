@@ -11,12 +11,10 @@ const flip = (s: Spot): Spot => ({ ...s, x: -s.x, z: -s.z })
 /** x, z, and the point the player faces. */
 export type SpawnSpot = [x: number, z: number, tx: number, tz: number, team: Team]
 const EAST: [number, number, number, number][] = [
-  [141, -17, 130, -20], [142, 13, 134, 6], [139, -25.5, 128, -24], [141, 19, 130, 21], [133, -21.6, 122, -18], [131.4, 20.8, 121, 18], [141.6, -5, 134, -9], [128, 34, 118, 30],
+  [138, 14, 130, 8], [132, 26, 124, 20], [134, -30, 124, -28], [134, -20, 124, -22], [140, -14, 132, -9], [130, 32, 120, 34], [136, 20.4, 126, 21], [142, -8, 134, -8],
 ]
-const FREE: [number, number, number, number][] = [
-  // Beaches, terraces, and one group on each upper terrace.
-  ...[[-21, 138.6, -10, 134], [30, 132, 20, 126], [68, 118, 60, 108], [-72, 112, -60, 100], [-68, -62, -60, -72], [52, -38, 44, -48]] as [number, number, number, number][],
-]
+/** Two on the beach, two on the middle terrace and two higher up, and again half a turn on. */
+const FREE: [number, number, number, number][] = [[24, 134, 14, 126], [-24, 108, -34, 114], [76, 52, 82, 44], [38, 74, 48, 80], [-56, 74, -64, 70], [-54, 46, -48, 52]]
 export const SPAWNS: SpawnSpot[] = [
   ...EAST.map(([x, z, i, j]): SpawnSpot => [x, z, i, j, 2]), ...EAST.map(([x, z, i, j]): SpawnSpot => [-x, -z, -i, -j, 1]),
   ...FREE.map(([x, z, i, j]): SpawnSpot => [x, z, i, j, 0]), ...FREE.map(([x, z, i, j]): SpawnSpot => [-x, -z, -i, -j, 0]),
@@ -45,18 +43,20 @@ export const PICKUPS: [PickupKind, Spot][] = [
 export interface End extends Spot { /** Metres of roof or deck to stand on instead of a launch step. */ top?: true }
 /** Cables from step to step. */
 export const ZIPS: { a: End; b: End }[] = [
-  // Mount Grumble Cable Car: one line to the spa, one to each village.
-  { a: { ...p(-1.6, 70.6, 37.6), top: true }, b: p(-6.6, 143.4) },
-  { a: { ...p(6, 70, 37.6), top: true }, b: p(118.6, 23) },
-  { a: { ...p(-6, 70, 37.6), top: true }, b: p(-116.8, 27) },
-  // The temple's view point down to Plan B Beach.
-  { a: a(276.6, 72), b: p(-2.6, -141) },
+  // The cable car: one line to the spa, one towards each village.
+  { a: { ...p(-1.6, 70.6, 37.6), top: true }, b: a(96, 142) },
+  { a: { ...p(6, 70, 37.6), top: true }, b: a(44, 130) },
+  { a: { ...p(-6, 70, 37.6), top: true }, b: a(128, 136) },
+  // From behind the temple down to the north beach.
+  { a: a(276.6, 72), b: a(280, 136) },
   // From the rim into the middle of the crater, over the lava.
-  { a: a(357, 44.6), b: { ...p(5.2, 1.8, 27), top: true } },
-  { a: a(177, 44.6), b: { ...p(-5.2, -1.8, 27), top: true } },
-  // From the rim over a village and on to the sea.
-  { a: a(29, 51.4), b: a(16.4, 141) },
-  { a: a(209, 51.4), b: a(196.4, 141) },
+  { a: a(357, 43.2), b: { ...p(5.2, 1.8, 27), top: true } },
+  { a: a(177, 43.2), b: { ...p(-5.2, -1.8, 27), top: true } },
+  // From the rim to the edge of a village, and from the peaks to the beach.
+  { a: a(16, 52.4), b: a(16, 136) },
+  { a: a(196, 52.4), b: a(196, 136) },
+  { a: a(84, 52.4), b: a(68, 136) },
+  { a: a(264, 52.4), b: a(248, 136) },
 ]
 
 const two = <T extends { from: Spot; to: Spot }>(o: T): T[] => [o, { ...o, from: flip(o.from), to: flip(o.to) }]
@@ -75,5 +75,5 @@ export const PADS: { from: Spot; to: Spot; over: number; radius: number }[] = [
 export const VENTS: [Spot, number, number][] = [
   [a(352, 34.1, 8), 1.6, 53], [a(172, 34.1, 8), 1.6, 53],
   [p(90, -6.4), 1.8, 23], [p(-90, 6.4), 1.8, 23],
-  [p(0, 131), 1.8, 16], [a(256.5, 104.2), 1.8, 26],
+  [p(0, 131), 1.8, 16], [a(253, 85.4), 1.8, 40],
 ]
