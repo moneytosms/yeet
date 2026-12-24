@@ -1,4 +1,5 @@
 // ?demo=1 : a hand-made scene with an animated fake match. &cam=third|first|top &time=<s> &touch=1 &drive=1
+import { ISLAND } from '../shared/map.ts'
 import { PLAYER } from '../shared/constants.ts'
 import { propBoxes } from '../shared/props.ts'
 import { Button, type GameEvent, type MapDef, type Player, type PropId, type Snapshot, type Vec3, type WeaponId } from '../shared/types.ts'
@@ -38,7 +39,7 @@ export function demoMap(): MapDef {
     put(h < 0.6 ? (k < 0.75 ? 'palm' : 'rock_b') : k < 0.42 ? 'pine' : k < 0.72 ? 'bush' : k < 0.86 ? 'palm' : k < 0.94 ? 'rock_b' : 'rock_a', x, z, (Math.floor(rand() * 4) % 4) as 0)
   }
   return {
-    radius: 75, waterY: -1, heightAt, props, boxes: props.flatMap(propBoxes), spawns: [],
+    id: 'island', look: ISLAND.look, places: [], ziplines: [], pads: [], vents: [], lava: [], radius: 75, waterY: -1, heightAt, props, boxes: props.flatMap(propBoxes), spawns: [],
     vehicleSpawns: [{ pos: at(9, 5), yaw: 0.6 }, { pos: at(-30, 30), yaw: 2 }],
     pickups: [{ kind: 'health', pos: at(-3, 6) }, { kind: 'shotgun', pos: at(3.2, -5) }, { kind: 'sniper', pos: at(-7, -15) }, { kind: 'rocket', pos: at(11, -1) }],
     hills: [{ pos: at(0, -12), radius: 5 }], flags: [at(-8, 4), at(12, -24)],
@@ -47,7 +48,7 @@ export function demoMap(): MapDef {
 
 function makePlayer(id: number, name: string, team: 1 | 2, weapon: WeaponId): Player {
   return {
-    id, name, team, weapon, bot: id > 1, pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, grounded: true, sliding: false,
+    id, name, team, weapon, cls: 'trooper', hook: null, zip: null, hookWait: 0, abilityWait: 0, bot: id > 1, pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, grounded: true, sliding: false,
     hp: 100, alive: true, ammo: { [weapon]: 20 }, reloading: false, vehicle: null, seat: 0, kills: 0, deaths: 0, score: 0, lastSeq: 0,
   }
 }
@@ -77,9 +78,9 @@ export async function run(canvas: HTMLCanvasElement, ui: HTMLElement, query: URL
   let selfVy = 0
 
   const view: Snapshot = {
-    tick: 0, mode: 'tdm', phase: 'playing', timeLeft: 200, teamScores: [0, 12, 9], winner: null, players,
+    tick: 0, mapId: 'island', gadgets: [], chaos: null, mode: 'tdm', phase: 'playing', timeLeft: 200, teamScores: [0, 12, 9], winner: null, players,
     vehicles: map.vehicleSpawns.map((s, i) => ({ id: i + 1, pos: { ...s.pos }, yaw: s.yaw, vel: { x: 0, y: 0, z: 0 }, hp: 250, alive: true, seats: [null, null] })),
-    projectiles: [{ id: 1, owner: 6, pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 } }],
+    projectiles: [{ id: 1, kind: 'rocket', owner: 6, pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 } }],
     pickups: map.pickups.map((p, i) => ({ id: i + 1, kind: p.kind, pos: p.pos, available: true })),
     objective: {
       hill: { pos: map.hills[0].pos, radius: map.hills[0].radius, team: 1, contested: false },

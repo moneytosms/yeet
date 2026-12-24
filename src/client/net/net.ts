@@ -4,7 +4,8 @@ import { decodeSnap, type Self } from '../../shared/codec.ts'
 import { INPUT_RATE, INTERP_MS, TICK_RATE } from '../../shared/constants.ts'
 import type { MovingPlayer } from '../../shared/sim.ts'
 import { BATCH_MAX, CLOSE_ABUSE, CLOSE_LEAVE, PROTOCOL, type ClientMsg, type ServerMsg } from '../../shared/protocol.ts'
-import type { GameEvent, Input, ModeId, Player, Snapshot, Vec3, Vehicle } from '../../shared/types.ts'
+import type { MapPick } from '../../shared/maps.ts'
+import type { ClassId, GameEvent, Input, ModeId, Player, Snapshot, Vec3, Vehicle } from '../../shared/types.ts'
 import type { Session } from '../session.ts'
 import { distance, lerpAngle, lerpSnapshot, lerpVec } from './interp.ts'
 
@@ -303,6 +304,8 @@ export class NetSession implements Session {
   onEvents(cb: (events: GameEvent[]) => void) { this.eventListeners.push(cb) }
   onClose(cb: (reason: string) => void) { this.closeListeners.push(cb) }
   setMode(mode: ModeId) { this.send({ t: 'mode', mode }) }
+  setMap(map: MapPick) { this.send({ t: 'map', map }) }
+  setClass(cls: ClassId) { this.send({ t: 'class', cls }) }
   ping() { return Math.round(this.rtt) }
   close() { if (!this.closed) this.shut() }
 }

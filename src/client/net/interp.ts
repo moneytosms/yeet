@@ -25,7 +25,7 @@ function blend<T extends Moving>(from: T[], to: T[], t: number): T[] {
 /** Movement between a and b; everything discrete comes from b. Returns new objects. */
 export function lerpSnapshot(a: Snapshot, b: Snapshot, t: number): Snapshot {
   return {
-    tick: b.tick, mode: b.mode, phase: b.phase, timeLeft: b.timeLeft, teamScores: b.teamScores, winner: b.winner,
+    tick: b.tick, mapId: b.mapId, gadgets: b.gadgets, chaos: b.chaos, mode: b.mode, phase: b.phase, timeLeft: b.timeLeft, teamScores: b.teamScores, winner: b.winner,
     pickups: b.pickups, objective: b.objective,
     players: blend(a.players, b.players, t),
     vehicles: blend(a.vehicles, b.vehicles, t),

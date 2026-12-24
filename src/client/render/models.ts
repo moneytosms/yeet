@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { PROPS } from '../../shared/props.ts'
-import type { PropId } from '../../shared/types.ts'
+import type { PropId, WeaponId } from '../../shared/types.ts'
 import type { Level } from './lod.ts'
 import { standIn, type StandName } from './standins.ts'
 
@@ -85,6 +85,11 @@ function fromScene(scene: THREE.Object3D, rig: [string, string][]): Model {
     for (const g of groups) joint.geo = join(joint.geo, bake(mesh, mats[g.materialIndex ?? 0], g.start, g.count, joint.pivot))
   })
   return joints
+}
+
+/** Guns without a model of their own borrow one. */
+export const GUN_MODEL: Record<WeaponId, StandName> = {
+  rifle: 'rifle', smg: 'rifle', lmg: 'rifle', burst: 'rifle', pistol: 'rifle', shotgun: 'shotgun', sniper: 'sniper', rocket: 'rocket', duck: 'rocket', blower: 'shotgun',
 }
 
 const loader = new GLTFLoader()

@@ -11,6 +11,8 @@ export interface GameRenderer {
   setQuality(quality: 'auto' | 'low' | 'medium' | 'high'): void
   /** No camera shake, kick or widening. Starts on if the system asks for reduced motion. */
   reduceMotion: boolean
+  /** Swaps the whole world, loading the models it needs. Resolves when it can be drawn. */
+  setMap(map: MapDef, progress?: (done: number) => void): Promise<void>
   events(ev: GameEvent[], selfId: number): void
   /** Ground point under a screen position (-1..1), for top-down mouse aim. */
   pick(x: number, y: number): { x: number; z: number } | null

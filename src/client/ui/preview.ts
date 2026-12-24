@@ -16,12 +16,12 @@ const none = () => {}
 
 const names = ['Ana', 'Marlow', 'Pike', 'Sable', 'Juno', 'Brisk', 'Tamsin', 'Orrin']
 const players: Player[] = names.map((name, i) => ({
-  id: i + 1, name, bot: i > 2, team: i % 2 ? 2 : 1, pos: { x: i * 3, y: 0, z: -i * 4 }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0,
+  id: i + 1, name, bot: i > 2, team: i % 2 ? 2 : 1, cls: 'trooper', hook: null, zip: null, hookWait: 0, abilityWait: 0, pos: { x: i * 3, y: 0, z: -i * 4 }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0,
   grounded: true, sliding: false, hp: i ? 100 : 64, alive: true, weapon: 'rifle', ammo: { rifle: 18 }, reloading: false,
   vehicle: null, seat: 0, kills: 12 - i, deaths: 3 + i, score: 12 - i, lastSeq: 0,
 }))
 const view: Snapshot = {
-  tick: 1, mode: (params.get('mode') as Snapshot['mode']) ?? 'tdm', phase: which === 'results' ? 'results' : 'playing', timeLeft: which === 'results' ? 7 : 224,
+  tick: 1, mapId: 'island', gadgets: [], chaos: null, mode: (params.get('mode') as Snapshot['mode']) ?? 'tdm', phase: which === 'results' ? 'results' : 'playing', timeLeft: which === 'results' ? 7 : 224,
   teamScores: [0, 31, 27], winner: which === 'results' ? { team: 1 } : null, players, projectiles: [], pickups: [],
   vehicles: [{ id: 1, pos: { x: 2, y: 0, z: 0 }, yaw: 0, vel: { x: 0, y: 0, z: 0 }, hp: 250, alive: true, seats: [null, null] }],
   objective: params.get('mode') === 'ctf'

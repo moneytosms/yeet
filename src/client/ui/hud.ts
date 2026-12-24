@@ -5,8 +5,8 @@ import type { CameraState } from '../render/api.ts'
 import { add, h, text } from './dom.ts'
 import { bearing, buggyHint, clock, crosshairGap, markers, ranked, teamName, verdict } from './logic.ts'
 
-const WEAPON_NAMES = { rifle: 'Rifle', shotgun: 'Shotgun', sniper: 'Sniper', rocket: 'Rocket launcher' }
-const CAUSES = { ...WEAPON_NAMES, rocket: 'Rocket', buggy: 'Buggy', zone: 'Zone', fall: 'Sea' }
+const WEAPON_NAMES = { rifle: 'Rifle', shotgun: 'Shotgun', sniper: 'Sniper', rocket: 'Rocket launcher', smg: 'SMG', lmg: 'Machine gun', burst: 'Burst rifle', pistol: 'Pistol', duck: 'Duck launcher', blower: 'Air cannon' }
+const CAUSES = { ...WEAPON_NAMES, rocket: 'Rocket', buggy: 'Buggy', zone: 'Zone', fall: 'Sea', lava: 'Lava', bomb: 'Party bomb', turret: 'Turret' }
 const FEED_MS = 5000
 
 export interface HudOptions {

@@ -12,7 +12,7 @@ import { Quality } from './quality.ts'
 import { World } from './world.ts'
 
 /** How far each gun throws the view up, in radians. */
-const KICK: Record<WeaponId, number> = { rifle: 0.007, shotgun: 0.035, sniper: 0.055, rocket: 0.045 }
+const KICK: Record<WeaponId, number> = { rifle: 0.007, shotgun: 0.035, sniper: 0.055, rocket: 0.045, smg: 0.005, lmg: 0.007, burst: 0.009, pistol: 0.012, duck: 0.03, blower: 0.04 }
 
 export const createRenderer: CreateRenderer = async (canvas, map, progress): Promise<GameRenderer> => {
   const { models, full } = await loadModels(progress)
@@ -118,6 +118,8 @@ export const createRenderer: CreateRenderer = async (canvas, map, progress): Pro
   }
 
   return {
+    // Until worlds can be swapped, the first one stays.
+    async setMap() {},
     ready,
     get reduceMotion() { return rig.reduceMotion },
     set reduceMotion(on) { rig.reduceMotion = on },

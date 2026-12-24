@@ -1,4 +1,7 @@
 // Hand-made distant versions. At a few dozen triangles a silhouette has to be chosen, not sampled.
+import * as canyon from './canyon.ts'
+import * as city from './city.ts'
+import * as volcano from './volcano.ts'
 import type { Part } from '../glb.ts'
 import { blend, type Block, type Quad } from '../solids.ts'
 import type { Mat } from '../voxel.ts'
@@ -292,6 +295,7 @@ function buggy(): Part {
 }
 
 export const FAR: Record<string, Partial<Record<Level, () => Part>>> = {
+  ...volcano.FAR, ...canyon.FAR, ...city.FAR,
   house_a: { lod2: houseA }, house_b: { lod2: houseB }, tower: { lod2: tower }, warehouse: { lod2: warehouse }, dock: { lod2: dock }, boat: { lod2: boat }, bridge: { lod2: bridge },
   container: { lod2: container }, crate: { lod1: crate1, lod2: crate2 }, barrel: { lod2: barrel }, wall: { lod2: wall }, fence: { lod1: () => fence('lod1'), lod2: () => fence('lod2') }, sandbags: { lod2: sandbags },
   palm: { lod1: palm1, lod2: palm }, pine: { lod1: pine1, lod2: pine }, bush: { lod2: bush }, rock_a: { lod2: rockA }, rock_b: { lod2: rockB }, lamp: { lod2: lamp }, ramp: { lod2: ramp },

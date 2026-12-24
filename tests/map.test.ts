@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { BUGGY, PLAYER } from '../src/shared/constants.ts'
-import { ISLAND, PLACES, roadAt } from '../src/shared/map.ts'
+import { ISLAND, roadAt } from '../src/shared/map.ts'
 import { createNav, explore } from '../src/shared/map/nav.ts'
 import { along, ROADS } from '../src/shared/map/roads.ts'
 import { blocked, movePlayer, type Mover } from '../src/shared/movement.ts'
@@ -9,7 +9,7 @@ import { canSee } from '../src/shared/sim.ts'
 import { Button, type Box, type Vec3 } from '../src/shared/types.ts'
 import { input } from './helpers.ts'
 
-const { heightAt, waterY, props, boxes, spawns, pickups, hills, flags, vehicleSpawns } = ISLAND
+const { heightAt, waterY, props, boxes, spawns, pickups, hills, flags, vehicleSpawns, places: PLACES } = ISLAND
 const at = (p: Vec3) => `${p.x}, ${p.z}`
 const flat = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.z - b.z)
 const eye = (p: Vec3) => ({ x: p.x, y: p.y + PLAYER.eye, z: p.z })

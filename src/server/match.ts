@@ -2,6 +2,7 @@
 import { addSelf, encodeSnap } from '../shared/codec.ts'
 import { MAX_PLAYERS, MODES, SNAPSHOT_RATE, TICK_RATE } from '../shared/constants.ts'
 import { BATCH_MAX, CLOSE_ABUSE, CLOSE_LEAVE, MESSAGE_MAX, NAME_MAX, PROTOCOL, REJOIN_MS, type ServerMsg } from '../shared/protocol.ts'
+import { ZERO_MOVE } from '../shared/movement.ts'
 import { snapshot, type Bot, type MovingPlayer, type World } from '../shared/sim.ts'
 import { Button, type GameEvent, type Input, type ModeId } from '../shared/types.ts'
 import { BOT_NAMES, botInput, idleInput, makeBot, type Sim } from './sim.ts'
@@ -49,7 +50,7 @@ const QUEUE_KEEP = 4
 const QUEUE_MAX = 8
 const DRIFT_MAX = 6
 /** A press must not be lost with a discarded input. */
-const PRESSES = Button.Fire | Button.Jump | Button.Reload | Button.Use | Button.Next
+const PRESSES = Button.Fire | Button.Jump | Button.Reload | Button.Use | Button.Next | Button.Grapple | Button.Ability
 const SILENT_TICKS = TICK_RATE / 2
 const BURST = 60
 const PER_SECOND = 40
@@ -70,7 +71,7 @@ function parseInput(v: unknown): Input | null {
   const clamp = (n: number, max: number) => Math.max(-max, Math.min(max, n))
   return {
     seq: i.seq, moveX: clamp(i.moveX, 1), moveZ: clamp(i.moveZ, 1), yaw: i.yaw % (Math.PI * 2),
-    pitch: clamp(i.pitch, Math.PI / 2), buttons: i.buttons & 255, viewTick: Math.max(0, Math.floor(i.viewTick)),
+    pitch: clamp(i.pitch, Math.PI / 2), buttons: i.buttons & 1023, viewTick: Math.max(0, Math.floor(i.viewTick)),
   }
 }
 
@@ -311,7 +312,7 @@ export class Match {
       const p: MovingPlayer | undefined = this.world.players.find((p) => p.id === s.id)
       if (!s.conn || !p) continue
       const buggy = p.seat === 0 ? this.world.vehicles.find((v) => v.id === p.vehicle) : undefined
-      this.raw(s.conn, addSelf(data, { move: p.move ?? { coyote: 0, buffer: 0, slideWait: 0 }, pos: p.pos, vel: p.vel, buggy }))
+      this.raw(s.conn, addSelf(data, { move: p.move ?? ZERO_MOVE, pos: p.pos, vel: p.vel, buggy }))
     }
   }
 }

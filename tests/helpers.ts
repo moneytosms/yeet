@@ -1,3 +1,4 @@
+import { ISLAND } from '../src/shared/map.ts'
 import { propBoxes } from '../src/shared/props.ts'
 import { addPlayer, createWorld, step, type MovingPlayer, type World } from '../src/shared/sim.ts'
 import type { Box, GameEvent, Input, MapDef, ModeId, Player } from '../src/shared/types.ts'
@@ -11,6 +12,7 @@ const box = (x: number, y: number, z: number, w: number, h: number, d: number): 
  * and deep water past z 60.
  */
 export const TEST_MAP: MapDef = {
+  id: 'island', look: ISLAND.look, places: [], ziplines: [], pads: [], vents: [], lava: [], 
   radius: 80, waterY: -1,
   heightAt: (x, z) => z > 60 ? Math.max(-6, -(z - 60)) : x < 20 ? 0 : x < 30 ? (x - 20) / 2 : x < 34 ? 5 : Math.min(15, 5 + (x - 34) * 3),
   props: [],

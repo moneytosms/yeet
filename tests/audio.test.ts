@@ -224,6 +224,7 @@ function makePlayer(overrides: Partial<Player> = {}): Player {
     name: 'p1',
     bot: false,
     team: 0,
+    cls: 'trooper', hook: null, zip: null, hookWait: 0, abilityWait: 0,
     pos: { x: 0, y: 0, z: 0 },
     vel: { x: 0, y: 0, z: 0 },
     yaw: 0,
@@ -261,6 +262,7 @@ function makeVehicle(overrides: Partial<Vehicle> = {}): Vehicle {
 function makeSnap(overrides: Partial<Snapshot> = {}): Snapshot {
   return {
     tick: 1,
+    mapId: 'island', gadgets: [], chaos: null,
     mode: 'ffa',
     phase: 'playing',
     timeLeft: 300,
@@ -440,7 +442,7 @@ describe('audio', () => {
         makePlayer({ id: 2, pos: { x: 4, y: 0, z: 0 }, vel: { x: 6, y: 0, z: 0 }, grounded: true }),
       ],
       vehicles: [makeVehicle({ id: 7, pos: { x: 8, y: 0, z: 0 }, vel: { x: 2, y: 0, z: 0 }, seats: [2, null] })],
-      projectiles: [{ id: 99, owner: 2, pos: { x: 10, y: 1, z: 0 }, vel: { x: 25, y: 0, z: 0 } }],
+      projectiles: [{ id: 99, kind: 'rocket', owner: 2, pos: { x: 10, y: 1, z: 0 }, vel: { x: 25, y: 0, z: 0 } }],
     })
     audio.update(snap1, 1, 0.2)
 
@@ -457,7 +459,7 @@ describe('audio', () => {
         makePlayer({ id: 2, pos: { x: 4, y: 0, z: 0 }, vel: { x: 6, y: 0, z: 0 }, grounded: true }),
       ],
       vehicles: [makeVehicle({ id: 7, pos: { x: 8, y: 0, z: 0 }, vel: { x: 20, y: 0, z: 0 }, seats: [2, null] })],
-      projectiles: [{ id: 99, owner: 2, pos: { x: 15, y: 1, z: 0 }, vel: { x: 25, y: 0, z: 0 } }],
+      projectiles: [{ id: 99, kind: 'rocket', owner: 2, pos: { x: 15, y: 1, z: 0 }, vel: { x: 25, y: 0, z: 0 } }],
     })
     audio.update(snap2, 1, 0.2)
 

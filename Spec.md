@@ -1,6 +1,6 @@
 # Island shooter: v1 spec
 
-Working title only; the user has not named the game. Map and decisions: https://github.com/moneytosms/game/issues/1
+Working title only; the user has not named the game. **V2 (from 25 Dec 2026): bigger, taller, sillier.** Map and decisions: https://github.com/moneytosms/game/issues/1
 
 ## Goal
 
@@ -22,11 +22,32 @@ A voxel island shooter for up to 8 friends that opens from a link and is fun wit
 4. Capture the flag
 5. Shrinking zone, one life each
 
-All modes share one map and one rules interface.
+All modes share one rules interface and work on every map.
 
-## Weapons and vehicles
+## What makes it ours
 
-Rifle, shotgun, sniper and rocket launcher. Everyone spawns with the rifle; the others and health are pickups. One vehicle type, a two-seat buggy: one drives, one shoots.
+Three things, in this order. When a choice is open, pick what makes a friend laugh out loud over what looks serious.
+
+1. **Up and down.** Everyone has a grapple hook. Ziplines, jump pads, air vents, stairs, towers and tunnels link three height levels on every map. The best place to be is rarely the ground.
+2. **Classes.** Two guns and one ability each: trooper (party bomb), scout (double dash), sniper (decoy), heavy (shield wall), engineer (turret), medic (heal field). Pick one at any time; it applies at the next spawn. Numbers live in `CLASSES` and `WEAPONS`.
+3. **Party chaos.** Every 75 seconds the whole match goes silly for 20 seconds: moon gravity, big heads, bumper cars, rockets for all, too much coffee. Power weapons on the map are toys: rocket launcher, bouncing explosive ducks, an air cannon that blows people off roofs. Bodies tumble and fly. Kills in silly ways are called out.
+
+Arcade feel: fast, floaty, forgiving. About 1 second to kill, 3 seconds to respawn, no fall damage.
+
+## Maps
+
+| Id | Name | Idea |
+| --- | --- | --- |
+| island | Harbour Isle | The small first island |
+| volcano | Mount Grumble | Climb from the beach to the crater rim; lava tunnels through the middle; cable cars and ziplines down |
+| canyon | Twin Gulch | Two cliff towns joined by rope bridges, mine tunnels below, long sniper lanes against close indoor fights |
+| city | Neon Heights | Night rooftops, blocks you can enter with stairs, roof-to-roof jumps, streets for buggies |
+
+New maps are about twice as wide as the first: radius 150 to 180 m. A room plays one map, or shuffles.
+
+## Vehicles
+
+One type, a two-seat buggy: one drives, one shoots.
 
 ## Camera and fairness
 
@@ -56,7 +77,8 @@ Target: a mid-range Android phone from 3 to 4 years ago at 60 fps, with 30 accep
 
 - At most 200,000 triangles and 120 draw calls in view
 - First load at most 12 MB; playable within 5 seconds on a good connection
-- Snapshots at most 1.5 KB for 8 players; simulation step at most 3 ms on the Mac
+- Snapshots at most 1.5 KB for 8 players; simulation step at most 3 ms on the Mac, on every map with 7 bots
+- Building a map: at most 1.5 s in the browser and on the server
 
 ## Cut line for the first morning
 

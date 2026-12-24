@@ -1,4 +1,5 @@
-import type { GameEvent, Input, ModeId, Snapshot } from '../shared/types.ts'
+import type { MapPick } from '../shared/maps.ts'
+import type { ClassId, GameEvent, Input, ModeId, Snapshot } from '../shared/types.ts'
 
 /** One running match, local or online. The game loop only talks to this. */
 export interface Session {
@@ -13,6 +14,10 @@ export interface Session {
   onEvents(cb: (events: GameEvent[]) => void): void
   onClose(cb: (reason: string) => void): void
   setMode(mode: ModeId): void
+  /** Host only. */
+  setMap(map: MapPick): void
+  /** Takes effect at the next spawn. */
+  setClass(cls: ClassId): void
   /** Round trip in ms, 0 when solo. */
   ping(): number
   close(): void
