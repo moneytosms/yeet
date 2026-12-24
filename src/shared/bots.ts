@@ -1,3 +1,6 @@
+import { Brain } from './bots/brain.ts'
+import type { Difficulty } from './bots/skill.ts'
 import type { Bot } from './sim.ts'
-export type Difficulty = 'easy' | 'normal' | 'hard'
-export function createBot(_seed: number, _d: Difficulty): Bot { throw new Error('not built yet') }
+
+export type { Difficulty }
+export function createBot(seed: number, d: Difficulty): Bot { return new Brain(seed, d) }
