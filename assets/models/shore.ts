@@ -35,7 +35,7 @@ export function dock(): Part {
   for (const z of [40, 110, 180]) for (const x of [2, 58]) v.box(x, 8, z, 4, 1, 2, p.iron).box(x + 1, 9, z - 2, 2, 1, 6, p.iron)
   for (const x of [26, 37]) v.box(x, -20, 224, 1, 34, 1, p.rust)
   for (let y = -18; y < 8; y += 4) v.box(27, y, 224, 10, 1, 1, p.rust)
-  return { name: 'dock', grids: [{ vox: v, opts: { size: S, origin: [32, 0, 112], tol: 0.22, soft: 4, wear: 0 } }] }
+  return { name: 'dock', grids: [{ vox: v, opts: { size: S, origin: [32, 0, 112], tol: 0.32, soft: 14, wear: 0 } }] }
 }
 
 export function bridge(): Part {
@@ -53,7 +53,7 @@ export function bridge(): Part {
     }
     v.box(x, 22, 0, 3, 2, 224, p.driftB)
   }
-  return { name: 'bridge', grids: [{ vox: v, opts: { size: S, origin: [40, 0, 112], ground: true, tol: 0.22, soft: 4, wear: 0 } }] }
+  return { name: 'bridge', grids: [{ vox: v, opts: { size: S, origin: [40, 0, 112], ground: true, tol: 0.32, soft: 14, wear: 0 } }] }
 }
 
 const hullPaint: Mat = mat('#e8dcc6', { steps: [-0.1, -0.03, 0, 0.04], edge: 0.2 })
@@ -93,5 +93,5 @@ export function boat(): Part {
   v.box(20, 11, 12, 6, 4, 7, p.warmX).box(21, 14, 13, 4, 1, 5, p.steelPale)
   for (const z of [14, 34, 52]) for (const s of [-1, 1]) { const x = 16 + s * (half(8, z) + 0.6); v.fill(x - 1, 5, z - 3, x + 1, 11, z + 4, (_x, y, k) => { const r = Math.hypot(y - 8, k - z - 0.5); return r < 3 && r > 1 }, p.rubber) }
   v.box(15, 14, 78, 2, 2, 3, p.beam)
-  return { name: 'boat', grids: [{ vox: v, opts: { size: 0.125, origin: [16, 0, 40], tol: 0.12, soft: 3, wear: 0.2, grad: [0.82, 1.05] } }, { vox: stays, opts: { size: 0.0625, origin: [2, 0, 80], tol: 1, wear: 0 } }] }
+  return { name: 'boat', grids: [{ vox: v, opts: { size: 0.125, origin: [16, 0, 40], tol: 0.22, soft: 5, wear: 0, grad: [0.82, 1.05] } }, { vox: stays, opts: { size: 0.0625, origin: [2, 0, 80], tol: 1, wear: 0 } }] }
 }

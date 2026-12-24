@@ -120,3 +120,4 @@ export const rim = mat('#c9bfa8', { steps: [-0.1, 0], pattern: patches(3, 154), 
 export const eyeWhite = mat('#efe6d8', { pattern: flat, steps: [0] })
 export const sack = ['#b59f77', '#a48d66', '#c2ad86', '#ad9a78'].map((c) => mat(c, { pattern: flat, steps: [0] }))
 export const medGreen = mat('#4f7d5c', { steps: [-0.08, 0, 0.05], pattern: patches(6, 155), edge: 0.5 })
+export const tileFlat = ['#b45a3d', '#c36b48', '#a85137'].map((c) => mat(c, { pattern: flat, steps: [0] }))

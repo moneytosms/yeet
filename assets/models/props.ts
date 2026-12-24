@@ -31,7 +31,7 @@ export function container(): Part {
   const B = v.side('back')
   B.box(4, 0, -1, 34, 4, 2, p.iron).box(4, 38, -1, 34, 4, 2, p.redPaint)
   for (let y = 7; y < 36; y += 7) B.box(5, y, 0, 32, 3, 1, skin)
-  return prop('container', v, { soft: 5, wear: 0, tol: 0.2 })
+  return prop('container', v, { soft: 14, wear: 0, tol: 0.3 })
 }
 
 export function crate(): Part {
@@ -67,13 +67,13 @@ export function wall(): Part {
   for (const s of ['front', 'back'] as const) {
     const f = v.side(s)
     f.box(8, 8, 0, 80, 27, 1, null).box(8, 8, -1, 80, 27, 1, p.cream)
-    chip(f, 8, 8, 80, 27, s.length, 0.4, 2)
+    chip(f, 8, 8, 80, 27, s.length, 0.36, 3)
   }
   // Tiled coping
   v.box(0, 35, 0, 96, 1, 10, p.tileDark)
-  for (let x = 0; x < 96; x += 6) v.box(x, 36, 0, 5, 1, 10, p.tile).box(x, 37, 2, 5, 1, 6, p.tile).box(x + 5, 36, 1, 1, 1, 8, p.tileDark)
+  for (let x = 0; x < 96; x += 8) v.box(x, 36, 0, 7, 1, 10, p.tileFlat[(x / 8) % 3]!).box(x, 37, 2, 7, 1, 6, p.tileFlat[(x / 8) % 3]!)
   vine(v.side('front'), 62, 0, 22, 36, 21, 0.06)
-  return prop('wall', v, { wear: 0, soft: 2.5, tol: 0.22 })
+  return prop('wall', v, { wear: 0, soft: 5, tol: 0.3 })
 }
 
 export function fence(): Part {
@@ -115,8 +115,8 @@ export function palm(): Part {
   for (let y = 0; y < 48; y++) v.cyl(1, 20 + lean(y), y, 20, (y < 3 ? 3 - y * 0.3 : 2.1) - (y > 30 ? 0.3 : 0) + (y % 5 === 0 ? 0.35 : 0), 1, y % 5 === 0 ? p.barkDark : p.bark)
   v.ellipsoid(20, 47, 20, 2.6, 2.6, 2.6, p.leafPale)
   for (const [x, z] of [[17.5, 19], [22, 18], [20, 22.6], [18, 22]] as const) v.ellipsoid(x, 45, z, 1.5, 1.5, 1.5, p.pineBark)
-  for (let n = 0; n < 9; n++) {
-    const high = n % 2, a = (n / 9) * Math.PI * 2 + hash(n, 1) * 0.25, len = high ? 15 : 19, c = Math.cos(a), s = Math.sin(a), m = high ? p.frondPale : n % 3 ? p.frond : p.frondDark
+  for (let n = 0; n < 8; n++) {
+    const high = n % 2, a = (n / 8) * Math.PI * 2 + hash(n, 1) * 0.25, len = high ? 15 : 19, c = Math.cos(a), s = Math.sin(a), m = high ? p.frondPale : n % 3 ? p.frond : p.frondDark
     for (let i = 0; i <= len * 2; i++) {
       const t = i / (len * 2), r = t * len, y = 48 + (high ? 8 : 5) * Math.sin(t * Math.PI * 0.62) - (high ? 6 : 13) * t ** 2.4
       const wide = 3.1 * Math.sin(Math.PI * Math.min(1, t * 0.8 + 0.14)) * (Math.floor(r) % 2 ? 1 : 0.72)
@@ -134,6 +134,7 @@ export function pine(): Part {
   const pads = [[9, 41, 12, 7.5, 3.4], [23.5, 44, 20, 8, 3.8], [14, 48, 22, 8.5, 3.8], [19, 50, 9.5, 8.4, 3.8], [16, 55, 16, 10, 4.2]] as const
   for (const [x, y, z] of pads) v.line([at(30), y - 13, 16], [x, y - 1, z], 1, p.pineBark)
   pads.forEach(([cx, cy, cz, r, h], n) => v.fill(0, cy - h, 0, 32, cy + h + 1, 32, (x, y, z) => {
+    x = Math.floor(x / 2) * 2 + 1; z = Math.floor(z / 2) * 2 + 1
     const bump = noise(Math.floor(x / 3), Math.floor(y / 2), Math.floor(z / 3), n + 4) * 0.5
     const dy = (y - cy) / (y < cy ? h * 0.6 : h)
     return Math.hypot((x - cx) / r, dy, (z - cz) / r) < 0.76 + bump * 0.6

@@ -42,7 +42,7 @@ const ALL = [...PROP_IDS, 'soldier', ...GUNS, 'buggy', 'health', 'flag']
 // Big set pieces get more than the 2,000 of small props.
 const BUDGET: Record<string, number> = {
   soldier: 6000, buggy: 8000, house_a: 12000, house_b: 12000, tower: 12000, warehouse: 12000,
-  dock: 8000, bridge: 6000, boat: 6000, container: 4000, wall: 4000, palm: 4000, pine: 4000,
+  dock: 6000, bridge: 4000, boat: 4000, container: 2100, palm: 3500,
 }
 /** Soft overhang allowed past the footprint: awnings, eaves, steps and pots. */
 const OVERHANG: Partial<Record<PropId, number>> = { house_a: 1.05, house_b: 0.9, tower: 0.55, warehouse: 0.38 }
