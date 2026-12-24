@@ -15,9 +15,15 @@ export const PICKUP_SECONDS = 20
 export const PLAYER = {
   radius: 0.4, height: 1.8, eye: 1.6, hp: 100, headFrom: 1.45,
   walk: 6.5, sprint: 9, slide: 12, aim: 4, accel: 70, airAccel: 22, jump: 9, gravity: 23, step: 0.55,
+  /** Share of normal gravity while the chaos event runs, for buggies too. */
+  moon: 0.28,
+  /** Running speed while the chaos event runs. */
+  coffee: 1.6,
 }
 
-export const BUGGY = { hp: 250, radius: 1.5, length: 3.8, width: 2, height: 1.5, accel: 20, maxSpeed: 24, turn: 2.2, grip: 6, ramSpeed: 8, respawn: 15 }
+export const BUGGY = { hp: 250, radius: 1.5, length: 3.8, width: 2, height: 1.5, accel: 20, maxSpeed: 24, turn: 2.2, grip: 6, ramSpeed: 8, respawn: 15,
+  /** Fastest take-off from a slope, share of gravity in the air, and top speed off a jump pad. */
+  launch: 13, float: 0.75, boost: 34 }
 
 export interface WeaponDef {
   damage: number; headMul: number; pellets: number; spread: number; aimSpread: number
@@ -62,8 +68,10 @@ export const CLASSES: Record<ClassId, ClassDef> = {
   engineer: { name: 'Engineer', line: 'Lets the furniture do the shooting', guns: ['shotgun', 'pistol'], ability: 'Turret', abilityLine: 'Builds a small gun that watches your back', hp: 105, speed: 1, cooldown: 20 },
   medic: { name: 'Medic', line: 'Patches friends, bothers everyone else', guns: ['burst', 'pistol'], ability: 'Heal field', abilityLine: 'Heals you and your team inside the ring', hp: 100, speed: 1.05, cooldown: 16 },
 }
-export const HOOK = { range: 42, pull: 60, speed: 26, cooldown: 3, hold: 2.2 }
-export const ZIP = { speed: 17, reach: 2.4, hang: 2.1 }
+/** `cooldown` starts on letting go, `miss` is the wait after hitting nothing, `hold` the longest pull. Seconds. */
+export const HOOK = { range: 42, pull: 60, speed: 26, cooldown: 3, miss: 0.5, hold: 2.2 }
+/** `hang` is from the cable down to the feet. */
+export const ZIP = { speed: 17, reach: 2.4, hang: 2.1, accel: 30, hop: 8 }
 /** First event after `first` seconds, then one every `every`. */
 export const CHAOS = { first: 60, every: 75, seconds: 20 }
 export const CHAOS_NAMES: Record<ChaosKind, { name: string; line: string }> = {
