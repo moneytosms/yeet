@@ -23,12 +23,12 @@ const HOTEL: Part[] = [
   box(-6, 6, 0, 4.2, -5, -4.7), box(-6, -1.3, 0, 4.2, 4.7, 5), box(1.3, 6, 0, 4.2, 4.7, 5), box(-1.3, 1.3, 2.8, 4.2, 4.7, 5),
   ...[-6, 5.7].flatMap(x => [box(x, x + 0.3, 0, 4.2, -4.7, -1), box(x, x + 0.3, 0, 4.2, 1.4, 4.7), box(x, x + 0.3, 2.8, 4.2, -1, 1.4)]),
   // Upper floor, open above the back stairs.
-  box(-6, 6, 4.2, 4.6, -2.9, 5), box(-6, -3.5, 4.2, 4.6, -5, -2.9), box(0.8, 6, 4.2, 4.6, -5, -2.9),
+  box(-6, 6, 4.2, 4.6, -2.9, 5), box(-6, -3.5, 4.2, 4.6, -5, -2.9), box(2.3, 6, 4.2, 4.6, -5, -2.9),
   // Upper walls: tall windows front and back to shoot and jump through.
   box(-6, -5.7, 4.6, 8.6, -4.7, 4.7), box(5.7, 6, 4.6, 8.6, -4.7, 4.7),
   ...[-5, 4.7].flatMap(z => [box(-6, -4.2, 4.6, 8.6, z, z + 0.3), box(-2.4, 2.4, 4.6, 8.6, z, z + 0.3), box(4.2, 6, 4.6, 8.6, z, z + 0.3), box(-4.2, -2.4, 7, 8.6, z, z + 0.3), box(2.4, 4.2, 7, 8.6, z, z + 0.3)]),
   // Roof, open above the front stairs, with a low parapet.
-  box(-6, 6, 8.6, 9, -5, 2.9), box(-6, -0.8, 8.6, 9, 2.9, 5), box(3.5, 6, 8.6, 9, 2.9, 5),
+  box(-6, 6, 8.6, 9, -5, 2.9), box(-6, -2.3, 8.6, 9, 2.9, 5), box(3.5, 6, 8.6, 9, 2.9, 5),
   box(-6, 6, 9, 9.9, 4.7, 5), box(-6, 6, 9, 9.9, -5, -4.7),
   // Stairs: up to the left along the back wall, then up to the right along the front.
   ...range(9).map(i => box(3.5 - (i + 1) * 0.75, 3.5 - i * 0.75, 0, (i + 1) * 0.46, -4.7, -3.2)),

@@ -13,14 +13,14 @@ export const TEAM_SPAWNS: Spot[] = [
 ]
 /** Everyone for themselves. Each has a twin on the other side. */
 export const FREE_SPAWNS: Spot[] = [
-  [-35, 57, S, -30, 50], [-68, -48, S, -56, -50], [-94, 14, L + 14, -84, 9], [-50, -9, M, -42, -4], [-44, 33, M, -44, 20],
+  [-35, 57, S, -30, 50], [-68, -48, S, -56, -50], [-94, 14, L + 14, -84, 9], [-49, -7, M, -42, -4], [-44, 33, M, -44, 20],
   [-98, -30, M, -98, -44], [-52, 91, M, -40, 90], [-17, -72, M, -17, -84], [-112, 12, L + 5, -104, 4], [-10, 47, L, -8, 36],
 ]
 export const BUGGIES: [x: number, z: number, y: number, tx: number, tz: number][] = [[-80, 7, S, -70, 9], [-128, 24, L + 4, -131, 34], [-88, -91, M, -70, -90]]
 
 export const PICKUPS: [PickupKind, number, number, number][] = [
-  ['health', -50, 8, M], ['health', -30, -14, S], ['health', -9, 36, L], ['health', -62, 21, S], ['health', -99, 5, M], ['health', -58, -90, M],
-  ['shotgun', -35, -9, M], ['shotgun', -52, 44, S],
+  ['health', -50, 8, M], ['health', -30, -14, S], ['health', -9, 36, L], ['health', -56, 22, S], ['health', -99, 5, M], ['health', -58, -90, M],
+  ['shotgun', -36.5, -8, M], ['shotgun', -52, 44, S],
   ['sniper', -73, -18, 33],
   // Out at the end of the boom, over a very long drop.
   ['blower', -5, -6.2, 30],
