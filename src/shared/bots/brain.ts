@@ -46,6 +46,9 @@ const NOWHERE: Vec3 = { x: 0, y: 0, z: 0 }
 const far = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 
+/** Where the action is in each world, shared by its bots. */
+const crowds = new WeakMap<World, { at: Vec3; until: number }>()
+
 export class Brain implements Bot {
   private readonly dice: { rng: number }
   private readonly skill: Skill
@@ -343,12 +346,12 @@ export class Brain implements Bot {
     }
     const armed = (['rocket', 'duck', 'blower'] as const).some(k => (p.ammo[k] ?? 0) > 0)
     if (c === 'duck' && !carrying && !(p.ammo.duck ?? 0)) {
-      const duck = this.closest(w, p, ['duck'], 400)
+      const duck = this.closest(w, p, ['duck'], 130)
       if (duck) { this.setGoal(w, duck, 'gun', 40); return }
     }
     // Toys close by are worth a detour in any mode.
     if (!carrying && !this.engaged && !armed) {
-      const toy = this.closest(w, p, ['rocket', 'duck', 'blower'], w.objective.hill || w.objective.flags ? 18 : 60)
+      const toy = this.closest(w, p, ['rocket', 'duck', 'blower'], w.objective.hill || w.objective.flags ? 18 : w.map.radius >= 110 ? 28 : 60)
       if (toy) { this.setGoal(w, toy, 'gun', 15); return }
     }
     if (c === 'grudge' && this.nemesis && !carrying) {
@@ -413,7 +416,7 @@ export class Brain implements Bot {
       const a = perches[Math.floor(this.random() * perches.length)], d = Math.hypot(nav.x(a) - at.x, nav.z(a) - at.z)
       if (d < min || d > max) continue
       const spot = nav.point(a), score = spot.y - at.y - d * 0.05
-      if (score <= top || (not && far(not, spot) < 15)) continue
+      if (score <= top || (not && far(not, spot) < Math.min(15, max * 0.5))) continue
       tries--
       if (canSee(w.map, eyeOf({ pos: spot }), { x: at.x, y: at.y + 1.4, z: at.z })) { best = spot; top = score }
     }
@@ -427,7 +430,8 @@ export class Brain implements Bot {
     // Between posts it fights like anyone when somebody is on top of it.
     if (this.target?.visible && far(p.pos, this.target.pos) < 14) return false
     const at = over ?? this.target?.pos ?? this.rumour(w, p)
-    const spot = at && this.high(w, at, 12, 85, 6, moved ? p.pos : null)
+    // Never the same spot twice in a row: whoever looks for the sniper there finds nobody.
+    const spot = at && this.high(w, at, 12, 85, 6, p.pos)
     if (!spot) return false
     this.shots = 0
     this.setGoal(w, spot, 'post', 10)
@@ -439,10 +443,11 @@ export class Brain implements Bot {
     const g = this.goal
     if (g?.why === 'post' && flat(g, at) <= max + 1) return
     if (p.cls === 'sniper' && this.snipe(w, p, at)) return
-    const high = p.cls === 'engineer' ? null : this.high(w, at, 0, max, 2)
-    if (high) return this.setGoal(w, high, 'post', 8)
-    const a = this.random() * 6.3, r = min + this.random() * (max - min)
-    this.setGoal(w, { x: at.x + Math.cos(a) * r, y: at.y, z: at.z + Math.sin(a) * r }, 'post', 5)
+    const high = p.cls === 'engineer' ? null : this.high(w, at, 0, max, 2, p.pos)
+    if (high) return this.setGoal(w, high, 'post', 5)
+    // A round of the place, each stop well away from the last.
+    const a = Math.atan2(p.pos.z - at.z, p.pos.x - at.x) + this.strafe * (1 + this.random() * 1.2), r = min + this.random() * (max - min)
+    this.setGoal(w, { x: at.x + Math.cos(a) * r, y: at.y, z: at.z + Math.sin(a) * r }, 'post', 2.5)
   }
 
   /** One in three of each team holds back: engineers and snipers first, then by joining order. */
@@ -491,20 +496,40 @@ export class Brain implements Bot {
     if (!list.length) return null
     // The closer, the likelier.
     let best = list[0], top = Infinity
-    for (const q of list) { const s = far(q.pos, p.pos) * (0.4 + this.random()); if (s < top) { top = s; best = q } }
+    for (const q of list) { const s = (flat(q.pos, p.pos) + Math.abs(q.pos.y - p.pos.y) * 1.5) * (0.5 + this.random() * 0.7); if (s < top) { top = s; best = q } }
     return { x: best.pos.x + (this.random() - 0.5) * 24, y: best.pos.y, z: best.pos.z + (this.random() - 0.5) * 24 }
+  }
+
+  /** On a big map everyone with nothing better to do meets at the same place, a new one every so often. */
+  private crowd(w: World): Vec3 | null {
+    if (w.map.radius < 110) return null
+    let c = crowds.get(w)
+    if (!c || w.tick >= c.until) {
+      // The place most of us can reach soon, people first, and not the last one again.
+      let best: Vec3 | null = null, top = Infinity
+      for (const { pos } of [...w.map.hills, ...w.pickups]) {
+        if (c && far(c.at, pos) < 40) continue
+        const score = w.players.reduce((n, q) => n + (q.alive ? (flat(q.pos, pos) + Math.abs(q.pos.y - pos.y) * 1.5) * (q.bot ? 1 : 4) : 0), 0)
+        if (score < top) { top = score; best = pos }
+      }
+      if (!best) return null
+      crowds.set(w, c = { at: best, until: w.tick + 35 * TICK_RATE })
+    }
+    const a = this.random() * 6.3, r = 4 + this.random() * 14
+    return { x: c.at.x + Math.cos(a) * r, y: c.at.y, z: c.at.z + Math.sin(a) * r }
   }
 
   /** Somewhere worth a look: near a rumour, a pickup, a high place or any open ground. */
   private roam(w: World, p: Player) {
-    const { nav } = this.legs, zone = w.objective.zone
+    const { nav } = this.legs, zone = w.objective.zone, crowd = zone ? null : this.crowd(w), big = w.map.radius >= 110
+    if (crowd && this.random() < 0.8) return this.setGoal(w, crowd, 'roam', 6)
     for (let n = 0; n < 6; n++) {
       const roll = this.random()
       const nodes = roll > 0.85 || !nav.perches.length ? nav.cells : nav.perches
-      const at = roll < 0.6 ? this.rumour(w, p) : roll < 0.7 && w.pickups.length ? w.pickups[Math.floor(this.random() * w.pickups.length)].pos
+      const at = roll < (big ? 0.97 : 0.6) ? this.rumour(w, p) : roll < (big ? 0.98 : 0.7) && w.pickups.length ? w.pickups[Math.floor(this.random() * w.pickups.length)].pos
         : nav.point(nodes[Math.floor(this.random() * nodes.length)] ?? 0)
       if (!at || flat(p.pos, at) < 10 || (zone && Math.hypot(at.x - zone.x, at.z - zone.z) > zone.radius * 0.75)) continue
-      this.setGoal(w, at, 'roam', 30)
+      this.setGoal(w, at, 'roam', big ? 6 : 30)
       return
     }
     this.setGoal(w, { x: zone?.x ?? 0, y: w.map.heightAt(zone?.x ?? 0, zone?.z ?? 0), z: zone?.z ?? 0 }, 'roam', 6)
@@ -562,6 +587,7 @@ export class Brain implements Bot {
       if (this.random() < 0.6) this.strafe = -this.strafe
       this.strafeUntil = w.tick + Math.round((0.35 + this.random() * this.me.weave) * TICK_RATE)
     }
+    legs.ahead = 0
     if (legs.busy) {
       legs.go(w, p, goal ?? p.pos, move)
       if (move.dx || move.dz) this.heading = yawTo(move.dx, move.dz)
@@ -605,7 +631,7 @@ export class Brain implements Bot {
         } else { this.goal = null; this.noDriveUntil = w.tick + 8 * TICK_RATE }
       }
       const d = flat(p.pos, goal)
-      if (trip(goal) && flat(p.pos, to) < 4 && Math.abs(to.y - p.pos.y) < 1.5) this.step(p, (to.x - p.pos.x) / 4, (to.z - p.pos.z) / 4, move)
+      if (trip(goal) && flat(p.pos, to) < 4 && Math.abs(to.y - p.pos.y) < 1.5 && legs.nav.straight(p.pos, legs.nav.nearest(to.x, to.z, to.y))) this.step(p, (to.x - p.pos.x) / 4, (to.z - p.pos.z) / 4, move)
       else {
         legs.go(w, p, to, move)
         if (!legs.busy) this.flair(w, p, move, d)
@@ -614,19 +640,20 @@ export class Brain implements Bot {
       // Circling the hill or the flag beats standing on the exact spot.
       if (!move.dx && !move.dz && !legs.busy) this.step(p, Math.cos(w.tick / 25) * this.strafe, Math.sin(w.tick / 25) * this.strafe, move, true)
     }
-    // Never stroll into lava or the deep, whatever the plan says.
-    if (!legs.busy && p.grounded && this.deadly(p, move.dx * 1.4 + p.vel.x * 0.12, move.dz * 1.4 + p.vel.z * 0.12)) {
-      this.step(p, move.dx, move.dz, move)
-      move.jump = move.sprint = false
-      move.buttons &= ~Button.Slide
-    }
     if (!p.grounded && !legs.busy) legs.catchFall(p, move)
 
     // Standing still too long, for whatever reason.
     if (!this.holding && !legs.busy && legs.unstick(w, p, move)) { this.goal = null; this.cover = null }
+    // Never stroll into lava or the deep, whatever the plan says. At a crawl, up to the next waypoint is far enough to look.
+    const look = legs.ahead > 0 && Math.hypot(p.vel.x, p.vel.z) < 2.5 ? Math.min(1.4, legs.ahead) : 1.4
+    if (!legs.busy && p.grounded && legs.stuck < 4 && (move.jump ? [1] : [0.3, 0.65, 1]).some(k => this.deadly(p, (move.dx * look + p.vel.x * 0.12) * k, (move.dz * look + p.vel.z * 0.12) * k))) {
+      this.step(p, move.dx, move.dz, move)
+      move.jump = move.sprint = false
+      move.buttons &= ~Button.Slide
+    }
     legs.slip(w, p, move)
     // Look before leaping.
-    if (move.jump && !legs.busy && p.grounded && this.w.map.waterY - p.pos.y < 0.5) {
+    if (move.jump && !legs.busy && p.grounded && legs.stuck < 4 && this.w.map.waterY - p.pos.y < 0.5) {
       const speed = Math.max(4, Math.hypot(p.vel.x, p.vel.z)), t = w.chaos?.kind === 'moon' ? 1.5 : 0.8
       if ([0.6, 1].some(k => this.deadly(p, (move.dx || p.vel.x / speed) * speed * t * k, (move.dz || p.vel.z / speed) * speed * t * k))) move.jump = false
     }
@@ -644,7 +671,7 @@ export class Brain implements Bot {
     const own = nav.nodeAt(p.pos.x, p.pos.z, p.pos.y), edgy = own < 0 ? 99 : nav.weight[own]
     for (const turn of timid ? [0, Math.PI] : [0, 0.9, -0.9, 1.8, -1.8, Math.PI]) {
       const cos = Math.cos(turn), sin = Math.sin(turn), x = dx * cos - dz * sin, z = dx * sin + dz * cos
-      if (!nav.safe(p.pos.x + x * reach, p.pos.z + z * reach, p.pos.y, drop, edgy)) continue
+      if (!nav.safe(p.pos.x + x * reach, p.pos.z + z * reach, p.pos.y, drop, edgy) || this.deadly(p, x * reach / 2, z * reach / 2)) continue
       if (turn === Math.PI) this.strafe = -this.strafe
       move.dx = x; move.dz = z
       return

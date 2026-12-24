@@ -209,7 +209,7 @@ export class Nav {
           else down = b
         }
         for (const b of [level, up, down]) {
-          if (b < 0) continue
+          if (b < 0 || (b === down && this.perilous(b, fa))) continue
           const kind = this.passes(a, b, d, busy || near.first[e] !== near.first[e + 1])
           if (!kind) continue
           link[a * 8 + d] = b
@@ -245,6 +245,10 @@ export class Nav {
       jump = true
     }
     return jump ? 2 : 1
+  }
+  /** A long way down onto a spot beside lava, with no room for error. */
+  private perilous(to: number, from: number): boolean {
+    return this.map.lava.length > 0 && from - this.floor[to] > 2.5 && this.burns(this.x(to), this.z(to), this.ground(this.x(to), this.z(to)), 3.5)
   }
   /** Highest thing to stand on at (x, z) that one step reaches from y. */
   private stairAt(x: number, z: number, y: number): number {
@@ -290,7 +294,9 @@ export class Nav {
         for (let b = first[e]; b < first[e + 1]; b++) if (floor[b] <= y + 0.1 && floor[b] > y - 1.6 && floor[b] > fa - 1.4) hit = b
         if (hit >= 0 && (to < 0 || floor[hit] > floor[to] + 1.4)) {
           if (this.cabled((x + px) / 2, fa + 1.2, (z + pz) / 2)) break
-          this.special('leap', a, hit, k * long + 3, this.point(hit)); break }
+          // Over lava only when there is a good reason to.
+          const mid = [0.35, 0.65].some(t => this.fatal(x + (px - x) * t, z + (pz - z) * t, fa))
+          this.special('leap', a, hit, k * long + (mid ? 25 : 3), this.point(hit)); break }
       }
       if (to >= 0) continue
       // Down: walk off and fall, sliding along whatever is too steep to stand on.
@@ -305,7 +311,7 @@ export class Nav {
         if (this.hits(px, pz, before) > -Infinity || this.hits(px - DI[d] / 2, pz - DJ[d] / 2, before) > -Infinity || this.bad(px, pz, land[e]) && y <= land[e] + 0.5) break
         let hit = -1
         for (let b = first[e]; b < first[e + 1]; b++) if (floor[b] <= before + 0.3 && floor[b] >= y - 0.3) hit = b
-        if (hit >= 0) { if (k > 1) this.special('drop', a, hit, k * long + 2, this.point(hit)); break }
+        if (hit >= 0) { if (k > 1 && !this.perilous(hit, fa)) this.special('drop', a, hit, k * long + 2, this.point(hit)); break }
       }
     }
   }
@@ -547,7 +553,12 @@ export class Nav {
     const to = flood(r => out[r].map(p => p.to)), from = flood(r => back[r])
     const good = to.map((v, r) => v & from[r])
     out.forEach((list, r) => { this.out[r] = good[r] ? list.filter(p => good[p.to]) : list })
-    for (let a = 0; a < count; a++) if (good[region[a]]) { flags[a] |= OPEN; this.cells.push(a); if (flags[a] & EDGE) this.perches.push(a) }
+    for (let a = 0; a < count; a++) if (good[region[a]]) { flags[a] |= OPEN
+      // Nobody picks a spot beside lava, or on a pad, to go and stand on.
+      if (this.weight[a] > 3.9) continue
+      this.cells.push(a)
+      if (flags[a] & EDGE) this.perches.push(a)
+    }
   }
 
   // ---- questions ----
