@@ -1,6 +1,7 @@
 // Turns voxel parts into a GLB: vertex colours, one plain material, plus "team" where a part uses it.
 import { Document, Logger, NodeIO, type Node } from '@gltf-transform/core'
 import { quantize } from '@gltf-transform/functions'
+import { solidMesh, type Solids } from './solids.ts'
 import { emptyMeshes, mesh, type Mesh, type MeshOpts, type Vox } from './voxel.ts'
 
 export interface Grid {
@@ -15,6 +16,8 @@ export interface Part {
   at?: [number, number, number]
   /** Grids merged into this node. Leave out for an empty node. */
   grids?: Grid[]
+  /** Plain blocks for distant versions. */
+  solids?: Solids
   children?: Part[]
 }
 
@@ -40,9 +43,10 @@ export async function writeGlb(root: Part, path: string, tint: Tint = PLAIN): Pr
   let triangles = 0
   const add = (part: Part): Node => {
     const node = doc.createNode(part.name).setTranslation(part.at ?? [0, 0, 0])
-    if (part.grids) {
+    if (part.grids || part.solids) {
       const out = emptyMeshes()
-      for (const g of part.grids) mesh(g.vox, g.opts, out)
+      for (const g of part.grids ?? []) mesh(g.vox, g.opts, out)
+      if (part.solids) solidMesh(part.solids, out)
       const gm = doc.createMesh(part.name)
       if (out.voxel.idx.length) gm.addPrimitive(prim(out.voxel, false))
       if (out.team.idx.length) gm.addPrimitive(prim(out.team, true))

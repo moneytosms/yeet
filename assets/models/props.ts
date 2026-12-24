@@ -1,4 +1,4 @@
-import { Vox, hash, noise, type Side } from '../voxel.ts'
+import { Vox, hash, noise, type Mat, type Side } from '../voxel.ts'
 import type { Part } from '../glb.ts'
 import * as p from '../palette.ts'
 import { blob, chip, vine } from '../kit.ts'
@@ -12,25 +12,25 @@ const prop = (name: string, vox: Vox, more: Partial<NonNullable<Part['grids']>[n
 
 export function container(): Part {
   const v = new Vox(42, 42, 96)
-  const skin = (x: number, y: number, z: number) => (noise(Math.floor(z / 4) / 2.5, Math.floor(y / 5) / 2, x > 20 ? 1 : 7, 3) + (y < 8 ? 0.12 : 0) > 0.74 ? p.rust : p.redPaint)
+  const skin = (x: number, y: number, z: number) => (noise(Math.floor(z / 12) / 1.2, Math.floor(y / 10), x > 20 ? 1 : 7, 3) + (y < 8 ? 0.12 : 0) > 0.74 ? p.rust : p.redPaint)
   v.box(1, 1, 1, 40, 40, 94, skin)
   for (const s of ['left', 'right'] as const) {
     const f = v.side(s)
-    for (let u = 5; u < 90; u += 8) f.box(u, 4, 0, 4, 34, 1, skin)
+    for (let u = 5; u < 90; u += 12) f.box(u, 4, 0, 7, 34, 1, skin)
     f.box(28, 16, 0, 40, 13, 1, p.redPaint).text(30, 17, 0, 'ISLA 7', p.linen, 2)
     f.box(0, 0, -1, 96, 4, 2, p.iron).box(0, 38, -1, 96, 4, 2, p.redPaint)
     for (const u of [22, 66]) f.box(u, 1, 0, 8, 2, 1, p.rubber)
   }
-  for (let z = 6; z < 92; z += 8) v.box(3, 41, z, 36, 1, 4, skin)
+  for (let z = 6; z < 88; z += 14) v.box(3, 41, z, 36, 1, 9, skin)
   for (const x of [0, 38]) for (const z of [0, 92]) { v.box(x, 0, z, 4, 42, 4, p.redPaint); for (const y of [0, 38]) v.box(x, y, z, 4, 4, 4, p.steel) }
   const F = v.side('front')
   F.box(4, 0, -1, 34, 4, 2, p.iron).box(4, 38, -1, 34, 4, 2, p.redPaint).box(20, 4, -1, 2, 34, 1, p.rubber)
-  for (const u of [9, 16, 25, 32]) { F.box(u, 3, 0, 1, 36, 1, p.steelPale); for (const y of [8, 20, 32]) F.box(u - 1, y, 0, 3, 2, 1, p.steel) }
+  for (const u of [9, 16, 25, 32]) { F.box(u, 3, 0, 1, 36, 1, p.steelPale); for (const y of [8, 32]) F.box(u - 1, y, 0, 3, 2, 1, p.steel) }
   F.box(11, 17, 0, 5, 1, 1, p.steelPale).box(26, 17, 0, 5, 1, 1, p.steelPale)
   F.box(5, 27, 0, 3, 5, 1, p.linen)
   const B = v.side('back')
   B.box(4, 0, -1, 34, 4, 2, p.iron).box(4, 38, -1, 34, 4, 2, p.redPaint)
-  for (let y = 7; y < 36; y += 7) B.box(5, y, 0, 32, 3, 1, skin)
+  for (let y = 7; y < 36; y += 10) B.box(5, y, 0, 32, 6, 1, skin)
   return prop('container', v, { soft: 14, wear: 0, tol: 0.3 })
 }
 
@@ -40,15 +40,15 @@ export function crate(): Part {
   for (const s of SIDES) {
     const f = v.side(s)
     // Gaps between slats, then the frame and a brace
-    for (const y of [6, 10, 14]) f.box(3, y, -1, 16, 1, 1, null).box(3, y, -2, 16, 1, 1, p.beam)
-    for (let i = 3; i < 19; i++) f.box(i, i - 1, 0, 1, 3, 1, p.driftA)
+    for (const y of [7, 13]) f.box(3, y, -1, 16, 1, 1, null).box(3, y, -2, 16, 1, 1, p.beam)
+    for (let i = 3; i < 19; i += 2) f.box(i, i - 1, 0, 2, 4, 1, p.driftA)
     f.box(0, 0, 0, 22, 3, 1, p.driftB).box(0, 19, 0, 22, 3, 1, p.driftB).box(0, 0, 0, 3, 22, 1, p.driftB).box(19, 0, 0, 3, 22, 1, p.driftB)
     for (const u of [0, 18]) for (const y of [0, 18]) f.box(u, y, 0, 4, 4, 1, p.iron).set(u + (u ? 1 : 2), y + (y ? 1 : 2), 0, p.steelPale)
   }
   v.box(0, 21, 0, 22, 1, 22, p.driftB).box(3, 21, 3, 16, 1, 16, null)
-  for (let z = 3; z < 19; z += 4) v.box(3, 20, z, 16, 1, 3, p.driftD).box(3, 20, z + 3, 16, 1, 1, null)
+  for (let z = 3; z < 19; z += 6) v.box(3, 20, z, 16, 1, 5, p.driftD).box(3, 20, z + 5, 16, 1, 1, null)
   for (const x of [0, 18]) for (const z of [0, 18]) v.box(x, 21, z, 4, 1, 4, p.iron)
-  return prop('crate', v)
+  return prop('crate', v, { wear: 0.25, soft: 6, tol: 0.3 })
 }
 
 export function barrel(): Part {
@@ -63,16 +63,16 @@ export function barrel(): Part {
 
 export function wall(): Part {
   const v = new Vox(96, 38, 10)
-  v.box(0, 0, 0, 96, 35, 10, p.stoneSmall).box(8, 8, 1, 80, 27, 8, p.brick)
+  v.box(0, 0, 0, 96, 35, 10, p.stoneBig).box(8, 8, 1, 80, 27, 8, p.brick)
   for (const s of ['front', 'back'] as const) {
     const f = v.side(s)
     f.box(8, 8, 0, 80, 27, 1, null).box(8, 8, -1, 80, 27, 1, p.cream)
-    chip(f, 8, 8, 80, 27, s.length, 0.36, 3)
+    chip(f, 8, 8, 80, 27, s.length, 0.33, 4)
   }
   // Tiled coping
   v.box(0, 35, 0, 96, 1, 10, p.tileDark)
-  for (let x = 0; x < 96; x += 8) v.box(x, 36, 0, 7, 1, 10, p.tileFlat[(x / 8) % 3]!).box(x, 37, 2, 7, 1, 6, p.tileFlat[(x / 8) % 3]!)
-  vine(v.side('front'), 62, 0, 22, 36, 21, 0.06)
+  for (let x = 0; x < 96; x += 12) v.box(x, 36, 0, 11, 1, 10, p.tileFlat[(x / 12) % 3]!).box(x, 37, 2, 11, 1, 6, p.tileFlat[(x / 12) % 3]!)
+  vine(v.side('front'), 66, 0, 16, 34, 21, 0.03)
   return prop('wall', v, { wear: 0, soft: 5, tol: 0.3 })
 }
 
@@ -110,49 +110,63 @@ export function sandbags(): Part {
 }
 
 export function palm(): Part {
-  const v = new Vox(40, 56, 40)
-  const lean = (y: number) => Math.sin((y / 48) * Math.PI) * 0.9
-  for (let y = 0; y < 48; y++) v.cyl(1, 20 + lean(y), y, 20, (y < 3 ? 3 - y * 0.3 : 2.1) - (y > 30 ? 0.3 : 0) + (y % 5 === 0 ? 0.35 : 0), 1, y % 5 === 0 ? p.barkDark : p.bark)
-  v.ellipsoid(20, 47, 20, 2.6, 2.6, 2.6, p.leafPale)
-  for (const [x, z] of [[17.5, 19], [22, 18], [20, 22.6], [18, 22]] as const) v.ellipsoid(x, 45, z, 1.5, 1.5, 1.5, p.pineBark)
-  for (let n = 0; n < 8; n++) {
-    const high = n % 2, a = (n / 8) * Math.PI * 2 + hash(n, 1) * 0.25, len = high ? 15 : 19, c = Math.cos(a), s = Math.sin(a), m = high ? p.frondPale : n % 3 ? p.frond : p.frondDark
-    for (let i = 0; i <= len * 2; i++) {
-      const t = i / (len * 2), r = t * len, y = 48 + (high ? 8 : 5) * Math.sin(t * Math.PI * 0.62) - (high ? 6 : 13) * t ** 2.4
-      const wide = 3.1 * Math.sin(Math.PI * Math.min(1, t * 0.8 + 0.14)) * (Math.floor(r) % 2 ? 1 : 0.72)
-      for (let k = -Math.ceil(wide); k <= Math.ceil(wide); k++) if (Math.abs(k) <= wide) v.set(20 + c * r - s * k, y - Math.abs(k) * 0.55, 20 + s * r + c * k, m)
+  const trunk = new Vox(8, 48, 8, 4), T = 0.125
+  const lean = (y: number) => Math.round(Math.sin((y / 48) * Math.PI) * 0.8)
+  for (let y = 0; y < 48; y += 8) {
+    const x = lean(y)
+    trunk.box(2 + x, y, 2, 4, 8, 4, p.bark).box(1 + x, y, 2, 6, 1, 4, p.barkDark).box(2 + x, y, 1, 4, 1, 6, p.barkDark)
+  }
+  trunk.box(1, 0, 1, 6, 2, 6, p.barkDark).box(1, 44, 1, 3, 3, 3, p.pineBark).box(5, 44, 4, 3, 3, 3, p.pineBark).box(3, 45, 6, 2, 2, 2, p.pineBark)
+  // Fronds on a coarser grid: broad leaf blades that arch out and hang at the tips.
+  const v = new Vox(29, 16, 29, 2), c = 14.5
+  for (let n = 0; n < 7; n++) {
+    const high = n % 2, a = (n / 7) * Math.PI * 2 + 0.2 + hash(n, 1) * 0.2, len = high ? 10.5 : 13.6, m = high ? p.frondPale : n % 4 ? p.frond : p.frondDark
+    for (let i = 0; i <= len * 3; i++) {
+      const t = i / (len * 3), r = t * len, y = 8.5 + (high ? 5.6 : 3.4) * Math.sin(t * Math.PI * 0.62) - (high ? 4.4 : 9.4) * t ** 2.4
+      const wide = t > 0.86 ? 0.4 : t > 0.2 ? 1.2 : 0.8
+      for (let k = -1; k <= 1; k++) if (Math.abs(k) <= wide) v.set(c + Math.cos(a) * r - Math.sin(a) * k, y - (k && t > 0.3 ? 0.5 : 0), c + Math.sin(a) * r + Math.cos(a) * k, m)
     }
   }
-  return prop('palm', v, { size: 0.125, wear: 0, soft: 3, tol: 0.36, dark: 0.45 })
+  v.box(13, 7, 13, 3, 3, 3, p.frondPale)
+  return {
+    name: 'palm', grids: [
+      { vox: trunk, opts: { ...LOOK, size: T, origin: [4, 0, 4], wear: 0, soft: 4, tol: 0.4, dark: 0.45 } },
+      { vox: v, opts: { ...LOOK, size: 0.172, origin: [c, -25.6, c], ground: false, wear: 0, tol: 0.4, dark: 0.45, reach: 7, grad: [0.86, 1.06] } },
+    ],
+  }
 }
 
-/** Umbrella pine: bare leaning trunk, forked limbs, flat clouds of needles. */
+/** Tall conifer: whorls of drooping branches, each smaller than the one below. */
 export function pine(): Part {
   const v = new Vox(32, 60, 32)
-  const at = (y: number) => 16 + Math.sin(y / 14) * 0.8
-  for (let y = 0; y < 44; y++) v.cyl(1, at(y), y, 16, y < 2 ? 3.4 : y < 26 ? 2.4 : 1.9, 1, p.pineBark)
-  const pads = [[9, 41, 12, 7.5, 3.4], [23.5, 44, 20, 8, 3.8], [14, 48, 22, 8.5, 3.8], [19, 50, 9.5, 8.4, 3.8], [16, 55, 16, 10, 4.2]] as const
-  for (const [x, y, z] of pads) v.line([at(30), y - 13, 16], [x, y - 1, z], 1, p.pineBark)
-  pads.forEach(([cx, cy, cz, r, h], n) => v.fill(0, cy - h, 0, 32, cy + h + 1, 32, (x, y, z) => {
-    x = Math.floor(x / 2) * 2 + 1; z = Math.floor(z / 2) * 2 + 1
-    const bump = noise(Math.floor(x / 3), Math.floor(y / 2), Math.floor(z / 3), n + 4) * 0.5
-    const dy = (y - cy) / (y < cy ? h * 0.6 : h)
-    return Math.hypot((x - cx) / r, dy, (z - cz) / r) < 0.76 + bump * 0.6
-  }, (_x, y) => (y >= cy + 1 ? p.needlePale : y >= cy - 1 ? p.needle : p.needleDark)))
-  return prop('pine', v, { size: 0.125, wear: 0, soft: 3, tol: 0.3, dark: 0.34 })
+  v.box(14, 0, 14, 4, 52, 4, p.pineBark).box(13, 0, 13, 6, 2, 6, p.pineBark)
+  const tiers = [[12, 15.6], [22, 12.8], [31, 10], [40, 7.2], [48, 4.4]] as const
+  tiers.forEach(([y0, r], n) => {
+    const arms = r > 9 ? 7 : r > 5 ? 5 : 4, g = r > 12 ? 3 : r > 7 ? 2 : 1
+    const layer = (y: number, h: number, scale: number, m: Mat, hole = 0) => v.fill(0, y, 0, 32, y + h, 32, (x, _y, z) => {
+      const X = Math.floor((x - 16) / g) * g + g / 2, Z = Math.floor((z - 16) / g) * g + g / 2, a = Math.atan2(Z, X)
+      const d = Math.hypot(X, Z) / (r * scale * (0.86 + 0.16 * Math.cos(a * arms + n * 1.9)))
+      return d < 1 && d >= hole
+    }, m)
+    layer(y0, 2, 1, p.needleDark, 0.62)
+    layer(y0 + 2, 3, 0.86, p.needle)
+    layer(y0 + 5, 3, 0.56, p.needlePale)
+  })
+  v.box(15, 55, 15, 2, 5, 2, p.needlePale)
+  return prop('pine', v, { size: 0.125, wear: 0, tol: 0.36, dark: 0.34 })
 }
 
 export function bush(): Part {
-  const v = new Vox(18, 12, 18)
-  blob(v, 8, 4, 9, 7, 5.4, p.leaf, 0, 3)
-  blob(v, 13, 3.4, 12, 4.6, 4.4, p.leafPale, 0, 5)
-  blob(v, 12, 4, 5, 4.4, 5, p.leafDark, 0, 6)
-  v.box(-6, -6, -6, 30, 6, 30, null)
-  for (let n = 0; n < 26; n++) {
-    const x = Math.floor(hash(n, 1) * 18), z = Math.floor(hash(n, 2) * 18)
-    for (let y = 11; y > 2; y--) if (v.has(x, y, z)) { v.set(x, y, z, p.bloom); break }
+  const v = new Vox(14, 9, 14)
+  blob(v, 6, 3, 7, 5.4, 4.4, p.frond, 0, 3)
+  blob(v, 10, 2.6, 9.4, 3.6, 3.4, p.frondPale, 0, 5)
+  blob(v, 9.4, 3, 4, 3.4, 3.9, p.frondDark, 0, 6)
+  v.box(-6, -6, -6, 26, 6, 26, null)
+  for (let n = 0; n < 16; n++) {
+    const x = Math.floor(hash(n, 1) * 14), z = Math.floor(hash(n, 2) * 14)
+    for (let y = 8; y > 2; y--) if (v.has(x, y, z)) { v.set(x, y, z, p.bloomFlat); break }
   }
-  return prop('bush', v, { size: 0.1, wear: 0, tol: 0.18, soft: 2 })
+  return prop('bush', v, { size: 0.128, wear: 0, tol: 0.3 })
 }
 
 /** Coastal rock: stacked ledges with chunky, broken outlines. */
@@ -174,9 +188,9 @@ function boulder(name: string, w: number, h: number, d: number, seed: number, si
     const a = hash(i, 8, seed) * 6.28, x = Math.round(w / 2 + Math.cos(a) * w * 0.47), z = Math.round(d / 2 + Math.sin(a) * d * 0.47)
     if (!v.has(x, 0, z) && x >= 0 && z >= 0 && x < w && z < d) v.box(x, 0, z, 1, 1 + Math.floor(hash(i, 9, seed) * 3), 1, p.frondPale)
   }
-  return prop(name, v, { size, wear: 0.5, tol: 0.22 })
+  return prop(name, v, { size, wear: 0.4, tol: 0.3 })
 }
-export const rockA = () => boulder('rock_a', 34, 24, 30, 5, 0.1)
+export const rockA = () => boulder('rock_a', 28, 20, 25, 5, 0.12)
 export const rockB = () => boulder('rock_b', 24, 16, 21, 9, 0.075)
 
 export function lamp(): Part {

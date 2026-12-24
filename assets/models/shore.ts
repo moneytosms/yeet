@@ -1,4 +1,4 @@
-import { Vox, hash, mat, type Mat } from '../voxel.ts'
+import { Vox, hash } from '../voxel.ts'
 import type { Part } from '../glb.ts'
 import * as p from '../palette.ts'
 
@@ -56,7 +56,6 @@ export function bridge(): Part {
   return { name: 'bridge', grids: [{ vox: v, opts: { size: S, origin: [40, 0, 112], ground: true, tol: 0.32, soft: 14, wear: 0 } }] }
 }
 
-const hullPaint: Mat = mat('#e8dcc6', { steps: [-0.1, -0.03, 0, 0.04], edge: 0.2 })
 export function boat(): Part {
   const v = new Vox(32, 40, 80)
   // Half width along the hull: full in the middle, tight at the transom, sharp at the bow. Bow points to +Z.
@@ -68,7 +67,7 @@ export function boat(): Part {
   const sheer = (z: number) => 12 + Math.round(3 * Math.max(0, (z - 40) / 40) ** 1.6 * 1.2) + (z < 8 ? 1 : 0)
   v.fill(0, 0, 1, 32, 18, 80, (x, y, z) => y < sheer(z) && Math.abs(x - 16) < half(y, z), (_x, y, z) => {
     const top = sheer(z)
-    return y >= top - 1 ? p.beam : y >= top - 3 ? p.teal : y < 4 ? p.redPaint : y === 4 ? p.linen : hullPaint
+    return y >= top - 1 ? p.beam : y >= top - 3 ? p.teal : y < 4 ? p.redPaint : y === 4 ? p.linen : p.hullPaint
   })
   // Hollow above the deck, planked
   v.fill(0, 10, 3, 32, 18, 78, (x, y, z) => y > 11 && Math.abs(x - 16) < half(y, z) - 1.2 && z < 75, null)

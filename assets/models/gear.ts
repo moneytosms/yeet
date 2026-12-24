@@ -65,7 +65,7 @@ export function buggy(): Part {
   return {
     name: 'buggy',
     children: [
-      { name: 'chassis', grids: [{ vox: v, opts: { ...LOOK, origin: [16, 0, 30.5] } }] },
+      { name: 'chassis', grids: [{ vox: v, opts: { ...LOOK, origin: [16, 0, 30.5] }, far: (g) => { g.box(26, 24, 39, 1, 11, 9, null) } }] },
       wheel('wheel_fl', -13, -18.5), wheel('wheel_fr', 13, -18.5), wheel('wheel_rl', -13, 17.5), wheel('wheel_rr', 13, 17.5),
       { name: 'seat_0', at: [-5.5 * S, 9 * S, 1.5 * S] }, { name: 'seat_1', at: [5.5 * S, 9 * S, 1.5 * S] },
     ],

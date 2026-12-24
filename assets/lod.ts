@@ -1,18 +1,10 @@
 // Distant versions: the same grids resampled to coarser cells that still span the exact original bounds.
 import type { Grid, Part, Tint } from './glb.ts'
-import { emptyMeshes, matById, mesh, openAir, plain, Vox, type Mat, type Mesh, type Meshes, type RGB } from './voxel.ts'
+import { blend, solidMesh } from './solids.ts'
+import { emptyMeshes, matById, mesh, openAir, Vox, type Mat, type Mesh, type Meshes } from './voxel.ts'
 
-const flats = new Map<number, Mat>()
 /** The average look of a material as one plain colour. */
-function flatOf(id: number): Mat {
-  let f = flats.get(id)
-  if (!f) {
-    const m = matById(id), n = m.tones.length
-    f = plain([0, 1, 2].map((k) => m.tones.reduce((a, t) => a + t[k]!, 0) / n) as RGB, m.team, m.glow)
-    flats.set(id, f)
-  }
-  return f
-}
+const flatOf = (id: number): Mat => blend([matById(id)])
 
 /** Cells of about `cell` metres. A cell is solid when at least `cover` of it was, and takes the most visible material. */
 function resample(g: Grid, cell: number, cover: number, dark: number): Grid {
@@ -53,6 +45,7 @@ const each = (p: Part, f: (g: Grid[]) => Grid[]): Part => ({ ...p, ...(p.grids &
 
 export function measure(p: Part, into: Meshes = emptyMeshes()): Meshes {
   for (const g of p.grids ?? []) mesh(g.vox, g.opts, into)
+  if (p.solids) solidMesh(p.solids, into)
   p.children?.forEach((c) => measure(c, into))
   return into
 }
@@ -71,6 +64,12 @@ function light(m: Mesh): number {
   return area ? sum / area : 0
 }
 
+/** Tint that brings a distant version to the brightness of the full one. */
+export function match(m: Meshes, full: Meshes): Tint {
+  const ratio = (k: 'voxel' | 'team') => { const l = light(m[k]); return l ? Math.min(1.12, Math.max(0.75, light(full[k]) / l)) : 1 }
+  return { voxel: ratio('voxel'), team: ratio('team') }
+}
+
 /** Coarsens until the model fits the target, then matches its overall brightness to the full version. */
 export function distant(root: Part, full: Meshes, target: number, cover: number): { root: Part; tint: Tint } {
   const base = each(root, (gs) => gs.filter((g) => g.far?.(g.vox) !== false))
@@ -86,7 +85,6 @@ export function distant(root: Part, full: Meshes, target: number, cover: number)
   for (cell /= 1.3; ; cell *= 1.06) {
     const { part, m } = at(cell)
     if (triangles(m) > target) continue
-    const ratio = (k: 'voxel' | 'team') => { const l = light(m[k]); return l ? Math.min(1.12, Math.max(0.8, light(full[k]) / l)) : 1 }
-    return { root: part, tint: { voxel: ratio('voxel'), team: ratio('team') } }
+    return { root: part, tint: match(m, full) }
   }
 }
