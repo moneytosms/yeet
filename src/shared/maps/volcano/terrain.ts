@@ -62,19 +62,25 @@ function crater(u: number, r: number): number {
   return line([[l.r + 2.3, l.y], [Math.max(l.r + 2.6, 42.6), RIM + horn(u, r)]], r)
 }
 
+/** Cliffs stand in columns a couple of metres wide, some set back a little. */
+const flute = (u: number, r: number) => { const n = Math.sin(Math.floor(u * RAD * r / 2.4) * 127.1 + r) * 43758.5; return (n - Math.floor(n)) * 1.5 - 0.5 }
+/** Gentle grass falls in broad shelves with short banks between them, not in a hundred tiny steps. */
+const shelf = (y: number) => { const n = Math.floor(y / 0.5); return y < 1.5 ? y : (n + ease((y / 0.5 - n - 0.7) / 0.3)) * 0.5 }
+
 function outside(deg: number, u: number, r: number): number {
   const a = deg * RAD
   // Straight walls at the tunnel mouths, ragged ones elsewhere.
   const free = ease((Math.min(u, 180 - u) - 12) / 14)
-  const low = 110 + free * (3 * Math.sin(a * 6) + 1.6 * Math.sin(a * 14 + 1) - 1 + 1.6 * Math.sin(a * 3))
-  const mid = 83 - 2.5 * mound(Math.abs(u - 90), 8, 8) + free * (1.5 * Math.sin(a * 8 + 2) + 1.2 * Math.sin(a * 18))
-  const up = 60 + free * (1.2 * Math.sin(a * 10 + 1) + 0.8 * Math.sin(a * 22))
+  const low = 110 + free * (3 * Math.sin(a * 6) + 1.6 * Math.sin(a * 14 + 1) - 1 + 1.6 * Math.sin(a * 3) + flute(u, 110))
+  const mid = 83 - 2.5 * mound(Math.abs(u - 90), 8, 8) + free * (1.5 * Math.sin(a * 8 + 2) + 1.2 * Math.sin(a * 18) + flute(u, 83))
+  const up = 60 + free * (1.2 * Math.sin(a * 10 + 1) + 0.8 * Math.sin(a * 22) + flute(u, 60))
   const roll = free * (0.35 * Math.sin(a * 9 + r * 0.13) + 0.2 * Math.sin(a * 31 - r * 0.3))
   const crag = free * Math.max(0, Math.sin(a * 6 + 0.4)) * mound(Math.abs(r - 48.5), 1, 3) * 1.1 + horn(u, r)
-  return line([
-    [up - 7, RIM + crag], [up, UPPER + roll], [mid - 7, UPPER + roll], [mid, MID + roll], [low - 7, MID + roll],
+  const y = line([
+    [up - 5, RIM + crag], [up, UPPER + roll], [mid - 5, UPPER + roll], [mid, MID + roll], [low - 5, MID + roll],
     [low, 4 + roll], [coastAt(deg) - 19, 2 + roll], [coastAt(deg) - 13, 0.9], [coastAt(deg), WATER_Y], [coastAt(deg) + 14, -7],
   ], r)
+  return r > low ? shelf(y) : y
 }
 
 /** The tunnel from the beach to the lava shore: a straight, a cavern and a second straight set to one side. */
@@ -136,6 +142,8 @@ export function roadAt(x: number, z: number): number {
   const soft = (d: number, half: number) => clamp01(1 - (d - half) / 1.4)
   const green = line([[56, -1.4], [78, -0.2], [84, 0.5], [104, 0.9], [112, 1.5], [150, 1.6]], r) - Math.sin(deg * RAD) * 0.9
   let best = Math.max(clamp01(0.5 - (green + blotch(x, z) * 0.8) * 1.6), soft(Math.abs(r - 119), 2.6), soft(Math.abs(r - 94), 2.2), r < 60 ? soft(r - 54, 3) : 0)
+  // Nothing green clings to a cliff.
+  if (r < 114) best = Math.max(best, clamp01((Math.hypot(heightAt(x + 0.7, z) - heightAt(x - 0.7, z), heightAt(x, z + 0.7) - heightAt(x, z - 0.7)) / 1.4 - 0.7) * 3))
   if (r < 149) best = Math.max(best, soft(Math.abs(r * Math.sin((u - CHUTE) * RAD)), Math.abs(u - CHUTE) < 40 ? 4.4 : -9))
   for (const p of RAMPS) if ((u - p.from) * (u - p.to) <= 0) best = Math.max(best, soft(Math.abs(r - p.r), p.wide))
   return best

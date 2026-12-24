@@ -77,6 +77,7 @@ export function lavafall(): Part {
   v.box(0, 0, 2, 18, 68, 14, basalt)
   for (let u = 0; u < 18; u += 3) for (let y = 0; y < 68; y += 4) if (rough(u, y, 3, 41) > 0.55) B.box(u, y, -2, 3, 4, 1, null)
   for (const y of [20, 44]) { B.box(0, y, -1, 18, 2, 2, basaltPale); for (let u = 0; u < 18; u += 3) B.box(u, y - 1 - Math.round(hash(u, y) * 2), -1, 3, 3, 1, basaltPale) }
+  v.box(0, 67, 2, 18, 1, 14, ash)
   // The stream: broad at the lip, split round a rock, and dripping over each ledge.
   for (let y = 0; y < 68; y++) {
     const mid = 9 + Math.round((noise(1, y / 9, 1, 42) - 0.5) * 5), w = 2 + Math.round(noise(4, y / 7, 1, 43) * 2) + (y > 60 ? 2 : 0), ledge = y % 24 === 20 || y % 24 === 21
