@@ -2,6 +2,7 @@
 // one for the outline round enemies, and soft blobs under things too far for real shadows.
 import * as THREE from 'three'
 import type { Level } from './lod.ts'
+import { GUNS } from './models.ts'
 
 /** Seen only by the shadow camera. */
 export const CASTER_LAYER = 1
@@ -10,10 +11,11 @@ export const CASTER_LAYER = 1
 export const GLOW = { value: 0.3 }
 
 /** Lambert with vertex colours; the instance colour paints only the team parts, and glowing parts light themselves. */
-export function paintMaterial(team?: { value: THREE.Color }): THREE.MeshLambertMaterial {
+export function paintMaterial(team?: { value: THREE.Color }, shown?: { value: number }): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true })
   m.onBeforeCompile = (s) => {
     if (team) s.uniforms.uTeam = team
+    if (shown) s.uniforms.uShown = shown
     s.uniforms.uGlow = GLOW
     s.vertexShader = 'attribute vec2 mask;\nvarying float vGlow;\n' + (team ? 'uniform vec3 uTeam;\n' : '') + s.vertexShader.replace('#include <color_vertex>', `
       vGlow = mask.y;
@@ -27,10 +29,12 @@ export function paintMaterial(team?: { value: THREE.Color }): THREE.MeshLambertM
       #endif
       ${team ? 'vColor.rgb *= mix( vec3( 1.0 ), uTeam, mask.x );' : ''}
     `)
-    s.fragmentShader = 'varying float vGlow;\nuniform float uGlow;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>',
+    s.fragmentShader = 'varying float vGlow;\nuniform float uGlow;\n' + (shown ? 'uniform float uShown;\n' : '') + s.fragmentShader.replace('#include <color_fragment>',
+      // Fades by leaving pixels out, which needs no sorting.
+      '#include <color_fragment>' + (shown ? '\n if (fract(52.98 * fract(dot(floor(gl_FragCoord.xy), vec2(0.0671, 0.00584)))) > uShown) discard;' : '')).replace('#include <emissivemap_fragment>',
       '#include <emissivemap_fragment>\n totalEmissiveRadiance += vColor.rgb * vGlow * uGlow;')
   }
-  m.customProgramCacheKey = () => (team ? 'paint-uniform' : 'paint-batch')
+  m.customProgramCacheKey = () => (team ? 'paint-uniform' : shown ? 'paint-faded' : 'paint-batch')
   return m
 }
 
@@ -122,6 +126,8 @@ export interface Draw {
   /** Which level casts its shadow; 0 means it casts none. */
   shadow?: 0 | 1 | 2
   outline?: boolean
+  /** Drawn see-through, as solid as `shown`. Players and guns only. */
+  faded?: boolean
 }
 
 const BLOBS = 512
@@ -130,6 +136,9 @@ export class Pool {
   private main!: Fill
   private casters!: Fill
   private outlines!: Fill
+  private faded!: Fill
+  readonly shown = { value: 1 }
+  private fading = paintMaterial(undefined, this.shown)
   private material = paintMaterial()
   private outline = outlineMaterial()
   private counts = new Map<string, number>()
@@ -159,12 +168,14 @@ export class Pool {
     this.main?.dispose()
     this.casters?.dispose()
     this.outlines?.dispose()
-    const main = new Map<string, THREE.BufferGeometry>(), cast = new Map<string, THREE.BufferGeometry>(), rim = new Map<string, THREE.BufferGeometry>()
+    this.faded?.dispose()
+    const main = new Map<string, THREE.BufferGeometry>(), cast = new Map<string, THREE.BufferGeometry>(), rim = new Map<string, THREE.BufferGeometry>(), faded = new Map<string, THREE.BufferGeometry>()
     this.counts.clear()
     for (const [kind, g] of levels) {
       g.forEach((geo, i) => { main.set(`${kind}/${i}`, geo); this.counts.set(`${kind}/${i}`, geo.index!.count / 3) })
       cast.set(`${kind}/1`, g[1])
       cast.set(`${kind}/2`, g[2])
+      if (outlined(kind) || (GUNS as readonly string[]).includes(kind)) faded.set(kind, g[1])
       if (outlined(kind)) for (const i of [0, 1, 2]) rim.set(`${kind}/${i}`, shell(g[i]))
     }
     this.main = new Fill(this.scene, this.max, this.material, main, true)
@@ -173,14 +184,15 @@ export class Pool {
     this.casters.mesh.castShadow = true
     this.casters.mesh.layers.set(CASTER_LAYER)
     this.outlines = new Fill(this.scene, 90, this.outline, rim, false)
+    this.faded = new Fill(this.scene, 12, this.fading, faded, true)
   }
 
   /** Triangles in one level of a kind. */
   tris(kind: string, level: Level): number { return this.counts.get(`${kind}/${level}`) ?? 0 }
 
   dispose() {
-    for (const f of [this.main, this.casters, this.outlines]) f.dispose()
-    for (const m of [this.material, this.outline, this.hidden]) m.dispose()
+    for (const f of [this.main, this.casters, this.outlines, this.faded]) f.dispose()
+    for (const m of [this.material, this.outline, this.hidden, this.fading]) m.dispose()
     this.blobs.removeFromParent()
     this.blobs.geometry.dispose()
     const mat = this.blobs.material as THREE.MeshBasicMaterial
@@ -193,12 +205,14 @@ export class Pool {
     this.main.begin()
     this.casters.begin()
     this.outlines.begin()
+    this.faded.begin()
     this.blobCount = 0
   }
 
   add(kind: string, level: Level, matrix: THREE.Matrix4, o: Draw = {}) {
     const key = `${kind}/${level}`
-    this.main.add(key, matrix, o.colour ?? WHITE)
+    if (o.faded) this.faded.add(kind, matrix, o.colour ?? WHITE)
+    else this.main.add(key, matrix, o.colour ?? WHITE)
     if (o.shadow) this.casters.add(`${kind}/${o.shadow}`, matrix)
     if (o.outline) this.outlines.add(key, matrix)
   }
@@ -217,6 +231,7 @@ export class Pool {
     this.main.end()
     this.casters.end()
     this.outlines.end()
+    this.faded.end()
     this.blobs.count = this.blobCount
     this.blobs.visible = this.blobCount > 0
     this.blobs.instanceMatrix.needsUpdate = true

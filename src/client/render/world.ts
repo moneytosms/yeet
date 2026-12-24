@@ -152,6 +152,23 @@ class Scatter {
 /** Looks are written against plain light sums; these bring them to what the tone curve needs. */
 const SUN_GAIN = 1.05, AMBIENT_GAIN = 1.8, NIGHT_GAIN = 2.5
 
+const bright = (c: THREE.Color) => c.r * 0.21 + c.g * 0.72 + c.b * 0.07
+/** The tone curve crushes dark ground, so by day dark maps get up to half as much light again, as an eye would adapt. */
+export function adapt(look: MapLook) {
+  const land = [...look.ground, ...look.cliff].reduce((sum, c) => sum + bright(new THREE.Color(c)), 0) / (look.ground.length + look.cliff.length)
+  return look.night ? 1 : Math.min(1.5, Math.max(1, Math.sqrt(0.16 / land)))
+}
+/** A strongly tinted sun would drain every other colour from what it lights, so the tint has a limit. */
+export function sunTint(look: MapLook) {
+  const c = new THREE.Color(look.sunColour), least = Math.max(c.r, c.g, c.b) * 0.46
+  return c.setRGB(Math.max(c.r, least), Math.max(c.g, least), Math.max(c.b, least))
+}
+/** Light from below. By day it stays bright enough to see into tunnels and under roofs. */
+export function bounce(look: MapLook) {
+  const c = new THREE.Color(look.ambientGround)
+  return look.night ? c : c.multiplyScalar(Math.max(1, 0.19 / bright(c)))
+}
+
 export class World {
   /** Everything here belongs to this map and goes with it. */
   private group = new THREE.Group()
@@ -191,10 +208,11 @@ export class World {
     const { look } = map
     this.fog = new THREE.Fog(look.haze, look.hazeFrom, look.hazeTo)
     this.sunDir = sunDirection(look)
-    this.sun = new THREE.DirectionalLight(look.sunColour, look.sunPower * SUN_GAIN)
-    const hemi = new THREE.HemisphereLight(look.ambientSky, look.ambientGround, look.ambientPower * (look.night ? NIGHT_GAIN : AMBIENT_GAIN))
+    const eye = adapt(look)
+    this.sun = new THREE.DirectionalLight(sunTint(look), look.sunPower * SUN_GAIN * eye)
+    const hemi = new THREE.HemisphereLight(look.ambientSky, bounce(look), look.ambientPower * eye * (look.night ? NIGHT_GAIN : AMBIENT_GAIN))
     // Cool bounce light from the far side, so shaded faces keep their colour.
-    const fill = new THREE.DirectionalLight(look.ambientSky, look.ambientPower * 0.55)
+    const fill = new THREE.DirectionalLight(look.ambientSky, look.ambientPower * eye * 0.55)
     fill.position.set(-this.sunDir.x, 0.35, -this.sunDir.z)
     const s = this.sun.shadow
     s.camera.near = 1

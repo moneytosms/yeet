@@ -45,6 +45,10 @@ export class CameraRig {
 
   /** Looking through a sight: no body, no gun, a narrow view. */
   scoped = false
+  /** Third person with a wall right behind: the camera is inside your own body. */
+  tight = false
+  /** How solid your own body is drawn: it fades as the camera is pushed into it. */
+  shown = 1
   /** How much nearer things look than through the plain lens. */
   zoom = 1
   private time = 0
@@ -114,7 +118,9 @@ export class CameraRig {
     const ease = 1 - Math.exp(-14 * dt)
     this.recoil *= Math.exp(-11 * dt)
     this.shake *= Math.exp(-6 * dt)
-    const pos = new THREE.Vector3(), quat = new THREE.Quaternion()
+    const pos = new THREE.Vector3(), quat = new THREE.Quaternion(), wasTight = this.tight
+    this.tight = false
+    this.shown = 1
     let fov = 65
     const look = () => quat.setFromEuler(new THREE.Euler(cam.pitch + (this.reduceMotion ? 0 : this.recoil), cam.yaw, 0, 'YXZ'))
     this.focus.set(feet.x, feet.y, feet.z)
@@ -179,7 +185,7 @@ export class CameraRig {
         }
       }
     } else {
-      this.dist += ((cam.aiming ? 1.9 : 3.7) - this.dist) * ease
+      this.dist += ((cam.aiming ? 2.1 : 4.4) - this.dist) * ease
       this.side += ((cam.aiming ? 0.65 : 0.9) - this.side) * ease
       const fwd = direction(cam.yaw, cam.pitch)
       const head = { x: feet.x, y: Math.max(feet.y + (self.sliding ? 1.3 : 1.9), this.map.waterY + 0.8), z: feet.z }
@@ -187,7 +193,14 @@ export class CameraRig {
       const k = this.clear(head, shoulder)
       const pivot = new THREE.Vector3(head.x, head.y, head.z).lerp(shoulder, k)
       const want = pivot.clone().addScaledVector(new THREE.Vector3(fwd.x, fwd.y, fwd.z), -this.dist)
-      pos.copy(pivot).lerp(want, this.clear(pivot, want))
+      const room = this.clear(pivot, want)
+      pos.copy(pivot).lerp(want, room)
+      // With a wall behind, look over the shoulder from higher up instead of into the rucksack.
+      const over = pos.clone()
+      over.y += 0.7 * (1 - room)
+      pos.lerp(over, this.clear(pos, over))
+      this.shown = THREE.MathUtils.smoothstep(pos.distanceTo(new THREE.Vector3(head.x, head.y, head.z)), 1, 2.6) * 0.75 + 0.25
+      this.tight = pos.distanceTo(new THREE.Vector3(head.x, head.y, head.z)) < (wasTight ? 1.15 : 0.95)
       anchor = head
       look()
       fov = cam.aiming ? 50 : self.sliding && !this.reduceMotion ? 72 : 65

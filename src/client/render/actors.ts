@@ -12,6 +12,7 @@ import { floorBelow, type Near } from './near.ts'
 import { paintMaterial, type Pool } from './pool.ts'
 import { pose, THROWN, type Angles, type Motion, type Pose } from './pose.ts'
 import { Ropes } from './rope.ts'
+import { bounce, sunTint } from './world.ts'
 
 export const TEAM_COLOURS = [new THREE.Color(0xe9e4d6), new THREE.Color(0xd4503c), new THREE.Color(0x1f97a2)]
 const LONERS = [0xc85a3a, 0x3d8f86, 0x7d8f3f, 0xb4607a, 0xe3d7bd, 0x5c7182, 0x8c4a3c, 0x4e9a64].map((c) => new THREE.Color(c))
@@ -208,7 +209,7 @@ export class Actors {
     if (!P.gun) return
     v.setFromMatrixPosition(m.hand)
     m.gun.compose(v, q.setFromEuler(e.set(P.gunPitch, gunYaw + P.gunYaw, gunRoll, 'YXZ')), one)
-    pool.add(weapon, a.level!, m.gun)
+    pool.add(weapon, a.level!, m.gun, { faded: draw?.faded })
     a.muzzle.copy(this.muzzles.get(weapon)!).applyMatrix4(m.gun)
   }
 
@@ -252,7 +253,7 @@ export class Actors {
     a.level = levelOf(a.level, f.camera.position.distanceTo(v.set(x, y + 1, z)) - 1, d)
     const casts = Math.hypot(x - focus.x, z - focus.z) < d.shadows
     if (!casts && p.vehicle === null && p.grounded) pool.blob(x, y, z, 0.65)
-    this.figure(p.cls, P, a, p.weapon, yaw, p.reloading ? 0.5 : 0, { colour: colourOf(p), shadow: casts ? casterOf(a.level) : 0, outline: enemy }, pool)
+    this.figure(p.cls, P, a, p.weapon, yaw, p.reloading ? 0.5 : 0, { colour: colourOf(p), shadow: casts ? casterOf(a.level) : 0, outline: enemy, faded: p.id === f.selfId && !enemy && f.pool.shown.value < 0.98 }, pool)
   }
 
   update(f: Frame) {
@@ -416,12 +417,12 @@ export class ViewModel {
 
   setLook(look: MapLook) {
     const { sun, fill, sky } = this.lights
-    sun.color.set(look.sunColour)
+    sun.color.copy(sunTint(look))
     sun.intensity = look.sunPower * 0.92
     fill.color.set(look.ambientSky)
     fill.intensity = look.ambientPower * 0.66
     sky.color.set(look.ambientSky)
-    sky.groundColor.set(look.ambientGround)
+    sky.groundColor.copy(bounce(look))
     sky.intensity = look.ambientPower * 2.15
   }
 
