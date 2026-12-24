@@ -144,6 +144,7 @@ function teamArena(k = 1): MapDef {
     prop('rock_a', -30, 4), prop('ramp', 30, -18), prop('ramp', -36, -12), prop('container', -36, -18), prop('ramp', 36, 2), prop('container', 36, -4),
   ]
   return {
+    id: 'island', look: ISLAND.look, places: [], ziplines: [], pads: [], vents: [], lava: [],
     radius: 55 * k, waterY: -1, props, boxes: props.flatMap(propBoxes),
     heightAt: (x, z) => {
       const out = Math.hypot(x, z) - (55 * k - 6), pond = Math.hypot(x - 24, z - 30)
