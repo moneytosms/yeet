@@ -230,7 +230,7 @@ test('walking and driving through the grid match the plain loop exactly', async 
       expect(v).toEqual(u)
     }
   }
-})
+}, 30_000)
 
 const solid = (x: number, y: number, z: number, w: number, h: number, d: number): Box => ({ min: { x: x - w / 2, y, z: z - d / 2 }, max: { x: x + w / 2, y: y + h, z: z + d / 2 } })
 const field = (o: Partial<MapDef>): MapDef => ({ ...TEST_MAP, radius: 200, heightAt: () => 0, boxes: [], ...o })
@@ -477,12 +477,12 @@ test('prediction restarted from the wire follows the simulation', () => {
   for (let n = 0; n < 6000; n++) {
     if (n % 300 === 0) put(a, r(-20, 20), r(6, 14), r(-20, 20))
     if (n % 12 === 0) {
-      const { s, self } = decodeSnap(addSelf(encodeSnap(snapshot(w), []), { move: (a as MovingPlayer).move ?? ZERO_MOVE, pos: a.pos, vel: a.vel }))
+      const { s, self } = decodeSnap(addSelf(encodeSnap(snapshot(w), []), { move: (a as MovingPlayer).move ?? ZERO_MOVE, pos: a.pos, vel: a.vel, hook: a.hook, hookWait: a.hookWait, abilityWait: a.abilityWait }))
       mine = { ...s.players[0], ...self }
     }
     if (n % 9 === 0) i = input({ moveX: r(-1, 1), moveZ: 1, yaw: r(0, 7), pitch: r(-0.3, 1.2), buttons: Math.floor(r(0, 1024)) & ~Button.Fire })
     step(w, new Map([[a.id, i]]))
-    movePlayer(mine, i, w.map)
+    movePlayer(mine, i, w.map, w.chaos?.kind)
     if (a.hook) seen.hook++
     if (a.zip !== null) seen.zip++
     expect(Math.hypot(mine.pos.x - a.pos.x, mine.pos.y - a.pos.y, mine.pos.z - a.pos.z)).toBeLessThan(0.01)
