@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { fakeSim } from '../src/server/fake.ts'
 import { Match, type Conn, type Saved } from '../src/server/match.ts'
 import { originAllowed } from '../src/server/room.ts'
+import { SIM } from '../src/server/sim.ts'
 import { decodeSnap } from '../src/shared/codec.ts'
 import { CLOSE_ABUSE, CLOSE_LEAVE, CODE_RE } from '../src/shared/protocol.ts'
 
@@ -21,7 +21,7 @@ function client() {
 }
 function room(saved?: Saved[]) {
   const empty = vi.fn<(s: Saved[]) => void>()
-  const match = new Match(fakeSim, { code: 'ABCDE', mode: 'ffa', seed: 1, saved, onEmpty: empty })
+  const match = new Match(SIM, { code: 'ABCDE', mode: 'ffa', seed: 1, saved, onEmpty: empty })
   return { match, empty }
 }
 const input = (seq: number) => ({ seq, moveX: 0, moveZ: 1, yaw: 0, pitch: 0, buttons: 0, viewTick: 0 })
@@ -139,8 +139,8 @@ test('codes and origins', () => {
   expect(CODE_RE.test('ABCDE')).toBe(true)
   expect(CODE_RE.test('ABCDO')).toBe(false)
   const url = new URL('https://game.example/api/rooms')
-  for (const ok of [null, 'https://game.example', 'http://localhost:5173', 'capacitor://localhost', 'file://'])
+  for (const ok of [null, 'https://game.example', 'http://localhost:5173', 'capacitor://localhost', 'file://', 'app://game'])
     expect(originAllowed(ok, url), String(ok)).toBe(true)
-  for (const bad of ['https://evil.example', 'https://game.example.evil.com', 'garbage'])
+  for (const bad of ['https://evil.example', 'https://game.example.evil.com', 'app://other', 'garbage'])
     expect(originAllowed(bad, url), bad).toBe(false)
 })

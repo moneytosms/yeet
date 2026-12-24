@@ -1,10 +1,31 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { LocalSession } from '../src/client/net/local.ts'
 import { NetSession } from '../src/client/net/net.ts'
-import { fakeSim } from '../src/server/fake.ts'
 import { Match, type Conn } from '../src/server/match.ts'
+import { SIM, type Sim } from '../src/server/sim.ts'
+import type { MovingPlayer } from '../src/shared/sim.ts'
+import { Button, type Input } from '../src/shared/types.ts'
+import { TEST_MAP } from './helpers.ts'
 
-/** A socket wired straight to a Match, with a fixed one-way delay. */
+/** The real simulation on the test map, with bots that stand and turn so their age can be read from their yaw. */
+const sim: Sim = {
+  ...SIM,
+  map: TEST_MAP,
+  createBot: () => ({ think: (w) => ({ seq: 0, moveX: 0, moveZ: 0, yaw: w.tick / 60, pitch: 0, buttons: 0, viewTick: w.tick }) }),
+}
+
+/** A socket wired straight to a Match: a one-way delay, optional jitter and loss, order kept as TCP keeps it. */
+let line = { delay: 40, jitter: 0, loss: 0 }
+let random = 1
+const chance = () => (random = (random * 48271) % 2147483647) / 2147483647
+function wire() {
+  let free = 0
+  return (deliver: () => void) => {
+    if (chance() < line.loss) return
+    free = Math.max(free, performance.now() + line.delay + (chance() * 2 - 1) * line.jitter)
+    setTimeout(deliver, free - performance.now())
+  }
+}
 let match: Match
 let sent: number
 let sockets: FakeSocket[]
@@ -13,8 +34,11 @@ class FakeSocket {
   binaryType = ''
   onmessage: ((e: { data: unknown }) => void) | null = null
   onclose: ((e: { code: number }) => void) | null = null
+  private down = wire()
+  private up = wire()
   private conn: Conn = {
-    send: (data) => void setTimeout(() => this.onmessage?.({ data }), 40),
+    // The greeting is never lost: TCP would not lose it either.
+    send: (data) => typeof data === 'string' && data.includes('"hi"') ? void setTimeout(() => this.onmessage?.({ data }), line.delay) : this.down(() => this.onmessage?.({ data })),
     close: (code) => this.drop(code),
   }
   constructor(url: URL) {
@@ -23,7 +47,7 @@ class FakeSocket {
   }
   send(data: string) {
     if (data.startsWith('{"t":"in"')) sent++
-    setTimeout(() => match.message(this.conn, data), 40)
+    this.up(() => match.message(this.conn, data))
   }
   close(code = 1000) { this.drop(code) }
   drop(code: number) {
@@ -39,13 +63,15 @@ beforeEach(() => {
   vi.stubGlobal('WebSocket', FakeSocket)
   sockets = []
   sent = 0
-  match = new Match(fakeSim, { code: 'ABCDE', mode: 'ffa', seed: 1, onEmpty: () => {} })
+  line = { delay: 40, jitter: 0, loss: 0 }
+  random = 1
+  match = new Match(sim, { code: 'ABCDE', mode: 'ffa', seed: 1, onEmpty: () => {} })
 })
 afterEach(() => { match.stop(); vi.useRealTimers(); vi.unstubAllGlobals() })
 
 const forward = { moveX: 0, moveZ: 1, yaw: 0, pitch: 0, buttons: 0 }
 async function connect() {
-  const joining = NetSession.connect({ code: 'abcde', name: 'Ana', server: 'http://test', sim: fakeSim })
+  const joining = NetSession.connect({ code: 'abcde', name: 'Ana', server: 'http://test', sim })
   await vi.advanceTimersByTimeAsync(200)
   return joining
 }
@@ -106,9 +132,79 @@ test('reconnects once to the same player, and reports a second failure', async (
 })
 
 test('solo plays against 7 bots', async () => {
-  const s = new LocalSession({ name: 'Ana', mode: 'ffa', seed: 3, sim: fakeSim })
+  const s = new LocalSession({ name: 'Ana', mode: 'ffa', seed: 3, sim })
   expect(s.view().players.filter((p) => p.bot).length).toBe(7)
   const z = s.view().players.find((p) => p.id === s.selfId)!.pos.z
   await play(s, 30)
   expect(s.view().players.find((p) => p.id === s.selfId)!.pos.z).toBeLessThan(z - 5)
+})
+
+test('solo keeps running when bots throw', async () => {
+  const unborn: Sim = { ...sim, createBot: () => { throw new Error('not built yet') } }
+  const dim: Sim = { ...sim, createBot: () => ({ think: () => { throw new Error('not built yet') } }) }
+  for (const broken of [unborn, dim]) {
+    const s = new LocalSession({ name: 'Ana', mode: 'ffa', sim: broken })
+    await play(s, 5)
+    expect(s.view().tick).toBe(5)
+  }
+})
+
+/**
+ * 100 ms ping, 20 ms of jitter each way and 2% of messages lost. Returns the largest correction of our own
+ * prediction over 20 seconds of the given play, and what we got up to meanwhile.
+ */
+async function lag(script: (tick: number) => Partial<Input>, place: (p: MovingPlayer) => void) {
+  line = { delay: 50, jitter: 20, loss: 0.02 }
+  const s = await connect()
+  const me = () => match.world.players.find((p) => p.id === s.selfId)! as MovingPlayer
+  place(me())
+  const state = s as unknown as { corrected: number }
+  const seen = { worst: 0, air: 0, slide: 0, drive: 0, speed: 0 }
+  for (let tick = 0; tick < 645; tick++) {
+    s.sendInput({ ...forward, moveZ: 0, ...script(tick) })
+    // Look every few milliseconds, so no snapshot's correction is missed. The first 45 ticks settle in.
+    for (let n = 0; n < 11; n++) {
+      await vi.advanceTimersByTimeAsync(1000 / 30 / 11)
+      if (tick > 45) seen.worst = Math.max(seen.worst, state.corrected)
+    }
+    const p = me()
+    if (!p.grounded) seen.air++
+    if (p.sliding) seen.slide++
+    if (p.vehicle !== null) seen.drive++
+    seen.speed = Math.max(seen.speed, Math.hypot(p.vel.x, p.vel.z))
+  }
+  s.close()
+  return seen
+}
+
+/** Open ground south of the middle. */
+const field = (p: MovingPlayer) => { p.pos = { x: 0, y: 0, z: 38 }; p.vel = { x: 0, y: 0, z: 0 } }
+const circle = (t: number) => ({ moveZ: 1, yaw: t / 30 })
+
+test('lag: corrections stay under 0.3 m while running', async () => {
+  const seen = await lag((t) => ({ ...circle(t), buttons: Button.Sprint }), field)
+  expect(seen.speed).toBeGreaterThan(8.5)
+  expect(seen.worst).toBeLessThan(0.3)
+})
+
+test('lag: and while jumping', async () => {
+  const seen = await lag((t) => ({ ...circle(t), buttons: Button.Sprint | (t % 40 < 3 ? Button.Jump : 0) }), field)
+  expect(seen.air).toBeGreaterThan(200)
+  expect(seen.worst).toBeLessThan(0.3)
+})
+
+test('lag: and while sliding', async () => {
+  const seen = await lag((t) => ({ ...circle(t), buttons: Button.Sprint | (t % 60 > 30 ? Button.Slide : 0) }), field)
+  expect(seen.slide).toBeGreaterThan(100)
+  expect(seen.worst).toBeLessThan(0.3)
+})
+
+test('lag: and while driving', async () => {
+  const seen = await lag(
+    (t) => ({ moveZ: t > 20 ? 1 : 0, moveX: t > 20 ? (t % 180 < 90 ? 0.8 : 0.5) : 0, buttons: t === 8 ? Button.Use : 0 }),
+    (p) => { p.pos = { x: -38, y: 0, z: 20 }; p.vel = { x: 0, y: 0, z: 0 } },
+  )
+  expect(seen.drive).toBeGreaterThan(550)
+  expect(seen.speed).toBeGreaterThan(18)
+  expect(seen.worst).toBeLessThan(0.3)
 })
