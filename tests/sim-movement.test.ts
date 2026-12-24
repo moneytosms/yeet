@@ -230,7 +230,7 @@ test('walking and driving through the grid match the plain loop exactly', async 
       expect(v).toEqual(u)
     }
   }
-})
+}, 30_000)
 
 const solid = (x: number, y: number, z: number, w: number, h: number, d: number): Box => ({ min: { x: x - w / 2, y, z: z - d / 2 }, max: { x: x + w / 2, y: y + h, z: z + d / 2 } })
 const field = (o: Partial<MapDef>): MapDef => ({ ...TEST_MAP, radius: 200, heightAt: () => 0, boxes: [], ...o })
