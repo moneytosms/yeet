@@ -105,7 +105,7 @@ test('vents lift a player out onto the street on every open side', () => {
 
 test('no prop floats or is buried', () => {
   // These hang between two banks on purpose, or are set into the ground.
-  const hung = /^(rope_half|arch_half|trestle|mine_cap|crane)/
+  const hung = /^(rope_half|arch_half|rail_bridge|mine_cap|crane)/
   for (const p of props) {
     if (hung.test(p.model)) continue
     const own = propBoxes(p), label = `${p.model} at ${at(p.pos)}`

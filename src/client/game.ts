@@ -54,7 +54,8 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
     session: Session & { token?: string }
     loop: ReturnType<typeof createLoop>
     hud: ReturnType<typeof createHud>
-    loadedMap: MapId
+    /** Null until this match has asked for its map, because the menu shows another one. */
+    loadedMap: MapId | null
     loadingMap: MapId | null
     loadGen: number
     loadEl: ReturnType<typeof loadingScreen> | null
@@ -290,8 +291,7 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
       () => ({ menu: overlay !== 'none', hidden: document.hidden, loading: !!match?.loadingMap }),
       (ev) => hud.events(ev, session.selfId),
     )
-    const initialMap: MapId = session.view()?.mapId ?? 'island'
-    match = { session, loop, hud, loadedMap: initialMap, loadingMap: null, loadGen: 0, loadEl: null }
+    match = { session, loop, hud, loadedMap: null, loadingMap: null, loadGen: 0, loadEl: null }
     session.onClose((reason) => {
       if (match?.session !== session) return
       const code = session.code

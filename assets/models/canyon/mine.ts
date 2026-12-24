@@ -66,7 +66,7 @@ export const locoFar1 = () => far('loco', [
 export const locoFar2 = () => far('loco', [B(iron, 0, 0, 0, 2.7, 0.9, 6.8), B(tealDeep, 0, 0.8, -0.8, 1.7, 1.5, 4), B(iron, 0, 2.2, -2.3, 0.8, 1.2, 0.8), B(tealFaded, 0, 0.9, 2.2, 2.6, 2.6, 2.4)])
 
 export function trestle(): Part {
-  const v = solidVox('trestle', (n) => (n ? timber : null)), Z = v.d
+  const v = solidVox('rail_bridge', (n) => (n ? timber : null)), Z = v.d
   // Stringers under a planked deck.
   for (const x of [4, 18, 32]) v.box(x, 88, 0, 4, 3, Z, timber)
   for (let z = 0; z < Z; z += 4) v.box(z % 8 ? 0 : 1, 91, z, v.w - (z % 8 ? 0 : 1), 2, 3, z % 12 ? plankPale : timberPale)
@@ -78,13 +78,13 @@ export function trestle(): Part {
   for (const x of [5, 34]) { v.line([x, 58, mid], [x, 87, 2], 1, timber); v.line([x, 58, mid], [x, 87, Z - 3], 1, timber) }
   // Low posts and one rope for a rail.
   for (const x of [0, v.w - 1]) for (const z of [6, 38]) v.box(x, 93, z, 1, 6, 1, timber)
-  return model('trestle', v, { tol: 0.4, soft: 6 })
+  return model('rail_bridge', v, { tol: 0.4, soft: 6 })
 }
-export const trestleFar1 = () => far('trestle', [
+export const trestleFar1 = () => far('rail_bridge', [
   B(plankPale, 0, 11.4, 0, 5, 0.24, 8), B(timber, 0, 11, 0, 4.2, 0.4, 8, 'Y'), ...[-1.75, 1.75].flatMap((x) => [B(timber, x, 0, 0, 0.5, 11, 0.5, 'Y')]), B(timber, 0, 5.5, 0, 4, 0.4, 0.4), B(timber, 0, 10.6, 0, 4, 0.4, 0.4),
   ...[-2.44, 2.44].flatMap((x) => [-3.2, 0.8].map((z) => B(timber, x, 11.6, z, 0.12, 0.75, 0.12, 'y'))),
 ])
-export const trestleFar2 = () => far('trestle', [B(plankPale, 0, 11.1, 0, 5, 0.9, 8), B(timber, -1.75, 0, 0, 0.5, 11.1, 0.5, 'Y'), B(timber, 1.75, 0, 0, 0.5, 11.1, 0.5, 'Y')])
+export const trestleFar2 = () => far('rail_bridge', [B(plankPale, 0, 11.1, 0, 5, 0.9, 8), B(timber, -1.75, 0, 0, 0.5, 11.1, 0.5, 'Y'), B(timber, 1.75, 0, 0, 0.5, 11.1, 0.5, 'Y')])
 
 const SAG = (z: number) => 1.6 * (Math.min(14, Math.floor(z / 1.5) + 1) / 14) ** 2
 export function ropeHalf(): Part {

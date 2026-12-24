@@ -71,7 +71,7 @@ export const CANYON_PROPS = {
   cart_spill: { size: [3, 1.5, 2.6], stand: true, solid: [box(-1.4, 0.2, 0, 1.4, -1.2, 1.2), box(0.2, 1.3, 0, 0.5, -0.9, 0.9)] },
   loco: { size: [3, 3.8, 7], stand: true, solid: [box(-1.2, 1.2, 0, 2.1, -3.2, 1.2), box(-1.3, 1.3, 0, 3.5, 1.2, 3.3)] },
   // Its solid ends on both banks are only the deck and the legs.
-  trestle: { size: [5, 12.4, 8], stand: true, solid: [box(-2.5, 2.5, 11, 11.6, -4, 4), box(-2, -1.5, 0, 11, -0.25, 0.25), box(1.5, 2, 0, 11, -0.25, 0.25)] },
+  rail_bridge: { size: [5, 12.4, 8], stand: true, solid: [box(-2.5, 2.5, 11, 11.6, -4, 4), box(-2, -1.5, 0, 11, -0.25, 0.25), box(1.5, 2, 0, 11, -0.25, 0.25)] },
   rope_half: { size: [3, 3.2, 21], stand: true, solid: ROPE },
   arch_half: { size: [7.2, 15, 22], stand: true, solid: ARCH },
   // Timber stand with a mast. The boom reaches out along +Z.

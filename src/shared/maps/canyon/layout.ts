@@ -71,7 +71,7 @@ const OUTSIDE: Item[] = [
   ['sign_jump', -34, -97, 0], ['boat', -112, 47], ['crate', -109, 43], ['house_b', -120, -8], ['cart', -117, -1], ['boulder', -94.6, 27.8], ['boulder', -91.5, 10.5, 1], ['boulder', -109, 86.4], ['boulder', -37, 125], ['hoodoo', -112, -88], ['hoodoo', -123, -70], ['hoodoo', -122, 72], ['boulder', -104, -68, 1], ['wall', -124, 6], ['wall', -112, -20, 1],
 ]
 const BOTH: Item[] = [
-  ...[-12, -4, 4, 12].map((x): Item => ['trestle', x, 0, 1, MID + 0.05 - 11.6]),
+  ...[-12, -4, 4, 12].map((x): Item => ['rail_bridge', x, 0, 1, MID + 0.05 - 11.6]),
   ...[-12, -4, 4, 12].map((x): Item => ['rail', x, 0.9, 1, MID + 0.05]),
   ['loco', 2, -1.5, 1, MID + 0.05], ['cart', -6.6, -1.4, 1, MID + 0.05], ['cart_spill', -11, -1.2, 2, MID + 0.05],
 ]

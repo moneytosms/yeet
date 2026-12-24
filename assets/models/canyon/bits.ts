@@ -48,6 +48,7 @@ export function throne(): Part {
   return model('throne', v, { size: 0.0625, tol: 0.3, soft: 2.5 })
 }
 
+export const goatFar = () => far('goat_mayor', [B(timber, 0, 0, 0.44, 2.5, 1, 0.88), B(goat, 0, 0, -0.45, 0.8, 1.9, 1.1), B(dark, 0, 1.9, -0.35, 0.6, 0.66, 0.5), B(timberPale, 0, 1.95, -0.6, 1.7, 0.3, 0.8)])
 export const throneFar = () => far('throne', [B(p.stone, 0, 0, 0, 2.38, 0.5, 2.38), B(enamel, 0, 0.5, 0.1, 1, 0.9, 1.1), B(enamel, 0, 1.3, -0.75, 1.2, 1.3, 0.45), B(rust, 0, 2.5, -0.8, 1.1, 0.4, 0.15)])
 export const sageFar = () => far('sagebrush', [B(sageLeaf, 0, 0, 0, 1.6, 0.4, 1, 'z'), B(sageLeaf, 0, 0, 0, 1, 0.4, 1.6), B(sageLeaf, 0, 0.4, 0, 0.9, 0.42, 0.9)])
 

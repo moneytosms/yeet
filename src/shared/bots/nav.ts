@@ -65,7 +65,7 @@ export class Nav {
       const inside = under[c] ?? none, near = touching[c] ?? none
       /** 0 no room to stand, 1 clear, 2 a jump is needed. */
       const fit = (f: number) => {
-        if (map.waterY - f > DEEP) return 0
+        if (map.waterY - f > DEEP || map.lava.some(l => f <= l.pos.y + 0.3 && Math.hypot(this.x(c) - l.pos.x, this.z(c) - l.pos.z) < l.radius + 1)) return 0
         for (const b of inside) if (b.max.y > f + 0.01 && b.min.y < f + PLAYER.height) return 0
         let out = 1
         for (const b of near) {
