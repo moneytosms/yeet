@@ -1,10 +1,12 @@
 // Pooled voxel particles, tracers and glows. Nothing is allocated per effect.
 import * as THREE from 'three'
-import type { Vec3 } from '../../shared/types.ts'
+import type { ClassId, Vec3 } from '../../shared/types.ts'
+import { Signs, type Sign } from './signs.ts'
 
-interface Bit { life: number; max: number; size: number; grow: number; gravity: number; drag: number; pos: THREE.Vector3; vel: THREE.Vector3; color: THREE.Color }
+interface Bit { life: number; max: number; size: number; grow: number; gravity: number; drag: number; flat: number; spin: number; pos: THREE.Vector3; vel: THREE.Vector3; color: THREE.Color }
 interface Tracer { life: number; from: THREE.Vector3; dir: THREE.Vector3; len: number }
 
+const PAPER = [0xf0643c, 0x35a7a0, 0xf7e9c8, 0xf58fa8, 0x8cc152, 0x6cc4e8]
 const tmp = new THREE.Object3D()
 
 /** Seconds a muzzle flash stays on screen. */
@@ -32,7 +34,7 @@ class Cubes {
   private next = 0
   readonly mesh: THREE.InstancedMesh
   constructor(scene: THREE.Scene, max: number, mat: THREE.Material, geo: THREE.BufferGeometry) {
-    this.bits = Array.from({ length: max }, () => ({ life: 0, max: 1, size: 0.1, grow: 0, gravity: 0, drag: 0, pos: new THREE.Vector3(), vel: new THREE.Vector3(), color: new THREE.Color() }))
+    this.bits = Array.from({ length: max }, () => ({ life: 0, max: 1, size: 0.1, grow: 0, gravity: 0, drag: 0, flat: 1, spin: 0, pos: new THREE.Vector3(), vel: new THREE.Vector3(), color: new THREE.Color() }))
     this.mesh = new THREE.InstancedMesh(geo, mat, max)
     this.mesh.setColorAt(0, new THREE.Color())
     this.mesh.frustumCulled = false
@@ -49,6 +51,8 @@ class Cubes {
     b.gravity = gravity
     b.grow = grow
     b.drag = drag
+    b.flat = 1
+    b.spin = 0
     return b
   }
   update(dt: number) {
@@ -61,8 +65,10 @@ class Cubes {
       b.pos.addScaledVector(b.vel, dt)
       const t = Math.max(0, b.life / b.max)
       tmp.position.copy(b.pos)
-      tmp.rotation.set(b.max * 7, b.max * 13, 0)
+      const turn = (b.max - b.life) * b.spin
+      tmp.rotation.set(b.max * 7 + turn, b.max * 13 + turn * 0.7, 0)
       tmp.scale.setScalar(b.size * (1 + b.grow * (1 - t)) * Math.min(1, t * 2.5))
+      tmp.scale.y *= b.flat
       tmp.updateMatrix()
       this.mesh.setMatrixAt(n, tmp.matrix)
       this.mesh.setColorAt(n++, b.color)
@@ -85,11 +91,17 @@ export class Effects {
   private flashMesh: THREE.InstancedMesh
   /** Spill from the latest flash. Always in the scene, so shaders are never rebuilt. */
   private light = new THREE.PointLight(0xffb060, 0, 3, 2)
+  /** Rings and bursts that grow and fade by themselves. */
+  private shows: { sign: Sign; from: number; to: number; life: number; max: number }[] = []
+  readonly signs: Signs
+  /** Less confetti, no growing rings. */
+  calm = false
 
   constructor(scene: THREE.Scene) {
+    this.signs = new Signs(scene)
     const additive = () => new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })
-    this.solid = new Cubes(scene, 500, new THREE.MeshLambertMaterial(), new THREE.BoxGeometry(1, 1, 1))
-    this.glow = new Cubes(scene, 160, additive(), new THREE.OctahedronGeometry(0.7, 1))
+    this.solid = new Cubes(scene, 900, new THREE.MeshLambertMaterial(), new THREE.BoxGeometry(1, 1, 1))
+    this.glow = new Cubes(scene, 200, additive(), new THREE.OctahedronGeometry(0.7, 1))
     const mat = additive()
     mat.color.set(0xffc27a)
     this.tracerMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat, this.tracers.length)
@@ -143,6 +155,59 @@ export class Effects {
   dust(p: Vec3, amount: number) {
     for (let i = 0; i < amount; i++) this.solid.emit(p, 0xcbb591, 0.17, 0.6, 1.6, 0.9, -0.3, 1.4, 2.5)
   }
+  /** A shape that grows from one size to another while it fades. */
+  show(sign: Sign, from: number, to: number, life: number) {
+    if (this.shows.length < 60) this.shows.push({ sign, from: this.calm ? to * 0.6 : from, to: this.calm ? to * 0.6 : to, life, max: life })
+  }
+  /** Comic-book wallop: a jagged star with rings running out of it. */
+  wallop(p: Vec3, size = 1) {
+    const at = new THREE.Vector3(p.x, p.y, p.z)
+    this.show({ shape: 'star', at, colour: 0xfff3cf, alpha: 1, turn: Math.random() * 6 }, 0.4 * size, 1.5 * size, 0.24)
+    this.show({ shape: 'star', at, colour: 0xf0643c, alpha: 0.95, turn: Math.random() * 6, back: 0.05 }, 0.7 * size, 2.1 * size, 0.28)
+    this.show({ shape: 'ring', at, colour: 0xfff3cf, alpha: 0.95, thick: 0.16 }, 0.5 * size, 3.2 * size, 0.38)
+    this.show({ shape: 'ring', at, colour: 0x35a7a0, alpha: 0.8, thick: 0.1 }, 0.2 * size, 4.4 * size, 0.55)
+  }
+  /** Paper everywhere. */
+  confetti(p: Vec3, amount = 130) {
+    for (let i = 0; i < (this.calm ? amount * 0.3 : amount); i++) {
+      const b = this.solid.emit(p, PAPER[i % PAPER.length], 0.17, 2.6, 13, 6.5, 4.5, 0, 2.1)
+      b.flat = 0.12
+      b.spin = 6 + Math.random() * 12
+    }
+    const at = new THREE.Vector3(p.x, p.y + 0.1, p.z)
+    this.show({ shape: 'ring', at, colour: 0xfff3cf, alpha: 0.9, thick: 0.12, flat: true }, 1, 13, 0.5)
+    this.show({ shape: 'star', at, colour: 0xf58fa8, alpha: 0.9, turn: 1 }, 1, 5, 0.22)
+  }
+  /** A gulp of air: rings that fly along a direction, or spread over the ground when it has none. */
+  gust(p: Vec3, dir: Vec3) {
+    const d = new THREE.Vector3(dir.x, dir.y, dir.z), along = Math.hypot(d.x, d.z) > 0.2
+    d.normalize()
+    for (let i = 0; i < 4; i++) {
+      const at = new THREE.Vector3(p.x, p.y, p.z).addScaledVector(d, along ? 0.8 + i * 1.5 : 0)
+      this.show({ shape: 'ring', at, colour: 0xf4fbf6, alpha: 0.75 - i * 0.12, thick: 0.14, ...(along ? { along: d.clone() } : { flat: true }) }, 0.3 + i * 0.3, 1.6 + i * 1.1, 0.3 + i * 0.07)
+    }
+    for (let i = 0; i < 12; i++) this.solid.emit(p, 0xf1ece0, 0.16, 0.5, 5, 0.5, -0.5, 1.5, 3).vel.addScaledVector(d, along ? 16 : 3)
+  }
+  /** Something appears or goes with a puff. */
+  poof(p: Vec3, colour = 0xece4d4, amount = 16) {
+    for (let i = 0; i < amount; i++) this.solid.emit({ x: p.x, y: p.y + 0.6, z: p.z }, colour, 0.3, 0.55, 4.5, 1, -0.6, 1.1, 3)
+  }
+  ability(cls: ClassId, p: Vec3) {
+    const at = new THREE.Vector3(p.x, p.y + 0.15, p.z)
+    if (cls === 'scout') {
+      this.dust(p, 8)
+      this.show({ shape: 'ring', at: at.setY(p.y + 0.9), colour: 0xf4fbf6, alpha: 0.8, thick: 0.12 }, 0.4, 2.6, 0.25)
+    } else if (cls === 'medic') this.show({ shape: 'ring', at, colour: 0x6fe0a8, alpha: 0.9, thick: 0.1, flat: true }, 0.5, 7, 0.5)
+    else if (cls !== 'trooper') this.poof(p)
+  }
+  /** The hook bites: sparks and chips. */
+  bite(p: Vec3) {
+    for (let i = 0; i < 8; i++) this.glow.emit(p, 0xffd08a, 0.09, 0.25, 6, 1.5, 12)
+    for (let i = 0; i < 7; i++) this.solid.emit(p, 0x9a9184, 0.1, 0.6, 5, 1.5, 14)
+  }
+  spark(p: Vec3) { this.glow.emit(p, 0xffd9a0, 0.07, 0.22, 2.5, 0.4, 9) }
+  heal(p: Vec3) { this.glow.emit(p, 0x74e8ad, 0.14, 1.1, 0.2, 1.5, 0) }
+  ember(p: Vec3) { this.glow.emit(p, 0xff7a2e, 0.13, 1.4, 1.2, 2.2, 0.4) }
   smoke(p: Vec3) {
     this.solid.emit(p, 0xbdb6ab, 0.18, 0.7, 0.5, 0.4, -0.5, 2, 2)
     this.glow.emit(p, 0xff9a3d, 0.22, 0.08, 0, 0, 0)
@@ -185,5 +250,11 @@ export class Effects {
     this.tracerMesh.instanceMatrix.needsUpdate = true
     this.solid.update(dt)
     this.glow.update(dt)
+    this.shows = this.shows.filter((s) => (s.life -= dt) > 0)
+    for (const s of this.shows) {
+      const t = 1 - s.life / s.max, out = 1 - (1 - t) ** 3
+      this.signs.add({ ...s.sign, size: s.from + (s.to - s.from) * out, alpha: (s.sign.alpha ?? 1) * (1 - t * t) })
+    }
+    this.signs.end(camera)
   }
 }

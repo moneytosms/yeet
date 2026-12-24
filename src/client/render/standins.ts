@@ -1,9 +1,10 @@
 // Box stand-ins, used only while a model file is missing.
 import * as THREE from 'three'
 import { PROPS } from '../../shared/props.ts'
-import type { PropId } from '../../shared/types.ts'
+import type { ClassId, PropId, WeaponId } from '../../shared/types.ts'
 
-export type StandName = PropId | 'soldier' | 'buggy' | 'rifle' | 'shotgun' | 'sniper' | 'rocket' | 'rocket_shell' | 'health' | 'flag'
+export type ModelName = PropId | 'soldier' | `soldier_${ClassId}` | WeaponId | 'buggy' | 'rocket_shell' | 'duck_shell' | 'party_bomb'
+  | 'turret' | 'shield' | 'heal_ring' | 'pad' | 'vent' | 'zip_post' | 'zip_handle' | 'hook' | 'health' | 'flag'
 
 /** [centreX, bottomY, centreZ, width, height, depth, colour] */
 type B = [number, number, number, number, number, number, number]
@@ -90,10 +91,11 @@ function prop(id: PropId): B[] {
       return b
     }
     case 'ramp': return solid(0xa9835a)
+    default: return solid([0xa9835a, 0x8d8a82, 0x9b6f55, 0x7d8a86][id.length % 4])
   }
 }
 
-export function standIn(name: StandName): THREE.Object3D {
+export function standIn(name: ModelName): THREE.Object3D {
   const root = new THREE.Group()
   const add = (n: string, pivot: [number, number, number], b: B[], team?: B[]) => root.add(group(n, pivot, b, team))
   if (name === 'soldier') {
@@ -128,8 +130,32 @@ export function standIn(name: StandName): THREE.Object3D {
     add('kit', [0, 0, 0], [[0, 0, 0, 0.7, 0.45, 0.3, 0xe9e5da], [0, 0.45, 0, 0.3, 0.08, 0.1, DARK], [0, 0.17, 0, 0.36, 0.12, 0.34, 0xc8463a], [0, 0.05, 0, 0.12, 0.36, 0.34, 0xc8463a]])
   } else if (name === 'flag') {
     add('pole', [0, 0, 0], [[0, 0, 0, 0.12, 3, 0.12, WOOD_D], [0, 3, 0, 0.2, 0.2, 0.2, 0xd8d3c4], [0, 0, 0, 0.5, 0.15, 0.5, STONE]], [[0.55, 2.2, 0, 1, 0.7, 0.06, 0xffffff], [1.15, 2.35, 0, 0.2, 0.4, 0.06, 0xffffff]])
+  } else if (name === 'duck_shell') {
+    add('duck', [0, 0, 0], [[0, -0.2, 0.02, 0.36, 0.26, 0.46, 0xf2c94a], [0, 0.04, -0.14, 0.26, 0.24, 0.24, 0xf7d65c], [0, 0.1, -0.31, 0.16, 0.07, 0.12, 0xe8692f], [0, -0.04, 0.28, 0.2, 0.12, 0.12, 0xf7d65c], [-0.135, 0.16, -0.18, 0.02, 0.06, 0.06, DARK], [0.135, 0.16, -0.18, 0.02, 0.06, 0.06, DARK]])
+  } else if (name === 'party_bomb') {
+    add('bomb', [0, 0, 0], [[0, -0.2, 0, 0.3, 0.4, 0.3, 0xe05a3f], [0, -0.14, 0, 0.4, 0.28, 0.4, 0xe05a3f], [0, -0.05, 0, 0.42, 0.1, 0.42, 0xf5ead2], [0, 0.2, 0, 0.1, 0.1, 0.1, DARK], [0.04, 0.29, 0, 0.04, 0.08, 0.04, 0xf3e3b8]])
+  } else if (name === 'turret') {
+    add('base', [0, 0, 0], [[0, 0, 0, 0.7, 0.1, 0.7, DARK], [0, 0.1, 0, 0.3, 0.42, 0.3, METAL]])
+    add('head', [0, 0.52, 0], [[0, 0.52, 0.02, 0.44, 0.3, 0.46, 0x8b9a7a], [0, 0.62, -0.42, 0.1, 0.1, 0.44, DARK]], [[0, 0.82, 0.05, 0.3, 0.06, 0.3, 0xffffff]])
+    add('muzzle', [0, 0.67, -0.66], [])
+  } else if (name === 'shield') {
+    add('shield', [0, 0, 0], [[0, 0.05, 0, 3, 1.95, 0.12, 0x9fd3d0], [0, 0, 0, 3.1, 0.14, 0.4, DARK], [-1.5, 0, 0, 0.12, 2.1, 0.2, METAL], [1.5, 0, 0, 0.12, 2.1, 0.2, METAL]], [[0, 1.98, 0, 3.1, 0.12, 0.2, 0xffffff]])
+  } else if (name === 'heal_ring') {
+    add('kit', [0, 0, 0], [[0, 0, 0, 0.5, 0.3, 0.5, 0xe9e5da], [0, 0.3, 0, 0.32, 0.03, 0.1, 0x3fae7a], [0, 0.3, 0, 0.1, 0.03, 0.32, 0x3fae7a]])
+  } else if (name === 'pad') {
+    add('pad', [0, 0, 0], [[0, 0, 0, 2.2, 0.1, 2.2, DARK], [0, 0.1, 0, 1.8, 0.08, 1.8, 0xe8603c], [0, 0.18, 0, 1, 0.03, 1, 0xf6ead4]])
+  } else if (name === 'vent') {
+    add('vent', [0, 0, 0], [[0, 0, 0, 2.2, 0.16, 2.2, DARK], ...[-0.7, -0.35, 0, 0.35, 0.7].map((x) => [x, 0.16, 0, 0.12, 0.05, 1.8, METAL] as B)])
+  } else if (name === 'zip_post') {
+    add('post', [0, 0, 0], [[0, 0, 0, 0.6, 0.15, 0.6, STONE_D], [0, 0.15, 0, 0.22, 2.9, 0.22, WOOD_D], [0, 2.95, 0, 0.36, 0.2, 0.36, 0xe8603c]])
+  } else if (name === 'zip_handle') {
+    // Hangs from the cable at y 0: a wheel, a stem and a bar.
+    add('handle', [0, 0, 0], [[0, -0.06, 0, 0.12, 0.16, 0.24, METAL], [0, -0.2, 0, 0.05, 0.16, 0.05, DARK], [0, -0.26, 0, 0.42, 0.07, 0.07, 0xe8603c]])
+  } else if (name === 'hook') {
+    // Points along -Z.
+    add('hook', [0, 0, 0], [[0, -0.03, 0, 0.06, 0.06, 0.24, METAL], [-0.08, -0.02, -0.1, 0.12, 0.04, 0.05, DARK], [0.08, -0.02, -0.1, 0.12, 0.04, 0.05, DARK], [0, -0.1, -0.1, 0.04, 0.2, 0.05, DARK]])
   } else {
-    add(name, [0, 0, 0], prop(name))
+    add(name, [0, 0, 0], prop(name as PropId))
   }
   return root
 }
