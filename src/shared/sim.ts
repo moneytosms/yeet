@@ -3,7 +3,7 @@ import { damage, damageVehicle, equip, record, stepProjectiles, unseat, useWeapo
 import { BUGGY, CHAOS, CLASSES, DT, MATCH_SECONDS, MAX_PLAYERS, MODES, PICKUP_SECONDS, PLAYER, RESULTS_SECONDS, TICK_RATE, WEAPONS } from './constants.ts'
 import { removeGadgets, stepGadgets, useAbility, type LiveGadget } from './gadgets.ts'
 import { RULES, type ModeState } from './modes/index.ts'
-import { cleanInput, movePlayer, ZERO_MOVE, type MoveState } from './movement.ts'
+import { cleanInput, letGo, Moved, movePlayer, ZERO_MOVE, type MoveState } from './movement.ts'
 import { random } from './rng.ts'
 import { Button, type ChaosKind, type ClassId, type GameEvent, type Input, type MapDef, type ModeId, type Player, type Projectile, type Snapshot, type Team, type Vehicle } from './types.ts'
 import { resetVehicle, stepVehicles, useBuggy } from './vehicles.ts'
@@ -75,7 +75,7 @@ const DROWN_DEPTH = 1.1
 /** `gap` in ticks. */
 const LAVA = { damage: 28, toss: 14, gap: 10 }
 /** What a player keeps doing when their input is late. */
-const REPEATED = Button.Sprint | Button.Slide | Button.Aim
+const REPEATED = Button.Sprint | Button.Slide | Button.Aim | Button.Grapple
 
 export function createWorld(o: { mode: ModeId; seed: number; map: MapDef }): World {
   const w: World = {
@@ -216,7 +216,7 @@ function spawn(w: World, ev: GameEvent[], p: Player) {
   p.grounded = true; p.sliding = false
   ;(p as MovingPlayer).move = { ...ZERO_MOVE }
   p.cls = w.secrets.get(p.id)!.cls
-  p.hook = null; p.zip = null; p.hookWait = 0; p.abilityWait = 0
+  letGo(p); p.hookWait = 0; p.abilityWait = 0
   p.hp = CLASSES[p.cls].hp; p.alive = true
   const { guns } = CLASSES[p.cls]
   p.weapon = guns[0]; p.ammo = Object.fromEntries(guns.map(g => [g, WEAPONS[g].mag])); p.reloading = false
@@ -248,6 +248,12 @@ function stepPickups(w: World, ev: GameEvent[]) {
     w.pickupBack.set(k.id, w.tick + PICKUP_SECONDS * TICK_RATE)
     ev.push({ t: 'pickup', by: p.id, kind: k.kind, pos: { ...k.pos } })
   }
+}
+
+/** Movement counts these down on foot; riders get their hook and dash back too. */
+function rest(p: Player) {
+  p.hookWait = Math.max(0, p.hookWait - DT)
+  if (p.cls === 'scout') p.abilityWait = Math.max(0, p.abilityWait - DT)
 }
 
 /** Lava bites and throws its victim up, high enough to steer or hook out. */
@@ -291,10 +297,13 @@ export function step(w: World, inputs: Map<number, Input>): GameEvent[] {
       if (v.seats[1] === null) { v.seats[0] = null; v.seats[1] = p.id; p.seat = 1 }
       else useBuggy(w, p)
     }
-    if (p.vehicle !== null) { p.yaw = s.input.yaw; p.pitch = s.input.pitch; continue }
-    const rise = p.vel.y
-    movePlayer(p, s.input, w.map, w.chaos?.kind)
-    if (p.vel.y > Math.max(0, rise) + 4) ev.push({ t: 'jump', by: p.id })
+    if (p.vehicle !== null) { p.yaw = s.input.yaw; p.pitch = s.input.pitch; rest(p); continue }
+    const did = movePlayer(p, s.input, w.map, w.chaos?.kind), at = { by: p.id, pos: { ...p.pos } }
+    if (did & Moved.Jump) ev.push({ t: 'jump', by: p.id })
+    if (did & Moved.Hook) ev.push({ t: 'hook', by: p.id, pos: { ...(p.hook ?? p.pos) } })
+    if (did & Moved.Pad) ev.push({ t: 'pad', ...at })
+    if (did & Moved.Zip) ev.push({ t: 'zip', by: p.id })
+    if (did & Moved.Dash) ev.push({ t: 'ability', cls: 'scout', ...at })
   }
   stepVehicles(w, ev)
 

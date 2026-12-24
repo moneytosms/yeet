@@ -1,7 +1,10 @@
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { PLAYER } from '../src/shared/constants.ts'
 import { movePlayer, step, type MovingPlayer } from '../src/shared/sim.ts'
-import { Button, type Input } from '../src/shared/types.ts'
+import { driveBuggy } from '../src/shared/vehicles.ts'
+import { boxesNear, canSee, NEAR, rayBox, rayWorld } from '../src/shared/space.ts'
+import { random } from '../src/shared/rng.ts'
+import { Button, type Box, type Input, type MapDef, type Vec3, type Vehicle } from '../src/shared/types.ts'
 import { TEST_MAP, input, only, put, run, setup } from './helpers.ts'
 
 const speed = (p: { vel: { x: number; z: number } }) => Math.hypot(p.vel.x, p.vel.z)
@@ -159,4 +162,70 @@ test('deep water drowns, and nobody leaves the map', () => {
   put(a, -80, 0, 0)
   run(w, 100, [[a, { moveZ: 1, yaw: Math.PI / 2 }]])
   expect(Math.hypot(a.pos.x, a.pos.z)).toBeLessThanOrEqual(92.001)
+})
+
+/** A map as large as they get: 3,000 boxes, from kerbs to towers and long decks, on rolling ground. */
+function bigMap(seed: number): { map: MapDef; r: (lo: number, hi: number) => number } {
+  const dice = { rng: seed }, r = (lo: number, hi: number) => lo + random(dice) * (hi - lo)
+  const heightAt = (x: number, z: number) => 6 * Math.sin(x / 23) * Math.cos(z / 31) + 5
+  const boxes = Array.from({ length: 3000 }, (_, n): Box => {
+    const x = r(-180, 180), z = r(-180, 180), y = heightAt(x, z) + r(-1, n % 3 ? 1 : 25), long = n % 20 === 0 ? 40 : 6
+    // Whole numbers put some edges exactly on cell borders and on each other.
+    const snap = n % 4 ? (v: number) => v : Math.round
+    const min = { x: snap(x), y, z: snap(z) }
+    return { min, max: { x: min.x + (snap(r(0.2, long)) || 1), y: y + r(0.1, n % 5 ? 3 : 20), z: min.z + (snap(r(0.2, long)) || 1) } }
+  })
+  return { map: { ...TEST_MAP, radius: 180, waterY: -5, heightAt, boxes }, r }
+}
+
+test('rays through the grid match the plain loop exactly', () => {
+  for (let seed = 1; seed <= 4; seed++) {
+    const { map, r } = bigMap(seed), bare = { ...map, boxes: [] }
+    let hits = 0
+    for (let n = 0; n < 1500; n++) {
+      const o = { x: r(-200, 200), y: r(0, 40), z: r(-200, 200) }, max = n % 5 ? 320 : r(0, 30)
+      const yaw = n % 7 ? r(0, 7) : Math.round(r(0, 4)) * Math.PI / 2, pitch = n % 11 ? r(-0.5, 0.4) : r(-1.57, 1.57)
+      let d = { x: -Math.sin(yaw) * Math.cos(pitch), y: Math.sin(pitch), z: -Math.cos(yaw) * Math.cos(pitch) }
+      if (n % 13 === 0) d = [{ x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: -1 }, { x: 0, y: -1, z: 0 }][n % 3]
+      if (n % 9 === 0) { o.x = Math.round(o.x); o.z = Math.round(o.z) }
+      let plain = max
+      for (const { min, max: m } of map.boxes) plain = Math.min(plain, rayBox(o, d, min.x, min.y, min.z, m.x, m.y, m.z))
+      plain = rayWorld(bare, o, d, plain)
+      if (plain < max) hits++
+      expect(rayWorld(map, o, d, max)).toBe(plain)
+      const b = { x: o.x + d.x * max, y: o.y + d.y * max, z: o.z + d.z * max }
+      const len = Math.hypot(b.x - o.x, b.y - o.y, b.z - o.z), u = { x: (b.x - o.x) / len, y: (b.y - o.y) / len, z: (b.z - o.z) / len }
+      let clear = len
+      for (const { min, max: m } of map.boxes) clear = Math.min(clear, rayBox(o, u, min.x, min.y, min.z, m.x, m.y, m.z))
+      expect(canSee(map, o, b)).toBe(rayWorld(bare, o, u, clear) >= len - 1e-3)
+    }
+    expect(hits).toBeGreaterThan(500)
+  }
+  expect(rayWorld(TEST_MAP, { x: 0, y: 1, z: 0 }, { x: NaN, y: NaN, z: NaN }, 5)).toBe(5)
+})
+
+test('walking and driving through the grid match the plain loop exactly', async () => {
+  vi.resetModules()
+  vi.doMock('../src/shared/space.ts', async (real) => ({ ...await real<object>(), boxesNear: (m: MapDef) => m.boxes.map((_, n) => n) }))
+  const plain = { ...await import('../src/shared/movement.ts'), ...await import('../src/shared/vehicles.ts') }
+  vi.doUnmock('../src/shared/space.ts')
+  vi.resetModules()
+  const { map, r } = bigMap(9)
+  for (let n = 0; n < 300; n++) {
+    const x = r(-190, 190), z = r(-190, 190), near = boxesNear(map, x, z)
+    expect([...near]).toEqual([...new Set(near)].sort((a, b) => a - b))
+    map.boxes.forEach((b, i) => { if (x > b.min.x - NEAR && x < b.max.x + NEAR && z > b.min.z - NEAR && z < b.max.z + NEAR) expect(near).toContain(i) })
+  }
+  for (let n = 0; n < 60; n++) {
+    const at = (): { pos: Vec3; vel: Vec3 } => ({ pos: { x: r(-150, 150), y: r(5, 30), z: r(-150, 150) }, vel: { x: r(-60, 60), y: r(-20, 20), z: r(-60, 60) } })
+    const a = { ...at(), yaw: 0, pitch: 0, grounded: false, sliding: false }, b = structuredClone(a)
+    const v: Vehicle = { id: 1, ...at(), yaw: r(0, 6), hp: 1, alive: true, seats: [1, null] }, u = structuredClone(v)
+    for (let t = 0; t < 60; t++) {
+      const i = input({ moveZ: 1, moveX: r(-1, 1), yaw: r(0, 6), buttons: Math.floor(r(0, 16)) })
+      movePlayer(a, i, map); plain.movePlayer(b, i, map)
+      expect(a).toEqual(b)
+      driveBuggy(v, i, map); plain.driveBuggy(u, i, map)
+      expect(v).toEqual(u)
+    }
+  }
 })

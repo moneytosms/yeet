@@ -1,9 +1,13 @@
 import { BUGGY, DT, PLAYER, RESPAWN_SECONDS, REWIND_MS, ROCKET, TICK_RATE, WEAPONS } from './constants.ts'
 import { damageGadget, dropBomb, isMine, rayGadget, shielded } from './gadgets.ts'
 import { RULES } from './modes/index.ts'
+import { letGo } from './movement.ts'
 import { random } from './rng.ts'
 import type { Secret, Shell, World } from './sim.ts'
+import { canSee, rayBox, rayWorld } from './space.ts'
 import { Button, type Gadget, type GameEvent, type Input, type MapDef, type Player, type Projectile, type Vec3, type Vehicle, type WeaponId } from './types.ts'
+
+export { canSee, rayWorld }
 
 type Cause = Extract<GameEvent, { t: 'kill' }>['weapon']
 /** Where something was at the end of a tick. `low` is a sliding player. */
@@ -33,11 +37,11 @@ const TOP_SPEED = 45
 /** Thrown things that fall and bounce. */
 const DUCK = { speed: 21, lift: 3, gravity: 18, bounces: 3, keep: 0.8, hop: 6.5, sniff: 10 }
 const BOMB = { gravity: 20, keep: 0.45 }
-/** `all` also throws friends, and hurts neither them nor the thrower. */
+/** `up` is the least share of the push that goes upwards. `all` also throws friends, and hurts neither them nor the thrower. */
 const BLASTS = {
-  rocket: { radius: ROCKET.radius, push: ROCKET.push, damage: WEAPONS.rocket.damage, all: false },
-  duck: { radius: 5, push: 21, damage: WEAPONS.duck.damage, all: false },
-  bomb: { radius: 7, push: 23, damage: 12, all: true },
+  rocket: { radius: ROCKET.radius, push: ROCKET.push, damage: WEAPONS.rocket.damage, up: 0.55, all: false },
+  duck: { radius: 5, push: 21, damage: WEAPONS.duck.damage, up: 0.55, all: false },
+  bomb: { radius: 7, push: 23, damage: 12, up: 0.85, all: true },
 }
 /** The air cannon: half angle of its cone as a cosine, and how close a surface must be to push back. */
 const BLOW = { cone: Math.cos(0.42), kick: 5 }
@@ -47,47 +51,6 @@ export const aimDir = (yaw: number, pitch: number): Vec3 =>
   ({ x: -Math.sin(yaw) * Math.cos(pitch), y: Math.sin(pitch), z: -Math.cos(yaw) * Math.cos(pitch) })
 const along = (o: Vec3, d: Vec3, t: number): Vec3 => ({ x: o.x + d.x * t, y: o.y + d.y * t, z: o.z + d.z * t })
 export const friends = (a: Player, b: Player) => a !== b && a.team !== 0 && a.team === b.team
-
-/** Distance along the ray to an axis-aligned box, 0 from inside, Infinity for a miss. */
-function rayBox(o: Vec3, d: Vec3, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): number {
-  let near = 0, far = Infinity
-  for (let a = 0; a < 3; a++) {
-    const p = a === 0 ? o.x : a === 1 ? o.y : o.z, v = a === 0 ? d.x : a === 1 ? d.y : d.z
-    const lo = a === 0 ? x0 : a === 1 ? y0 : z0, hi = a === 0 ? x1 : a === 1 ? y1 : z1
-    if (Math.abs(v) < 1e-12) { if (p < lo || p > hi) return Infinity; continue }
-    const t0 = (lo - p) / v, t1 = (hi - p) / v
-    near = Math.max(near, Math.min(t0, t1)); far = Math.min(far, Math.max(t0, t1))
-    if (near > far) return Infinity
-  }
-  return near
-}
-
-/** Distance along a unit ray to the first box or terrain, or `max` if clear. */
-export function rayWorld(map: MapDef, o: Vec3, d: Vec3, max: number): number {
-  let best = max
-  for (const b of map.boxes) best = Math.min(best, rayBox(o, d, b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z))
-  // March over the terrain: long strides while high above it, then halve down to the surface.
-  const above = (t: number) => o.y + d.y * t - map.heightAt(o.x + d.x * t, o.z + d.z * t)
-  let from = 0, gap = above(0)
-  if (gap < 0) return 0
-  while (from < best) {
-    const to = Math.min(best, from + Math.min(6, Math.max(0.4, gap * 0.4)))
-    gap = above(to)
-    if (gap < 0) {
-      let lo = from, hi = to
-      for (let n = 0; n < 12; n++) { const mid = (lo + hi) / 2; if (above(mid) < 0) hi = mid; else lo = mid }
-      return lo
-    }
-    from = to
-  }
-  return best
-}
-
-/** True when nothing solid is between two points. */
-export function canSee(map: MapDef, a: Vec3, b: Vec3): boolean {
-  const x = b.x - a.x, y = b.y - a.y, z = b.z - a.z, len = Math.hypot(x, y, z)
-  return len < 1e-6 || rayWorld(map, a, { x: x / len, y: y / len, z: z / len }, len) >= len - 1e-3
-}
 
 export function record(tracks: Map<number, Track[]>, id: number, tick: number, o: { pos: Vec3; yaw: number; sliding?: boolean }) {
   let list = tracks.get(id)
@@ -152,7 +115,8 @@ export function launch(w: World, p: Player, x: number, y: number, z: number, by?
   const vel = { x: p.vel.x + x, y: y > 0 ? Math.max(0, p.vel.y) + y : p.vel.y + y, z: p.vel.z + z }
   const k = Math.min(1, TOP_SPEED / (Math.hypot(vel.x, vel.y, vel.z) || 1))
   p.vel = { x: vel.x * k, y: vel.y * k, z: vel.z * k }
-  p.grounded = false; p.sliding = false; p.hook = null; p.zip = null
+  p.grounded = false; p.sliding = false
+  letGo(p)
   if (by && by !== p) w.secrets.get(p.id)!.shover = { id: by.id, until: w.tick + BLAME_SECONDS * TICK_RATE }
 }
 
@@ -185,7 +149,7 @@ export function damage(w: World, ev: GameEvent[], to: Player, by: Player | null,
   if (to.hp > 0) return true
   unseat(w, to)
   to.alive = false; to.reloading = false; to.sliding = false
-  to.hook = null; to.zip = null
+  letGo(to)
   // The body keeps its speed, plus a push from the last hit, so the client can throw it.
   to.vel.x += out.x * 5; to.vel.y += 4; to.vel.z += out.z * 5
   to.deaths++
@@ -230,7 +194,7 @@ export function explode(w: World, ev: GameEvent[], pos: Vec3, by: Player | undef
   /** Outwards and always well upwards: flying is the point. */
   const push = (to: Vec3, near: number, share: number): Vec3 => {
     const x = to.x - pos.x, y = to.y - pos.y, z = to.z - pos.z, len = Math.hypot(x, y, z) || 1, force = blast.push * share * (0.45 + 0.55 * near)
-    return { x: x / len * force, y: Math.max(0.55, y / len) * force, z: z / len * force }
+    return { x: x / len * force, y: Math.max(blast.up, y / len) * force, z: z / len * force }
   }
   for (const p of w.players) {
     if (!p.alive || (!blast.all && friends(p, by))) continue

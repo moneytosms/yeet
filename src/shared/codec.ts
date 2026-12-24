@@ -126,7 +126,7 @@ export function encodeSnap(s: Snapshot, ev: GameEvent[]): ArrayBuffer {
     w.id(v.seats[0]); w.id(v.seats[1])
   })
   list(s.projectiles, (p) => { w.u16(p.id); w.u8(SHELLS.indexOf(p.kind)); w.u16(p.owner); w.vec(p.pos); w.vec(p.vel) })
-  list(s.pickups, (p) => { w.u16(p.id); w.u8(PICKUPS.indexOf(p.kind)); w.vec(p.pos); w.u8(p.available ? 1 : 0) })
+  list(s.pickups, (p) => { w.u16(p.id); w.u8(PICKUPS.indexOf(p.kind) | (p.available ? 128 : 0)); w.vec(p.pos) })
 
   list(s.gadgets, (g) => {
     w.u16(g.id); w.u8(GADGETS.indexOf(g.kind)); w.u16(g.owner); w.u8(g.team); w.vec(g.pos); w.yaw(g.yaw)
@@ -215,7 +215,10 @@ export function decodeSnap(buf: ArrayBuffer): { s: Snapshot; ev: GameEvent[]; se
     seats: [r.id(), r.id()] as [number | null, number | null],
   }))
   s.projectiles = r.list(() => ({ id: r.u16(), kind: SHELLS[r.u8()], owner: r.u16(), pos: r.vec(), vel: r.vec() }))
-  s.pickups = r.list(() => ({ id: r.u16(), kind: PICKUPS[r.u8()], pos: r.vec(), available: !!r.u8() }))
+  s.pickups = r.list(() => {
+    const id = r.u16(), k = r.u8()
+    return { id, kind: PICKUPS[k & 127], pos: r.vec(), available: k > 127 }
+  })
 
   s.gadgets = r.list(() => ({ id: r.u16(), kind: GADGETS[r.u8()], owner: r.u16(), team: team(), pos: r.vec(), yaw: r.yaw(), hp: r.u16(), left: r.u8() / 10 }))
   const chaos = r.u8()
