@@ -11,8 +11,8 @@ const GRAB = ZIP.hang + 0.2
 
 // Late sun through thin ash: ember light on black sand and deep green.
 const look: MapLook = {
-  skyTop: 0x5f7f86, skyLow: 0xf0b088, haze: 0xd9a586, hazeFrom: 70, hazeTo: 340,
-  sun: { x: -0.74, y: 0.4, z: 0.54 }, sunColour: 0xffc08a, sunPower: 3, ambientSky: 0xc9b9b0, ambientGround: 0x6a4436, ambientPower: 1.25,
+  skyTop: 0x6f9a9e, skyLow: 0xf2c4a0, haze: 0xdcb8a0, hazeFrom: 70, hazeTo: 340,
+  sun: { x: -0.74, y: 0.4, z: 0.54 }, sunColour: 0xffd0a2, sunPower: 3, ambientSky: 0xd8d2c8, ambientGround: 0x8a6a58, ambientPower: 1.7,
   ground: [0x47663a, 0x5b7540, 0x375438], shore: 0x4a4240, road: 0x75594c, cliff: [0x5c443c, 0x3f3735],
   waterDeep: 0x1c5058, waterShallow: 0x4f9a90, tufts: 0.8, night: false, air: 'ash',
 }
