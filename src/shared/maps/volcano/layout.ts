@@ -205,7 +205,7 @@ export function layOut(): { props: Prop[]; boxes: Box[] } {
     if (POOLS.some(p => Math.abs(u - p.u) < 12 && Math.hypot(r - p.r, (u - p.u) * p.r * Math.PI / 180) < p.radius + 3)) return false
     if (KEEP.some(([a, b, k]) => Math.hypot(a - x, b - z) < k + PROPS[model].size[0] / 2) || launch(x, z) || TALL.has(model) && wire(x, z)) return false
     const o = outline(model, x, z, rot), heights = samples(o).map(([a, b]) => heightAt(a, b))
-    if (Math.min(...heights) < WATER_Y + 0.6 || Math.max(...heights) - Math.min(...heights) > rough || model === 'fern' && heights[4] - Math.min(...heights) > 0.4) return false
+    if (Math.min(...heights) < WATER_Y + 0.6 || Math.max(...heights) - Math.min(...heights) > rough || (model === 'fern' || model === 'bush') && heights[4] - Math.min(...heights) > 0.4) return false
     if (hits(around(x, z, 8), o, gap) || hits(taken, o, gap)) return false
     put(model, x, z, rot)
     if (!PROPS[model].solid.length || TALL.has(model)) taken.push({ min: { x: x - 0.8, y: 0, z: z - 0.8 }, max: { x: x + 0.8, y: 0, z: z + 0.8 } })
