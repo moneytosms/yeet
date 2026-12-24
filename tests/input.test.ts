@@ -1,6 +1,6 @@
 import { ISLAND } from '../src/shared/map.ts'
 import { describe, expect, test } from 'vitest'
-import { aimAssist, aimPoint, direction, lookAt, rayWorld, rebase, screenToYaw, stick } from '../src/client/input/logic.ts'
+import { aimAssist, aimDistance, aimPoint, direction, lookAt, rayWorld, rebase, screenToYaw, stick, weaponSwitchSteps } from '../src/client/input/logic.ts'
 import type { MapDef, Player } from '../src/shared/types.ts'
 
 const map: MapDef = { id: 'island', look: ISLAND.look, places: [], ziplines: [], pads: [], vents: [], lava: [], radius: 90, waterY: -1, heightAt: () => 0, props: [], boxes: [], spawns: [], vehicleSpawns: [], pickups: [], hills: [], flags: [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }] }
@@ -74,5 +74,24 @@ describe('aiming', () => {
     expect(run(player(2, -0.5, -12, 1))).toEqual(still)
     expect(run(player(2, -0.5, -12, 2), { ...map, boxes: [wall] })).toEqual(still)
     expect(run(player(2, -6, -12, 2))).toEqual(still)
+  })
+  test('aimDistance reports distance to enemies and walls under crosshair', () => {
+    const eye = { x: 0, y: 1.6, z: 0 }
+    const dist = aimDistance({ x: 0, y: 1.6, z: 3 }, { x: 0, y: 0, z: -1 }, eye, [player(2, 0, -25)], player(1, 0, 0), map)
+    expect(dist).toBeCloseTo(24.6, 1)
+    expect(aimDistance({ x: 0, y: 1.6, z: 0 }, { x: 0, y: 0, z: -1 }, eye, [], player(1, 0, 0), { ...map, boxes: [wall] })).toBeCloseTo(5, 1)
+  })
+})
+
+describe('weapon switching by number key', () => {
+  test('computes Button.Next steps in shared combat order', () => {
+    const ammo = { rifle: 30, pistol: 12, duck: 5 }
+    // Order: rifle, pistol, duck
+    expect(weaponSwitchSteps('rifle', ammo, 1)).toBe(0)
+    expect(weaponSwitchSteps('rifle', ammo, 2)).toBe(1)
+    expect(weaponSwitchSteps('rifle', ammo, 3)).toBe(2)
+    expect(weaponSwitchSteps('duck', ammo, 1)).toBe(1)
+    expect(weaponSwitchSteps('rifle', ammo, 4)).toBe(0)
+    expect(weaponSwitchSteps('rifle', ammo, 0)).toBe(0)
   })
 })

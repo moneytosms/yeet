@@ -1,11 +1,46 @@
 // The parts of the interface that need no page.
-import { MODES, WEAPONS } from '../../shared/constants.ts'
+import { CLASSES, MODES, WEAPONS } from '../../shared/constants.ts'
+import { MAP_IDS, MAPS, type MapPick } from '../../shared/maps.ts'
 import { CODE_RE, NAME_MAX } from '../../shared/protocol.ts'
-import type { ModeId, Player, Snapshot, Team, Vec3 } from '../../shared/types.ts'
+import type { ClassId, GadgetKind, ModeId, Player, Snapshot, Team, Vec3, WeaponId } from '../../shared/types.ts'
 import type { Settings } from './deps.ts'
 
 export const MODE_IDS = Object.keys(MODES) as ModeId[]
+export const CLASS_IDS = Object.keys(CLASSES) as ClassId[]
+export const MAP_PICKS: MapPick[] = [...MAP_IDS, 'shuffle']
+
+export const WEAPON_NAMES: Record<WeaponId, string> = {
+  rifle: 'Rifle', shotgun: 'Shotgun', sniper: 'Sniper', rocket: 'Rocket launcher',
+  smg: 'SMG', lmg: 'Machine gun', burst: 'Burst rifle', pistol: 'Pistol',
+  duck: 'Duck launcher', blower: 'Air cannon',
+}
+export const GADGET_NAMES: Record<GadgetKind, string> = {
+  bomb: 'Party bomb', decoy: 'Decoy', shield: 'Shield wall', turret: 'Turret', heal: 'Heal field',
+}
+
 export const stepMode = (mode: ModeId, by: number) => MODE_IDS[(MODE_IDS.indexOf(mode) + by + MODE_IDS.length) % MODE_IDS.length]
+export const stepMapPick = (pick: MapPick, by: number) => MAP_PICKS[(MAP_PICKS.indexOf(pick) + by + MAP_PICKS.length) % MAP_PICKS.length]
+export const mapPickLabel = (pick: MapPick) => pick === 'shuffle' ? 'Shuffle' : MAPS[pick].name
+export const mapPickLine = (pick: MapPick) => pick === 'shuffle' ? 'All four maps in turn' : MAPS[pick].line
+
+export function parseMapPick(raw: string | null): MapPick {
+  return raw && MAP_PICKS.includes(raw as MapPick) ? raw as MapPick : 'shuffle'
+}
+
+export function parseClass(raw: string | null): ClassId {
+  return raw && CLASS_IDS.includes(raw as ClassId) ? raw as ClassId : 'trooper'
+}
+
+/** Simple 1..5 comparison pips for class cards. */
+export function classMarks(cls: ClassId): { hp: number; speed: number; ready: number } {
+  const d = CLASSES[cls]
+  const scale = (v: number, lo: number, hi: number) => Math.max(1, Math.min(5, Math.round(1 + ((v - lo) / (hi - lo)) * 4)))
+  return {
+    hp: scale(d.hp, 85, 130),
+    speed: scale(d.speed, 0.85, 1.15),
+    ready: scale(22 - d.cooldown, 2, 16),
+  }
+}
 
 /** VITE_SERVER when set, otherwise the page's own origin. No trailing slash. */
 export const serverAddress = (env: string | undefined, origin: string) => (env || origin).replace(/\/+$/, '')
@@ -88,22 +123,43 @@ export function buggyHint(s: Snapshot, me: Player): 'enter' | 'exit' | null {
   return near ? 'enter' : null
 }
 
-export interface Marker { label: string; angle: number; distance: number; team: Team }
+export interface Marker { label: string; angle: number; distance: number; dy: number; team: Team }
 
 export function markers(s: Snapshot, me: Player): Marker[] {
-  const mark = (label: string, to: { x: number; z: number }, team: Team = 0): Marker =>
-    ({ label, angle: bearing(me.pos, me.yaw, to), distance: Math.round(Math.hypot(to.x - me.pos.x, to.z - me.pos.z)), team })
+  const mark = (label: string, to: Vec3, team: Team = 0): Marker => ({
+    label,
+    angle: bearing(me.pos, me.yaw, to),
+    distance: Math.round(Math.hypot(to.x - me.pos.x, to.z - me.pos.z)),
+    dy: Math.round(to.y - me.pos.y),
+    team,
+  })
   const { hill, flags, zone } = s.objective
-  if (hill) return [mark(hill.contested ? 'Hill, contested' : hill.team ? (hill.team === me.team ? 'Hill, yours' : 'Hill, theirs') : 'Hill', hill.pos, hill.team)]
-  if (flags) return flags.map((f, i) => {
+  const out: Marker[] = []
+  if (hill) out.push(mark(hill.contested ? 'Hill, contested' : hill.team ? (hill.team === me.team ? 'Hill, yours' : 'Hill, theirs') : 'Hill', hill.pos, hill.team))
+  if (flags) out.push(...flags.map((f, i) => {
     const mine = me.team === i + 1
     const state = f.carrier === me.id ? ', carried by you' : f.carrier !== null ? ', taken' : f.home ? '' : ', dropped'
     return mark(`${mine ? 'Your' : 'Enemy'} flag${state}`, f.pos, (i + 1) as Team)
-  })
+  }))
   if (zone) {
     const outside = Math.hypot(zone.x - me.pos.x, zone.z - me.pos.z) - zone.radius
-    const m = mark(outside > 0 ? 'Get back inside' : 'Zone centre', zone)
-    return [outside > 0 ? { ...m, distance: Math.ceil(outside) } : m]
+    const m = mark(outside > 0 ? 'Get back inside' : 'Zone centre', { x: zone.x, y: me.pos.y, z: zone.z })
+    out.push(outside > 0 ? { ...m, distance: Math.ceil(outside) } : m)
   }
-  return []
+  // Surface at most 2 teammates who are notably above or below you (|dy| >= 3 m).
+  if (me.team !== 0) {
+    const mates = s.players
+      .filter((p) => p.id !== me.id && p.alive && p.team === me.team && Math.abs(p.pos.y - me.pos.y) >= 3)
+      .sort((a, b) => Math.hypot(a.pos.x - me.pos.x, a.pos.z - me.pos.z) - Math.hypot(b.pos.x - me.pos.x, b.pos.z - me.pos.z))
+      .slice(0, 2)
+    for (const p of mates) out.push(mark(p.name, p.pos, p.team))
+  }
+  return out
+}
+
+/** First-time hint strings, one for grapple and one for class ability. */
+export function firstTimeHint(kind: 'grapple' | 'ability', cls: ClassId, touch: boolean): string {
+  if (kind === 'grapple') return touch ? 'Tap Hook to grapple any ledge' : 'E or side mouse: grapple any ledge'
+  const ability = CLASSES[cls].ability
+  return touch ? `Tap Skill for ${ability}` : `Q: ${ability}`
 }

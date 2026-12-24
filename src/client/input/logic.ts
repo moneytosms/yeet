@@ -1,6 +1,18 @@
-// Pure input maths: frame conversions, rays, aim convergence and touch aim assist.
+// Pure input maths: frame conversions, rays, aim convergence, weapon slots and touch aim assist.
 import { PLAYER } from '../../shared/constants.ts'
-import type { MapDef, Player, Vec3 } from '../../shared/types.ts'
+import type { MapDef, Player, Vec3, WeaponId } from '../../shared/types.ts'
+
+/** Same cycle order as src/shared/combat.ts. */
+export const WEAPON_ORDER: readonly WeaponId[] = ['rifle', 'smg', 'burst', 'lmg', 'shotgun', 'sniper', 'pistol', 'rocket', 'duck', 'blower']
+
+/** How many rising-edge Button.Next presses switch to 1-based owned slot `slot`. */
+export function weaponSwitchSteps(current: WeaponId, ammo: Partial<Record<WeaponId, number>>, slot: number): number {
+  const owned = WEAPON_ORDER.filter((w) => ammo[w] !== undefined)
+  if (slot < 1 || slot > owned.length) return 0
+  const from = owned.indexOf(current)
+  if (from < 0) return 0
+  return (slot - 1 - from + owned.length) % owned.length
+}
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
@@ -72,6 +84,19 @@ const enemies = (players: Player[], self: Player) =>
   players.filter((p) => p.id !== self.id && p.alive && (self.team === 0 || p.team !== self.team))
 
 export const eyeOf = (p: Player): Vec3 => ({ x: p.pos.x, y: p.pos.y + (p.sliding ? 1 : PLAYER.eye), z: p.pos.z })
+
+/** Distance from `eye` to what is under the crosshair (world or enemy), in metres. */
+export function aimDistance(from: Vec3, dir: Vec3, eye: Vec3, players: Player[], self: Player, map: MapDef, max = 320): number {
+  const skip = Math.max(0, (eye.x - from.x) * dir.x + (eye.y - from.y) * dir.y + (eye.z - from.z) * dir.z) + 0.5
+  const start = { x: from.x + dir.x * skip, y: from.y + dir.y * skip, z: from.z + dir.z * skip }
+  let t = rayWorld(start, dir, map, max)
+  for (const p of enemies(players, self)) {
+    const hit = rayBox(start, dir, { x: p.pos.x - PLAYER.radius, y: p.pos.y, z: p.pos.z - PLAYER.radius }, { x: p.pos.x + PLAYER.radius, y: p.pos.y + PLAYER.height, z: p.pos.z + PLAYER.radius })
+    if (hit < t) t = hit
+  }
+  const hitPos = { x: start.x + dir.x * t, y: start.y + dir.y * t, z: start.z + dir.z * t }
+  return Math.hypot(hitPos.x - eye.x, hitPos.y - eye.y, hitPos.z - eye.z)
+}
 
 /** The point under the crosshair, ignoring anything between the camera and the player. */
 export function aimPoint(from: Vec3, dir: Vec3, eye: Vec3, players: Player[], self: Player, map: MapDef): Vec3 {
