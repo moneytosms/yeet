@@ -9,6 +9,9 @@ export interface Self {
   move: MoveState
   pos: Vec3
   vel: Vec3
+  hook: Vec3 | null
+  hookWait: number
+  abilityWait: number
   buggy?: { pos: Vec3; vel: Vec3; yaw: number }
 }
 
@@ -168,9 +171,11 @@ export function encodeSnap(s: Snapshot, ev: GameEvent[]): ArrayBuffer {
 export function addSelf(snap: ArrayBuffer, self: Self): ArrayBuffer {
   const w = new Writer()
   const exact = (v: Vec3) => { w.f32(v.x); w.f32(v.y); w.f32(v.z) }
-  w.u8(self.buggy ? 1 : 0)
+  w.u8((self.buggy ? 1 : 0) | (self.hook ? 2 : 0))
   for (const k of MOVE_KEYS) w.f32(self.move[k])
   exact(self.pos); exact(self.vel)
+  w.f32(self.hookWait); w.f32(self.abilityWait)
+  if (self.hook) exact(self.hook)
   if (self.buggy) { exact(self.buggy.pos); exact(self.buggy.vel); w.f32(self.buggy.yaw) }
   const tail = new Uint8Array(w.done())
   const out = new Uint8Array(snap.byteLength + tail.length)
@@ -251,8 +256,8 @@ export function decodeSnap(buf: ArrayBuffer): { s: Snapshot; ev: GameEvent[]; se
   })
   if (!r.more()) return { s, ev }
   const exact = (): Vec3 => ({ x: r.f32(), y: r.f32(), z: r.f32() })
-  const driving = !!r.u8()
-  const self: Self = { move: Object.fromEntries(MOVE_KEYS.map((k) => [k, r.f32()])) as MoveState, pos: exact(), vel: exact() }
-  if (driving) self.buggy = { pos: exact(), vel: exact(), yaw: r.f32() }
+  const flags = r.u8()
+  const self: Self = { move: Object.fromEntries(MOVE_KEYS.map((k) => [k, r.f32()])) as MoveState, pos: exact(), vel: exact(), hookWait: r.f32(), abilityWait: r.f32(), hook: flags & 2 ? exact() : null }
+  if (flags & 1) self.buggy = { pos: exact(), vel: exact(), yaw: r.f32() }
   return { s, ev, self }
 }

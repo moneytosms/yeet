@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { BUGGY, CLASSES, RESPAWN_SECONDS, TICK_RATE, WEAPONS } from '../src/shared/constants.ts'
 import { GADGETS } from '../src/shared/gadgets.ts'
-import { canSee, removePlayer, setClass } from '../src/shared/sim.ts'
+import { addPlayer, canSee, removePlayer, setClass } from '../src/shared/sim.ts'
 import { Button, type ClassId, type ModeId, type Player, type WeaponId } from '../src/shared/types.ts'
 import { TEST_MAP, aimAt, only, put, run, setup } from './helpers.ts'
 
@@ -253,7 +253,7 @@ test('the air cannon shoves enemies, buggies and rockets, and lifts its owner of
   run(w, 10)
   expect(v.pos.z).toBeLessThan(17)
   // A rocket on its way in goes back and now belongs to a.
-  put(a, -30, 0, 40); put(c, -30, 0, 10); give(c, 'rocket')
+  put(a, -30, 0, 40); put(b, 60, 14, 0); put(c, -30, 0, 10); give(c, 'rocket')
   run(w, 30, [[a, {}]])
   run(w, 1, [[c, { yaw: Math.PI, buttons: Button.Fire }], [a, {}]])
   run(w, 18, [[a, {}]])
@@ -324,7 +324,7 @@ test('party bomb throws everyone, thrower and friends too, and barely hurts', ()
   // Cooling down.
   expect(a.abilityWait).toBeGreaterThan(9)
   expect(only(run(w, 1, [[a, ABILITY]]), 'ability')).toHaveLength(0)
-  run(w, CLASSES.trooper.cooldown * TICK_RATE)
+  run(w, CLASSES.trooper.cooldown * TICK_RATE, [[a, {}]])
   expect(a.abilityWait).toBe(0)
   expect(only(run(w, 1, [[a, ABILITY]]), 'ability')).toHaveLength(1)
 })
@@ -446,6 +446,8 @@ test('a buggy blown up by a rocket flies', () => {
 
 test('class health and guns apply at the next spawn and stay', () => {
   const { w, p: [a] } = setup(1)
+  addPlayer(w, { name: 'Scout', bot: false, cls: 'scout' })
+  expect(w.players[1]).toMatchObject({ cls: 'scout', hp: 90, weapon: 'smg' })
   setClass(w, a.id, 'heavy')
   expect(a.cls).toBe('trooper')
   for (let n = 0; n < 2; n++) {

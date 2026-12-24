@@ -95,7 +95,7 @@ export function snapshot(w: World): Snapshot {
   return { tick, mapId, gadgets, chaos, mode, phase, timeLeft, teamScores, winner, players, vehicles, projectiles, pickups, objective }
 }
 
-export function addPlayer(w: World, o: { name: string; bot: boolean }): number {
+export function addPlayer(w: World, o: { name: string; bot: boolean; cls?: ClassId }): number {
   if (w.players.length >= MAX_PLAYERS) throw new Error('Room is full')
   const id = w.nextPlayer++
   const p: Player = {
@@ -106,7 +106,7 @@ export function addPlayer(w: World, o: { name: string; bot: boolean }): number {
   }
   p.team = pickTeam(w)
   w.players.push(p)
-  w.secrets.set(id, { input: cleanInput({ seq: 0, moveX: 0, moveZ: 0, yaw: 0, pitch: 0, buttons: 0, viewTick: 0 }), held: 0, wait: 0, click: 0, reload: 0, respawnAt: 0, ramAfter: 0, cls: 'trooper', burst: 0, kit: null, shover: null, burnAfter: 0 })
+  w.secrets.set(id, { input: cleanInput({ seq: 0, moveX: 0, moveZ: 0, yaw: 0, pitch: 0, buttons: 0, viewTick: 0 }), held: 0, wait: 0, click: 0, reload: 0, respawnAt: 0, ramAfter: 0, cls: o.cls ?? 'trooper', burst: 0, kit: null, shover: null, burnAfter: 0 })
   // With one life each, latecomers wait for the next match unless the mode still lets them in.
   if (RULES[w.mode].respawns || w.phase === 'results' || RULES[w.mode].joinable?.(w)) spawn(w, w.pending, p)
   return id
@@ -135,10 +135,22 @@ export function setMap(w: World, map: MapDef): void {
   startMatch(w)
 }
 
-/** Takes effect at the next spawn. */
-export function setClass(w: World, id: number, cls: ClassId): void {
-  const s = w.secrets.get(id)
-  if (s && Object.hasOwn(CLASSES, cls)) s.cls = cls
+/** Takes effect at the next spawn, or with `now` at once, for someone who has only just been added. */
+export function setClass(w: World, id: number, cls: ClassId, now = false): void {
+  const s = w.secrets.get(id), p = w.players.find(p => p.id === id)
+  if (!s || !p || !Object.hasOwn(CLASSES, cls)) return
+  s.cls = cls
+  if (now && p.alive) dress(w, p, s)
+}
+
+/** Full health and guns of the class picked, or a rocket launcher while everyone has one. */
+function dress(w: World, p: Player, s: Secret) {
+  p.cls = s.cls
+  const { guns, hp } = CLASSES[p.cls]
+  p.hp = hp; p.weapon = guns[0]; p.ammo = Object.fromEntries(guns.map(g => [g, WEAPONS[g].mag])); p.reloading = false
+  s.wait = s.click = s.reload = s.burst = 0
+  s.kit = null
+  if (w.chaos?.kind === 'rockets') armRockets(p, s)
 }
 
 /** Puts the world on a map: its buggies and pickups replace the old ones. */
@@ -215,16 +227,12 @@ function spawn(w: World, ev: GameEvent[], p: Player) {
   p.yaw = best.yaw; p.pitch = 0
   p.grounded = true; p.sliding = false
   ;(p as MovingPlayer).move = { ...ZERO_MOVE }
-  p.cls = w.secrets.get(p.id)!.cls
   letGo(p); p.hookWait = 0; p.abilityWait = 0
-  p.hp = CLASSES[p.cls].hp; p.alive = true
-  const { guns } = CLASSES[p.cls]
-  p.weapon = guns[0]; p.ammo = Object.fromEntries(guns.map(g => [g, WEAPONS[g].mag])); p.reloading = false
+  p.alive = true
   p.vehicle = null; p.seat = 0
   const s = w.secrets.get(p.id)!
-  s.wait = s.click = s.reload = s.burst = 0
-  s.kit = null; s.shover = null
-  if (w.chaos?.kind === 'rockets') armRockets(p, s)
+  dress(w, p, s)
+  s.shover = null
   s.input = { ...s.input, moveX: 0, moveZ: 0, yaw: best.yaw, pitch: 0 }
   w.tracks.players.delete(p.id)
   ev.push({ t: 'spawn', id: p.id })

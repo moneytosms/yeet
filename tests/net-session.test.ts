@@ -275,7 +275,7 @@ test('the grapple is predicted at once, under the running chaos', async () => {
     movePlayer: (p, i, map, chaos) => {
       seen.push(chaos)
       if (i.buttons & Button.Grapple) Object.assign(p, { hook: { x: 1, y: 2, z: 3 }, hookWait: 3 })
-      SIM.movePlayer(p, i, map, chaos)
+      return SIM.movePlayer(p, i, map, chaos)
     },
   }
   const joining = NetSession.connect({ code: 'abcde', name: 'Ana', server: 'http://test', sim: hooked })
