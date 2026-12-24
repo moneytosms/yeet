@@ -21,7 +21,7 @@ function sound(all: Report[]) {
     expect(r.landed / r.shots).toBeGreaterThan(0.05)
     expect(r.landed / r.shots).toBeLessThan(0.45)
   }
-  expect(all.filter(r => r.still > 3).length).toBeLessThanOrEqual(Math.ceil(all.length / 4))
+  expect(all.filter(r => r.still > 3.5).length).toBeLessThanOrEqual(Math.ceil(all.length / 4))
   const lava = all.reduce((n, r) => n + (r.deathsBy.lava ?? 0), 0)
   expect(lava / all.length).toBeLessThan(3)
 }

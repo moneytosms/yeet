@@ -1,0 +1,22 @@
+{
+  "island": {
+    "half": 112,
+    "radius": 92,
+    "waterY": -1
+  },
+  "volcano": {
+    "half": 176,
+    "radius": 160,
+    "waterY": -1
+  },
+  "canyon": {
+    "half": 176,
+    "radius": 160,
+    "waterY": -1
+  },
+  "city": {
+    "half": 176,
+    "radius": 160,
+    "waterY": -1
+  }
+}

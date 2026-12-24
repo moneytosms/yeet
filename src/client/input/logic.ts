@@ -1,18 +1,6 @@
-// Pure input maths: frame conversions, rays, aim convergence, weapon slots and touch aim assist.
+// Pure input maths: frame conversions, rays, aim convergence, taps, wheel, touch layout, gyro and aim assist.
 import { PLAYER } from '../../shared/constants.ts'
-import type { MapDef, Player, Vec3, WeaponId } from '../../shared/types.ts'
-
-/** Same cycle order as src/shared/combat.ts. */
-export const WEAPON_ORDER: readonly WeaponId[] = ['rifle', 'smg', 'burst', 'lmg', 'shotgun', 'sniper', 'pistol', 'rocket', 'duck', 'blower']
-
-/** How many rising-edge Button.Next presses switch to 1-based owned slot `slot`. */
-export function weaponSwitchSteps(current: WeaponId, ammo: Partial<Record<WeaponId, number>>, slot: number): number {
-  const owned = WEAPON_ORDER.filter((w) => ammo[w] !== undefined)
-  if (slot < 1 || slot > owned.length) return 0
-  const from = owned.indexOf(current)
-  if (from < 0) return 0
-  return (slot - 1 - from + owned.length) % owned.length
-}
+import type { MapDef, Player, Vec3 } from '../../shared/types.ts'
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
@@ -112,10 +100,10 @@ export function aimPoint(from: Vec3, dir: Vec3, eye: Vec3, players: Player[], se
 
 const CONE = 0.12, PULL = 1.1, RANGE = 60
 
-/** Gentle pull towards the visible enemy closest to the crosshair. Returns the new yaw and pitch. */
-export function aimAssist(yaw: number, pitch: number, players: Player[], self: Player, map: MapDef, dt: number): { yaw: number; pitch: number } {
+/** The visible enemy closest to the crosshair, as the turn that would face it. */
+function nearest(yaw: number, pitch: number, players: Player[], self: Player, map: MapDef) {
   const eye = eyeOf(self)
-  let best: { dy: number; dp: number; off: number } | null = null
+  let best: { dy: number; dp: number; off: number; dist: number } | null = null
   for (const p of enemies(players, self)) {
     const chest = { x: p.pos.x, y: p.pos.y + 1.15, z: p.pos.z }
     const dist = Math.hypot(chest.x - eye.x, chest.y - eye.y, chest.z - eye.z)
@@ -125,9 +113,81 @@ export function aimAssist(yaw: number, pitch: number, players: Player[], self: P
     if (off > CONE || (best && off >= best.off)) continue
     const dir = { x: (chest.x - eye.x) / dist, y: (chest.y - eye.y) / dist, z: (chest.z - eye.z) / dist }
     if (rayWorld(eye, dir, map, dist) < dist - 0.3) continue
-    best = { dy, dp, off }
+    best = { dy, dp, off, dist }
   }
+  return best
+}
+
+/** Gentle pull towards that enemy. Returns the new yaw and pitch. */
+export function aimAssist(yaw: number, pitch: number, players: Player[], self: Player, map: MapDef, dt: number, strength = 1): { yaw: number; pitch: number } {
+  const best = strength > 0 ? nearest(yaw, pitch, players, self, map) : null
   if (!best || best.off < 1e-4) return { yaw, pitch }
-  const k = Math.min(best.off, PULL * dt * (1 - best.off / CONE + 0.25)) / best.off
+  const k = Math.min(best.off, PULL * strength * dt * (1 - best.off / CONE + 0.25)) / best.off
   return { yaw: yaw + best.dy * k, pitch: clamp(pitch + best.dp * k, -1.4, 1.4) }
+}
+
+/** Look speed while the crosshair is over an enemy: 1 is unchanged. */
+export function aimSlow(yaw: number, pitch: number, players: Player[], self: Player, map: MapDef, strength = 1): number {
+  const best = strength > 0 ? nearest(yaw, pitch, players, self, map) : null
+  // About a body wide at that distance.
+  return best && best.off < Math.max(0.02, 0.6 / best.dist) ? 1 - Math.min(0.65, 0.4 * strength) : 1
+}
+
+/** Button taps between ticks. A press that follows one just sent waits a tick, so each is seen as new. */
+export class Taps {
+  private waiting = 0
+  private last = 0
+  private at = 0
+  press(bits: number, now: number) { this.waiting |= bits; this.at = now }
+  take(held: number, now: number): number {
+    // Taps made while nothing was reading (a menu, a loading screen) are dropped.
+    if (now - this.at > 250) this.waiting = 0
+    const gap = this.waiting & this.last
+    const out = (held | this.waiting) & ~gap
+    this.waiting = gap
+    if (gap) this.at = now
+    this.last = out
+    return out
+  }
+  clear() { this.waiting = this.last = 0 }
+}
+
+/** Turns wheel and trackpad scrolling into one step per gesture: +1, -1 or 0. */
+export class Wheel {
+  private sum = 0
+  private last = -Infinity
+  private done = 0
+  step(delta: number, now: number): number {
+    const dir = Math.sign(delta)
+    // A pause, or turning back, starts a new gesture. Momentum keeps arriving without a pause.
+    if (now - this.last > 160 || (this.done && dir !== this.done && Math.abs(delta) >= 4)) this.sum = this.done = 0
+    this.last = now
+    if (this.done) return 0
+    this.sum += delta
+    if (Math.abs(this.sum) < 4) return 0
+    return (this.done = Math.sign(this.sum))
+  }
+}
+
+/** Where the back of the phone points, from deviceorientation angles in degrees. */
+export function gyroAim(alpha: number, beta: number, gamma: number): { yaw: number; pitch: number } {
+  const r = Math.PI / 180, a = alpha * r, b = beta * r, g = gamma * r
+  const x = -Math.sin(g), y = Math.cos(g) * Math.sin(b), z = -Math.cos(g) * Math.cos(b)
+  const east = x * Math.cos(a) - y * Math.sin(a), north = x * Math.sin(a) + y * Math.cos(a)
+  return { yaw: Math.atan2(-east, north), pitch: Math.asin(clamp(z, -1, 1)) }
+}
+
+export type TouchButton = 'fire' | 'grapple' | 'ability' | 'aim' | 'jump' | 'slide' | 'reload' | 'use' | 'weapon'
+/** Centre from the button side, centre from the bottom, size: an arc round the fire button. */
+const ARC: Record<TouchButton, [number, number, number]> = {
+  fire: [58, 100, 84], grapple: [58, 190, 60], ability: [128, 170, 60], aim: [150, 104, 60], jump: [122, 36, 60],
+  slide: [190, 36, 56], reload: [50, 28, 56], use: [218, 118, 56], weapon: [196, 182, 56],
+}
+
+/** Button centres and sizes in pixels for a screen this tall. size is the player's setting. */
+export function touchLayout(height: number, size: number): { scale: number; buttons: Record<TouchButton, { x: number; y: number; size: number }> } {
+  // The cluster stops short of the camera button in the top corner.
+  const scale = clamp(Math.min(size, (height - 130) / 220), 0.86, 1.3)
+  const buttons = Object.fromEntries(Object.entries(ARC).map(([name, [x, y, s]]) => [name, { x: x * scale, y: y * scale, size: s * scale }]))
+  return { scale, buttons: buttons as Record<TouchButton, { x: number; y: number; size: number }> }
 }

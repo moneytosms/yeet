@@ -238,10 +238,12 @@ function startMatch(w: World) {
 /** A player as the simulation holds them: public fields plus movement timers. */
 export type MovingPlayer = Player & { move?: MoveState }
 
+/** How far from the closest enemy people best come back: out of sight, but not out of the match. */
+const SPAWN_NEAR = 38
 function spawn(w: World, ev: GameEvent[], p: Player) {
   let best = w.map.spawns[0], top = -Infinity
   for (const s of w.map.spawns) {
-    let foe = 60, crowd = 0
+    let foe = 200, crowd = 0
     for (const q of w.players) {
       if (!q.alive || q === p) continue
       const d = Math.hypot(q.pos.x - s.pos.x, q.pos.y - s.pos.y, q.pos.z - s.pos.z)
@@ -250,7 +252,7 @@ function spawn(w: World, ev: GameEvent[], p: Player) {
     }
     const side = p.team === 0 || s.team === 0 ? 0 : s.team === p.team ? 15 : -15
     // A little chance keeps spawns from being predictable.
-    const score = foe + side - crowd + random(w) * 8
+    const score = (foe > SPAWN_NEAR ? SPAWN_NEAR - (foe - SPAWN_NEAR) * 0.4 : foe) + side - crowd + random(w) * 8
     if (score > top) { top = score; best = s }
   }
   p.pos = { ...best.pos, y: Math.max(best.pos.y, w.map.heightAt(best.pos.x, best.pos.z)) }
