@@ -1,0 +1,98 @@
+import { readFileSync, statSync } from 'node:fs'
+import { expect, test } from 'vitest'
+import { PROPS } from '../src/shared/props.ts'
+import type { PropId } from '../src/shared/types.ts'
+
+interface Gltf {
+  nodes: { name: string; mesh?: number; children?: number[]; translation?: number[]; rotation?: number[]; scale?: number[] }[]
+  meshes?: { primitives: { attributes: Record<string, number>; indices: number; material: number }[] }[]
+  accessors: { count: number; min?: number[]; max?: number[] }[]
+  materials: { name: string }[]
+  scenes: { nodes: number[] }[]
+  images?: unknown[]
+}
+const path = (name: string) => `public/models/${name}.glb`
+
+/** Reads the JSON chunk and adds up triangles and bounds through the node tree. */
+function read(name: string) {
+  const buf = readFileSync(path(name)), g = JSON.parse(buf.subarray(20, 20 + buf.readUInt32LE(12)).toString()) as Gltf
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity], parent = new Map<string, string>()
+  let triangles = 0
+  const visit = (i: number, at: number[], up: string) => {
+    const n = g.nodes[i]!, t = at.map((v, k) => v + (n.translation?.[k] ?? 0))
+    parent.set(n.name, up)
+    expect(n.rotation, n.name).toBeUndefined()
+    expect(n.scale, n.name).toBeUndefined()
+    if (n.mesh !== undefined) for (const p of g.meshes![n.mesh]!.primitives) {
+      const pos = g.accessors[p.attributes.POSITION!]!
+      triangles += g.accessors[p.indices]!.count / 3
+      expect(p.attributes.COLOR_0, `${name} vertex colours`).toBeDefined()
+      for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k]!, t[k]! + pos.min![k]!); max[k] = Math.max(max[k]!, t[k]! + pos.max![k]!) }
+    }
+    n.children?.forEach((c) => visit(c, t, n.name))
+  }
+  g.scenes[0]!.nodes.forEach((i) => visit(i, [0, 0, 0], ''))
+  expect(g.images, name).toBeUndefined()
+  return { min, max, triangles, parent, materials: g.materials.map((m) => m.name) }
+}
+
+const PROP_IDS = Object.keys(PROPS) as PropId[]
+const GUNS = ['rifle', 'shotgun', 'sniper', 'rocket', 'rocket_shell']
+const ALL = [...PROP_IDS, 'soldier', ...GUNS, 'buggy', 'health', 'flag']
+// Big set pieces get more than the 2,000 of small props.
+const BUDGET: Record<string, number> = {
+  soldier: 6000, buggy: 8000, house_a: 12000, house_b: 12000, tower: 12000, warehouse: 12000,
+  dock: 8000, bridge: 6000, boat: 6000, container: 4000, wall: 4000, palm: 4000, pine: 4000,
+}
+/** Soft overhang allowed past the footprint: awnings, eaves, steps and pots. */
+const OVERHANG: Partial<Record<PropId, number>> = { house_a: 1.05, house_b: 0.9, tower: 0.55, warehouse: 0.38 }
+
+test.each(ALL)('%s stays in its triangle budget', (name) => {
+  expect(read(name).triangles).toBeLessThanOrEqual(BUDGET[name] ?? 2000)
+})
+
+test('all models together stay under 6 MB', () => {
+  expect(ALL.reduce((a, n) => a + statSync(path(n)).size, 0)).toBeLessThan(6 * 1024 * 1024)
+})
+
+test.each(PROP_IDS)('%s matches its size and covers its solid parts', (name) => {
+  const { min, max } = read(name), { size, solid } = PROPS[name], over = (OVERHANG[name] ?? 0) + 0.13
+  for (const k of [0, 2]) {
+    expect(min[k]!).toBeGreaterThanOrEqual(-size[k]! / 2 - over)
+    expect(max[k]!).toBeLessThanOrEqual(size[k]! / 2 + over)
+  }
+  expect(max[1]!).toBeLessThanOrEqual(size[1] + 0.13)
+  expect(max[1]!).toBeGreaterThan(size[1] - 0.5)
+  if (name !== 'dock') expect(min[1]!).toBeGreaterThan(-0.13)
+  for (const [x, , z, w, , d] of solid) {
+    expect(min[0]!).toBeLessThanOrEqual(x - w / 2 + 0.13)
+    expect(max[0]!).toBeGreaterThanOrEqual(x + w / 2 - 0.13)
+    expect(min[2]!).toBeLessThanOrEqual(z - d / 2 + 0.13)
+    expect(max[2]!).toBeGreaterThanOrEqual(z + d / 2 - 0.13)
+  }
+})
+
+test('soldier has jointed parts, a hand and team cloth', () => {
+  const { min, max, parent, materials } = read('soldier')
+  for (const n of ['body', 'head', 'arm_l', 'arm_r', 'leg_l', 'leg_r']) expect(parent.has(n), n).toBe(true)
+  expect(parent.get('hand')).toBe('arm_r')
+  expect(materials).toContain('team')
+  expect(max[1]! - min[1]!).toBeGreaterThan(1.7)
+  expect(max[1]! - min[1]!).toBeLessThan(1.95)
+})
+
+test.each(GUNS)('%s has a muzzle and points to -Z', (name) => {
+  const { min, max, parent } = read(name)
+  expect(parent.has('muzzle')).toBe(true)
+  if (name !== 'rocket_shell') expect(-min[2]!).toBeGreaterThan(max[2]!)
+})
+
+test('buggy has wheels and seats and fits its collision size', () => {
+  const { min, max, parent } = read('buggy')
+  for (const n of ['chassis', 'wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr', 'seat_0', 'seat_1']) expect(parent.has(n), n).toBe(true)
+  expect(max[2]! - min[2]!).toBeCloseTo(3.8, 0)
+  expect(max[0]! - min[0]!).toBeCloseTo(2, 0)
+  expect(Math.abs(min[1]!)).toBeLessThan(0.05)
+})
+
+test('flag cloth takes the team colour', () => expect(read('flag').materials).toContain('team'))
