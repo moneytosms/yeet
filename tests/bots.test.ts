@@ -1,3 +1,4 @@
+import { ISLAND } from '../src/shared/map.ts'
 import { performance } from 'node:perf_hooks'
 import { expect, test } from 'vitest'
 import { createBot, soloDifficulties, type Difficulty } from '../src/shared/bots.ts'
@@ -20,7 +21,7 @@ function arena(radius = 55): MapDef {
     prop('palm', 24, 8), prop('pine', -6, 30), prop('ramp', 30, -18),
   ]
   return {
-    radius, waterY: -1, props, boxes: props.flatMap(propBoxes),
+    id: 'island', look: ISLAND.look, places: [], ziplines: [], pads: [], vents: [], lava: [], radius, waterY: -1, props, boxes: props.flatMap(propBoxes),
     heightAt: (x, z) => {
       const out = Math.hypot(x, z) - (radius - 6)
       if (out > 0) return -out * 0.5

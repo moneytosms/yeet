@@ -1,14 +1,19 @@
-import type { GameEvent, Input, ModeId, Snapshot } from './types.ts'
+import type { MapPick } from './maps.ts'
+import type { ClassId, GameEvent, Input, ModeId, Snapshot } from './types.ts'
 
-export const PROTOCOL = 1
+export const PROTOCOL = 2
 
 /**
- * Rooms: POST /api/rooms {mode} -> {code}. Then WebSocket /api/rooms/:code/ws?name=...[&token=...]
+ * Rooms: POST /api/rooms {mode, map?} -> {code}. Then WebSocket /api/rooms/:code/ws?name=...[&token=...]
  * Client messages are JSON text. 'snap' is a binary frame (see codec.ts), everything else is JSON text.
  */
 export type ClientMsg =
   | { t: 'in'; inputs: Input[] }
   | { t: 'mode'; mode: ModeId }
+  /** Host only. Starts a new match on that map at once. */
+  | { t: 'map'; map: MapPick }
+  /** Takes effect at the next spawn. */
+  | { t: 'class'; cls: ClassId }
   | { t: 'ping'; at: number }
 
 export type ServerMsg =

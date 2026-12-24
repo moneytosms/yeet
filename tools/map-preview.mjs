@@ -1,7 +1,7 @@
 // node tools/map-preview.mjs [name] : draws the island from above into shots/<name>.png and prints route times and sight lines.
 import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright'
-import { ISLAND, PLACES, roadAt } from '../src/shared/map.ts'
+import { ISLAND, roadAt } from '../src/shared/map.ts'
 import { createNav, explore } from '../src/shared/map/nav.ts'
 import { along, ROADS } from '../src/shared/map/roads.ts'
 import { propBoxes } from '../src/shared/props.ts'
@@ -10,7 +10,7 @@ import { Button } from '../src/shared/types.ts'
 
 const name = process.argv[2] ?? 'map', SCALE = 8, HALF = 104, size = HALF * 2 * SCALE
 const px = (v) => ((v + HALF) * SCALE).toFixed(1)
-const { heightAt, waterY } = ISLAND
+const { heightAt, waterY, places: PLACES } = ISLAND
 
 // Ground: height colour with hill shading, contour lines every metre and roads.
 const STEP = 0.5, cells = []

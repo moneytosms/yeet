@@ -1,4 +1,4 @@
-import type { ModeId, WeaponId } from './types.ts'
+import type { ChaosKind, ClassId, ModeId, WeaponId } from './types.ts'
 
 export const TICK_RATE = 30
 export const DT = 1 / TICK_RATE
@@ -24,11 +24,23 @@ export interface WeaponDef {
   /** Seconds between shots. */
   interval: number
   mag: number; reload: number; range: number; auto: boolean
+  /** Rounds fired per trigger pull, a tenth of a second apart or less. 1 when missing. */
+  burst?: number
+  /** Scope magnification while aiming. No scope when missing. */
+  zoom?: number
+  /** Speed given to whoever is hit, away from the shooter. */
+  shove?: number
 }
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
   rifle: { damage: 17, headMul: 1.6, pellets: 1, spread: 0.02, aimSpread: 0.006, interval: 0.11, mag: 30, reload: 1.6, range: 120, auto: true },
   shotgun: { damage: 11, headMul: 1.25, pellets: 9, spread: 0.075, aimSpread: 0.055, interval: 0.75, mag: 6, reload: 2.1, range: 32, auto: false },
-  sniper: { damage: 80, headMul: 2, pellets: 1, spread: 0.05, aimSpread: 0.0005, interval: 1.25, mag: 5, reload: 2.4, range: 220, auto: false },
+  sniper: { damage: 80, headMul: 2, pellets: 1, spread: 0.05, aimSpread: 0.0005, interval: 1.25, mag: 5, reload: 2.4, range: 320, auto: false, zoom: 5 },
+  smg: { damage: 12, headMul: 1.4, pellets: 1, spread: 0.032, aimSpread: 0.018, interval: 0.066, mag: 36, reload: 1.4, range: 60, auto: true },
+  lmg: { damage: 15, headMul: 1.4, pellets: 1, spread: 0.034, aimSpread: 0.013, interval: 0.09, mag: 80, reload: 3.2, range: 110, auto: true },
+  burst: { damage: 19, headMul: 1.6, pellets: 1, spread: 0.014, aimSpread: 0.003, interval: 0.42, mag: 27, reload: 1.7, range: 140, auto: true, burst: 3, zoom: 2 },
+  pistol: { damage: 22, headMul: 1.8, pellets: 1, spread: 0.016, aimSpread: 0.006, interval: 0.2, mag: 12, reload: 1.1, range: 70, auto: false },
+  duck: { damage: 70, headMul: 1, pellets: 1, spread: 0.02, aimSpread: 0.01, interval: 0.5, mag: 5, reload: 2.4, range: 200, auto: false },
+  blower: { damage: 0, headMul: 1, pellets: 1, spread: 0, aimSpread: 0, interval: 0.7, mag: 8, reload: 1.8, range: 14, auto: true, shove: 22 },
   rocket: { damage: 95, headMul: 1, pellets: 1, spread: 0.01, aimSpread: 0.004, interval: 1, mag: 2, reload: 2.6, range: 200, auto: false },
 }
 export const ROCKET = { speed: 34, radius: 4.5, selfMul: 0.5, push: 13 }
@@ -39,4 +51,25 @@ export const MODES: Record<ModeId, { name: string; teams: boolean; target: numbe
   koth: { name: 'King of the hill', teams: true, target: 120 },
   ctf: { name: 'Capture the flag', teams: true, target: 3 },
   zone: { name: 'Shrinking zone', teams: false, target: 1 },
+}
+
+export interface ClassDef { name: string; line: string; guns: [WeaponId, WeaponId]; ability: string; abilityLine: string; hp: number; speed: number; cooldown: number }
+export const CLASSES: Record<ClassId, ClassDef> = {
+  trooper: { name: 'Trooper', line: 'Good at everything, best at parties', guns: ['rifle', 'pistol'], ability: 'Party bomb', abilityLine: 'Throws everyone nearby into the air, you too', hp: 100, speed: 1, cooldown: 12 },
+  scout: { name: 'Scout', line: 'Never where you just aimed', guns: ['smg', 'pistol'], ability: 'Double dash', abilityLine: 'Two quick bursts of speed, in the air or on the ground', hp: 90, speed: 1.12, cooldown: 7 },
+  sniper: { name: 'Sniper', line: 'One long look, one loud bang', guns: ['sniper', 'pistol'], ability: 'Decoy', abilityLine: 'Sends out a running copy of you that pops in the face of whoever shoots it', hp: 90, speed: 1, cooldown: 14 },
+  heavy: { name: 'Heavy', line: 'A slow wall with a loud gun', guns: ['lmg', 'pistol'], ability: 'Shield wall', abilityLine: 'Drops a wall that stops enemy shots', hp: 130, speed: 0.88, cooldown: 16 },
+  engineer: { name: 'Engineer', line: 'Lets the furniture do the shooting', guns: ['shotgun', 'pistol'], ability: 'Turret', abilityLine: 'Builds a small gun that watches your back', hp: 105, speed: 1, cooldown: 20 },
+  medic: { name: 'Medic', line: 'Patches friends, bothers everyone else', guns: ['burst', 'pistol'], ability: 'Heal field', abilityLine: 'Heals you and your team inside the ring', hp: 100, speed: 1.05, cooldown: 16 },
+}
+export const HOOK = { range: 42, pull: 60, speed: 26, cooldown: 3, hold: 2.2 }
+export const ZIP = { speed: 17, reach: 2.4, hang: 2.1 }
+/** First event after `first` seconds, then one every `every`. */
+export const CHAOS = { first: 60, every: 75, seconds: 20 }
+export const CHAOS_NAMES: Record<ChaosKind, { name: string; line: string }> = {
+  moon: { name: 'Moon gravity', line: 'What goes up takes its time' },
+  bigheads: { name: 'Big heads', line: 'Impossible to miss, impossible to hide' },
+  bumper: { name: 'Bumper cars', line: 'Every hit sends people flying' },
+  rockets: { name: 'Rockets for all', line: 'Mind the walls. And the floor' },
+  speed: { name: 'Too much coffee', line: 'Everyone is very, very fast' },
 }

@@ -1,11 +1,12 @@
 import { DT, PLAYER } from './constants.ts'
-import { Button, type Box, type Input, type MapDef, type Vec3 } from './types.ts'
+import { Button, type Box, type ChaosKind, type Input, type MapDef, type Vec3 } from './types.ts'
 
 /**
- * Every movement timer besides the public Player fields, in whole ticks from 0 to 12. They live on the player
- * object as `move`, so snapshots should carry them. Missing means all zero. Copy it along with pos and vel.
+ * Every movement timer besides the public Player fields. They live on the player object as `move`, and the
+ * snapshot trailer carries every key at full precision, so adding one here is enough. Missing means all zero.
  */
-export interface MoveState { coyote: number; buffer: number; slideWait: number }
+export const ZERO_MOVE = { coyote: 0, buffer: 0, slideWait: 0 }
+export type MoveState = { -readonly [K in keyof typeof ZERO_MOVE]: number }
 export interface Mover {
   pos: Vec3; vel: Vec3; yaw: number; pitch: number; grounded: boolean; sliding: boolean
   alive?: boolean; vehicle?: number | null; move?: MoveState
@@ -34,7 +35,7 @@ export function cleanInput(i: Input): Input {
   if (len > 1 + 1e-9) { moveX /= len; moveZ /= len }
   return {
     seq: Math.max(0, Math.floor(num(i.seq))), moveX, moveZ,
-    yaw: num(i.yaw) % (Math.PI * 2), pitch: clamp(num(i.pitch), -1.55, 1.55), buttons: num(i.buttons) & 255,
+    yaw: num(i.yaw) % (Math.PI * 2), pitch: clamp(num(i.pitch), -1.55, 1.55), buttons: num(i.buttons) & 1023,
     // Without a usable view tick, no rewind.
     viewTick: Number.isFinite(i.viewTick) ? i.viewTick : Number.MAX_SAFE_INTEGER,
   }
@@ -105,11 +106,11 @@ function approach(v: Vec3, tx: number, tz: number, by: number) {
 }
 
 /** One tick of on-foot movement. The simulation and client prediction both call exactly this. */
-export function movePlayer(p: { pos: Vec3 }, raw: Input, map: MapDef): void {
+export function movePlayer(p: { pos: Vec3 }, raw: Input, map: MapDef, _chaos: ChaosKind | null = null): void {
   const m = p as Mover
   if (m.alive === false || m.vehicle != null) return
   const i = cleanInput(raw), { pos, vel } = m
-  const s = (m.move ??= { coyote: 0, buffer: 0, slideWait: 0 })
+  const s = (m.move ??= { ...ZERO_MOVE })
   const has = (b: number) => (i.buttons & b) !== 0
   m.yaw = i.yaw; m.pitch = i.pitch
 

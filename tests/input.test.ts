@@ -1,11 +1,12 @@
+import { ISLAND } from '../src/shared/map.ts'
 import { describe, expect, test } from 'vitest'
 import { aimAssist, aimPoint, direction, lookAt, rayWorld, rebase, screenToYaw, stick } from '../src/client/input/logic.ts'
 import type { MapDef, Player } from '../src/shared/types.ts'
 
-const map: MapDef = { radius: 90, waterY: -1, heightAt: () => 0, props: [], boxes: [], spawns: [], vehicleSpawns: [], pickups: [], hills: [], flags: [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }] }
+const map: MapDef = { id: 'island', look: ISLAND.look, places: [], ziplines: [], pads: [], vents: [], lava: [], radius: 90, waterY: -1, heightAt: () => 0, props: [], boxes: [], spawns: [], vehicleSpawns: [], pickups: [], hills: [], flags: [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }] }
 const wall = { min: { x: -5, y: 0, z: -6 }, max: { x: 5, y: 4, z: -5 } }
 const player = (id: number, x: number, z: number, team: 0 | 1 | 2 = 0): Player => ({
-  id, team, name: 'p', bot: false, pos: { x, y: 0, z }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, grounded: true, sliding: false,
+  id, team, cls: 'trooper', hook: null, zip: null, hookWait: 0, abilityWait: 0, name: 'p', bot: false, pos: { x, y: 0, z }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, grounded: true, sliding: false,
   hp: 100, alive: true, weapon: 'rifle', ammo: {}, reloading: false, vehicle: null, seat: 0, kills: 0, deaths: 0, score: 0, lastSeq: 0,
 })
 /** World movement of an input, using the contract's forward and right. */

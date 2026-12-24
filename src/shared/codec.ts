@@ -1,7 +1,8 @@
 // Binary form of a 'snap' message. Positions and velocities are centimetres in int16, angles 16 bit.
 // A trailer carries the receiving player's own state at full precision, for prediction.
-import type { MoveState } from './movement.ts'
-import type { GameEvent, ModeId, PickupKind, Snapshot, Vec3, WeaponId } from './types.ts'
+import { CHAOS_NAMES, CLASSES } from './constants.ts'
+import { ZERO_MOVE, type MoveState } from './movement.ts'
+import type { ChaosKind, ClassId, GadgetKind, GameEvent, MapId, ModeId, PickupKind, Projectile, Snapshot, Vec3, WeaponId } from './types.ts'
 
 /** What the receiver needs to predict itself, and nobody else needs. `buggy` only while driving. */
 export interface Self {
@@ -12,10 +13,16 @@ export interface Self {
 }
 
 const MODE_IDS: ModeId[] = ['ffa', 'tdm', 'koth', 'ctf', 'zone']
-const WEAPON_IDS: WeaponId[] = ['rifle', 'shotgun', 'sniper', 'rocket']
-const PICKUPS: PickupKind[] = ['health', 'shotgun', 'sniper', 'rocket']
-const KILLERS = [...WEAPON_IDS, 'buggy', 'zone', 'fall'] as const
-const EVENTS = ['shot', 'hit', 'kill', 'boom', 'pickup', 'spawn', 'reload', 'jump', 'objective', 'phase'] as const
+const MAP_LIST: MapId[] = ['island', 'volcano', 'canyon', 'city']
+const CLASS_IDS = Object.keys(CLASSES) as ClassId[]
+const CHAOS_IDS = Object.keys(CHAOS_NAMES) as ChaosKind[]
+const GADGETS: GadgetKind[] = ['bomb', 'decoy', 'shield', 'turret', 'heal']
+const SHELLS: Projectile['kind'][] = ['rocket', 'duck', 'bomb']
+const MOVE_KEYS = Object.keys(ZERO_MOVE) as (keyof MoveState)[]
+const WEAPON_IDS: WeaponId[] = ['rifle', 'shotgun', 'sniper', 'rocket', 'smg', 'lmg', 'burst', 'pistol', 'duck', 'blower']
+const PICKUPS: PickupKind[] = ['health', 'shotgun', 'sniper', 'rocket', 'duck', 'blower']
+const KILLERS = [...WEAPON_IDS, 'buggy', 'zone', 'fall', 'lava', 'bomb', 'turret'] as const
+const EVENTS = ['shot', 'hit', 'kill', 'boom', 'pickup', 'spawn', 'reload', 'jump', 'objective', 'phase', 'hook', 'pad', 'zip', 'ability', 'gone', 'shove', 'chaos'] as const
 const NONE = 0xffff
 const TURN = Math.PI * 2
 
@@ -79,6 +86,7 @@ export function encodeSnap(s: Snapshot, ev: GameEvent[]): ArrayBuffer {
   const list = <T>(items: T[], item: (v: T) => void) => { w.u16(items.length); items.forEach(item) }
 
   w.u32(s.tick)
+  w.u8(MAP_LIST.indexOf(s.mapId))
   w.u8(MODE_IDS.indexOf(s.mode))
   w.u8(s.phase === 'results' ? 1 : 0)
   w.f32(s.timeLeft)
@@ -89,12 +97,16 @@ export function encodeSnap(s: Snapshot, ev: GameEvent[]): ArrayBuffer {
   list(s.players, (p) => {
     w.u16(p.id)
     w.str(p.name)
-    w.u16((p.bot ? 1 : 0) | (p.grounded ? 2 : 0) | (p.sliding ? 4 : 0) | (p.alive ? 8 : 0) | (p.reloading ? 16 : 0) | (p.seat << 5) | (p.team << 6))
+    w.u16((p.bot ? 1 : 0) | (p.grounded ? 2 : 0) | (p.sliding ? 4 : 0) | (p.alive ? 8 : 0) | (p.reloading ? 16 : 0) | (p.seat << 5) | (p.team << 6) | (p.hook ? 256 : 0) | (p.zip !== null ? 512 : 0))
+    w.u8(CLASS_IDS.indexOf(p.cls))
+    if (p.hook) w.vec(p.hook)
+    if (p.zip !== null) w.u8(p.zip)
+    w.u8(Math.min(255, Math.ceil(p.hookWait * 10))); w.u8(Math.min(255, Math.ceil(p.abilityWait * 10)))
     w.vec(p.pos); w.vec(p.vel); w.yaw(p.yaw); w.i16(p.pitch * 10000)
     w.u8(Math.max(0, Math.min(255, Math.ceil(p.hp))))
     w.u8(WEAPON_IDS.indexOf(p.weapon))
     const owned = WEAPON_IDS.filter((id) => p.ammo[id] !== undefined)
-    w.u8(owned.reduce((m, id) => m | (1 << WEAPON_IDS.indexOf(id)), 0))
+    w.u16(owned.reduce((m, id) => m | (1 << WEAPON_IDS.indexOf(id)), 0))
     for (const id of owned) w.u8(p.ammo[id]!)
     w.id(p.vehicle)
     w.u16(p.kills); w.u16(p.deaths); w.f32(p.score); w.u32(p.lastSeq)
@@ -104,8 +116,15 @@ export function encodeSnap(s: Snapshot, ev: GameEvent[]): ArrayBuffer {
     w.u16(Math.max(0, Math.ceil(v.hp))); w.u8(v.alive ? 1 : 0)
     w.id(v.seats[0]); w.id(v.seats[1])
   })
-  list(s.projectiles, (p) => { w.u16(p.id); w.u16(p.owner); w.vec(p.pos); w.vec(p.vel) })
+  list(s.projectiles, (p) => { w.u16(p.id); w.u8(SHELLS.indexOf(p.kind)); w.u16(p.owner); w.vec(p.pos); w.vec(p.vel) })
   list(s.pickups, (p) => { w.u16(p.id); w.u8(PICKUPS.indexOf(p.kind)); w.vec(p.pos); w.u8(p.available ? 1 : 0) })
+
+  list(s.gadgets, (g) => {
+    w.u16(g.id); w.u8(GADGETS.indexOf(g.kind)); w.u16(g.owner); w.u8(g.team); w.vec(g.pos); w.yaw(g.yaw)
+    w.u16(Math.max(0, Math.ceil(g.hp))); w.u8(Math.min(255, Math.ceil(g.left * 10)))
+  })
+  w.u8(s.chaos ? 1 + CHAOS_IDS.indexOf(s.chaos.kind) : 0)
+  if (s.chaos) w.f32(s.chaos.left)
 
   const { hill, flags, zone } = s.objective
   w.u8((hill ? 1 : 0) | (flags ? 2 : 0) | (zone ? 4 : 0))
@@ -124,6 +143,12 @@ export function encodeSnap(s: Snapshot, ev: GameEvent[]): ArrayBuffer {
       case 'spawn': w.u16(e.id); break
       case 'reload': case 'jump': w.u16(e.by); break
       case 'objective': w.str(e.text); w.u8(e.team); break
+      case 'hook': case 'pad': w.u16(e.by); w.vec(e.pos); break
+      case 'zip': w.u16(e.by); break
+      case 'ability': w.u16(e.by); w.u8(CLASS_IDS.indexOf(e.cls)); w.vec(e.pos); break
+      case 'gone': w.u8(GADGETS.indexOf(e.kind)); w.vec(e.pos); break
+      case 'shove': w.vec(e.pos); w.vec(e.dir); break
+      case 'chaos': w.u8(CHAOS_IDS.indexOf(e.kind)); break
       case 'phase': w.u8(e.phase === 'results' ? 1 : 0); break
     }
   })
@@ -135,7 +160,7 @@ export function addSelf(snap: ArrayBuffer, self: Self): ArrayBuffer {
   const w = new Writer()
   const exact = (v: Vec3) => { w.f32(v.x); w.f32(v.y); w.f32(v.z) }
   w.u8(self.buggy ? 1 : 0)
-  w.u8(self.move.coyote); w.u8(self.move.buffer); w.u8(self.move.slideWait)
+  for (const k of MOVE_KEYS) w.f32(self.move[k])
   exact(self.pos); exact(self.vel)
   if (self.buggy) { exact(self.buggy.pos); exact(self.buggy.vel); w.f32(self.buggy.yaw) }
   const tail = new Uint8Array(w.done())
@@ -151,9 +176,9 @@ export function decodeSnap(buf: ArrayBuffer): { s: Snapshot; ev: GameEvent[]; se
   const phase = () => (r.u8() ? 'results' : 'playing') as Snapshot['phase']
 
   const s: Snapshot = {
-    tick: r.u32(), mode: MODE_IDS[r.u8()], phase: phase(), timeLeft: r.f32(),
+    tick: r.u32(), mapId: MAP_LIST[r.u8()], mode: MODE_IDS[r.u8()], phase: phase(), timeLeft: r.f32(),
     teamScores: [r.f32(), r.f32(), r.f32()], winner: null,
-    players: [], vehicles: [], projectiles: [], pickups: [], objective: {},
+    players: [], vehicles: [], projectiles: [], pickups: [], gadgets: [], chaos: null, objective: {},
   }
   if (r.u8()) {
     const player = r.id(), side = r.u8()
@@ -163,13 +188,14 @@ export function decodeSnap(buf: ArrayBuffer): { s: Snapshot; ev: GameEvent[]; se
   }
 
   s.players = r.list(() => {
-    const id = r.u16(), name = r.str(), f = r.u16()
+    const id = r.u16(), name = r.str(), f = r.u16(), cls = CLASS_IDS[r.u8()]
+    const hook = f & 256 ? r.vec() : null, zip = f & 512 ? r.u8() : null, hookWait = r.u8() / 10, abilityWait = r.u8() / 10
     const pos = r.vec(), vel = r.vec(), yaw = r.yaw(), pitch = r.i16() / 10000
-    const hp = r.u8(), weapon = WEAPON_IDS[r.u8()], owned = r.u8()
+    const hp = r.u8(), weapon = WEAPON_IDS[r.u8()], owned = r.u16()
     const ammo: Partial<Record<WeaponId, number>> = {}
     WEAPON_IDS.forEach((w, i) => { if (owned & (1 << i)) ammo[w] = r.u8() })
     return {
-      id, name, bot: !!(f & 1), grounded: !!(f & 2), sliding: !!(f & 4), alive: !!(f & 8), reloading: !!(f & 16),
+      id, name, cls, hook, zip, hookWait, abilityWait, bot: !!(f & 1), grounded: !!(f & 2), sliding: !!(f & 4), alive: !!(f & 8), reloading: !!(f & 16),
       seat: ((f >> 5) & 1) as 0 | 1, team: ((f >> 6) & 3) as 0 | 1 | 2,
       pos, vel, yaw, pitch, hp, weapon, ammo, vehicle: r.id(),
       kills: r.u16(), deaths: r.u16(), score: r.f32(), lastSeq: r.u32(),
@@ -179,8 +205,12 @@ export function decodeSnap(buf: ArrayBuffer): { s: Snapshot; ev: GameEvent[]; se
     id: r.u16(), pos: r.vec(), yaw: r.yaw(), vel: r.vec(), hp: r.u16(), alive: !!r.u8(),
     seats: [r.id(), r.id()] as [number | null, number | null],
   }))
-  s.projectiles = r.list(() => ({ id: r.u16(), owner: r.u16(), pos: r.vec(), vel: r.vec() }))
+  s.projectiles = r.list(() => ({ id: r.u16(), kind: SHELLS[r.u8()], owner: r.u16(), pos: r.vec(), vel: r.vec() }))
   s.pickups = r.list(() => ({ id: r.u16(), kind: PICKUPS[r.u8()], pos: r.vec(), available: !!r.u8() }))
+
+  s.gadgets = r.list(() => ({ id: r.u16(), kind: GADGETS[r.u8()], owner: r.u16(), team: team(), pos: r.vec(), yaw: r.yaw(), hp: r.u16(), left: r.u8() / 10 }))
+  const chaos = r.u8()
+  if (chaos) s.chaos = { kind: CHAOS_IDS[chaos - 1], left: r.f32() }
 
   const has = r.u8()
   if (has & 1) s.objective.hill = { pos: r.vec(), radius: r.f32(), team: team(), contested: !!r.u8() }
@@ -198,13 +228,19 @@ export function decodeSnap(buf: ArrayBuffer): { s: Snapshot; ev: GameEvent[]; se
       case 'spawn': return { t, id: r.u16() }
       case 'reload': case 'jump': return { t, by: r.u16() }
       case 'objective': return { t, text: r.str(), team: team() }
+      case 'hook': case 'pad': return { t, by: r.u16(), pos: r.vec() }
+      case 'zip': return { t, by: r.u16() }
+      case 'ability': return { t, by: r.u16(), cls: CLASS_IDS[r.u8()], pos: r.vec() }
+      case 'gone': return { t, kind: GADGETS[r.u8()], pos: r.vec() }
+      case 'shove': return { t, pos: r.vec(), dir: r.vec() }
+      case 'chaos': return { t, kind: CHAOS_IDS[r.u8()] }
       case 'phase': return { t, phase: phase() }
     }
   })
   if (!r.more()) return { s, ev }
   const exact = (): Vec3 => ({ x: r.f32(), y: r.f32(), z: r.f32() })
   const driving = !!r.u8()
-  const self: Self = { move: { coyote: r.u8(), buffer: r.u8(), slideWait: r.u8() }, pos: exact(), vel: exact() }
+  const self: Self = { move: Object.fromEntries(MOVE_KEYS.map((k) => [k, r.f32()])) as MoveState, pos: exact(), vel: exact() }
   if (driving) self.buggy = { pos: exact(), vel: exact(), yaw: r.f32() }
   return { s, ev, self }
 }

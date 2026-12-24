@@ -4,16 +4,18 @@ import type { GameEvent, Player, Snapshot } from '../src/shared/types.ts'
 
 const v = (x: number, y: number, z: number) => ({ x, y, z })
 const player = (id: number): Player => ({
-  id, name: `Sixteen chars ${id}`.padEnd(16, 'x').slice(0, 16), bot: id % 2 === 0, team: (id % 3) as 0 | 1 | 2,
+  id, name: `Sixteen chars ${id}`.padEnd(16, 'x').slice(0, 16), bot: id % 2 === 0, team: (id % 3) as 0 | 1 | 2, cls: 'medic', hook: id === 3 ? v(4, 20.5, -80) : null, zip: id === 4 ? 2 : null, hookWait: 1.5, abilityWait: 12.3,
   pos: v(-89.25, 3.5, 77.01), vel: v(12, -8.6, 0.33), yaw: -1.5, pitch: 0.7, grounded: true, sliding: id === 1,
   hp: 63, alive: true, weapon: 'sniper', ammo: { rifle: 30, shotgun: 0, sniper: 5, rocket: 2 }, reloading: true,
   vehicle: id === 2 ? 0 : null, seat: 1, kills: 300, deaths: 2, score: 12.5, lastSeq: 100000,
 })
 const snap: Snapshot = {
-  tick: 123456, mode: 'ctf', phase: 'results', timeLeft: 9.5, teamScores: [0, 2, 1], winner: { team: 1 },
+  tick: 123456, mapId: 'canyon', chaos: { kind: 'bumper', left: 11.5 },
+  gadgets: [{ id: 7, kind: 'turret', owner: 3, team: 2, pos: v(9, 8, 7), yaw: 1.2, hp: 80, left: 9.5 }],
+  mode: 'ctf', phase: 'results', timeLeft: 9.5, teamScores: [0, 2, 1], winner: { team: 1 },
   players: Array.from({ length: 8 }, (_, i) => player(i)),
   vehicles: [0, 1, 2, 3].map((id) => ({ id, pos: v(1, 0, 2), yaw: 2.5, vel: v(-3, 0, 4), hp: 250, alive: true, seats: [2, null] })),
-  projectiles: Array.from({ length: 16 }, (_, id) => ({ id, owner: 3, pos: v(1, 2, 3), vel: v(34, 0, -1) })),
+  projectiles: Array.from({ length: 16 }, (_, id) => ({ id, kind: 'duck' as const, owner: 3, pos: v(1, 2, 3), vel: v(34, 0, -1) })),
   pickups: Array.from({ length: 24 }, (_, id) => ({ id, kind: 'rocket' as const, pos: v(5, 1, -5), available: id % 2 === 0 })),
   objective: {
     hill: { pos: v(4, 0, 4), radius: 6, team: 2, contested: true },
@@ -32,6 +34,8 @@ const events: GameEvent[] = [
   { t: 'jump', by: 4 },
   { t: 'objective', text: 'Flag taken', team: 1 },
   { t: 'phase', phase: 'results' },
+  { t: 'hook', by: 2, pos: v(1, 30, 2) }, { t: 'pad', by: 2, pos: v(1, 3, 2) }, { t: 'zip', by: 2 }, { t: 'ability', by: 2, cls: 'heavy', pos: v(1, 3, 2) },
+  { t: 'gone', kind: 'decoy', pos: v(1, 3, 2) }, { t: 'shove', pos: v(1, 3, 2), dir: v(0, 0, -1) }, { t: 'chaos', kind: 'moon' },
 ]
 
 /** Allows the rounding of the wire format: a centimetre, or a ten-thousandth of a turn. */

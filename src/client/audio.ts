@@ -62,6 +62,12 @@ const WEAPON_GAIN: Record<WeaponId, number> = {
   shotgun: 0.82,
   sniper: 0.88,
   rocket: 0.8,
+  smg: 0.6,
+  lmg: 0.74,
+  burst: 0.7,
+  pistol: 0.6,
+  duck: 0.7,
+  blower: 0.7,
 }
 
 const WEAPON_REMOTE_RANGE: Record<WeaponId, [number, number, number]> = {
@@ -69,6 +75,17 @@ const WEAPON_REMOTE_RANGE: Record<WeaponId, [number, number, number]> = {
   shotgun: [6, 0.065, 115],
   sniper: [10, 0.042, 170],
   rocket: [8, 0.05, 145],
+  smg: [7, 0.06, 110],
+  lmg: [7, 0.06, 130],
+  burst: [7, 0.06, 130],
+  pistol: [6, 0.06, 100],
+  duck: [7, 0.05, 120],
+  blower: [6, 0.06, 90],
+}
+
+/** Weapons without a recording of their own borrow one. */
+const SHOT: Record<WeaponId, SoundId> = {
+  rifle: 'rifle', smg: 'rifle', lmg: 'rifle', burst: 'rifle', pistol: 'rifle', shotgun: 'shotgun', sniper: 'sniper', rocket: 'rocket', duck: 'rocket', blower: 'shotgun',
 }
 
 export function createAudio() {
@@ -337,11 +354,11 @@ export function createAudio() {
       if (e.t === 'shot') {
         const g = WEAPON_GAIN[e.weapon]
         if (e.by === selfId) {
-          startVoice(e.weapon, { gain: g, pitchVar: 0.04 })
+          startVoice(SHOT[e.weapon], { gain: g, pitchVar: 0.04 })
         } else {
           const [ref, rolloff, maxD] = WEAPON_REMOTE_RANGE[e.weapon]
           const s = computeSpatial(e.from, listener, ref, rolloff, maxD)
-          startVoice(e.weapon, { gain: g * 0.72, pitchVar: 0.04, spatial: s })
+          startVoice(SHOT[e.weapon], { gain: g * 0.72, pitchVar: 0.04, spatial: s })
         }
       } else if (e.t === 'hit' && e.by === selfId) {
         startVoice(e.head ? 'headshot' : 'hit', { gain: e.head ? 0.58 : 0.45 })

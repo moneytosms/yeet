@@ -6,14 +6,14 @@ import type { CameraState } from './api.ts'
 import { FLASH_SECONDS, starFlash, type Effects } from './effects.ts'
 import { casterOf, levelOf, type Detail } from './items.ts'
 import type { Level } from './lod.ts'
-import { flat, joint, type Model, type Models } from './models.ts'
+import { flat, GUN_MODEL, joint, type Model, type Models } from './models.ts'
 import { paintMaterial, type Pool } from './pool.ts'
 
 export const TEAM_COLOURS = [new THREE.Color(0xe9e4d6), new THREE.Color(0xd4503c), new THREE.Color(0x1f97a2)]
 const LONERS = [0xc85a3a, 0x3d8f86, 0x7d8f3f, 0xb4607a, 0xe3d7bd, 0x5c7182, 0x8c4a3c, 0x4e9a64].map((c) => new THREE.Color(c))
 export const colourOf = (p: { id: number; team: number }) => (p.team ? TEAM_COLOURS[p.team] : LONERS[p.id % LONERS.length])
 
-const GUNS: WeaponId[] = ['rifle', 'shotgun', 'sniper', 'rocket']
+const GUNS: WeaponId[] = ['rifle', 'smg', 'shotgun', 'lmg', 'burst', 'sniper', 'pistol', 'rocket', 'duck', 'blower']
 type Angles = [number, number, number]
 interface Pose { body: Angles; head: Angles; arm_l: Angles; arm_r: Angles; leg_l: Angles; leg_r: Angles; drop: number; gunPitch: number; gunYaw: number; gun: boolean }
 
@@ -84,7 +84,7 @@ export class Actors {
   load(models: Models) {
     this.soldier = models.soldier[0]
     this.buggy = models.buggy[0]
-    for (const id of GUNS) this.muzzles.set(id, joint(models[id][0], 'muzzle').pivot.clone())
+    for (const id of GUNS) this.muzzles.set(id, joint(models[GUN_MODEL[id]][0], 'muzzle').pivot.clone())
   }
 
   muzzleOf(id: number): THREE.Vector3 | undefined { return this.actors.get(id)?.muzzle }
@@ -323,11 +323,11 @@ export class ViewModel {
   load(models: Models) {
     this.rig.clear()
     for (const id of GUNS) {
-      const g = new THREE.Mesh(flat(models[id][0])!, this.material)
+      const g = new THREE.Mesh(flat(models[GUN_MODEL[id]][0])!, this.material)
       g.scale.setScalar(0.9)
       this.guns.set(id, g)
       this.rig.add(g)
-      this.muzzles.set(id, joint(models[id][0], 'muzzle').pivot.clone().multiplyScalar(0.9))
+      this.muzzles.set(id, joint(models[GUN_MODEL[id]][0], 'muzzle').pivot.clone().multiplyScalar(0.9))
     }
     // Where the gloves hold the gun, and the way each forearm runs from there.
     for (const [name, at, along] of [

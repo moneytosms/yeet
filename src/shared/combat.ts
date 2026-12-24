@@ -8,7 +8,7 @@ type Cause = Extract<GameEvent, { t: 'kill' }>['weapon']
 /** Where something was at the end of a tick. `low` is a sliding player. */
 export interface Track { tick: number; x: number; y: number; z: number; yaw: number; low: boolean }
 
-const ORDER: WeaponId[] = ['rifle', 'shotgun', 'sniper', 'rocket']
+const ORDER: WeaponId[] = ['rifle', 'smg', 'burst', 'lmg', 'shotgun', 'sniper', 'pistol', 'rocket', 'duck', 'blower']
 const SWITCH_SECONDS = 0.3
 /** A click this long before the gun is ready still fires. */
 const CLICK_SECONDS = 0.2
@@ -207,7 +207,7 @@ function shoot(w: World, ev: GameEvent[], p: Player, i: Input) {
     const x = fwd.x + right.x * rx + up.x * ry, y = fwd.y + right.y * rx + up.y * ry, z = fwd.z + right.z * rx + up.z * ry
     const len = Math.hypot(x, y, z), d = { x: x / len, y: y / len, z: z / len }
     if (weapon === 'rocket') {
-      w.projectiles.push({ id: w.nextProjectile++, owner: p.id, pos: { ...from }, vel: { x: d.x * ROCKET.speed, y: d.y * ROCKET.speed, z: d.z * ROCKET.speed } })
+      w.projectiles.push({ id: w.nextProjectile++, kind: 'rocket', owner: p.id, pos: { ...from }, vel: { x: d.x * ROCKET.speed, y: d.y * ROCKET.speed, z: d.z * ROCKET.speed } })
       to.push(along(from, d, 1))
       continue
     }

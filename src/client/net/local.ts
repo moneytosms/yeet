@@ -1,8 +1,9 @@
 // Solo: the same simulation in the page, with bots. It advances one tick per sendInput.
 import { BOT_NAMES, botInput, makeBot, SIM, type Sim } from '../../server/sim.ts'
 import { MAX_PLAYERS, TICK_RATE } from '../../shared/constants.ts'
-import { snapshot, type Bot, type World } from '../../shared/sim.ts'
-import type { GameEvent, Input, ModeId, Snapshot } from '../../shared/types.ts'
+import { getMap, type MapPick } from '../../shared/maps.ts'
+import { setClass, setMap, snapshot, type Bot, type World } from '../../shared/sim.ts'
+import type { ClassId, GameEvent, Input, ModeId, Snapshot } from '../../shared/types.ts'
 import type { Session } from '../session.ts'
 import { lerpSnapshot } from './interp.ts'
 
@@ -62,6 +63,8 @@ export class LocalSession implements Session {
   onEvents(cb: (events: GameEvent[]) => void) { this.listeners.push(cb) }
   onClose() {}
   setMode(mode: ModeId) { this.sim.setMode(this.world, mode) }
+  setMap(pick: MapPick) { setMap(this.world, getMap(pick === 'shuffle' ? this.world.mapId : pick)) }
+  setClass(cls: ClassId) { setClass(this.world, this.selfId, cls) }
   ping() { return 0 }
   close() { this.closed = true }
 }
