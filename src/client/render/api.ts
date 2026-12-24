@@ -5,13 +5,22 @@ export interface CameraState { mode: CameraMode; yaw: number; pitch: number; aim
 export interface GameRenderer {
   /** Draws one frame. */
   frame(view: Snapshot, selfId: number, cam: CameraState, dt: number): void
+  /** Draws the whole island from high up, for the menu backdrop. */
+  orbit(view: Snapshot, angle: number, dt: number): void
+  /** 'auto' follows the measured frame time. */
+  setQuality(quality: 'auto' | 'low' | 'medium' | 'high'): void
+  /** No camera shake, kick or widening. Starts on if the system asks for reduced motion. */
+  reduceMotion: boolean
   events(ev: GameEvent[], selfId: number): void
   /** Ground point under a screen position (-1..1), for top-down mouse aim. */
   pick(x: number, y: number): { x: number; z: number } | null
   /** World direction through the crosshair, and the camera position. */
   aim(): { from: { x: number; y: number; z: number }; dir: { x: number; y: number; z: number } }
   resize(): void
-  stats(): { calls: number; triangles: number; fps: number }
+  stats(): { calls: number; triangles: number; fps: number; quality?: string }
+  /** Resolves once the full-detail models have replaced the light ones. */
+  readonly ready?: Promise<void>
   dispose(): void
 }
-export type CreateRenderer = (canvas: HTMLCanvasElement, map: MapDef) => Promise<GameRenderer>
+/** progress runs from 0 to 1 while the first models load. */
+export type CreateRenderer = (canvas: HTMLCanvasElement, map: MapDef, progress?: (done: number) => void) => Promise<GameRenderer>

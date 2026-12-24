@@ -1,11 +1,14 @@
 // Terrain, water, sky, clouds, grass tufts and lights.
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { MapDef } from '../../shared/types.ts'
 
 export const HAZE = new THREE.Color(0xe9d6c2)
 const SUN_DIR = new THREE.Vector3(0.62, 0.55, 0.42).normalize()
-const CHUNK = 48, STEP = 0.25, EXTENT = 96
-const snap = (h: number) => Math.round(h / STEP) * STEP
+const CHUNK = 24, EXTENT = 96
+/** Voxel width and height step by distance. FINE is what high quality uses up close. */
+const FINE = { cell: 0.375, step: 0.125 }, NEAR = { cell: 0.5, step: 0.25 }, MID = { cell: 1.5, step: 0.25 }, FAR = { cell: 3, step: 0.5 }
+const snap = (h: number, step: number) => Math.round(h / step) * step
 
 function noise(x: number, z: number): number {
   const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453
@@ -13,12 +16,12 @@ function noise(x: number, z: number): number {
 }
 
 /** Greedy-meshed voxel columns for one square of land. */
-function chunkGeometry(map: MapDef, x0: number, z0: number, cell: number): THREE.BufferGeometry | null {
+function chunkGeometry(map: MapDef, x0: number, z0: number, { cell, step }: typeof NEAR): THREE.BufferGeometry | null {
   const n = Math.round(CHUNK / cell)
   const floor = map.waterY - 3
   const h = new Float32Array((n + 2) * (n + 2))
   for (let j = -1; j <= n; j++) for (let i = -1; i <= n; i++) {
-    h[(j + 1) * (n + 2) + i + 1] = Math.max(floor, snap(map.heightAt(x0 + (i + 0.5) * cell, z0 + (j + 0.5) * cell)))
+    h[(j + 1) * (n + 2) + i + 1] = Math.max(floor, snap(map.heightAt(x0 + (i + 0.5) * cell, z0 + (j + 0.5) * cell), step))
   }
   const at = (i: number, j: number) => h[(j + 1) * (n + 2) + i + 1]
   const pos: number[] = [], nor: number[] = [], col: number[] = [], idx: number[] = []
@@ -56,7 +59,7 @@ function chunkGeometry(map: MapDef, x0: number, z0: number, cell: number): THREE
           len++
         }
         if (y > floor && low < y) {
-          const s = [0.62, 0.62, 1, 1]
+          const s = [0.75, 0.75, 1, 1]
           if (dx) {
             const x = x0 + (i + (dx > 0 ? 1 : 0)) * cell, za = z0 + b * cell, zb = za + len * cell
             const [p, q] = dx > 0 ? [zb, za] : [za, zb]
@@ -81,30 +84,20 @@ function chunkGeometry(map: MapDef, x0: number, z0: number, cell: number): THREE
   return g
 }
 
-/** Dirt tracks from every point of interest towards the middle of the island. */
+const MASK = 256
+/** Where the roads run, as a picture the ground shader reads. */
 function pathMask(map: MapDef): { tex: THREE.CanvasTexture; data: Uint8ClampedArray } {
-  const size = 512, c = document.createElement('canvas')
+  const size = MASK, c = document.createElement('canvas')
   c.width = c.height = size
-  const g = c.getContext('2d', { willReadFrequently: true })!
-  g.fillStyle = '#000'
-  g.fillRect(0, 0, size, size)
-  const px = (v: number) => ((v + EXTENT) / (EXTENT * 2)) * size
-  const points = [...map.vehicleSpawns.map((v) => v.pos), ...map.hills.map((v) => v.pos), ...map.flags,
-    ...map.props.filter((p) => /house|tower|warehouse|dock/.test(p.model)).map((p) => p.pos)]
-  g.lineCap = 'round'
-  for (const [width, alpha] of [[4.4, 0.45], [2.8, 1]]) {
-    g.strokeStyle = `rgba(255,255,255,${alpha})`
-    g.lineWidth = (width / (EXTENT * 2)) * size
-    for (const p of points) {
-      g.beginPath()
-      g.moveTo(px(p.x), px(p.z))
-      g.quadraticCurveTo(px(p.x * 0.65 - p.z * 0.18), px(p.z * 0.65 + p.x * 0.18), px(0), px(0))
-      g.stroke()
-    }
+  const g = c.getContext('2d')!, image = g.createImageData(size, size), { data } = image
+  for (let z = 0; z < size; z++) for (let x = 0; x < size; x++) {
+    const v = 255 * (map.roadAt?.(((x + 0.5) / size) * EXTENT * 2 - EXTENT, ((z + 0.5) / size) * EXTENT * 2 - EXTENT) ?? 0)
+    data.set([v, v, v, 255], (z * size + x) * 4)
   }
+  g.putImageData(image, 0, 0)
   const tex = new THREE.CanvasTexture(c)
   tex.flipY = false
-  return { tex, data: g.getImageData(0, 0, size, size).data }
+  return { tex, data }
 }
 
 function terrainMaterial(map: MapDef, mask: THREE.Texture): THREE.MeshLambertMaterial {
@@ -124,26 +117,30 @@ function terrainMaterial(map: MapDef, mask: THREE.Texture): THREE.MeshLambertMat
       float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
         return mix(mix(hash(vec3(i,1.0)), hash(vec3(i+vec2(1,0),1.0)), f.x), mix(hash(vec3(i+vec2(0,1),1.0)), hash(vec3(i+vec2(1,1),1.0)), f.x), f.y); }
       ` + s.fragmentShader.replace('#include <color_fragment>', `
-      vec3 cell = floor((vW - vN * 0.02) * 4.0);
-      vec2 q = (cell.xz + 0.5) / 4.0;
+      // Fine voxels close up, coarser with distance so far ground does not shimmer.
+      float dist = length(vViewPosition);
+      float size = dist < 14.0 ? 8.0 : 4.0;
+      vec3 cell = floor((vW - vN * 0.02) * size);
+      vec2 q = (cell.xz + 0.5) / size;
       float grain = hash(cell);
-      // Fade the speckle out with distance so far ground does not shimmer.
-      float detail = 1.0 - smoothstep(18.0, 70.0, length(vViewPosition));
-      float patchy = vnoise(q * 0.13), fine = vnoise(q * 0.7);
-      vec3 grass = mix(grassA, grassB, smoothstep(0.42, 0.7, patchy));
-      grass = mix(grass, grassC, smoothstep(0.55, 0.75, vnoise(q * 0.07 + 31.0)));
-      float above = vW.y - uWater + (fine - 0.5) * 0.7;
-      float path = texture2D(uMask, (q + ${EXTENT}.0) / ${EXTENT * 2}.0).r + (fine - 0.5) * 0.5;
-      vec3 base = grass;
-      if (path > 0.55) base = pathA; else if (path > 0.3) base = mix(grass, pathA, 0.45);
-      if (above < 1.15) base = sandA;
-      if (above < 0.3) base = sandA * 0.78;
+      float detail = 1.0 - smoothstep(16.0, 60.0, dist);
+      float patchy = vnoise(q * 0.16), fine = vnoise(q * 0.9), clump = vnoise(q * 2.6);
+      vec3 grass = mix(grassA, grassB, smoothstep(0.3, 0.8, patchy + (fine - 0.5) * 0.4));
+      grass = mix(grass, grassC, smoothstep(0.45, 0.85, vnoise(q * 0.09 + 31.0) + (clump - 0.5) * 0.3) * 0.85);
+      float above = vW.y - uWater + (fine - 0.5) * 0.7 + (clump - 0.5) * 0.35;
+      // Voxel by voxel dithering blends one ground into the next.
+      float dither = (grain - 0.5) * detail;
+      float path = texture2D(uMask, (q + ${EXTENT}.0) / ${EXTENT * 2}.0).r + (fine - 0.5) * 0.45 + (clump - 0.5) * 0.25;
+      vec3 base = mix(grass, pathA, smoothstep(0.2, 0.75, path + dither * 0.35));
+      float sand = 1.0 - smoothstep(0.75, 1.75, above + dither * 0.55);
+      base = mix(base, sandA, sand);
+      base = mix(base, sandA * 0.8, 1.0 - smoothstep(0.15, 0.55, above + dither * 0.2));
       if (vN.y < 0.5) {
-        bool lip = base != sandA && fract(vW.y * 4.0) > 0.0 && vnoise(q * 3.0) > 0.45 && grain > 0.4;
-        vec3 side = above < 1.15 ? sandA * 0.85 : mix(soil, rock, smoothstep(0.45, 0.65, vnoise(vec2(q.x + q.y, vW.y) * 0.4)));
-        base = mix(side, base * 0.82, lip ? 0.7 : 0.25);
+        vec3 side = mix(mix(soil, rock, smoothstep(0.45, 0.65, vnoise(vec2(q.x + q.y, vW.y) * 0.4))), sandA * 0.85, sand);
+        // Low steps keep mostly the top colour, so gentle slopes do not read as stripes.
+        base = mix(side, base * 0.86, clump > 0.55 ? 0.85 : 0.68);
       }
-      diffuseColor.rgb = base * vColor.rgb * (1.0 + (grain - 0.5) * 0.2 * detail + (fine - 0.5) * 0.1);
+      diffuseColor.rgb = base * vColor.rgb * (1.0 + (grain - 0.5) * 0.11 * detail + (clump - 0.5) * 0.09 * detail + (fine - 0.5) * 0.08);
       `)
   }
   return m
@@ -185,11 +182,11 @@ function water(map: MapDef): THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMateria
         vec2 s = slope(p, vec2(0.8, 0.6), 0.55, 1.3) * 0.09 + slope(p, vec2(-0.3, 0.95), 1.3, 1.9) * 0.045
                + slope(p, vec2(0.95, -0.31), 2.7, 2.6) * 0.018 + slope(p, vec2(-0.7, -0.71), 0.21, 0.8) * 0.14;
         // Flatten far waves so they do not shimmer.
-        s *= 1.0 - smoothstep(25.0, 140.0, distance(cameraPosition, vW)) * 0.85;
+        s *= 1.0 - smoothstep(18.0, 85.0, distance(cameraPosition, vW)) * 0.96;
         vec3 n = normalize(vec3(-s.x, 1.0, -s.y));
         vec3 v = normalize(cameraPosition - vW);
         float fres = pow(1.0 - max(dot(n, v), 0.0), 4.0);
-        vec3 c = mix(shallow, deep, smoothstep(0.2, 4.0, depth));
+        vec3 c = mix(shallow, deep, smoothstep(0.2, 2.6, depth));
         c *= 0.82 + 0.3 * max(dot(n, uSun), 0.0);
         c = mix(c, sky, fres * 0.7);
         c += vec3(1.0, 0.82, 0.58) * pow(max(dot(reflect(-uSun, n), v), 0.0), 90.0) * 1.4;
@@ -249,46 +246,74 @@ function clouds(): THREE.InstancedMesh {
   return mesh
 }
 
+/** One instanced kind of ground detail. */
+class Scatter {
+  readonly mesh: THREE.InstancedMesh
+  private n = 0
+  private o = new THREE.Object3D()
+  private c = new THREE.Color()
+  constructor(scene: THREE.Scene, geo: THREE.BufferGeometry, private max: number, side: THREE.Side = THREE.FrontSide) {
+    this.mesh = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ side }), max)
+    this.mesh.setColorAt(0, this.c)
+    this.mesh.frustumCulled = false
+    this.mesh.receiveShadow = true
+    this.mesh.count = 0
+    scene.add(this.mesh)
+  }
+  begin() { this.n = 0 }
+  add(x: number, y: number, z: number, turn: number, size: number, colour: number) {
+    if (this.n >= this.max) return
+    this.o.position.set(x, y, z)
+    this.o.rotation.y = turn
+    this.o.scale.setScalar(size)
+    this.o.updateMatrix()
+    this.mesh.setMatrixAt(this.n, this.o.matrix)
+    this.mesh.setColorAt(this.n++, this.c.set(colour))
+  }
+  end() {
+    this.mesh.count = this.n
+    this.mesh.instanceMatrix.needsUpdate = true
+    this.mesh.instanceColor!.needsUpdate = true
+  }
+}
+
 export class World {
-  private chunks: { x: number; z: number; near: THREE.Mesh; far: THREE.Mesh }[] = []
+  /** Close-up geometry is built the first time it is needed. */
+  private chunks: { x: number; z: number; mid: THREE.Mesh; far: THREE.Mesh; near?: THREE.Mesh; fine?: THREE.Mesh }[] = []
+  private ground: THREE.Material
+  private scene: THREE.Scene
   private water
   private sky = sky()
   readonly sun = new THREE.DirectionalLight(0xffd8ac, 2.7)
   readonly hemi = new THREE.HemisphereLight(0xd3e9f7, 0xb39d76, 2.15)
-  private tufts: THREE.InstancedMesh
+  private grass: Scatter
+  private pebbles: Scatter
+  private flowers: Scatter
   private tuftAt = new THREE.Vector2(1e9, 1e9)
   private mask
   private time = 0
-  /** Set by quality: how far fine terrain and grass reach. */
-  detail = 20
-  tuftsOn = true
+  private fog = new THREE.Fog(HAZE, 45, 270)
+  /** Set by quality: how far each terrain tier and the grass reach. */
+  tiers = { near: 20, mid: 60, fine: false }
+  tufts = 20
 
   constructor(scene: THREE.Scene, private map: MapDef) {
+    this.scene = scene
     this.mask = pathMask(map)
-    const mat = terrainMaterial(map, this.mask.tex)
+    this.ground = terrainMaterial(map, this.mask.tex)
     for (let z = -EXTENT; z < EXTENT; z += CHUNK) for (let x = -EXTENT; x < EXTENT; x += CHUNK) {
-      const near = chunkGeometry(map, x, z, 0.5), far = chunkGeometry(map, x, z, 1.5)
-      if (!near || !far) continue
-      const c = { x: x + CHUNK / 2, z: z + CHUNK / 2, near: new THREE.Mesh(near, mat), far: new THREE.Mesh(far, mat) }
-      c.near.receiveShadow = c.far.receiveShadow = true
-      scene.add(c.near, c.far)
-      this.chunks.push(c)
+      const mid = this.mesh(x, z, MID), far = this.mesh(x, z, FAR)
+      if (mid && far) this.chunks.push({ x: x + CHUNK / 2, z: z + CHUNK / 2, mid, far })
     }
     this.water = water(map)
-    const blade = new THREE.BufferGeometry()
-    // Three thin voxel blades, two faces each.
-    const v: number[] = []
-    for (const [x, z, h] of [[0, 0, 0.3], [0.11, 0.06, 0.2], [-0.08, 0.1, 0.23]]) {
-      const w = 0.03
-      v.push(x - w, 0, z, x + w, 0, z, x + w, h, z, x - w, 0, z, x + w, h, z, x - w, h, z)
-      v.push(x, 0, z - w, x, 0, z + w, x, h, z + w, x, 0, z - w, x, h, z + w, x, h, z - w)
-    }
-    blade.setAttribute('position', new THREE.Float32BufferAttribute(v, 3))
-    blade.setAttribute('normal', new THREE.Float32BufferAttribute(v.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3))
-    this.tufts = new THREE.InstancedMesh(blade, new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide }), 1400)
-    this.tufts.setColorAt(0, new THREE.Color())
-    this.tufts.frustumCulled = false
-    this.tufts.receiveShadow = true
+    // Flat blades and petals: grass is everywhere, so every triangle counts.
+    const flat = (list: THREE.BufferGeometry[]) => mergeGeometries(list)!
+    const blade = (x: number, z: number, w: number, h: number, turn: number) => new THREE.PlaneGeometry(w, h).rotateY(turn).translate(x, h / 2, z)
+    this.grass = new Scatter(scene, flat([blade(0, 0, 0.05, 0.3, 0), blade(0.11, 0.06, 0.05, 0.2, 1.2), blade(-0.08, 0.1, 0.05, 0.23, 2.3)]), 1500, THREE.DoubleSide)
+    const stone = new THREE.BoxGeometry(0.16, 0.09, 0.13).translate(0, 0.025, 0)
+    this.pebbles = new Scatter(scene, stone, 350)
+    const petal = (x: number, y: number, z: number, w: number, d: number) => new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate(x, y, z)
+    this.flowers = new Scatter(scene, flat([petal(0, 0.2, 0, 0.13, 0.05), petal(0, 0.201, 0, 0.05, 0.13), petal(0.15, 0.14, 0.11, 0.09, 0.09), petal(-0.1, 0.12, 0.14, 0.08, 0.08)]), 250)
     // Cool bounce light from the far side, so shaded faces keep their colour.
     const fill = new THREE.DirectionalLight(0xbfd8ee, 0.7)
     fill.position.set(-SUN_DIR.x, 0.35, -SUN_DIR.z)
@@ -299,8 +324,18 @@ export class World {
     this.sun.shadow.normalBias = 0.04
     this.sun.shadow.radius = 3
     this.sun.castShadow = true
-    scene.add(this.water, this.sky, clouds(), this.tufts, this.sun, this.sun.target, this.hemi)
-    scene.fog = new THREE.Fog(HAZE, 45, 270)
+    scene.add(this.water, this.sky, clouds(), this.sun, this.sun.target, this.hemi)
+    scene.fog = this.fog
+  }
+
+  private mesh(x: number, z: number, tier: typeof NEAR): THREE.Mesh | undefined {
+    const g = chunkGeometry(this.map, x, z, tier)
+    if (!g) return undefined
+    const mesh = new THREE.Mesh(g, this.ground)
+    mesh.receiveShadow = true
+    mesh.visible = false
+    this.scene.add(mesh)
+    return mesh
   }
 
   setShadows(mapSize: number, reach: number) {
@@ -313,29 +348,36 @@ export class World {
     s.camera.updateProjectionMatrix()
   }
 
-  private placeTufts(cx: number, cz: number) {
+  private placeDetails(cx: number, cz: number) {
     this.tuftAt.set(cx, cz)
-    const o = new THREE.Object3D(), c = new THREE.Color(), gap = 0.9, r = this.detail
-    let k = 0
-    for (let gz = Math.floor((cz - r) / gap); gz * gap < cz + r && k < 1400; gz++) for (let gx = Math.floor((cx - r) / gap); gx * gap < cx + r && k < 1400; gx++) {
+    const gap = 0.75, r = this.tufts
+    for (const s of [this.grass, this.pebbles, this.flowers]) s.begin()
+    for (let gz = Math.floor((cz - r) / gap); gz * gap < cz + r; gz++) for (let gx = Math.floor((cx - r) / gap); gx * gap < cx + r; gx++) {
       const n = noise(gx, gz)
-      if (n > 0.3) continue
+      if (n > 0.42) continue
       const x = (gx + noise(gz, gx)) * gap, z = (gz + noise(gx + 7, gz)) * gap
       if (Math.hypot(x - cx, z - cz) > r) continue
-      const y = snap(this.map.heightAt(x, z))
-      const px = Math.floor(((x + EXTENT) / (EXTENT * 2)) * 512), pz = Math.floor(((z + EXTENT) / (EXTENT * 2)) * 512)
-      if (y < this.map.waterY + 1.4 || (this.mask.data[(pz * 512 + px) * 4] ?? 0) > 60) continue
+      const y = snap(this.map.heightAt(x, z), (this.tiers.fine ? FINE : NEAR).step)
+      if (y < this.map.waterY + 0.25) continue
       if (this.map.boxes.some((b) => x > b.min.x && x < b.max.x && z > b.min.z && z < b.max.z && b.min.y < y + 0.5)) continue
-      o.position.set(x, y, z)
-      o.rotation.y = n * 40
-      o.scale.setScalar(0.7 + noise(gx, gz + 3) * 0.8)
-      o.updateMatrix()
-      this.tufts.setMatrixAt(k, o.matrix)
-      this.tufts.setColorAt(k++, c.set(n < 0.012 ? 0xf2ead0 : n < 0.02 ? 0xd9694f : n < 0.16 ? 0x9dc054 : 0x82ab45))
+      const px = Math.floor(((x + EXTENT) / (EXTENT * 2)) * MASK), pz = Math.floor(((z + EXTENT) / (EXTENT * 2)) * MASK)
+      const path = this.mask.data[(pz * MASK + px) * 4] ?? 0
+      const turn = n * 40, size = 0.7 + noise(gx, gz + 3) * 0.8
+      const grassy = y > this.map.waterY + 1.6 && path < 60
+      // Flowers and tufts gather in drifts.
+      const drift = noise(Math.floor(x / 5), Math.floor(z / 5))
+      if (!grassy) { if (n < 0.09) this.pebbles.add(x, y, z, turn, size, n < 0.045 ? 0xa59d8f : path > 60 ? 0x9a8468 : 0xcbb89a) }
+      else if (drift > 0.72 && n < 0.09) this.flowers.add(x, y, z, turn, size, drift > 0.9 ? 0xd9694f : drift > 0.81 ? 0xf4efdc : 0xe58f9d)
+      else if (n < 0.014) this.pebbles.add(x, y, z, turn, size, 0x9d988c)
+      else if (n < 0.14 + drift * 0.28) this.grass.add(x, y, z, turn, size, n < 0.2 ? 0x9dc054 : 0x82ab45)
     }
-    this.tufts.count = k
-    this.tufts.instanceMatrix.needsUpdate = true
-    this.tufts.instanceColor!.needsUpdate = true
+    for (const s of [this.grass, this.pebbles, this.flowers]) s.end()
+  }
+
+  /** The menu view looks across the whole island, so push the haze back. */
+  haze(far: boolean) {
+    this.fog.near = far ? 140 : 45
+    this.fog.far = far ? 520 : 270
   }
 
   /** focus is the point shadows and fine detail follow. */
@@ -352,13 +394,16 @@ export class World {
     t.addScaledVector(up, Math.round(t.dot(up) / texel) * texel - t.dot(up))
     this.sun.target.position.copy(t)
     this.sun.position.copy(t).addScaledVector(SUN_DIR, 60)
+    const { near, mid, fine } = this.tiers
     for (const c of this.chunks) {
       const dx = Math.max(Math.abs(focus.x - c.x) - CHUNK / 2, 0), dz = Math.max(Math.abs(focus.z - c.z) - CHUNK / 2, 0)
-      c.near.visible = Math.hypot(dx, dz) < this.detail
-      c.far.visible = !c.near.visible
+      const d = Math.hypot(dx, dz)
+      let show = d < mid ? c.mid : c.far
+      if (d < near) show = (fine ? c.fine ??= this.mesh(c.x - CHUNK / 2, c.z - CHUNK / 2, FINE) : c.near ??= this.mesh(c.x - CHUNK / 2, c.z - CHUNK / 2, NEAR)) ?? c.mid
+      for (const m of [c.near, c.fine, c.mid, c.far]) if (m) m.visible = m === show
     }
-    this.tufts.visible = this.tuftsOn
-    if (this.tuftsOn && this.tuftAt.distanceTo(new THREE.Vector2(focus.x, focus.z)) > 4) this.placeTufts(focus.x, focus.z)
+    for (const s of [this.grass, this.pebbles, this.flowers]) s.mesh.visible = this.tufts > 0 && s.mesh.count > 0
+    if (this.tufts > 0 && this.tuftAt.distanceTo(new THREE.Vector2(focus.x, focus.z)) > 4) this.placeDetails(focus.x, focus.z)
   }
 
   refresh() { this.tuftAt.set(1e9, 1e9) }

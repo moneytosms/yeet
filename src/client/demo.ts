@@ -17,7 +17,7 @@ function heightAt(x: number, z: number): number {
   return -4 + (land + 4) * smooth(82, 60, r)
 }
 
-function demoMap(): MapDef {
+export function demoMap(): MapDef {
   const at = (x: number, z: number): Vec3 => ({ x, y: heightAt(x, z), z })
   const props: MapDef['props'] = []
   const put = (model: PropId, x: number, z: number, rot: 0 | 1 | 2 | 3 = 0, y = heightAt(x, z)) => props.push({ model, pos: { x, y, z }, rot })

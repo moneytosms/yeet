@@ -161,7 +161,7 @@ export function settingsPanel(s: Settings, change: (s: Settings) => void, done: 
       h('h2', {}, 'Settings'),
       slider('Sensitivity', 'sensitivity', 0.2, 3, (v) => v.toFixed(2)),
       slider('Volume', 'volume', 0, 1, (v) => `${Math.round(v * 100)}%`),
-      choice('Quality', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], s.quality, (v) => set('quality', v)),
+      choice('Quality', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], s.quality, (v) => set('quality', v)),
       choice('Camera', [['third', 'Third person'], ['first', 'First person'], ['top', 'Top down']], s.camera, (v) => set('camera', v)),
       choice('Touch layout', [['right', 'Right-handed'], ['left', 'Left-handed']], s.leftHanded ? 'left' : 'right', (v) => set('leftHanded', v === 'left')),
       button('Done', done, 'primary')))

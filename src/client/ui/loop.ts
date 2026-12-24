@@ -1,5 +1,6 @@
 // One match being played: input at a steady 30 Hz, a picture every frame, events to renderer and sound.
 import { TICK_RATE } from '../../shared/constants.ts'
+import { ISLAND } from '../../shared/map.ts'
 import type { GameEvent, Snapshot } from '../../shared/types.ts'
 import type { CameraState } from '../render/api.ts'
 import type { Session } from '../session.ts'
@@ -19,7 +20,10 @@ export interface LoopState {
 export function createLoop(deps: Pick<GameDeps, 'renderer' | 'input' | 'audio'>, session: Session, state: () => LoopState, onEvents: (ev: GameEvent[]) => void = () => {}) {
   const { renderer, input, audio } = deps
   let owed = 0
+  /** Just spawned: turn the camera the way the spawn point faces. */
+  let turn = true
   session.onEvents((ev) => {
+    if (ev.some((e) => e.t === 'spawn' && e.id === session.selfId)) turn = true
     renderer.events(ev, session.selfId)
     const me = session.view()?.players.find((p) => p.id === session.selfId)
     audio.events(ev, session.selfId, { pos: me?.pos ?? { x: 0, y: 0, z: 0 }, yaw: input.camera.yaw })
@@ -42,6 +46,13 @@ export function createLoop(deps: Pick<GameDeps, 'renderer' | 'input' | 'audio'>,
     frame(dt: number): { view: Snapshot; cam: CameraState } | null {
       const view = session.view()
       if (!view) return null
+      const me = view.players.find((p) => p.id === session.selfId)
+      if (turn && me?.alive) {
+        turn = false
+        const away = (s: { pos: { x: number; z: number } }) => Math.hypot(s.pos.x - me.pos.x, s.pos.z - me.pos.z)
+        input.camera.yaw = ISLAND.spawns.reduce((a, b) => (away(b) < away(a) ? b : a)).yaw
+        input.camera.pitch = -0.08
+      }
       if (!state().menu) input.frame(view, session.selfId, dt)
       const cam = input.camera
       renderer.frame(view, session.selfId, cam, dt)

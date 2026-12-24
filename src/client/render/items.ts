@@ -4,8 +4,8 @@ import { PROPS } from '../../shared/props.ts'
 import type { MapDef, PropId, Snapshot } from '../../shared/types.ts'
 import { TEAM_COLOURS } from './actors.ts'
 import type { Effects } from './effects.ts'
-import { Batch, flat, type Model } from './models.ts'
-import type { StandName } from './standins.ts'
+import { apparent, pickLevel, type Level } from './lod.ts'
+import type { Pool } from './pool.ts'
 
 const UP = new THREE.Vector3(0, 1, 0)
 
@@ -33,54 +33,75 @@ function band(colour: THREE.ColorRepresentation, stripes: boolean): THREE.Mesh<T
   return mesh
 }
 
+/** What the camera and quality say about detail this frame. */
+export interface Detail {
+  fov: number
+  /** Below 1 switches to coarser models sooner. */
+  lodScale: number
+  /** Real shadows are cast within this distance of the focus; 0 means blobs only. */
+  shadows: number
+  /** Props beyond this are not drawn. */
+  distance: number
+}
+
+/** Full models cast with lod1, everything else with lod2. */
+export function levelOf(current: Level | undefined, distance: number, d: Detail): Level {
+  return pickLevel(current, apparent(distance, d.fov), d.lodScale)
+}
+export const casterOf = (level: Level): 1 | 2 => (level === 0 ? 1 : 2)
+
+/** Their far versions lose the roofs' colour, so the menu keeps them a step finer. */
+const BUILDINGS: PropId[] = ['house_a', 'house_b', 'tower', 'warehouse']
+
+/** Props that hang over water or lie flat get no blob. */
+const NO_BLOB: PropId[] = ['dock', 'bridge', 'boat', 'ramp', 'fence']
+
+interface Placed { model: PropId; matrix: THREE.Matrix4; pos: THREE.Vector3; radius: number; blob: number; level?: Level }
+
 export class Items {
-  private props = new Map<PropId, { batch: Batch; list: { matrix: THREE.Matrix4; at: THREE.Sphere }[] }>()
-  private health: Batch
-  private rockets: Batch
-  private flags: Batch
+  private props: Placed[]
   private rings: THREE.InstancedMesh
   private hill = band(0xf0ead8, false)
   private zone = band(0xe2603f, true)
-  private frustum = new THREE.Frustum()
   private trail = 0
-  /** Set by quality. */
-  distance = 200
+  private level = new Map<string, Level>()
 
-  constructor(scene: THREE.Scene, models: Record<StandName, Model>, private map: MapDef) {
-    for (const id of new Set(map.props.map((p) => p.model))) {
-      const [w, h, d] = PROPS[id].size
-      const list = map.props.filter((p) => p.model === id).map((p) => ({
+  constructor(scene: THREE.Scene, private map: MapDef) {
+    this.props = map.props.map((p) => {
+      const [w, h, d] = PROPS[p.model].size
+      return {
+        model: p.model,
         matrix: new THREE.Matrix4().makeRotationAxis(UP, (p.rot * Math.PI) / 2).setPosition(p.pos.x, p.pos.y, p.pos.z),
-        at: new THREE.Sphere(new THREE.Vector3(p.pos.x, p.pos.y + h / 2, p.pos.z), Math.hypot(w, h, d) / 2),
-      }))
-      this.props.set(id, { batch: new Batch(scene, flat(models[id]), list.length), list })
-    }
-    this.health = new Batch(scene, flat(models.health), map.pickups.length, false)
-    this.rockets = new Batch(scene, flat(models.rocket_shell), 24, false)
-    this.flags = new Batch(scene, flat(models.flag), 2)
-    const ring = new THREE.RingGeometry(0.55, 0.72, 24).rotateX(-Math.PI / 2)
-    this.rings = new THREE.InstancedMesh(ring, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.65, depthWrite: false }), map.pickups.length)
+        pos: new THREE.Vector3(p.pos.x, p.pos.y + h / 2, p.pos.z),
+        radius: Math.hypot(w, h, d) / 2,
+        blob: NO_BLOB.includes(p.model) ? 0 : Math.max(w, d) * 0.68,
+      }
+    })
+    const ring = new THREE.RingGeometry(0.55, 0.72, 16).rotateX(-Math.PI / 2)
+    this.rings = new THREE.InstancedMesh(ring, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.65, depthWrite: false }), map.pickups.length || 1)
     this.rings.setColorAt(0, new THREE.Color())
     this.rings.frustumCulled = false
     scene.add(this.rings, this.hill, this.zone)
   }
 
-  update(view: Snapshot, camera: THREE.Camera, guns: Map<string, Batch>, time: number, dt: number, fx: Effects) {
-    this.frustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
-    const grown = new THREE.Sphere()
-    for (const { batch, list } of this.props.values()) {
-      batch.begin()
-      for (const { matrix, at } of list) {
-        if (at.center.distanceTo(camera.position) > this.distance) continue
-        // The margin keeps shadows from things just off screen.
-        grown.copy(at).radius += 4
-        if (this.frustum.intersectsSphere(grown)) batch.add(matrix)
-      }
-      batch.end()
+  /** Levels for things that move, remembered by key. */
+  private pick(key: string, at: THREE.Vector3, camera: THREE.Camera, d: Detail): Level {
+    const level = levelOf(this.level.get(key), at.distanceTo(camera.position), d)
+    this.level.set(key, level)
+    return level
+  }
+
+  update(view: Snapshot, camera: THREE.Camera, focus: THREE.Vector3, d: Detail, pool: Pool, time: number, dt: number, fx: Effects) {
+    for (const p of this.props) {
+      const away = p.pos.distanceTo(camera.position)
+      if (away - p.radius > d.distance) continue
+      p.level = d.distance === Infinity && BUILDINGS.includes(p.model) ? 1 : levelOf(p.level, away - p.radius, d)
+      const casts = Math.hypot(p.pos.x - focus.x, p.pos.z - focus.z) - p.radius < d.shadows
+      pool.add(p.model, p.level, p.matrix, { shadow: casts ? casterOf(p.level) : 0 })
+      if (!casts && p.blob) pool.blob(p.pos.x, p.matrix.elements[13], p.pos.z, p.blob)
     }
 
     const o = new THREE.Object3D(), colour = new THREE.Color()
-    this.health.begin()
     let rings = 0
     for (const p of view.pickups) {
       if (!p.available) continue
@@ -88,8 +109,7 @@ export class Items {
       o.rotation.set(0, time * 1.6 + p.id, p.kind === 'health' ? 0 : 0.25)
       o.scale.setScalar(p.kind === 'health' ? 1 : 1.35)
       o.updateMatrix()
-      if (p.kind === 'health') this.health.add(o.matrix)
-      else guns.get(p.kind)!.add(o.matrix)
+      pool.add(p.kind, this.pick(`pickup${p.id}`, o.position, camera, d), o.matrix)
       if (rings < this.rings.instanceMatrix.count) {
         o.position.set(p.pos.x, p.pos.y + 0.06, p.pos.z)
         o.rotation.set(0, 0, 0)
@@ -99,13 +119,11 @@ export class Items {
         this.rings.setColorAt(rings++, colour.set(p.kind === 'health' ? 0xff8c74 : 0x7fe6d4))
       }
     }
-    this.health.end()
     this.rings.count = rings
     this.rings.visible = rings > 0
     this.rings.instanceMatrix.needsUpdate = true
     this.rings.instanceColor!.needsUpdate = true
 
-    this.rockets.begin()
     this.trail += dt
     const smoke = this.trail > 0.025
     if (smoke) this.trail = 0
@@ -115,13 +133,11 @@ export class Items {
       o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), dir)
       o.scale.setScalar(1)
       o.updateMatrix()
-      this.rockets.add(o.matrix)
+      pool.add('rocket_shell', this.pick(`rocket${r.id}`, o.position, camera, d), o.matrix)
       if (smoke) fx.smoke(o.position.addScaledVector(dir, -0.4))
     }
-    this.rockets.end()
 
     const { flags, hill, zone } = view.objective
-    this.flags.begin()
     flags?.forEach((f, i) => {
       const carrier = f.carrier === null ? undefined : view.players.find((p) => p.id === f.carrier)
       o.scale.setScalar(carrier ? 0.6 : 1)
@@ -133,10 +149,8 @@ export class Items {
         o.rotation.set(0, Math.sin(time * 1.7 + i * 2) * 0.25, 0)
       }
       o.updateMatrix()
-      this.flags.add(o.matrix, TEAM_COLOURS[i + 1])
+      pool.add('flag', this.pick(`flag${i}`, o.position, camera, d), o.matrix, { colour: TEAM_COLOURS[i + 1] })
     })
-    this.flags.end()
-
     this.hill.visible = !!hill
     if (hill) {
       this.hill.position.set(hill.pos.x, Math.max(this.map.heightAt(hill.pos.x, hill.pos.z), hill.pos.y) - 0.2, hill.pos.z)

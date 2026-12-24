@@ -121,6 +121,8 @@ export interface MapDef {
   radius: number
   waterY: number
   heightAt(x: number, z: number): number
+  /** 1 on a road, 0 off it. Only used for looks. */
+  roadAt?(x: number, z: number): number
   props: Prop[]
   /** World-space solids, derived from props. */
   boxes: Box[]

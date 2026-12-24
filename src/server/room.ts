@@ -73,7 +73,7 @@ export function roomClass(sim: Sim) {
 
 /** Our own page, local development, the Android and desktop wrappers, and tools that send no Origin. */
 export function originAllowed(origin: string | null, url: URL): boolean {
-  if (origin === null || origin === 'null' || origin.startsWith('file://') || origin === 'capacitor://localhost') return true
+  if (origin === null || origin === 'null' || origin.startsWith('file://') || origin === 'capacitor://localhost' || origin === 'app://game') return true
   try {
     const o = new URL(origin)
     return o.host === url.host || o.hostname === 'localhost' || o.hostname === '127.0.0.1'

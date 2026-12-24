@@ -11,6 +11,8 @@ export interface Controls {
   readonly touch: boolean
   /** Look sensitivity multiplier, saved on this device. */
   sensitivity: number
+  /** Mirrors the touch layout. */
+  leftHanded: boolean
   /** Call once per drawn frame, before the renderer. */
   frame(view: Snapshot, selfId: number, dt: number): void
   /** Call at 30 Hz. */
@@ -35,6 +37,7 @@ export function createControls(canvas: HTMLCanvasElement, ui: HTMLElement, map: 
   let tapped = 0
   let mouseFire = false, mouseAim = false
   const cursor = { x: 0, y: 0.2 }
+  let leftHanded = false
   let sensitivity = Number(localStorage.getItem('sensitivity')) || 1
   let idle = FOLLOW_AFTER
   const off = new AbortController()
@@ -91,6 +94,8 @@ export function createControls(canvas: HTMLCanvasElement, ui: HTMLElement, map: 
   return {
     camera,
     touch: isTouch,
+    get leftHanded() { return leftHanded },
+    set leftHanded(v) { leftHanded = v; if (pad) pad.lefty = v },
     get sensitivity() { return sensitivity },
     set sensitivity(v) { sensitivity = Math.max(0.2, Math.min(3, v)); localStorage.setItem('sensitivity', String(sensitivity)) },
 

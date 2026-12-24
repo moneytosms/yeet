@@ -1,7 +1,7 @@
 // Solo: the same simulation in the page, with bots. It advances one tick per sendInput.
-import { BOT_NAMES, SIM, type Sim } from '../../server/sim.ts'
+import { BOT_NAMES, botInput, makeBot, SIM, type Sim } from '../../server/sim.ts'
 import { MAX_PLAYERS, TICK_RATE } from '../../shared/constants.ts'
-import type { Bot, World } from '../../shared/sim.ts'
+import { snapshot, type Bot, type World } from '../../shared/sim.ts'
 import type { GameEvent, Input, ModeId, Snapshot } from '../../shared/types.ts'
 import type { Session } from '../session.ts'
 import { lerpSnapshot } from './interp.ts'
@@ -11,7 +11,7 @@ export class LocalSession implements Session {
   readonly code = null
   readonly host = true
   private world: World
-  private bots = new Map<number, Bot>()
+  private bots = new Map<number, Bot | null>()
   private seq = 0
   private before: Snapshot
   private after: Snapshot
@@ -27,21 +27,23 @@ export class LocalSession implements Session {
     this.selfId = sim.addPlayer(this.world, { name: o.name, bot: false })
     for (let n = 0; n < MAX_PLAYERS - 1; n++) {
       const id = sim.addPlayer(this.world, { name: BOT_NAMES[n], bot: true })
-      this.bots.set(id, sim.createBot(seed + n + 1, 'normal'))
+      this.bots.set(id, makeBot(sim, seed + n + 1))
     }
     this.before = this.after = this.copy()
   }
 
   /** The simulation changes its world in place, so keep our own copy of what is drawn. */
   private copy(): Snapshot {
-    const { map: _map, rng: _rng, ...rest } = this.world
-    return structuredClone(rest)
+    return structuredClone(snapshot(this.world))
   }
 
   sendInput(input: Omit<Input, 'seq' | 'viewTick'>) {
     if (this.closed) return
     const inputs = new Map<number, Input>([[this.selfId, { ...input, seq: ++this.seq, viewTick: this.world.tick }]])
-    for (const [id, bot] of this.bots) inputs.set(id, bot.think(this.world, id))
+    for (const [id, bot] of this.bots) {
+      const thought = botInput(bot, this.world, id)
+      if (thought) inputs.set(id, thought)
+    }
     const events = this.sim.step(this.world, inputs)
     this.before = this.after
     this.after = this.copy()

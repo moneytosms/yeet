@@ -1,0 +1,20 @@
+import type { Part } from '../glb.ts'
+import { houseA, houseB, tower, warehouse } from './buildings.ts'
+import { boat, bridge, dock } from './shore.ts'
+import { barrel, bush, container, crate, fence, lamp, palm, pine, ramp, rockA, rockB, sandbags, wall } from './props.ts'
+import { soldier } from './soldier.ts'
+import { rifle, rocket, rocketShell, shotgun, sniper } from './guns.ts'
+import { buggy, flag, health } from './gear.ts'
+
+export const MODELS: Record<string, () => Part> = {
+  house_a: houseA, house_b: houseB, tower, warehouse, dock, boat, bridge, container, crate, barrel, wall, fence, sandbags,
+  palm, pine, bush, rock_a: rockA, rock_b: rockB, lamp, ramp,
+  soldier, rifle, shotgun, sniper, rocket, rocket_shell: rocketShell, buggy, health, flag,
+}
+
+/** Pickups and flags are few, so only the rest get distant versions. */
+export const LOD = (name: string) => name !== 'health' && name !== 'flag'
+/** How full a coarse cell must be to stay solid. Thin or leafy models need less. */
+export const COVER: Record<string, number> = {
+  palm: 0.25, pine: 0.35, lamp: 0.25, dock: 0.25, bridge: 0.18, wall: 0.25, boat: 0.3, rifle: 0.2, shotgun: 0.25, sniper: 0.2, rocket: 0.35, buggy: 0.2, sandbags: 0.25,
+}
