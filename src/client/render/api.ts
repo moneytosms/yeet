@@ -19,7 +19,7 @@ export interface GameRenderer {
   /** World direction through the crosshair, and the camera position. */
   aim(): { from: { x: number; y: number; z: number }; dir: { x: number; y: number; z: number } }
   resize(): void
-  stats(): { calls: number; triangles: number; fps: number; quality?: string }
+  stats(): { calls: number; triangles: number; fps: number; quality?: string; /** Milliseconds of work the map's shape took. */ build?: number; /** Geometries on the GPU. */ memory?: number }
   /** Resolves once the full-detail models have replaced the light ones. */
   readonly ready?: Promise<void>
   dispose(): void

@@ -1,28 +1,34 @@
 // Every model in the world is drawn from here: one batch to see, one that only casts shadows,
 // one for the outline round enemies, and soft blobs under things too far for real shadows.
 import * as THREE from 'three'
-import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { Level } from './lod.ts'
 
 /** Seen only by the shadow camera. */
 export const CASTER_LAYER = 1
 
-/** Lambert with vertex colours; the instance colour paints only the team parts. */
+/** How strongly windows, lamps and signs shine by themselves. Set by the map's look. */
+export const GLOW = { value: 0.3 }
+
+/** Lambert with vertex colours; the instance colour paints only the team parts, and glowing parts light themselves. */
 export function paintMaterial(team?: { value: THREE.Color }): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true })
   m.onBeforeCompile = (s) => {
     if (team) s.uniforms.uTeam = team
-    s.vertexShader = 'attribute float team;\n' + (team ? 'uniform vec3 uTeam;\n' : '') + s.vertexShader.replace('#include <color_vertex>', `
+    s.uniforms.uGlow = GLOW
+    s.vertexShader = 'attribute vec2 mask;\nvarying float vGlow;\n' + (team ? 'uniform vec3 uTeam;\n' : '') + s.vertexShader.replace('#include <color_vertex>', `
+      vGlow = mask.y;
       #if defined( USE_COLOR_ALPHA ) || defined( USE_BATCHING_COLOR )
         vColor = vec4( color, 1.0 );
         #ifdef USE_BATCHING_COLOR
-          vColor.rgb *= mix( vec3( 1.0 ), getBatchingColor( getIndirectIndex( gl_DrawID ) ).rgb, team );
+          vColor.rgb *= mix( vec3( 1.0 ), getBatchingColor( getIndirectIndex( gl_DrawID ) ).rgb, mask.x );
         #endif
       #else
         vColor.rgb = color;
       #endif
-      ${team ? 'vColor.rgb *= mix( vec3( 1.0 ), uTeam, team );' : ''}
+      ${team ? 'vColor.rgb *= mix( vec3( 1.0 ), uTeam, mask.x );' : ''}
     `)
+    s.fragmentShader = 'varying float vGlow;\nuniform float uGlow;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>',
+      '#include <emissivemap_fragment>\n totalEmissiveRadiance += vColor.rgb * vGlow * uGlow;')
   }
   m.customProgramCacheKey = () => (team ? 'paint-uniform' : 'paint-batch')
   return m
@@ -39,13 +45,27 @@ function outlineMaterial(): THREE.MeshBasicMaterial {
   return m
 }
 
-/** Normals shared between faces, so the pushed-out shell has no gaps at voxel corners. */
+const shells = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>()
+/** Corners shared between faces, so the pushed-out shell has no gaps. */
 function shell(geo: THREE.BufferGeometry): THREE.BufferGeometry {
-  const bare = new THREE.BufferGeometry()
-  bare.setAttribute('position', geo.attributes.position)
-  bare.setIndex(geo.index)
-  const out = mergeVertices(bare, 1e-3)
+  let out = shells.get(geo)
+  if (out) return out
+  const P = geo.attributes.position, I = geo.index!, seen = new Map<number, number>()
+  const pos: number[] = [], idx = new Uint32Array(I.count), to = new Uint32Array(P.count)
+  for (let i = 0; i < P.count; i++) {
+    // Millimetres, packed into one whole number.
+    const [x, y, z] = [P.getX(i), P.getY(i), P.getZ(i)].map((v) => Math.round(v * 1000) + 65536)
+    const key = (x * 131072 + y) * 131072 + z
+    let at = seen.get(key)
+    if (at === undefined) { seen.set(key, (at = pos.length / 3)); pos.push(P.getX(i), P.getY(i), P.getZ(i)) }
+    to[i] = at
+  }
+  for (let i = 0; i < I.count; i++) idx[i] = to[I.getX(i)]
+  out = new THREE.BufferGeometry()
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  out.setIndex(new THREE.BufferAttribute(idx, 1))
   out.computeVertexNormals()
+  shells.set(geo, out)
   return out
 }
 
@@ -57,10 +77,17 @@ class Fill {
   private shown = 0
   constructor(scene: THREE.Scene, private max: number, material: THREE.Material, geos: Map<string, THREE.BufferGeometry>, coloured: boolean) {
     let verts = 0, index = 0
-    for (const g of geos.values()) { verts += g.attributes.position.count; index += g.index!.count }
+    // Models that borrow from each other share one copy.
+    for (const g of new Set(geos.values())) { verts += g.attributes.position.count; index += g.index!.count }
     this.mesh = new THREE.BatchedMesh(max, verts, index, material)
-    this.mesh.frustumCulled = false
-    for (const [key, g] of geos) this.ids.set(key, this.mesh.addGeometry(g))
+    // Whoever fills it leaves out what cannot be seen.
+    this.mesh.frustumCulled = this.mesh.perObjectFrustumCulled = false
+    const made = new Map<THREE.BufferGeometry, number>()
+    for (const [key, g] of geos) {
+      let id = made.get(g)
+      if (id === undefined) made.set(g, (id = this.mesh.addGeometry(g)))
+      this.ids.set(key, id)
+    }
     const white = new THREE.Vector4(1, 1, 1, 1)
     for (let i = 0; i < max; i++) {
       this.mesh.addInstance(0)
@@ -69,7 +96,6 @@ class Fill {
     }
     scene.add(this.mesh)
   }
-  has(key: string) { return this.ids.has(key) }
   begin() { this.n = 0 }
   add(key: string, matrix: THREE.Matrix4, colour?: THREE.Color) {
     const geo = this.ids.get(key)
@@ -106,6 +132,7 @@ export class Pool {
   private outlines!: Fill
   private material = paintMaterial()
   private outline = outlineMaterial()
+  private counts = new Map<string, number>()
   private hidden = new THREE.MeshBasicMaterial()
   private blobs: THREE.InstancedMesh
   private blobCount = 0
@@ -133,8 +160,9 @@ export class Pool {
     this.casters?.dispose()
     this.outlines?.dispose()
     const main = new Map<string, THREE.BufferGeometry>(), cast = new Map<string, THREE.BufferGeometry>(), rim = new Map<string, THREE.BufferGeometry>()
+    this.counts.clear()
     for (const [kind, g] of levels) {
-      g.forEach((geo, i) => main.set(`${kind}/${i}`, geo))
+      g.forEach((geo, i) => { main.set(`${kind}/${i}`, geo); this.counts.set(`${kind}/${i}`, geo.index!.count / 3) })
       cast.set(`${kind}/1`, g[1])
       cast.set(`${kind}/2`, g[2])
       if (outlined(kind)) for (const i of [0, 1, 2]) rim.set(`${kind}/${i}`, shell(g[i]))
@@ -144,7 +172,21 @@ export class Pool {
     this.casters = new Fill(this.scene, this.max, this.hidden, cast, false)
     this.casters.mesh.castShadow = true
     this.casters.mesh.layers.set(CASTER_LAYER)
-    this.outlines = new Fill(this.scene, 80, this.outline, rim, false)
+    this.outlines = new Fill(this.scene, 90, this.outline, rim, false)
+  }
+
+  /** Triangles in one level of a kind. */
+  tris(kind: string, level: Level): number { return this.counts.get(`${kind}/${level}`) ?? 0 }
+
+  dispose() {
+    for (const f of [this.main, this.casters, this.outlines]) f.dispose()
+    for (const m of [this.material, this.outline, this.hidden]) m.dispose()
+    this.blobs.removeFromParent()
+    this.blobs.geometry.dispose()
+    const mat = this.blobs.material as THREE.MeshBasicMaterial
+    mat.map!.dispose()
+    mat.dispose()
+    this.blobs.dispose()
   }
 
   begin() {
@@ -160,6 +202,9 @@ export class Pool {
     if (o.shadow) this.casters.add(`${kind}/${o.shadow}`, matrix)
     if (o.outline) this.outlines.add(key, matrix)
   }
+
+  /** Only the shadow, of something out of view. */
+  cast(kind: string, level: 1 | 2, matrix: THREE.Matrix4) { this.casters.add(`${kind}/${level}`, matrix) }
 
   /** A soft round patch of shade on the ground. */
   blob(x: number, y: number, z: number, radius: number) {

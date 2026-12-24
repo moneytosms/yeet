@@ -1,11 +1,14 @@
 // Third-person, first-person, top-down and driving views, with a short blend between them.
 import * as THREE from 'three'
 import { rayWorld, direction } from '../input/logic.ts'
-import { PLAYER } from '../../shared/constants.ts'
+import { PLAYER, WEAPONS } from '../../shared/constants.ts'
 import type { MapDef, Player, Snapshot, Vec3 } from '../../shared/types.ts'
 import type { CameraState } from './api.ts'
+import { Near } from './near.ts'
 
-const UP = new THREE.Vector3(0, 1, 0)
+const UP = new THREE.Vector3(0, 1, 0), FORWARD = new THREE.Vector3(0, 0, 1)
+/** Half the plain field of view, which sights narrow. */
+const BASE = (65 * Math.PI) / 360
 
 /** The warehouse model hangs a sign beam over each open end that nobody can touch, so it has no
  * collision box. The camera still has to treat it as solid. */
@@ -31,6 +34,8 @@ export class CameraRig {
   private falling = 0
   private key = ''
   private blend = 1
+  /** Raising a sight must feel instant. */
+  private swift = false
   private fromPos = new THREE.Vector3()
   private fromQuat = new THREE.Quaternion()
   private fromFov = 65
@@ -38,8 +43,23 @@ export class CameraRig {
   private side = 0.65
   private fov = 65
 
-  private map: MapDef
-  constructor(map: MapDef) { this.map = withHeaders(map) }
+  /** Looking through a sight: no body, no gun, a narrow view. */
+  scoped = false
+  /** Third person with a wall right behind: the camera is inside your own body. */
+  tight = false
+  /** How much nearer things look than through the plain lens. */
+  zoom = 1
+  private time = 0
+
+  /** Only what is near the player can be in the camera's way. */
+  private near!: Near
+  private map!: MapDef
+  setMap(map: MapDef) {
+    this.near = new Near(withHeaders(map), 24)
+    this.map = this.near.map
+    this.key = ''
+    this.landed.depth = this.falling = 0
+  }
 
   /** How much of the line from one point to another is open. */
   private sees(from: Vec3, to: Vec3): boolean {
@@ -71,25 +91,33 @@ export class CameraRig {
     c.updateProjectionMatrix()
     c.updateMatrixWorld()
     this.focus.set(0, 0, 0)
+    this.zoom = 1
+    this.scoped = false
     this.key = ''
   }
 
-  update(view: Snapshot, self: Player, cam: CameraState, dt: number, killer?: Player) {
+  /** body is where a dead player has been thrown to. */
+  update(view: Snapshot, self: Player, cam: CameraState, dt: number, killer?: Player, body?: Vec3) {
     const car = self.vehicle === null ? undefined : view.vehicles.find((v) => v.id === self.vehicle)
     // A killer who has left, or is down themselves, is nobody to watch.
     const at = killer?.alive ? killer.pos : undefined
-    const key = self.alive ? cam.mode + (car ? 'car' : '') : at ? 'dead' : 'dead alone'
+    const feet = !self.alive && body ? body : self.pos
+    this.map = this.near.follow(feet.x, feet.z)
+    this.time += dt
+    const sight = WEAPONS[self.weapon].zoom
+    this.scoped = self.alive && !car && cam.mode !== 'top' && cam.aiming && sight !== undefined
+    const key = this.scoped ? 'scope' : self.alive ? cam.mode + (car ? 'car' : '') : at ? 'dead' : 'dead alone'
     const c = this.camera
     if (key !== this.key) {
+      this.swift = this.key === 'scope' || key === 'scope'
       if (this.key) { this.fromPos.copy(c.position); this.fromQuat.copy(c.quaternion); this.fromFov = c.fov; this.blend = 0 }
       this.key = key
     }
     const ease = 1 - Math.exp(-14 * dt)
     this.recoil *= Math.exp(-11 * dt)
     this.shake *= Math.exp(-6 * dt)
-    const feet = self.pos
-    const scoped = cam.aiming && self.weapon === 'sniper'
-    const pos = new THREE.Vector3(), quat = new THREE.Quaternion()
+    const pos = new THREE.Vector3(), quat = new THREE.Quaternion(), wasTight = this.tight
+    this.tight = false
     let fov = 65
     const look = () => quat.setFromEuler(new THREE.Euler(cam.pitch + (this.reduceMotion ? 0 : this.recoil), cam.yaw, 0, 'YXZ'))
     this.focus.set(feet.x, feet.y, feet.z)
@@ -138,10 +166,21 @@ export class CameraRig {
       look()
       fov = 70
       this.focus.set(car.pos.x, car.pos.y, car.pos.z)
-    } else if (cam.mode === 'first') {
+    } else if (cam.mode === 'first' || this.scoped) {
       pos.set(feet.x, feet.y + (self.sliding ? 1.0 : 1.6), feet.z)
       look()
-      fov = cam.aiming ? (scoped ? 24 : 52) : 74
+      fov = cam.aiming ? 52 : 74
+      if (this.scoped) {
+        fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(BASE) / sight!))
+        if (!this.reduceMotion) {
+          // Breathing: the picture drifts and tilts, but its middle stays where shots go.
+          const t = this.time, side = Math.sin(t * 0.9) * 0.014 + Math.sin(t * 2.3) * 0.004
+          pos.x += Math.cos(cam.yaw) * side
+          pos.z -= Math.sin(cam.yaw) * side
+          pos.y += Math.sin(t * 1.3) * 0.012
+          quat.multiply(new THREE.Quaternion().setFromAxisAngle(FORWARD, Math.sin(t * 0.7) * 0.011))
+        }
+      }
     } else {
       this.dist += ((cam.aiming ? 1.9 : 3.7) - this.dist) * ease
       this.side += ((cam.aiming ? 0.65 : 0.9) - this.side) * ease
@@ -152,16 +191,18 @@ export class CameraRig {
       const pivot = new THREE.Vector3(head.x, head.y, head.z).lerp(shoulder, k)
       const want = pivot.clone().addScaledVector(new THREE.Vector3(fwd.x, fwd.y, fwd.z), -this.dist)
       pos.copy(pivot).lerp(want, this.clear(pivot, want))
+      this.tight = pos.distanceTo(new THREE.Vector3(head.x, head.y, head.z)) < (wasTight ? 1.15 : 0.95)
       anchor = head
       look()
-      fov = cam.aiming ? (scoped ? 30 : 50) : self.sliding && !this.reduceMotion ? 72 : 65
+      fov = cam.aiming ? 50 : self.sliding && !this.reduceMotion ? 72 : 65
     }
 
     const onFoot = self.alive && !car && cam.mode !== 'top'
     const sprinting = onFoot && !self.sliding && !cam.aiming && Math.hypot(self.vel.x, self.vel.z) > PLAYER.walk + 0.6
     if (sprinting && !this.reduceMotion) fov += 6
+    else if (onFoot && !this.reduceMotion && !cam.aiming && (self.hook || self.zip !== null)) fov += 10
     // The view dips on landing, deeper after a longer fall.
-    if (!onFoot) this.landed.depth = this.falling = 0
+    if (!onFoot || self.hook || self.zip !== null) this.landed.depth = this.falling = 0
     else if (!self.grounded) this.falling = Math.min(this.falling, self.vel.y)
     else {
       if (this.falling < -3) this.landed = { depth: Math.min(0.28, -this.falling * 0.025), time: 0 }
@@ -169,12 +210,12 @@ export class CameraRig {
     }
     this.landed.time += dt
 
-    this.fov += (fov - this.fov) * ease
+    this.fov += (fov - this.fov) * (this.swift ? 1 - Math.exp(-40 * dt) : ease)
     c.position.copy(pos)
     c.quaternion.copy(quat)
     let f = this.fov
     if (this.blend < 1) {
-      this.blend = Math.min(1, this.blend + dt / (this.key === 'dead' ? 0.8 : 0.35))
+      this.blend = Math.min(1, this.blend + dt / (this.swift ? 0.1 : this.key === 'dead' ? 0.8 : 0.35))
       const t = this.blend * this.blend * (3 - 2 * this.blend)
       c.position.lerpVectors(this.fromPos, pos, t)
       c.quaternion.slerpQuaternions(this.fromQuat, quat, t)
@@ -196,6 +237,7 @@ export class CameraRig {
     // Keep a sensible vertical view on tall screens.
     if (c.aspect < 1) f = Math.min(95, f / Math.sqrt(c.aspect))
     c.fov = f
+    this.zoom = Math.max(1, Math.tan(BASE) / Math.tan((f * Math.PI) / 360))
     c.updateProjectionMatrix()
     c.updateMatrixWorld()
   }

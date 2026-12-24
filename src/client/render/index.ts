@@ -1,21 +1,34 @@
 import * as THREE from 'three'
 import { rayWorld } from '../input/logic.ts'
-import type { Snapshot, Vec3, WeaponId } from '../../shared/types.ts'
+import { WEAPONS } from '../../shared/constants.ts'
+import type { GameEvent, MapDef, Snapshot, Vec3, WeaponId } from '../../shared/types.ts'
 import type { CameraState, CreateRenderer, GameRenderer } from './api.ts'
-import { Actors, kinds, ViewModel } from './actors.ts'
+import { Actors, kinds, ViewModel, type Frame } from './actors.ts'
 import { CameraRig } from './camera.ts'
 import { Effects } from './effects.ts'
+import { Gadgets } from './gadgets.ts'
 import { Items, type Detail } from './items.ts'
-import { loadModels, type Models } from './models.ts'
+import { Library, modelsFor, type Models } from './models.ts'
+import { Near } from './near.ts'
+import { createPace } from './pace.ts'
 import { CASTER_LAYER, Pool } from './pool.ts'
 import { Quality } from './quality.ts'
+import { Routes } from './routes.ts'
 import { World } from './world.ts'
 
 /** How far each gun throws the view up, in radians. */
 const KICK: Record<WeaponId, number> = { rifle: 0.007, shotgun: 0.035, sniper: 0.055, rocket: 0.045, smg: 0.005, lmg: 0.007, burst: 0.009, pistol: 0.012, duck: 0.03, blower: 0.04 }
+/** How far each way to die throws the body, in metres a second. Blasts already throw their victims themselves. */
+const BLOW: Record<Extract<GameEvent, { t: 'kill' }>['weapon'], number> = {
+  rifle: 6, smg: 5, shotgun: 15, lmg: 7, burst: 7, sniper: 19, pistol: 6, rocket: 6, duck: 6, blower: 12, buggy: 15, bomb: 6, turret: 5, zone: 3, fall: 0, lava: 0,
+}
+/** Guns whose shots are not a line through the air. */
+const NO_TRACER: WeaponId[] = ['rocket', 'duck', 'blower']
 
-export const createRenderer: CreateRenderer = async (canvas, map, progress): Promise<GameRenderer> => {
-  const { models, full } = await loadModels(progress)
+/** Everything that belongs to one map. */
+interface Place { map: MapDef; world: World; items: Items; routes: Routes; pool: Pool; near: Near }
+
+export const createRenderer: CreateRenderer = async (canvas, first, progress): Promise<GameRenderer> => {
   const gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
   gl.toneMapping = THREE.NeutralToneMapping
   gl.toneMappingExposure = 1.02
@@ -24,27 +37,19 @@ export const createRenderer: CreateRenderer = async (canvas, map, progress): Pro
   gl.info.autoReset = false
 
   const scene = new THREE.Scene()
-  const world = new World(scene, map)
   const fx = new Effects(scene)
-  const actors = new Actors(scene, models, map)
-  const items = new Items(scene, map)
-  const viewModel = new ViewModel(models)
-  // Room for every prop, plus 8 players in pieces, buggies, pickups, flags and rockets.
-  const pool = new Pool(scene, map.props.length + 8 * 9 + map.vehicleSpawns.length * 5 + map.pickups.length + 40)
-  const use = (m: Models) => {
-    actors.load(m)
-    viewModel.load(m)
-    pool.load(kinds(m), (kind) => kind.startsWith('soldier:'))
-  }
-  use(models)
-  world.sun.shadow.camera.layers.enable(CASTER_LAYER)
-  const rig = new CameraRig(map)
+  const actors = new Actors(scene), gadgets = new Gadgets(), viewModel = new ViewModel()
+  const library = new Library()
+  const rig = new CameraRig()
   rig.reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
   const phone = matchMedia('(pointer: coarse)').matches
   const quality = new Quality(phone ? 1 : 2, phone ? 1 : 2)
-  const detail: Detail = { fov: 65, lodScale: 1, shadows: 0, distance: 200 }
-  let time = 0, smooth = 1 / 60, last = 0
-  let firstPerson = false, overview = false
+  const detail: Detail = { fov: 65, lodScale: 1, shadows: 0, smallest: 0, budget: 0, used: 0, overview: false }
+  const frustum = new THREE.Frustum(), eyes = new THREE.Matrix4()
+  let place: Place | null = null
+  let time = 0, smooth = 1 / 60, last = 0, building = 0
+  let hidden = false, overview = false
+  let seen: Snapshot | null = null
   /** Who to watch while waiting to respawn. */
   let killer: number | null = null
 
@@ -58,21 +63,74 @@ export const createRenderer: CreateRenderer = async (canvas, map, progress): Pro
   }
   const apply = () => {
     const l = quality.level
+    resize()
+    if (!place) return
+    const { world, map } = place
     // The menu view sees the whole island at once: shadows reach further, fine detail is pointless.
     world.setShadows(l.shadowSize, l.shadowReach)
     // From the menu's height nothing is near: coarse ground, lod2 models and blobs.
-    world.tiers = overview ? { near: 0, mid: l.name === 'low' ? 0 : Infinity, fine: false } : l
+    world.tiers = overview ? { near: 0, mid: l.name === 'low' || map.radius > 120 ? 0 : Infinity, fine: false } : l
     world.tufts = overview ? 0 : l.tufts
     world.haze(overview)
     world.refresh()
+    detail.overview = overview
     detail.lodScale = l.lodScale
     detail.shadows = overview || !l.shadowSize ? 0 : l.shadowReach
-    detail.distance = overview ? Infinity : l.props
-    resize()
+    detail.smallest = overview ? 0 : l.smallest
+    detail.budget = l.triangles
   }
   apply()
 
+  const use = (p: Place, m: Models) => {
+    actors.load(m)
+    viewModel.load(m)
+    gadgets.load(m)
+    p.routes.load(m)
+    p.pool.load(kinds(m), (kind) => kind.startsWith('soldier_'))
+  }
+  const clear = () => {
+    if (!place) return
+    place.world.dispose()
+    place.items.dispose()
+    place.routes.dispose()
+    place.pool.dispose()
+    place = null
+  }
+
+  /** Full models still on their way for the map in play. */
+  let ready: Promise<void> = Promise.resolve()
+  let queue: Promise<void> = Promise.resolve(), wanted: MapDef | null = null
+  const swap = async (map: MapDef, tell: (done: number) => void) => {
+    // Overtaken by a newer choice, or already there.
+    if (wanted !== map || place?.map === map) { tell(1); return }
+    // The old world goes first, so two never have to fit in memory. The last picture stays up meanwhile.
+    clear()
+    const { models, full } = await library.load(modelsFor(map), (done) => tell(done * 0.7))
+    const pace = createPace()
+    const world = await World.create(scene, map, pace, (done) => tell(0.7 + done * 0.28))
+    // Room for every prop, plus 8 players and as many decoys in pieces, buggies, pickups, gadgets and what flies.
+    const pool = new Pool(scene, map.props.length + 16 * 10 + map.vehicleSpawns.length * 5 + map.pickups.length + map.pads.length + map.vents.length + map.ziplines.length * 2 + 60)
+    const next: Place = { map, world, pool, items: new Items(scene, map), routes: new Routes(scene, map), near: new Near(map, 40) }
+    use(next, models)
+    world.sun.shadow.camera.layers.enable(CASTER_LAYER)
+    actors.setMap(map)
+    rig.setMap(map)
+    viewModel.setLook(map.look)
+    building = pace.spent
+    place = next
+    last = 0
+    apply()
+    tell(1)
+    ready = full().then((m) => { if (place === next) use(next, m) })
+  }
+  const setMap = (map: MapDef, tell: (done: number) => void = () => {}) => {
+    wanted = map
+    queue = queue.catch(() => {}).then(() => swap(map, tell))
+    return queue
+  }
+
   const draw = (view: Snapshot, selfId: number, cam: CameraState, dt: number, angle: number | null) => {
+    if (!place) return
     // Measured from the clock: the caller may clamp or fix dt.
     const now = performance.now()
     if (last) {
@@ -82,45 +140,75 @@ export const createRenderer: CreateRenderer = async (canvas, map, progress): Pro
     }
     last = now
     time += dt
+    seen = view
     if (overview !== (angle !== null)) { overview = angle !== null; apply() }
+    const { world, items, routes, pool, near } = place, { camera, focus } = rig
     const self = view.players.find((p) => p.id === selfId)
-    firstPerson = !!self && cam.mode === 'first' && self.alive && self.vehicle === null
     if (self?.alive) killer = null
     if (angle !== null) rig.overview(angle)
-    else if (self) rig.update(view, self, cam, dt, view.players.find((p) => p.id === killer))
-    detail.fov = rig.camera.fov
+    else if (self) rig.update(view, self, cam, dt, view.players.find((p) => p.id === killer), actors.bodyOf(selfId))
+    const walking = !!self && self.alive && self.vehicle === null
+    hidden = walking && (cam.mode === 'first' || rig.scoped || rig.tight)
+    near.follow(focus.x, focus.z)
+    detail.fov = camera.fov
+    detail.used = gl.info.render.triangles
+    camera.matrixWorldInverse.copy(camera.matrixWorld).invert()
+    frustum.setFromProjectionMatrix(eyes.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+    const f: Frame = { view, selfId, cam, time, dt, camera, frustum, focus, detail, pool, fx, near, calm: rig.reduceMotion, hidden }
+    fx.calm = rig.reduceMotion
     pool.begin()
-    actors.update(view, selfId, cam, time, dt, fx, rig.camera, rig.focus, detail, pool)
-    items.update(view, rig.camera, rig.focus, detail, pool, time, dt, fx)
+    actors.update(f)
+    gadgets.update(f)
+    routes.update(f)
+    items.update(f)
     pool.end()
-    if (firstPerson) viewModel.update(self!, cam, dt)
-    fx.update(dt, rig.camera)
-    world.update(rig.camera, rig.focus, dt)
+    const gun = hidden && !rig.scoped
+    if (gun) viewModel.update(self!, cam, dt)
+    fx.update(dt, camera)
+    world.update(camera, frustum, focus, rig.zoom, dt, detail.used / detail.budget)
     gl.info.reset()
     gl.autoClear = true
-    gl.render(scene, rig.camera)
-    if (firstPerson) {
+    gl.render(scene, camera)
+    if (gun) {
       gl.autoClear = false
       gl.clearDepth()
       gl.render(viewModel.scene, viewModel.camera)
     }
   }
 
-  const ready = full().then(use)
-
   const shot = new THREE.Vector3(), side = new THREE.Vector3()
+  /** Where shots seem to come from while the gun is out of sight: just under the eye. */
+  const below = () => new THREE.Vector3(0.05, -0.22, -0.5).applyMatrix4(rig.camera.matrixWorld)
   /** Throws a spent case out to the right of a gun near enough to see. */
   const eject = (from: Vec3, to: Vec3 | undefined, weapon: WeaponId) => {
-    if (quality.level.name === 'low' || weapon === 'rocket' || !to || rig.camera.position.distanceTo(shot.copy(from as THREE.Vector3)) > 30) return
+    if (quality.level.name === 'low' || NO_TRACER.includes(weapon) || !to || rig.camera.position.distanceTo(shot.copy(from as THREE.Vector3)) > 30) return
     shot.set(to.x - from.x, to.y - from.y, to.z - from.z).normalize()
     side.set(-shot.z, 0, shot.x).normalize()
     fx.casing(shot.multiplyScalar(-0.45).add(from as THREE.Vector3), side, weapon === 'shotgun')
   }
 
+  /** Sends a killed player's body flying, away from whoever did it. */
+  const topple = (e: Extract<GameEvent, { t: 'kill' }>) => {
+    const to = seen?.players.find((p) => p.id === e.to), by = e.by === e.to ? undefined : seen?.players.find((p) => p.id === e.by)
+    if (!to) return
+    const blow = new THREE.Vector3()
+    if (by && BLOW[e.weapon]) {
+      blow.set(to.pos.x - by.pos.x, 0, to.pos.z - by.pos.z).normalize().multiplyScalar(BLOW[e.weapon])
+      blow.y = 2.5 + BLOW[e.weapon] * 0.42
+    } else if (e.weapon === 'lava') {
+      // Up like a cork, smoking.
+      blow.set((Math.random() - 0.5) * 3, 15, (Math.random() - 0.5) * 3)
+      for (let i = 0; i < 14; i++) fx.ember(to.pos)
+    }
+    actors.strike(e.to, blow)
+  }
+  const wallops = () => seen?.chaos?.kind === 'bumper'
+
+  await setMap(first, progress)
+
   return {
-    // Until worlds can be swapped, the first one stays.
-    async setMap() {},
-    ready,
+    setMap,
+    get ready() { return ready },
     get reduceMotion() { return rig.reduceMotion },
     set reduceMotion(on) { rig.reduceMotion = on },
     frame(view, selfId, cam, dt) { draw(view, selfId, cam, dt, null) },
@@ -129,26 +217,35 @@ export const createRenderer: CreateRenderer = async (canvas, map, progress): Pro
     events(ev, selfId) {
       for (const e of ev) {
         if (e.t === 'shot') {
+          const turret = gadgets.kick(e.from, seen)
           // In first person the flash is part of the view model.
-          const own = e.by === selfId && firstPerson
-          const from = own ? viewModel.muzzle(rig.camera) : actors.muzzleOf(e.by) ?? e.from
-          if (!own) fx.muzzle(from, e.weapon !== 'rifle')
-          actors.kick(e.by)
-          if (e.by === selfId) {
+          const own = !turret && e.by === selfId && hidden
+          const from = turret ? e.from : own ? (rig.scoped ? below() : viewModel.muzzle(rig.camera)) : actors.muzzleOf(e.by) ?? e.from
+          if (!own && e.weapon !== 'blower') fx.muzzle(from, e.weapon !== 'rifle' && e.weapon !== 'smg' && e.weapon !== 'pistol')
+          if (!turret) actors.kick(e.by)
+          if (!turret && e.by === selfId) {
             viewModel.kick()
-            rig.recoil += KICK[e.weapon]
+            rig.recoil += KICK[e.weapon] / Math.sqrt(rig.scoped ? WEAPONS[e.weapon].zoom ?? 1 : 1)
           }
-          eject(from, e.to[0], e.weapon)
-          if (e.weapon !== 'rocket') for (const to of e.to) {
+          if (!turret) eject(from, e.to[0], e.weapon)
+          if (!NO_TRACER.includes(e.weapon)) for (const to of e.to) {
             fx.tracer(from, to)
             fx.impact(to)
           }
         } else if (e.t === 'hit') {
           fx.hit(e.pos, e.head)
           actors.flinch(e.to)
+          // Your own knocks would fill the screen in first person.
+          if (wallops() && !(e.to === selfId && hidden)) fx.wallop(e.pos, 0.8)
         }
-        else if (e.t === 'kill' && e.to === selfId) killer = e.by === selfId ? null : e.by
-        else if (e.t === 'boom') {
+        else if (e.t === 'hook') fx.bite(e.pos)
+        else if (e.t === 'pad') { fx.dust(e.pos, 10); fx.gust(e.pos, { x: 0, y: 1, z: 0 }) }
+        else if (e.t === 'ability') fx.ability(e.cls, e.pos)
+        else if (e.t === 'gone') e.kind === 'bomb' ? fx.confetti({ x: e.pos.x, y: e.pos.y + 0.5, z: e.pos.z }) : fx.poof(e.pos, e.kind === 'decoy' ? 0xf7e9c8 : undefined, e.kind === 'decoy' ? 30 : 16)
+        else if (e.t === 'shove') { fx.gust(e.pos, e.dir); if (wallops()) fx.wallop(e.pos, 1.2) }
+        else if (e.t === 'kill') topple(e)
+        if (e.t === 'kill' && e.to === selfId) killer = e.by === selfId ? null : e.by
+        if (e.t === 'boom') {
           fx.boom(e.pos)
           const d = rig.camera.position.distanceTo(new THREE.Vector3(e.pos.x, e.pos.y, e.pos.z))
           rig.shake = Math.max(rig.shake, Math.max(0, 1 - d / 30))
@@ -159,7 +256,8 @@ export const createRenderer: CreateRenderer = async (canvas, map, progress): Pro
       const ray = new THREE.Raycaster()
       ray.setFromCamera(new THREE.Vector2(x, y), rig.camera)
       const { origin: o, direction: d } = ray.ray
-      const t = rayWorld(o, d, map, 400)
+      if (!place) return null
+      const t = rayWorld(o, d, place.map, 400)
       return t >= 400 ? null : { x: o.x + d.x * t, z: o.z + d.z * t }
     },
     aim() {
@@ -168,8 +266,9 @@ export const createRenderer: CreateRenderer = async (canvas, map, progress): Pro
       return { from: { x: p.x, y: p.y, z: p.z }, dir: { x: d.x, y: d.y, z: d.z } }
     },
     resize,
-    stats: () => ({ calls: gl.info.render.calls, triangles: gl.info.render.triangles, fps: Math.round(1 / smooth), quality: quality.level.name }),
+    stats: () => ({ calls: gl.info.render.calls, triangles: gl.info.render.triangles, fps: Math.round(1 / smooth), quality: quality.level.name, build: Math.round(building), memory: gl.info.memory.geometries }),
     dispose() {
+      clear()
       for (const s of [scene, viewModel.scene]) s.traverse((o) => {
         const m = o as THREE.Mesh
         if (!m.isMesh) return

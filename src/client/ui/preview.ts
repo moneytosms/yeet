@@ -27,6 +27,8 @@ const scopeWeapon = (params.get('scope') as WeaponId | null) ?? (which === 'scop
 const isRespawn = params.has('respawn')
 const showHints = params.has('hints')
 const lefty = params.has('lefty')
+const chaosAgeParam = params.get('chaosAge')
+const showSpeed = params.has('speed')
 
 const names = ['Ana', 'Marlow', 'Pike', 'Sable', 'Juno', 'Brisk', 'Tamsin', 'Orrin']
 const players: Player[] = names.map((name, i) => ({
@@ -96,6 +98,8 @@ if (which === 'menu' || which === 'settings') {
 
   const cam = { mode: 'third' as const, yaw: 0, pitch: 0, aiming: !!scopeWeapon }
   if (scopeWeapon) hud.setScopeDistance(146)
+  if (chaosAgeParam !== null) hud.setChaosAge(Number(chaosAgeParam) * 1000)
+  if (showSpeed) hud.setSpeedStreaks(0.92)
   if (which === 'results') {
     hud.setAwards([
       { id: 'ducks', title: 'Duck magnet', playerId: 2, playerName: 'Marlow', stat: '7 hits', line: 'Mostly ducks to the face' },
@@ -117,7 +121,7 @@ if (which === 'menu' || which === 'settings') {
       ], 1)
     }
     hud.update(view, 1, cam, 48, innerHeight)
-    now = 100
+    now = 35
     hud.update(view, 1, cam, 48, innerHeight)
 
     if (touch && !isRespawn) {
