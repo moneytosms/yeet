@@ -14,7 +14,9 @@ function lid(id: CanyonPropId): Part {
 }
 export const cap = () => lid('mine_cap'), capShort = () => lid('mine_cap_short'), capHole = () => lid('mine_cap_hole')
 /** Where a lid shows in a cliff it carries on the bands of the rock. */
-export const capFar = (id: CanyonPropId) => far(id, id === 'mine_cap_hole' ? solids(id, () => flags) : solids(id, () => flags).flatMap(([x, , z, w, , d]): Block[] => [[x, 0, z, w, 1.7, d, bandPale, 'Y'], [x, 1.7, z, w, 1.6, d, bandDark, 'yY'], [x, 3.3, z, w, 2.1, d, flags, 'y']]))
+export const capFar = (id: CanyonPropId) => far(id, id === 'mine_cap_hole' ? solids(id, () => flags) : solids(id, () => flags).flatMap(([x, , z, w, , d]): Block[] => [[x, 0, z, w, 1.7, d, bandPale, 'Y'], [x, 1.7, z, w, 1.6, d, bandDark, 'yY'], [x, 3.3, z, w, 2.1, d, flags, 'y'],
+  // Beams on the ceiling, or it goes blank just overhead.
+  ...Array.from({ length: d / 2 }, (_, i): Block => [x + 0.2, -0.06, z + 0.75 + i * 2, w - 0.4, 0.06, 0.5, timber, 'xXY'])]))
 
 export function archHalf(): Part {
   const v = solidVox('arch_half', () => rock, 0.25)
