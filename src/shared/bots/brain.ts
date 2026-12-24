@@ -1,60 +1,71 @@
 // One bot: looks, remembers, decides where to go, moves, aims and shoots. It only ever returns an Input.
-import { BUGGY, DT, PLAYER, ROCKET, TICK_RATE, WEAPONS } from '../constants.ts'
+import { BUGGY, CLASSES, DT, ROCKET, TICK_RATE, WEAPONS } from '../constants.ts'
 import { random } from '../rng.ts'
 import { aimDir, canSee, eyeOf, rayWorld, type Bot, type World } from '../sim.ts'
 import { Button, type Input, type Player, type Vec3, type Vehicle, type WeaponId } from '../types.ts'
-import { navFor, Search, type Nav } from './nav.ts'
+import { flat, Legs, still, wrap, yawTo, type Move } from './legs.ts'
 import { persona, SKILLS, type Difficulty, type Persona, type Skill } from './skill.ts'
 
-/** Ticks between looks around. Bots take turns. */
+/** Ticks between looks around, and between decisions. Bots take turns. */
 const LOOK_EVERY = 3
 const SIGHT = 90
-const SCOPE_SIGHT = 170
+const SCOPE_SIGHT = 190
 const MEMORY = 6 * TICK_RATE
-const SEARCH_BUDGET = 250
 /** Spring and damping of the aim. Under-damped, so a flick goes a little past. */
 const STIFF = 90
 const DAMP = 11
+/** Flight of a thrown duck: speed, upward speed, gravity. */
+const LOB = { speed: 21, lift: 3, gravity: 18 }
 
-/** What the bot knows about one enemy. */
+/** Something to shoot at: an enemy, or a decoy or turret of theirs, whose ids are negative. */
+interface Foe { id: number; pos: Vec3; vel: Vec3; low: boolean; ammo: number }
+/** What the bot knows about one foe. */
 interface Memory {
   id: number
   /** Where last seen or heard. */
   pos: Vec3
   tick: number
   visible: boolean
-  /** Tick it may act on this enemy. */
+  /** Tick it may act on this foe. */
   ready: number
   /** Tick this unbroken sighting began. */
   since: number
 }
-/** 'flag' must be touched, 'zone' must be obeyed, 'perch' is a high place to hold, 'ride' is the other seat. */
-type Why = 'roam' | 'hunt' | 'health' | 'gun' | 'cover' | 'objective' | 'flag' | 'zone' | 'perch' | 'buggy' | 'ride'
+/**
+ * 'flag' must be touched, 'zone' must be obeyed, 'post' is a spot to hold on purpose, 'ride' is the other seat of a buggy,
+ * 'revenge' follows one enemy anywhere, 'flank' is a way round to a target's side.
+ */
+type Why = 'roam' | 'hunt' | 'health' | 'gun' | 'cover' | 'objective' | 'flag' | 'zone' | 'post' | 'buggy' | 'ride' | 'revenge' | 'flank' | 'friend' | 'flee'
 interface Goal extends Vec3 { why: Why; until: number }
 /** On the way to a buggy, or in it: nothing else changes the plan. */
 const trip = (g: Goal | null) => g?.why === 'buggy' || g?.why === 'ride'
+/** Goals worth running for past an enemy. */
+const ERRANDS: Why[] = ['cover', 'health', 'flag', 'zone', 'buggy', 'ride', 'flee', 'flank']
 
-const wrap = (a: number) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2))
-const flat = (a: Vec3, b: { x: number; z: number }) => Math.hypot(b.x - a.x, b.z - a.z)
-const yawTo = (x: number, z: number) => Math.atan2(-x, -z)
+const NOWHERE: Vec3 = { x: 0, y: 0, z: 0 }
+const far = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 
 export class Brain implements Bot {
   private readonly dice: { rng: number }
   private readonly skill: Skill
-  private readonly me: Persona
-  private nav!: Nav
-  private search!: Search
-  private world: World | null = null
+  readonly me: Persona
+  private legs!: Legs
+  private w!: World
+  private map: World['map'] | null = null
   private seq = 0
   private alive = false
-  private last: Vec3 = { x: 0, y: 0, z: 0 }
-  private hp: number = PLAYER.hp
+  private last: Vec3 = NOWHERE
+  private hp = 0
   private alarm = 0
 
+  private foes: Foe[] = []
   private memory = new Map<number, Memory>()
   private heard = new Map<number, number>()
   private target: Memory | null = null
+  /** Everyone's kills at the last tick, to tell who got us. */
+  private tally = new Map<number, number>()
+  private nemesis = 0
 
   private yaw = 0
   private pitch = 0
@@ -66,23 +77,17 @@ export class Brain implements Bot {
   private burstUntil = 0
   private restUntil = 0
   private trigger = false
+  private swapAt = 0
+  /** Shots from this spot. */
+  private shots = 0
+  private rounds = 0
 
   private goal: Goal | null = null
-  private path: number[] | null = null
-  private pathFor = -1
-  private repathAt = 0
-  private avoid = new Set<number>()
   private strafe = 1
   private strafeUntil = 0
-  private anchor: Vec3 = { x: 0, y: 0, z: 0 }
-  private anchorTick = 0
-  private stuck = 0
-  private shoveUntil = 0
-  private shoveYaw = 0
   private cover: { tries: number; turn: number } | null = null
   private coverRest = 0
-  private swapAt = 0
-  private tapped = 0
+  private flankRest = 0
   private noDriveUntil = 0
   private reversing = 0
   /** Tick it got behind the wheel. */
@@ -91,49 +96,84 @@ export class Brain implements Bot {
   private running = false
   /** A buggy that would not move. */
   private wedged = 0
+  private driveAt = 0
+  private driveFrom: Vec3 = NOWHERE
+  private driveStuck = 0
   /** Where to look with nobody about. */
   private heading = 0
+  private danceUntil = 0
+  private stuntAt = 0
+  /** At the spot it is meant to hold. */
+  private posted = false
+  /** Standing still on purpose. */
+  holding = false
 
   constructor(seed: number, d: Difficulty) {
     this.dice = { rng: seed | 0 }
     this.skill = SKILLS[d]
-    this.me = persona(() => this.random())
+    this.me = persona(seed, () => this.random())
   }
+
+  /** What it is up to, for tests. */
+  get doing() { return `${this.goal?.why ?? 'nothing'}${this.legs.ride ? ` by ${this.legs.ride.special.way}` : ''}${this.engaged ? ' fighting' : ''}` }
 
   private random() { return random(this.dice) }
   private between([lo, hi]: [number, number]) { return lo + this.random() * (hi - lo) }
+  /** True about `n` times a second. */
+  private often(n: number) { return this.random() < n * DT }
 
   think(w: World, id: number): Input {
     const p = w.players.find(p => p.id === id)
-    const idle: Input = { seq: ++this.seq, moveX: 0, moveZ: 0, yaw: this.yaw, pitch: this.pitch, buttons: 0, viewTick: w.tick }
-    if (!p) return idle
-    if (this.world !== w) {
-      this.world = w
-      this.nav = navFor(w.map)
-      this.search = new Search(this.nav)
+    const out: Input = { seq: ++this.seq, moveX: 0, moveZ: 0, yaw: this.yaw, pitch: this.pitch, buttons: 0, viewTick: w.tick }
+    if (!p) return out
+    this.w = w
+    if (this.map !== w.map) {
+      this.map = w.map
+      this.legs = new Legs(w, { ways: this.me.ways, hook: 1, danger: new Map(), salt: 0, drive: false, zone: null }, () => this.random())
       this.alive = false
     }
-    if (!p.alive) { this.alive = false; return idle }
+    if (!p.alive) {
+      if (this.alive) this.died(w, p)
+      this.alive = false
+      return out
+    }
     // A new life, or a new match: forget what the last one was doing.
-    if (!this.alive || (p.vehicle === null && flat(p.pos, this.last) > 6)) this.reset(w, p)
+    if (!this.alive || (p.vehicle === null && far(p.pos, this.last) > 8)) this.reset(w, p)
     this.alive = true
     this.last = { ...p.pos }
-    // Running for a flag beats trading shots across the map.
-    this.running = this.carrying(w, p) || this.goal?.why === 'flag'
     if (p.hp < this.hp) this.alarm = w.tick + TICK_RATE * 2
     this.hp = p.hp
+    this.watchKills(w, p)
+    // Running for a flag beats trading shots across the map.
+    this.running = this.carrying(w, p) || this.goal?.why === 'flag'
+    this.legs.taste.zone = w.objective.zone ?? null
 
-    if ((w.tick + id) % LOOK_EVERY === 0) this.look(w, p)
+    const turn = (w.tick + id) % LOOK_EVERY
+    if (turn === 0) this.look(w, p)
     this.target = this.pickTarget(w, p)
-    this.decide(w, p)
-    this.maybeDrive(w, p)
+    if (turn === 1) { this.decide(w, p); this.maybeDrive(w, p) }
 
-    const out = idle
-    if (p.vehicle !== null) this.drive(w, p, out)
-    else this.walk(w, p, out)
-    this.aim(w, p, out)
+    const move = still()
+    this.holding = false
+    if (p.vehicle !== null) this.drive(w, p, move, out)
+    else this.walk(w, p, move)
+    this.aim(w, p, move)
+    this.press(p, move, out)
     this.weapons(w, p, out)
+    if (p.vehicle === null) this.ability(w, p, out)
     return out
+  }
+
+  /** Turns a wish to move into stick and buttons, seen from where the bot looks. */
+  private press(p: Player, move: Move, out: Input) {
+    out.yaw = this.yaw; out.pitch = this.pitch
+    out.buttons |= move.buttons
+    if (p.vehicle !== null) return
+    const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw)
+    out.moveZ = -move.dx * sin - move.dz * cos
+    out.moveX = move.dx * cos - move.dz * sin
+    if (move.sprint && out.moveZ > 0.3) out.buttons |= Button.Sprint
+    if (move.jump && p.grounded) out.buttons |= Button.Jump
   }
 
   private reset(w: World, p: Player) {
@@ -141,37 +181,55 @@ export class Brain implements Bot {
     this.heard.clear()
     this.target = null
     this.goal = null
-    this.path = null
-    this.search.busy = false
     this.cover = null
-    this.avoid.clear()
+    this.legs.reset(w, p)
     this.yaw = this.heading = p.yaw
     this.pitch = this.spin = this.tilt = 0
     this.hp = p.hp
-    this.alarm = 0
-    this.anchor = { ...p.pos }
-    this.anchorTick = w.tick
-    this.stuck = 0
-    this.shoveUntil = this.reversing = this.coverRest = this.swapAt = this.boarded = this.noDriveUntil = 0
+    this.alarm = this.shots = this.driveStuck = 0
+    this.reversing = this.coverRest = this.swapAt = this.boarded = this.noDriveUntil = this.flankRest = this.danceUntil = 0
     this.burstUntil = this.restUntil = 0
+    this.stuntAt = w.tick + this.me.stunts * this.random() * TICK_RATE
+  }
+
+  /** Remembers who did it, and stays away from the place next time. */
+  private died(w: World, p: Player) {
+    const { taste, nav } = this.legs, near = nav.nearest(p.pos.x, p.pos.z, p.pos.y)
+    for (const [r, v] of taste.danger) if (v < 8) taste.danger.delete(r); else taste.danger.set(r, v * 0.7)
+    taste.danger.set(nav.region[near], 60)
+    for (const o of nav.out[nav.region[near]]) taste.danger.set(o.to, Math.max(25, taste.danger.get(o.to) ?? 0))
+    const killer = w.players.find(q => q !== p && q.kills > (this.tally.get(q.id) ?? 0))
+    if (killer && killer.team !== (p.team || -1)) this.nemesis = killer.id
+    for (const q of w.players) this.tally.set(q.id, q.kills)
+  }
+
+  private watchKills(w: World, p: Player) {
+    if (p.kills > (this.tally.get(p.id) ?? 0)) {
+      const even = this.nemesis !== 0 && !w.players.find(q => q.id === this.nemesis)?.alive
+      if (even) this.nemesis = 0
+      const c = this.me.character
+      // Some cannot help themselves.
+      if (this.random() < (c === 'showoff' ? 0.9 : c === 'grudge' && even ? 1 : c === 'duck' ? 0.5 : 0.12)) this.danceUntil = w.tick + 1.4 * TICK_RATE
+    }
+    for (const q of w.players) this.tally.set(q.id, q.kills)
   }
 
   // ---- senses ----
 
-  private enemies(w: World, p: Player) {
-    return w.players.filter(q => q !== p && q.alive && (p.team === 0 || q.team !== p.team))
-  }
-
   private look(w: World, p: Player) {
-    const eye = eyeOf(p)
-    const range = p.weapon === 'sniper' ? SCOPE_SIGHT : SIGHT
-    for (const q of this.enemies(w, p)) {
-      const d = Math.hypot(q.pos.x - p.pos.x, q.pos.y - p.pos.y, q.pos.z - p.pos.z)
-      const known = this.memory.get(q.id)
+    const eye = eyeOf(p), scoped = WEAPONS[p.weapon].zoom !== undefined
+    this.foes = []
+    for (const q of w.players) if (q !== p && q.alive && (p.team === 0 || q.team !== p.team))
+      this.foes.push({ id: q.id, pos: q.pos, vel: q.vel, low: q.sliding, ammo: q.ammo[q.weapon] ?? 0 })
+    for (const g of w.gadgets) if ((g.kind === 'decoy' || g.kind === 'turret') && g.owner !== p.id && (g.team === 0 || g.team !== p.team))
+      this.foes.push({ id: -g.id, pos: g.pos, vel: NOWHERE, low: g.kind === 'turret', ammo: 0 })
+    for (const q of this.foes) {
+      const d = far(q.pos, p.pos), known = this.memory.get(q.id)
+      const range = q.id < 0 ? 35 : scoped ? SCOPE_SIGHT : SIGHT
       const off = Math.abs(wrap(yawTo(q.pos.x - p.pos.x, q.pos.z - p.pos.z) - this.yaw))
       // In front, very close, already being watched, or looked for after getting hurt.
       const noticed = d < range && (off < this.skill.fov || d < 5 || known?.visible || w.tick < this.alarm)
-      const seen = noticed && (canSee(w.map, eye, eyeOf(q)) || canSee(w.map, eye, { x: q.pos.x, y: q.pos.y + 0.9, z: q.pos.z }))
+      const seen = noticed && (canSee(w.map, eye, { x: q.pos.x, y: q.pos.y + (q.low ? 0.7 : 1.1), z: q.pos.z }) || (!q.low && canSee(w.map, eye, eyeOf(q))))
       if (seen) {
         const fresh = !known || !known.visible
         // Someone only just lost is picked up again faster.
@@ -181,30 +239,32 @@ export class Brain implements Bot {
           ready: fresh ? w.tick + Math.round(delay * TICK_RATE) : known.ready,
           since: fresh ? w.tick : known.since,
         })
+        if (fresh) this.errUntil = 0
       } else {
         if (known) known.visible = false
         // Gunfire gives away a rough place.
-        const ammo = q.ammo[q.weapon] ?? 0, before = this.heard.get(q.id)
-        if (before !== undefined && ammo < before && d < 45) {
+        const before = this.heard.get(q.id)
+        if (before !== undefined && q.ammo < before && d < 55) {
           const pos = { x: q.pos.x + (this.random() - 0.5) * 8, y: q.pos.y, z: q.pos.z + (this.random() - 0.5) * 8 }
           this.memory.set(q.id, { id: q.id, pos, tick: w.tick, visible: false, ready: w.tick, since: w.tick })
         }
       }
-      this.heard.set(q.id, q.ammo[q.weapon] ?? 0)
+      this.heard.set(q.id, q.ammo)
     }
-    for (const m of this.memory.values()) {
-      const q = w.players.find(q => q.id === m.id)
-      if (!q?.alive || w.tick - m.tick > MEMORY) this.memory.delete(m.id)
-    }
+    for (const m of this.memory.values()) if (w.tick - m.tick > MEMORY || !this.foes.some(q => q.id === m.id)) this.memory.delete(m.id)
   }
 
-  /** The enemy that matters most: seen beats remembered, near beats far, and it sticks with the current one. */
+  private foe(id: number): Foe | undefined { return this.foes.find(q => q.id === id) }
+
+  /** The foe that matters most: seen beats remembered, near beats far, and it sticks with the current one. */
   private pickTarget(w: World, p: Player): Memory | null {
     let best: Memory | null = null, top = -Infinity
     for (const m of this.memory.values()) {
-      if (!w.players.some(q => q.id === m.id && q.alive)) continue
-      const score = (m.visible && w.tick >= m.ready ? 100 : 0) + (m === this.target ? 12 : 0)
-        - flat(p.pos, m.pos) * 0.5 - (w.tick - m.tick) / TICK_RATE * 4
+      if (m.id > 0 && !w.players.some(q => q.id === m.id && q.alive)) continue
+      let score = (m.visible && w.tick >= m.ready ? 100 : 0) + (m.id === this.target?.id ? 12 : 0)
+        - far(p.pos, m.pos) * 0.5 - (w.tick - m.tick) / TICK_RATE * 4
+      if (m.id < 0) score -= 15
+      if (m.id === this.nemesis && this.me.character === 'grudge') score += 60
       if (score > top) { top = score; best = m }
     }
     return best
@@ -213,7 +273,7 @@ export class Brain implements Bot {
   /** Has someone to fight. On a flag run, only those who are close. */
   private get engaged() {
     const t = this.target
-    return t !== null && t.visible && this.world!.tick >= t.ready && !(this.running && flat(this.last, t.pos) > 12)
+    return t !== null && t.visible && this.w.tick >= t.ready && !(this.running && far(this.last, t.pos) > 14)
   }
 
   // ---- decisions ----
@@ -229,9 +289,8 @@ export class Brain implements Bot {
         y = w.map.heightAt(x, z)
       }
     }
-    if (this.goal?.why === why && Math.hypot(this.goal.x - x, this.goal.z - z) < (why === 'flag' ? 1 : 4)) return
+    if (this.goal?.why === why && far(this.goal, { x, y, z }) < (why === 'flag' ? 1 : 4)) { this.goal.until = Math.max(this.goal.until, w.tick + 30); return }
     this.goal = { x, y, z, why, until: w.tick + seconds * TICK_RATE }
-    this.repathAt = 0
   }
 
   private carrying(w: World, p: Player) {
@@ -239,7 +298,8 @@ export class Brain implements Bot {
   }
 
   private decide(w: World, p: Player) {
-    const zone = w.objective.zone
+    if (this.legs.busy) return
+    const zone = w.objective.zone, c = this.me.character
     // Once heading in, go well in: footwork at the edge would otherwise jitter on the spot.
     if (zone && Math.hypot(p.pos.x - zone.x, p.pos.z - zone.z) > zone.radius * (this.goal?.why === 'zone' ? 0.6 : 0.85)) {
       this.cover = null
@@ -249,95 +309,160 @@ export class Brain implements Bot {
     }
     const g = this.goal
     if (g) {
-      const there = flat(p.pos, g) < (g.why === 'flag' ? 0.8 : 1.5) && Math.abs(p.pos.y - g.y) < 2
-      const stays = g.why === 'cover' || g.why === 'perch' || trip(g)
+      const there = flat(p.pos, g) < (g.why === 'flag' ? 0.8 : 1.6) && Math.abs(p.pos.y - g.y) < 2
+      const stays = g.why === 'cover' || g.why === 'post' || trip(g)
       const left = zone && Math.hypot(g.x - zone.x, g.z - zone.z) > zone.radius * 0.9
-      if (w.tick >= g.until || (there && !stays) || left) {
+      if ((g.why === 'post' && there ? w.tick >= g.until : w.tick >= g.until && !(g.why === 'post' && w.tick < g.until + 25 * TICK_RATE)) || (there && !stays) || left) {
         this.goal = null
         this.cover = null
       }
     }
     if (trip(this.goal)) return
 
-    const carrying = this.carrying(w, p)
+    const carrying = this.carrying(w, p), full = CLASSES[p.cls].hp, t = this.target
+    // Someone looks at the coward: time to be elsewhere.
+    if (c === 'coward' && !carrying && t && w.tick >= this.flankRest && (w.tick < this.alarm || (this.engaged && far(p.pos, t.pos) < 16))) {
+      const to = this.refuge(p, t.pos)
+      this.flankRest = w.tick + 12 * TICK_RATE
+      if (to) { this.setGoal(w, to, 'flee', 7); return }
+    }
+    if (this.goal?.why === 'flee') return
     // Hurt: fetch health, or get out of sight.
     if (p.hp < this.me.caution && !carrying) {
-      const heal = this.closest(w, p, 'health', 45)
-      if (heal) { this.cover = null; this.setGoal(w, heal, 'health', 8); return }
+      const heal = this.closest(w, p, ['health'], 45)
+      if (heal) { this.cover = null; this.setGoal(w, heal, 'health', 10); return }
       if (this.goal?.why === 'cover') return
-      if (this.target && p.vehicle === null && w.tick >= this.coverRest) {
+      if (t && p.vehicle === null && w.tick >= this.coverRest) {
         this.cover ??= { tries: 0, turn: this.random() * 6.3 }
-        if (this.findCover(w, p, this.target.pos)) return
+        if (this.findCover(w, p, t.pos)) return
       }
     }
-    if (p.hp < 70) {
-      const heal = this.closest(w, p, 'health', carrying ? 6 : this.engaged ? 10 : 30)
-      if (heal) { this.setGoal(w, heal, 'health', 8); return }
+    if (p.hp < full * 0.7) {
+      const heal = this.closest(w, p, ['health'], carrying ? 8 : this.engaged ? 10 : 32)
+      if (heal) { this.setGoal(w, heal, 'health', 10); return }
+    }
+    const armed = (['rocket', 'duck', 'blower'] as const).some(k => (p.ammo[k] ?? 0) > 0)
+    if (c === 'duck' && !carrying && !(p.ammo.duck ?? 0)) {
+      const duck = this.closest(w, p, ['duck'], 400)
+      if (duck) { this.setGoal(w, duck, 'gun', 40); return }
+    }
+    // Toys close by are worth a detour in any mode.
+    if (!carrying && !this.engaged && !armed) {
+      const toy = this.closest(w, p, ['rocket', 'duck', 'blower'], w.objective.hill || w.objective.flags ? 18 : 60)
+      if (toy) { this.setGoal(w, toy, 'gun', 15); return }
+    }
+    if (c === 'grudge' && this.nemesis && !carrying) {
+      const q = w.players.find(q => q.id === this.nemesis && q.alive)
+      if (q) { this.setGoal(w, q.pos, 'revenge', 5); return }
     }
     if (this.objective(w, p)) return
 
-    if (this.goal?.why === 'perch') return
-    if (this.target) {
+    if (p.cls === 'sniper' && this.snipe(w, p, null)) return
+    if (this.goal?.why === 'post') return
+    if (t) {
+      const q = w.players.find(q => q.id === t.id)
+      if (this.goal?.why === 'flank') return
+      if (q && (p.cls === 'scout' || c === 'showoff') && w.tick >= this.flankRest && far(p.pos, t.pos) > 14 && far(p.pos, t.pos) < 60) {
+        this.flankRest = w.tick + 10 * TICK_RATE
+        const to = this.beside(q)
+        if (to) { this.setGoal(w, to, 'flank', 6); return }
+      }
       // Keep the last seen place as the goal; combat footwork takes over while the enemy is in view.
-      this.setGoal(w, this.target.pos, 'hunt', 5)
+      this.setGoal(w, t.pos, 'hunt', 5)
       return
     }
-    const gun = this.closest(w, p, 'gun', 45)
-    if (gun) { this.setGoal(w, gun, 'gun', 10); return }
-    if (!this.goal) this.roam(w, p)
+    if (p.cls === 'medic' && p.team) {
+      const pal = this.pal(w, p)
+      if (pal && far(pal.pos, p.pos) > 7) { this.setGoal(w, pal.pos, 'friend', 3); return }
+    }
+    const gun = p.cls === 'sniper' ? null : this.closest(w, p, ['shotgun', 'sniper'], 25)
+    if (gun && (!p.ammo.shotgun || !p.ammo.sniper)) { this.setGoal(w, gun, 'gun', 10); return }
+    if (!this.goal || this.goal.why === 'hunt') this.roam(w, p)
   }
 
-  private closest(w: World, p: Player, want: 'health' | 'gun', within: number): Vec3 | null {
-    let best: Vec3 | null = null, near = within
-    const zone = w.objective.zone
-    for (const k of w.pickups) {
-      if (!k.available) continue
-      if (want === 'health' ? k.kind !== 'health' : k.kind === 'health' || (p.ammo[k.kind] ?? 0) > 0) continue
-      if (zone && Math.hypot(k.pos.x - zone.x, k.pos.z - zone.z) > zone.radius * 0.8) continue
-      const d = flat(p.pos, k.pos)
-      if (d < near && this.nav.reachable(this.nav.nodeAt(k.pos.x, k.pos.z, k.pos.y))) { near = d; best = k.pos }
+  /** The teammate who needs a medic most: hurt, busy or close. */
+  private pal(w: World, p: Player): Player | null {
+    let best: Player | null = null, top = Infinity
+    for (const q of w.players) {
+      if (q === p || !q.alive || q.team !== p.team || q.cls === 'medic') continue
+      const score = far(p.pos, q.pos) + q.hp * 0.4
+      if (score < top) { top = score; best = q }
     }
     return best
   }
 
-  /** A high place between `min` and `max` metres from a spot, with a view of it. */
-  private perch(w: World, at: Vec3, min: number, max: number): Vec3 | null {
-    const near = this.nav.perches.filter(c => {
-      const d = Math.hypot(this.nav.x(c) - at.x, this.nav.z(c) - at.z)
-      return d >= min && d <= max
-    })
-    for (let n = 0; n < 4 && near.length; n++) {
-      const spot = this.nav.point(near[Math.floor(this.random() * near.length)])
-      if (canSee(w.map, eyeOf({ pos: spot }), { x: at.x, y: at.y + 1, z: at.z })) return spot
+  /** The closest pickup of some kinds that is there and that we could use. */
+  private closest(w: World, p: Player, kinds: string[], within: number): Vec3 | null {
+    let best: Vec3 | null = null, near = within
+    const zone = w.objective.zone
+    for (const k of w.pickups) {
+      if (!k.available || !kinds.includes(k.kind) || (k.kind !== 'health' && ((p.ammo[k.kind] ?? 0) > 0 || w.chaos?.kind === 'rockets'))) continue
+      if (zone && Math.hypot(k.pos.x - zone.x, k.pos.z - zone.z) > zone.radius * 0.8) continue
+      // Other floors are further than they look.
+      const d = flat(p.pos, k.pos) + Math.abs(p.pos.y - k.pos.y) * 1.5
+      if (d < near) { near = d; best = k.pos }
     }
-    return null
+    return best
+  }
+
+  /** The best of a few high places between `min` and `max` metres from a spot, with a view of it. */
+  private high(w: World, at: Vec3, min: number, max: number, tries: number, not: Vec3 | null = null): Vec3 | null {
+    const { nav } = this.legs, { perches } = nav
+    let best: Vec3 | null = null, top = 0
+    for (let n = 0; n < tries * 12 && tries > 0 && perches.length; n++) {
+      const a = perches[Math.floor(this.random() * perches.length)], d = Math.hypot(nav.x(a) - at.x, nav.z(a) - at.z)
+      if (d < min || d > max) continue
+      const spot = nav.point(a), score = spot.y - at.y - d * 0.05
+      if (score <= top || (not && far(not, spot) < 15)) continue
+      tries--
+      if (canSee(w.map, eyeOf({ pos: spot }), { x: at.x, y: at.y + 1.4, z: at.z })) { best = spot; top = score }
+    }
+    return best
+  }
+
+  /** Snipers hold high places and move after two shots. True when the goal is set. */
+  private snipe(w: World, p: Player, over: Vec3 | null): boolean {
+    const g = this.goal, moved = this.shots >= 2
+    if (g?.why === 'post' && !moved) return true
+    // Between posts it fights like anyone when somebody is on top of it.
+    if (this.target?.visible && far(p.pos, this.target.pos) < 14) return false
+    const at = over ?? this.target?.pos ?? this.rumour(w, p)
+    const spot = at && this.high(w, at, 12, 85, 6, moved ? p.pos : null)
+    if (!spot) return false
+    this.shots = 0
+    this.setGoal(w, spot, 'post', 10)
+    return true
   }
 
   /** Watch a spot: from above when there is a way up, else from somewhere beside it. */
-  private guard(w: World, at: Vec3, min: number, max: number) {
+  private guard(w: World, p: Player, at: Vec3, min: number, max: number) {
     const g = this.goal
-    if ((g?.why === 'perch' || g?.why === 'objective') && Math.hypot(g.x - at.x, g.z - at.z) <= max + 1) return
-    const high = this.perch(w, at, 0, max)
-    if (high) return this.setGoal(w, high, 'perch', 8)
+    if (g?.why === 'post' && flat(g, at) <= max + 1) return
+    if (p.cls === 'sniper' && this.snipe(w, p, at)) return
+    const high = p.cls === 'engineer' ? null : this.high(w, at, 0, max, 2)
+    if (high) return this.setGoal(w, high, 'post', 8)
     const a = this.random() * 6.3, r = min + this.random() * (max - min)
-    this.setGoal(w, { x: at.x + Math.cos(a) * r, y: at.y, z: at.z + Math.sin(a) * r }, 'objective', 4)
+    this.setGoal(w, { x: at.x + Math.cos(a) * r, y: at.y, z: at.z + Math.sin(a) * r }, 'post', 5)
   }
 
-  /** One in three of each team, by joining order, holds back. */
+  /** One in three of each team holds back: engineers and snipers first, then by joining order. */
   private defends(w: World, p: Player) {
-    return w.players.filter(q => q.team === p.team && q.id < p.id).length % 3 === 1
+    const rank = (q: Player) => (q.cls === 'engineer' ? 0 : q.cls === 'sniper' ? 100 : q.cls === 'heavy' ? 200 : 300) + q.id
+    const mates = w.players.filter(q => q.team === p.team)
+    return mates.filter(q => rank(q) < rank(p)).length < Math.max(1, Math.floor(mates.length / 3))
   }
 
   /** Goals from the mode. True when one was set. */
   private objective(w: World, p: Player): boolean {
     const { hill, flags } = w.objective
     if (hill) {
-      if (p.team && hill.team === p.team && !hill.contested && this.defends(w, p)) {
-        this.guard(w, hill.pos, hill.radius * 0.5, hill.radius + 10)
+      const ours = hill.team === p.team && !hill.contested, defends = this.defends(w, p)
+      if (p.team && ((ours && defends) || (p.cls === 'sniper' && w.players.some(q => q !== p && q.team === p.team && q.cls !== 'sniper')))) {
+        this.guard(w, p, hill.pos, hill.radius * 0.5, p.cls === 'sniper' ? 70 : hill.radius + 10)
         return true
       }
       const g = this.goal
-      if (g?.why !== 'objective' || Math.hypot(g.x - hill.pos.x, g.z - hill.pos.z) > hill.radius * 0.8) {
+      if (g?.why !== 'objective' || flat(g, hill.pos) > hill.radius * 0.8 || Math.abs(g.y - hill.pos.y) > 3) {
         const a = this.random() * 6.3, r = Math.sqrt(this.random()) * hill.radius * 0.7
         this.setGoal(w, { x: hill.pos.x + Math.cos(a) * r, y: hill.pos.y, z: hill.pos.z + Math.sin(a) * r }, 'objective', 3)
       }
@@ -346,10 +471,12 @@ export class Brain implements Bot {
     if (flags && p.team) {
       const own = flags[p.team - 1], theirs = flags[2 - p.team], home = w.map.flags[p.team - 1]
       const defends = this.defends(w, p)
-      if (theirs.carrier === p.id) this.setGoal(w, home, 'flag', 3)
-      // With both flags out nobody can score, so everyone free hunts ours down.
-      else if (!own.home && (defends || theirs.carrier !== null || flat(p.pos, own.pos) < 30)) this.setGoal(w, own.pos, 'flag', 3)
-      else if (defends) this.guard(w, home, 3, 14)
+      if (theirs.carrier === p.id) {
+        // Nobody can score with ours gone: wait near home, on the move.
+        if (own.home || flat(p.pos, home) > 12) this.setGoal(w, home, 'flag', 3)
+        else this.guard(w, p, home, 2, 9)
+      } else if (!own.home && (defends || theirs.carrier !== null || flat(p.pos, own.pos) < 40)) this.setGoal(w, own.pos, 'flag', 3)
+      else if (defends) this.guard(w, p, home, 3, 16)
       // A teammate has it: stay close and take the hits.
       else if (theirs.carrier !== null) this.setGoal(w, theirs.pos, 'objective', 2)
       else this.setGoal(w, theirs.pos, 'flag', 3)
@@ -358,65 +485,68 @@ export class Brain implements Bot {
     return false
   }
 
-  /** Somewhere worth a look: a spawn, a pickup, a high place or any open ground. */
+  /** Roughly where somebody is, as if overheard: keeps a big map from feeling empty. */
+  private rumour(w: World, p: Player): Vec3 | null {
+    const list = w.players.filter(q => q.alive && q !== p && (p.team === 0 || q.team !== p.team))
+    if (!list.length) return null
+    // The closer, the likelier.
+    let best = list[0], top = Infinity
+    for (const q of list) { const s = far(q.pos, p.pos) * (0.4 + this.random()); if (s < top) { top = s; best = q } }
+    return { x: best.pos.x + (this.random() - 0.5) * 24, y: best.pos.y, z: best.pos.z + (this.random() - 0.5) * 24 }
+  }
+
+  /** Somewhere worth a look: near a rumour, a pickup, a high place or any open ground. */
   private roam(w: World, p: Player) {
-    const zone = w.objective.zone
-    for (let n = 0; n < 8; n++) {
+    const { nav } = this.legs, zone = w.objective.zone
+    for (let n = 0; n < 6; n++) {
       const roll = this.random()
-      const list = roll < 0.35 ? w.map.spawns : roll < 0.55 ? w.map.pickups : null
-      const nodes = roll > 0.75 && this.nav.perches.length ? this.nav.perches : this.nav.cells
-      const at: Vec3 = list?.length
-        ? list[Math.floor(this.random() * list.length)].pos
-        : this.nav.point(nodes[Math.floor(this.random() * nodes.length)] ?? 0)
-      if (flat(p.pos, at) < 12 || (zone && Math.hypot(at.x - zone.x, at.z - zone.z) > zone.radius * 0.75)) continue
-      this.setGoal(w, at, nodes === this.nav.perches && !list ? 'perch' : 'roam', 25)
+      const nodes = roll > 0.85 || !nav.perches.length ? nav.cells : nav.perches
+      const at = roll < 0.6 ? this.rumour(w, p) : roll < 0.7 && w.pickups.length ? w.pickups[Math.floor(this.random() * w.pickups.length)].pos
+        : nav.point(nodes[Math.floor(this.random() * nodes.length)] ?? 0)
+      if (!at || flat(p.pos, at) < 10 || (zone && Math.hypot(at.x - zone.x, at.z - zone.z) > zone.radius * 0.75)) continue
+      this.setGoal(w, at, 'roam', 30)
       return
     }
     this.setGoal(w, { x: zone?.x ?? 0, y: w.map.heightAt(zone?.x ?? 0, zone?.z ?? 0), z: zone?.z ?? 0 }, 'roam', 6)
   }
 
-  private driverOf(w: World, v: Vehicle) {
-    return w.players.find(q => q.id === v.seats[0])
-  }
-
-  /** The buggy this trip is for: an empty one, or a teammate's with the second seat free. */
-  private buggyFor(w: World, p: Player, ride: boolean, within: number) {
-    return w.vehicles.find(v => v.alive && v.id !== this.wedged && flat(p.pos, v.pos) < within && (ride
-      ? v.seats[1] === null && p.team !== 0 && this.driverOf(w, v)?.team === p.team && Math.hypot(v.vel.x, v.vel.z) < 6
-      : v.seats[0] === null && v.seats[1] === null))
-  }
-
-  /** A long walk with a buggy nearby: drive it, or ride along. */
-  private maybeDrive(w: World, p: Player) {
-    const to = this.goal
-    if (!to || trip(to) || to.why === 'cover' || p.vehicle !== null || this.engaged || this.carrying(w, p)) return
-    const d = flat(p.pos, to)
-    if (d < 30) return
-    const mate = this.buggyFor(w, p, true, 22)
-    if (!mate) {
-      if (w.tick < this.noDriveUntil || !this.buggyFor(w, p, false, d > 60 ? 40 : 20)) return
-      // Ask once in a while, not every tick.
-      this.noDriveUntil = w.tick + 5 * TICK_RATE
-      if (this.random() > (d > 60 ? 0.65 + this.me.driver * 0.4 : this.me.driver * 0.6)) return
+  /** A spot to the side of or behind an enemy. */
+  private beside(q: Player): Vec3 | null {
+    const { nav } = this.legs
+    for (let n = 0; n < 4; n++) {
+      const a = q.yaw + (this.random() < 0.5 ? 1 : -1) * (1.4 + this.random() * 1.6), r = 7 + this.random() * 5
+      const at = nav.nodeAt(q.pos.x - Math.sin(a) * r, q.pos.z - Math.cos(a) * r, q.pos.y + 4)
+      if (nav.open(at)) return nav.point(at)
     }
-    this.goal = { x: to.x, y: to.y, z: to.z, why: mate ? 'ride' : 'buggy', until: w.tick + 30 * TICK_RATE }
-    this.repathAt = 0
+    return null
   }
 
-  /** Tries a couple of nearby spots a tick until one is out of the threat's sight. */
+  /** Somewhere well away from a threat, higher if possible. */
+  private refuge(p: Player, threat: Vec3): Vec3 | null {
+    const { nav } = this.legs
+    let best: Vec3 | null = null, top = -Infinity
+    for (let n = 0; n < 40; n++) {
+      const list = n % 2 && nav.perches.length ? nav.perches : nav.cells, spot = nav.point(list[Math.floor(this.random() * list.length)]), d = flat(p.pos, spot)
+      if (d < 15 || d > 70) continue
+      const score = flat(threat, spot) - d * 0.8 + (spot.y - p.pos.y)
+      if (score > top) { top = score; best = spot }
+    }
+    return best
+  }
+
+  /** Tries a couple of nearby spots a turn until one is out of the threat's sight. */
   private findCover(w: World, p: Player, threat: Vec3): boolean {
-    const c = this.cover!
-    for (let n = 0; n < 2; n++) {
+    const c = this.cover!, { nav } = this.legs, zone = w.objective.zone
+    for (let n = 0; n < 5; n++) {
       if (c.tries >= 32) { this.cover = null; this.coverRest = w.tick + 4 * TICK_RATE; return false }
       const r = 3 + (c.tries >> 3) * 3, a = c.turn + (c.tries & 7) * 0.785
       c.tries++
-      const cell = this.nav.nodeAt(p.pos.x + Math.cos(a) * r, p.pos.z + Math.sin(a) * r, p.pos.y)
-      if (!this.nav.reachable(cell) || Math.abs(this.nav.floor[cell] - p.pos.y) > 2) continue
-      const zone = w.objective.zone
-      if (zone && Math.hypot(this.nav.x(cell) - zone.x, this.nav.z(cell) - zone.z) > zone.radius * 0.8) continue
-      const spot = this.nav.point(cell)
+      const at = nav.nodeAt(p.pos.x + Math.cos(a) * r, p.pos.z + Math.sin(a) * r, p.pos.y)
+      if (!nav.open(at) || Math.abs(nav.floor[at] - p.pos.y) > 2) continue
+      const spot = nav.point(at)
+      if (zone && Math.hypot(spot.x - zone.x, spot.z - zone.z) > zone.radius * 0.8) continue
       if (canSee(w.map, eyeOf({ pos: threat }), { x: spot.x, y: spot.y + 1.2, z: spot.z })) continue
-      this.setGoal(w, spot, 'cover', 4)
+      this.setGoal(w, spot, 'cover', 2.8)
       // Do not live behind the same rock.
       this.coverRest = w.tick + 8 * TICK_RATE
       return true
@@ -426,70 +556,44 @@ export class Brain implements Bot {
 
   // ---- movement ----
 
-  /** The next spot to head for on the way. Searches a little each tick. */
-  private waypoint(w: World, pos: Vec3, to: Vec3): { x: number; z: number } {
-    const nav = this.nav, end = nav.nearest(to.x, to.z, to.y)
-    if (!this.search.busy && (w.tick >= this.repathAt || !this.path?.length && end !== this.pathFor)) {
-      this.search.start(nav.nearest(pos.x, pos.z, pos.y), end)
-      this.pathFor = end
-      this.repathAt = w.tick + 4 * TICK_RATE
-    }
-    if (this.search.busy) {
-      const found = this.search.work(SEARCH_BUDGET, this.avoid)
-      if (found) this.path = found
-    }
-    const path = this.path
-    if (!path?.length) return to
-    // Drop what is behind, then cut across open ground.
-    let from = 0
-    for (let k = 0; k < Math.min(8, path.length); k++) if (Math.hypot(nav.x(path[k]) - pos.x, nav.z(path[k]) - pos.z) < 1.1) from = k + 1
-    if (from) path.splice(0, from)
-    if (!path.length) return to
-    for (let k = Math.min(6, path.length - 1); k > 0; k--)
-      if (nav.straight(pos, path[k])) return nav.point(path[k])
-    return nav.point(path[0])
-  }
-
-  private walk(w: World, p: Player, out: Input) {
-    let dx = 0, dz = 0
-    let sprint = false, jump = false
-    const goal = this.goal, t = this.target
+  private walk(w: World, p: Player, move: Move) {
+    const { legs } = this, goal = this.goal, t = this.target, chaos = w.chaos?.kind
     if (w.tick >= this.strafeUntil) {
-      this.strafe = this.random() < 0.5 ? -this.strafe : this.strafe
       if (this.random() < 0.6) this.strafe = -this.strafe
       this.strafeUntil = w.tick + Math.round((0.35 + this.random() * this.me.weave) * TICK_RATE)
     }
-    const hill = w.objective.hill
-    const errand = goal && (goal.why === 'cover' || goal.why === 'health' || goal.why === 'flag' || goal.why === 'zone' || trip(goal)
-      || (goal.why === 'perch' && (flat(p.pos, goal) > 2.5 || Math.abs(p.pos.y - goal.y) > 1.5))
-      // Fighting happens on the hill, not wherever the fight drifts to.
-      || (goal.why === 'objective' && (hill ? flat(p.pos, hill.pos) > hill.radius * 0.75 : flat(p.pos, goal) > 4)))
-    const holding = goal?.why === 'perch' && !errand
+    if (legs.busy) {
+      legs.go(w, p, goal ?? p.pos, move)
+      if (move.dx || move.dz) this.heading = yawTo(move.dx, move.dz)
+      return
+    }
+    const bomb = this.bomb(w, p)
+    if (bomb) {
+      // Run, screaming if we could.
+      const x = p.pos.x - bomb.x, z = p.pos.z - bomb.z, len = Math.hypot(x, z) || 1
+      this.step(p, x / len, z / len, move)
+      move.sprint = move.jump = true
+      this.heading = yawTo(move.dx, move.dz)
+      return
+    }
+    // Before the first shot and after the last, or with a rival freshly dead at our feet: party.
+    if ((w.phase === 'results' || (w.tick < this.danceUntil && !this.engaged))) return this.dance(w, p, move)
 
-    if (this.engaged && !errand) {
-      // Footwork: circle, closing or backing off to the range it likes.
-      const fx = t!.pos.x - p.pos.x, fz = t!.pos.z - p.pos.z, d = Math.hypot(fx, fz) || 1
-      const want = p.weapon === 'shotgun' ? 5 : p.weapon === 'sniper' ? 45 : p.weapon === 'rocket' ? 18 : this.me.range
-      const push = clamp((d - want) / 8, -0.8, 1)
-      dx = (fx / d) * push - (fz / d) * this.strafe
-      dz = (fz / d) * push + (fx / d) * this.strafe
-      const len = Math.hypot(dx, dz) || 1
-      dx /= len; dz /= len
-      if (!this.nav.safe(p.pos.x + dx * 1.3, p.pos.z + dz * 1.3, p.pos.y)) {
-        this.strafe = -this.strafe
-        dx = -dx; dz = -dz
-        if (!this.nav.safe(p.pos.x + dx * 1.3, p.pos.z + dz * 1.3, p.pos.y)) { dx = fx / d; dz = fz / d }
-      }
-      jump = goal?.why !== 'perch' && this.random() < this.me.jumpy * DT
-    } else if (holding) {
+    const hill = w.objective.hill
+    const posted = goal?.why === 'post' && flat(p.pos, goal) < (this.posted ? 3 : 1.3) && Math.abs(p.pos.y - goal.y) < 1.5
+    this.posted = posted
+    const errand = goal && (ERRANDS.includes(goal.why) || (goal.why === 'post' && !posted)
+      // Fighting happens on the hill, not wherever the fight drifts to.
+      || (goal.why === 'objective' && (hill ? flat(p.pos, hill.pos) > hill.radius * 0.75 || Math.abs(p.pos.y - hill.pos.y) > 3 : flat(p.pos, goal) > 6)))
+
+    if (this.engaged && !errand) this.fight(w, p, move, posted)
+    else if (posted) {
+      this.holding = true
+      legs.still(w, p)
       // Pace about up there without stepping off.
-      dx = Math.cos(goal.until) * this.strafe
-      dz = Math.sin(goal.until) * this.strafe
-      if (!this.nav.safe(p.pos.x + dx * 1.3, p.pos.z + dz * 1.3, p.pos.y)) {
-        this.strafe = -this.strafe
-        dx = -dx; dz = -dz
-        if (!this.nav.safe(p.pos.x + dx * 1.3, p.pos.z + dz * 1.3, p.pos.y)) dx = dz = 0
-      }
+      if (flat(p.pos, goal) > 2) this.step(p, (goal.x - p.pos.x) / 4, (goal.z - p.pos.z) / 4, move, true)
+      else if (p.cls !== 'sniper' || !t) this.step(p, Math.cos(goal.until) * this.strafe * 0.6, Math.sin(goal.until) * this.strafe * 0.6, move, true)
+      if (chaos === 'moon' && this.often(1)) move.jump = true
     } else if (goal) {
       // On a buggy trip, the buggy comes first and the destination after.
       let to: Vec3 = goal
@@ -497,113 +601,216 @@ export class Brain implements Bot {
         const v = this.buggyFor(w, p, goal.why === 'ride', 50)
         if (v) {
           to = v.pos
-          if (flat(p.pos, v.pos) < 2.9 && this.tap(w)) { out.buttons |= Button.Use; this.boarded = this.anchorTick = w.tick; this.stuck = 0 }
+          if (far(p.pos, v.pos) < 2.9 && legs.tap(w)) { move.buttons |= Button.Use; this.boarded = this.driveAt = w.tick; this.driveFrom = { ...p.pos }; this.driveStuck = 0 }
         } else { this.goal = null; this.noDriveUntil = w.tick + 8 * TICK_RATE }
       }
-      const next = trip(goal) && flat(p.pos, to) < 5 ? to : this.waypoint(w, p.pos, to)
-      dx = next.x - p.pos.x; dz = next.z - p.pos.z
-      const len = Math.hypot(dx, dz)
-      if (len > 0.3) { dx /= len; dz /= len } else { dx = dz = 0 }
-      sprint = goal.why !== 'objective' || flat(p.pos, goal) > 8
-      const ahead = this.nav.nodeAt(p.pos.x + dx * 1.1, p.pos.z + dz * 1.1, p.pos.y + PLAYER.step)
-      jump = this.nav.floor[ahead] - p.pos.y > PLAYER.step || this.nav.hop[ahead] === 1
-      // In the sea: keep hopping towards shore.
-      if (w.map.waterY - p.pos.y > 0.5) jump = true
-    }
-
-    // Standing still too long, for whatever reason: hop, step aside and think again.
-    if (flat(this.anchor, p.pos) > 1.2) { this.anchor = { ...p.pos }; this.anchorTick = w.tick; this.stuck = 0 }
-    else if (w.tick - this.anchorTick > TICK_RATE) {
-      this.anchorTick = w.tick
-      this.stuck++
-      this.shoveUntil = w.tick + Math.round((0.4 + this.random() * 0.5) * TICK_RATE)
-      this.shoveYaw = this.random() * 6.3
-      let open = false
-      for (let n = 0; n < 8 && !open; n++) {
-        this.shoveYaw += 0.785
-        open = this.nav.safe(p.pos.x + Math.cos(this.shoveYaw) * 2, p.pos.z + Math.sin(this.shoveYaw) * 2, p.pos.y)
+      const d = flat(p.pos, goal)
+      if (trip(goal) && flat(p.pos, to) < 4 && Math.abs(to.y - p.pos.y) < 1.5) this.step(p, (to.x - p.pos.x) / 4, (to.z - p.pos.z) / 4, move)
+      else {
+        legs.go(w, p, to, move)
+        if (!legs.busy) this.flair(w, p, move, d)
       }
-      if (this.path?.length) this.avoid.add(this.path[0])
-      if (this.avoid.size > 24) this.avoid.clear()
-      this.repathAt = 0
-      if (this.stuck > 1) { this.goal = null; this.path = null; this.search.busy = false; this.cover = null }
+      move.sprint ||= goal.why !== 'objective' || d > 8
+      // Circling the hill or the flag beats standing on the exact spot.
+      if (!move.dx && !move.dz && !legs.busy) this.step(p, Math.cos(w.tick / 25) * this.strafe, Math.sin(w.tick / 25) * this.strafe, move, true)
     }
-    if (w.tick < this.shoveUntil) {
-      dx = Math.cos(this.shoveYaw); dz = Math.sin(this.shoveYaw)
-      jump = true
+    // Never stroll into lava or the deep, whatever the plan says.
+    if (!legs.busy && p.grounded && this.deadly(p, move.dx * 1.4 + p.vel.x * 0.12, move.dz * 1.4 + p.vel.z * 0.12)) {
+      this.step(p, move.dx, move.dz, move)
+      move.jump = move.sprint = false
+      move.buttons &= ~Button.Slide
     }
+    if (!p.grounded && !legs.busy) legs.catchFall(p, move)
 
-    // Face the way of travel unless there is someone to look at.
-    this.heading = dx || dz ? yawTo(dx, dz) : this.heading
-    const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw)
-    out.moveZ = -dx * sin - dz * cos
-    out.moveX = dx * cos - dz * sin
-    if (sprint && !this.engaged && out.moveZ > 0.5) out.buttons |= Button.Sprint
-    if (jump && p.grounded) out.buttons |= Button.Jump
+    // Standing still too long, for whatever reason.
+    if (!this.holding && !legs.busy && legs.unstick(w, p, move)) { this.goal = null; this.cover = null }
+    legs.slip(w, p, move)
+    // Look before leaping.
+    if (move.jump && !legs.busy && p.grounded && this.w.map.waterY - p.pos.y < 0.5) {
+      const speed = Math.max(4, Math.hypot(p.vel.x, p.vel.z)), t = w.chaos?.kind === 'moon' ? 1.5 : 0.8
+      if ([0.6, 1].some(k => this.deadly(p, (move.dx || p.vel.x / speed) * speed * t * k, (move.dz || p.vel.z / speed) * speed * t * k))) move.jump = false
+    }
+    if (move.dx || move.dz) this.heading = yawTo(move.dx, move.dz)
   }
 
-  /** A press the simulation can tell from the last one. */
-  private tap(w: World) {
-    if (w.tick - this.tapped < 4) return false
-    this.tapped = w.tick
-    return true
+  /** Would going this much further end in lava or the sea? */
+  private deadly(p: Player, dx: number, dz: number): boolean {
+    return this.legs.nav.fatal(p.pos.x + dx, p.pos.z + dz, p.pos.y + 0.6)
   }
 
-  private drive(w: World, p: Player, out: Input) {
-    const v = w.vehicles.find(v => v.id === p.vehicle) as Vehicle
-    const goal = this.goal
+  /** Steps in a direction if there is floor that way, else the other way. */
+  private step(p: Player, dx: number, dz: number, move: Move, timid = false) {
+    const { nav } = this.legs, len = Math.hypot(dx, dz) || 1, reach = 1.3 / len, drop = timid ? 0.8 : 2.5
+    const own = nav.nodeAt(p.pos.x, p.pos.z, p.pos.y), edgy = own < 0 ? 99 : nav.weight[own]
+    for (const turn of timid ? [0, Math.PI] : [0, 0.9, -0.9, 1.8, -1.8, Math.PI]) {
+      const cos = Math.cos(turn), sin = Math.sin(turn), x = dx * cos - dz * sin, z = dx * sin + dz * cos
+      if (!nav.safe(p.pos.x + x * reach, p.pos.z + z * reach, p.pos.y, drop, edgy)) continue
+      if (turn === Math.PI) this.strafe = -this.strafe
+      move.dx = x; move.dz = z
+      return
+    }
+    move.dx = move.dz = 0
+  }
+
+  /** Footwork: circle, closing or backing off to the range it likes. */
+  private fight(w: World, p: Player, move: Move, posted: boolean) {
+    const t = this.target!, fx = t.pos.x - p.pos.x, fz = t.pos.z - p.pos.z, d = Math.hypot(fx, fz) || 1, chaos = w.chaos?.kind
+    if (p.weapon === 'sniper' && posted && d > 15) {
+      // Holds its breath.
+      this.holding = true
+      this.legs.still(w, p)
+      return
+    }
+    const want = this.me.character === 'coward' ? 30 : chaos === 'bumper' || p.weapon === 'blower' ? 4 : p.weapon === 'shotgun' ? 5 : p.weapon === 'sniper' ? 45
+      : p.weapon === 'rocket' || p.weapon === 'duck' ? 16 : p.cls === 'heavy' ? 9 : p.cls === 'scout' ? 8 : this.me.range
+    const push = posted ? 0 : clamp((d - want) / 8, -0.8, 1)
+    const dx = (fx / d) * push - (fz / d) * this.strafe, dz = (fz / d) * push + (fx / d) * this.strafe, len = Math.hypot(dx, dz) || 1
+    this.step(p, dx / len, dz / len, move, posted)
+    move.jump = !posted && this.often(this.me.jumpy + (chaos === 'moon' ? 1.5 : 0) + (p.weapon === 'rocket' ? 0.5 : 0))
+    // Sliding under the shots.
+    if (d > 6 && this.often(p.cls === 'scout' || this.me.character === 'duck' ? 0.9 : 0.25)) { move.sprint = true; move.buttons |= Button.Slide }
+    // On another floor for a while: go there instead.
+    if (!posted && Math.abs(t.pos.y - p.pos.y) > 5 && d < 12) this.legs.go(w, p, t.pos, move)
+  }
+
+  /** A live bomb, a duck or a rocket about to go off near us, a moment after noticing. */
+  private bomb(w: World, p: Player): Vec3 | null {
+    for (const g of w.gadgets) if (g.kind === 'bomb' && far(g.pos, p.pos) < 7.5 && this.random() < 0.8) return g.pos
+    for (const r of w.projectiles) {
+      if (r.owner === p.id || (r.kind === 'rocket' && this.skill.react[0] > 0.25) || far(r.pos, p.pos) > 7) continue
+      if ((p.pos.x - r.pos.x) * r.vel.x + (p.pos.z - r.pos.z) * r.vel.z > 0) return r.pos
+    }
+    return null
+  }
+
+  /** Hops, spins and slides on the spot. */
+  private dance(w: World, p: Player, move: Move) {
+    this.legs.still(w, p)
+    this.holding = true
+    const a = w.tick / 5 * this.strafe
+    this.step(p, Math.cos(a), Math.sin(a), move, true)
+    move.jump = w.tick % 20 < 3
+    move.gaze = { yaw: this.yaw + 2.6 * this.strafe, pitch: w.tick % 16 < 8 ? -0.6 : 0.5 }
+  }
+
+  /** Things done on a long walk just because it is fun. */
+  private flair(w: World, p: Player, move: Move, d: number) {
+    const chaos = w.chaos?.kind, c = this.me.character
+    if (chaos === 'moon' && p.grounded && this.often(2.5)) move.jump = true
+    if (p.grounded && d > 10 && this.often(chaos === 'speed' || c === 'duck' ? 0.8 : p.cls === 'scout' ? 0.4 : 0.12)) move.buttons |= Button.Slide
+    if (c === 'showoff' && !p.grounded && p.vel.y > 1 && !this.target) move.gaze = { yaw: this.yaw + 2.6 * this.strafe, pitch: 0 }
+    if (w.tick < this.stuntAt || d < 25 || p.hookWait > 0 || this.engaged || !p.grounded) return
+    this.stuntAt = w.tick + (0.6 + this.random()) * this.me.stunts * (p.cls === 'scout' ? 0.5 : 1) * TICK_RATE
+    // Something high up ahead to swing from, with firm ground all along.
+    for (let n = 0; n < 5; n++) {
+      const yaw = yawTo(move.dx, move.dz) + (this.random() - 0.5) * 1.1, dir = aimDir(yaw, 0.3 + this.random() * 0.6), eye = eyeOf(p)
+      const reach = rayWorld(w.map, eye, dir, 40)
+      if (reach < 11 || reach > 37) continue
+      const at = { x: eye.x + dir.x * reach, y: eye.y + dir.y * reach, z: eye.z + dir.z * reach }
+      let firm = true
+      for (let k = 0.2; firm && k < 1.3; k += 0.18) firm = this.legs.nav.below(p.pos.x + dir.x * reach * k, p.pos.z + dir.z * reach * k, at.y + 3) !== null
+      if (firm) return this.legs.stunt(w, at)
+    }
+  }
+
+  // ---- buggies ----
+
+  private driverOf(w: World, v: Vehicle) { return w.players.find(q => q.id === v.seats[0]) }
+
+  /** The buggy this trip is for: an empty one, or a teammate's with the second seat free. */
+  private buggyFor(w: World, p: Player, ride: boolean, within: number) {
+    return w.vehicles.find(v => v.alive && v.id !== this.wedged && far(p.pos, v.pos) < within && !this.legs.nav.bad(v.pos.x, v.pos.z, v.pos.y) && (ride
+      ? v.seats[1] === null && p.team !== 0 && this.driverOf(w, v)?.team === p.team && Math.hypot(v.vel.x, v.vel.z) < 6
+      : v.seats[0] === null && v.seats[1] === null))
+  }
+
+  /** A long walk with a buggy nearby: drive it, or ride along. */
+  private maybeDrive(w: World, p: Player) {
+    const to = this.goal
+    if (!to || trip(to) || this.legs.busy || to.why === 'cover' || to.why === 'flee' || p.vehicle !== null || this.engaged || this.carrying(w, p)) return
+    const d = flat(p.pos, to)
+    if (d < 40) return
+    const mate = this.buggyFor(w, p, true, 22)
+    if (!mate) {
+      if (w.tick < this.noDriveUntil || !this.buggyFor(w, p, false, d > 80 ? 45 : 25)) return
+      // Ask once in a while, not every tick.
+      this.noDriveUntil = w.tick + 5 * TICK_RATE
+      if (this.random() > 0.35 + this.me.driver * 0.7 || !this.legs.drivable(w, p, to)) return
+    }
+    this.goal = { x: to.x, y: to.y, z: to.z, why: mate ? 'ride' : 'buggy', until: w.tick + 35 * TICK_RATE }
+  }
+
+  private drive(w: World, p: Player, move: Move, out: Input) {
+    const v = w.vehicles.find(v => v.id === p.vehicle) as Vehicle, goal = this.goal, { legs } = this
     const leave = () => {
-      if (this.tap(w)) out.buttons |= Button.Use
+      if (legs.tap(w)) move.buttons |= Button.Use
       this.goal = null
-      this.path = null
+      legs.forget()
       this.noDriveUntil = w.tick + 12 * TICK_RATE
     }
+    legs.still(w, p)
+    if (flat(this.driveFrom, p.pos) > 2) { this.driveFrom = { ...p.pos }; this.driveAt = w.tick; if (p.seat === 0) this.driveStuck = 0 }
     if (p.seat === 1) {
       // Riding along shoots. Get out when nobody drives, when there, or when it goes nowhere.
-      if (flat(this.anchor, p.pos) > 2) { this.anchor = { ...p.pos }; this.anchorTick = w.tick }
-      if (v.seats[0] === null || (goal && flat(p.pos, goal) < 12) || w.tick - this.anchorTick > TICK_RATE * 3) leave()
+      if (v.seats[0] === null || (goal && flat(p.pos, goal) < 12) || w.tick - this.driveAt > TICK_RATE * 2.5) leave()
       return
     }
-    const close = this.engaged && flat(p.pos, this.target!.pos) < 9
-    if (!goal || flat(p.pos, goal) < 9 || v.hp < BUGGY.hp * 0.3 || (close && Math.hypot(v.vel.x, v.vel.z) < 8)) return leave()
+    const close = this.engaged && far(p.pos, this.target!.pos) < 9, speed = Math.hypot(v.vel.x, v.vel.z)
+    if (!goal || flat(p.pos, goal) < 10 || v.hp < BUGGY.hp * 0.3 || (close && speed < 8)) return leave()
     // Wait a moment for a teammate who is close enough to hop in.
     if (w.tick - this.boarded < TICK_RATE && v.seats[1] === null && p.team !== 0
-      && w.players.some(q => q !== p && q.bot && q.alive && q.team === p.team && q.vehicle === null && flat(q.pos, v.pos) < 14)) {
-      this.anchorTick = w.tick
+      && w.players.some(q => q !== p && q.bot && q.alive && q.team === p.team && q.vehicle === null && far(q.pos, v.pos) < 14)) {
+      this.driveAt = w.tick
       return
     }
-    const next = this.waypoint(w, p.pos, goal)
+    // Someone in the road ahead: a small detour is worth it.
+    const prey = this.engaged && speed > 9 && Math.abs(this.target!.pos.y - v.pos.y) < 1.5 && far(p.pos, this.target!.pos) < 25 ? this.target!.pos : null
+    const next = prey && this.legs.nav.straight(v.pos, this.legs.nav.nodeAt(prey.x, prey.z, prey.y)) ? prey : legs.steer(w, p, goal)
+    // As near as the road goes.
+    if (next === goal && !legs.path.length && flat(p.pos, goal) < 30) return leave()
     const turn = wrap(yawTo(next.x - p.pos.x, next.z - p.pos.z) - v.yaw)
-    const speed = Math.hypot(v.vel.x, v.vel.z)
-    if (flat(this.anchor, p.pos) > 2) { this.anchor = { ...p.pos }; this.anchorTick = w.tick; this.stuck = 0 }
-    else if (w.tick - this.anchorTick > TICK_RATE * 0.8) {
-      this.anchorTick = w.tick
-      if (++this.stuck > 1) { this.wedged = v.id; return leave() }
+    // The way leads over lava: the rest is on foot.
+    if (legs.path.slice(0, 14).some(s => legs.nav.weight[s.node] > 4)) {
+      if (speed < 6) { this.wedged = v.id; return leave() }
+      out.moveZ = -1
+      out.moveX = clamp(-turn * 2, -1, 1)
+      this.heading = v.yaw
+      return
+    }
+    if (w.tick - this.driveAt > TICK_RATE * 0.8) {
+      this.driveAt = w.tick
+      if (++this.driveStuck > 2) { this.wedged = v.id; return leave() }
       this.reversing = w.tick + TICK_RATE * 0.7
     }
-    if (w.tick < this.reversing) { out.moveZ = -1; out.moveX = turn > 0 ? 1 : -1 }
+    // Lava right behind or ahead: go the other way, and get out when it is all around.
+    const nose = 3.2, ahead = this.deadly(p, -Math.sin(v.yaw) * nose, -Math.cos(v.yaw) * nose), behind = this.deadly(p, Math.sin(v.yaw) * nose, Math.cos(v.yaw) * nose)
+    if (ahead && speed < 3) { this.wedged = v.id; return leave() }
+    if (behind) this.reversing = 0
+    if (speed > 3 && [0.2, 0.45, 0.7].some(t => this.deadly(p, v.vel.x * t, v.vel.z * t))) { out.moveZ = -1; out.moveX = clamp(-turn * 2, -1, 1) }
+    else if (w.tick < this.reversing) { out.moveZ = -1; out.moveX = turn > 0 ? 1 : -1 }
     else {
       // Clumsy driving: full throttle unless the corner is sharp.
       out.moveX = clamp(-turn * 2, -1, 1)
-      out.moveZ = Math.abs(turn) > 1 && speed > 7 ? -0.3 : Math.abs(turn) > 0.6 ? 0.45 : 0.85
+      out.moveZ = Math.abs(turn) > 1 && speed > 7 ? -0.3 : Math.abs(turn) > 0.6 ? 0.45 : speed > 17 && this.me.character !== 'showoff' ? 0.3 : 0.9
     }
     this.heading = v.yaw
   }
 
   // ---- aim and guns ----
 
-  private aim(w: World, p: Player, out: Input) {
+  private aim(w: World, p: Player, move: Move) {
     const t = this.target
     let yaw = this.heading, pitch = 0
-    const eye = eyeOf(p)
-    if (this.engaged) {
-      const q = w.players.find(q => q.id === t!.id)!
-      const at = { x: q.pos.x, y: q.pos.y + (q.sliding ? 0.7 : 1.05), z: q.pos.z }
+    const eye = eyeOf(p), q = this.engaged ? this.foe(t!.id) : undefined
+    if (move.gaze) ({ yaw, pitch } = move.gaze)
+    else if (q) {
+      const at = { x: q.pos.x, y: q.pos.y + (q.low ? 0.7 : w.chaos?.kind === 'bigheads' ? 1.7 : 1.05), z: q.pos.z }
       const d = Math.hypot(at.x - eye.x, at.z - eye.z)
-      if (p.weapon === 'rocket') {
+      if (p.weapon === 'rocket' || p.weapon === 'duck') {
         // Aim at the feet, a bit ahead of where they are going.
-        const flight = d / ROCKET.speed * 0.7
-        at.x += q.vel.x * flight; at.z += q.vel.z * flight; at.y = q.pos.y + 0.3
+        const flight = d / (p.weapon === 'duck' ? LOB.speed : ROCKET.speed)
+        at.x += q.vel.x * flight * 0.7; at.z += q.vel.z * flight * 0.7; at.y = q.pos.y + 0.3
+        if (p.weapon === 'duck') at.y += Math.min(d, LOB.gravity / 2 * flight * flight - LOB.lift * flight)
       }
       yaw = yawTo(at.x - eye.x, at.z - eye.z)
       pitch = Math.atan2(at.y - eye.y, Math.hypot(at.x - eye.x, at.z - eye.z))
@@ -611,73 +818,79 @@ export class Brain implements Bot {
         const tracked = (w.tick - t!.since) / TICK_RATE
         // Harder to hold on something crossing the view or while jumping about.
         const moving = 1 + Math.min(1, Math.hypot(q.vel.x, q.vel.z) / 12) + (p.grounded ? 0 : 0.6)
-        const size = this.skill.error * moving * (1 + this.skill.wild * Math.exp(-tracked / this.skill.settle))
+        // A scope steadies the hand, given time.
+        const steady = p.weapon === 'sniper' && d > 15 ? 0.45 : 1
+        const size = this.skill.error * steady * moving * (1 + this.skill.wild * Math.exp(-tracked / this.skill.settle))
         this.errYaw = (this.random() + this.random() - 1) * size * 1.6
         this.errPitch = (this.random() + this.random() - 1) * size * 0.9
+        // The first shots whizz past: a warning, and a fright.
+        const beside = 0.75 / Math.max(6, d)
+        if (tracked < 0.5 && Math.abs(this.errYaw) < beside) this.errYaw = beside * (this.errYaw < 0 ? -1 : 1)
         this.errUntil = w.tick + 5 + Math.floor(this.random() * 6)
       }
       yaw += this.errYaw
       pitch += this.errPitch
-    } else if (t && w.tick - t.tick < 3 * TICK_RATE && p.vehicle === null) {
+    } else if (t && w.tick - t.tick < 3 * TICK_RATE && p.vehicle === null && !this.running) {
       yaw = yawTo(t.pos.x - eye.x, t.pos.z - eye.z)
+      pitch = Math.atan2(t.pos.y + 1 - eye.y, Math.max(4, flat(eye, t.pos))) * 0.7
     } else if (w.tick < this.alarm) {
       // Hurt by someone unseen: swing round to look.
       yaw = this.yaw + 2 * this.strafe
+    } else if (this.holding && this.goal) {
+      // Scan the view from a post.
+      yaw = this.goal.until + Math.sin(w.tick / 40) * 1.3
+      pitch = -0.15
     }
-    const max = this.skill.turn
+    const max = move.gaze ? 9 : this.skill.turn
     this.spin = clamp(this.spin + (wrap(yaw - this.yaw) * STIFF - this.spin * DAMP) * DT, -max, max)
     this.tilt = clamp(this.tilt + ((pitch - this.pitch) * STIFF - this.tilt * DAMP) * DT, -max, max)
     this.yaw = wrap(this.yaw + this.spin * DT)
     this.pitch = clamp(this.pitch + this.tilt * DT, -1.5, 1.5)
-
-    // Keep the chosen heading over the ground even though the view just turned.
-    const sin0 = Math.sin(out.yaw), cos0 = Math.cos(out.yaw)
-    if (p.vehicle === null && (out.moveX || out.moveZ)) {
-      const dx = -sin0 * out.moveZ + cos0 * out.moveX, dz = -cos0 * out.moveZ - sin0 * out.moveX
-      const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw)
-      out.moveZ = -dx * sin - dz * cos
-      out.moveX = dx * cos - dz * sin
-    }
-    out.yaw = this.yaw
-    out.pitch = this.pitch
   }
 
-  private wanted(p: Player, d: number): WeaponId {
-    const has = (k: WeaponId) => (p.ammo[k] ?? 0) > 0
-    if (has('shotgun') && d < 11) return 'shotgun'
-    if (has('sniper') && d > 35) return 'sniper'
-    if (has('rocket') && d > 9 && d < 45) return 'rocket'
-    return 'rifle'
+  /** How much it likes each gun it holds, at some distance. */
+  private rate(w: World, p: Player, k: WeaponId, d: number): number {
+    const left = p.ammo[k] ?? 0, stay = k === p.weapon ? 9 : 0, duck = this.me.character === 'duck'
+    if (k === 'rocket') return w.chaos?.kind === 'rockets' ? 500 : left && d > 8 && d < 55 ? 86 + stay : 5
+    if (k === 'duck') return left && (duck || (d > 6 && d < 32)) ? (duck ? 300 : 88) + stay : 5
+    if (k === 'blower') return left && d < 11 ? 87 + stay : 3
+    const base = { rifle: 62, smg: d < 20 ? 74 : 45, lmg: 64, burst: 63, shotgun: d < 10 ? 90 : d < 16 ? 58 : 12, sniper: d > 24 ? 85 : d > 12 ? 40 : 15, pistol: 44 }[k]
+    // Drawing the pistol beats reloading in someone's face.
+    return base + stay - (left === 0 && d < 20 ? 40 : 0)
   }
 
   private weapons(w: World, p: Player, out: Input) {
-    if (p.vehicle !== null && p.seat === 0) return
-    const t = this.target
-    const def = WEAPONS[p.weapon]
-    const left = p.ammo[p.weapon] ?? 0
-    const d = t ? flat(p.pos, t.pos) : 20
-    const want = this.wanted(p, d)
-    if (want !== p.weapon && w.tick >= this.swapAt) {
-      // One cycle press at a time, until the right gun is in hand.
-      if (this.tap(w)) out.buttons |= Button.Next
-      this.swapAt = w.tick + 6
+    if ((p.vehicle !== null && p.seat === 0) || this.legs.busy) return
+    const t = this.target, def = WEAPONS[p.weapon], left = p.ammo[p.weapon] ?? 0
+    if (left < this.rounds) this.shots++
+    this.rounds = left
+    const d = t ? far(p.pos, t.pos) : 30
+    if (w.tick >= this.swapAt) {
+      let want = p.weapon, top = -Infinity
+      for (const k of Object.keys(p.ammo) as WeaponId[]) { const r = this.rate(w, p, k, d); if (r > top) { top = r; want = k } }
+      if (want !== p.weapon) {
+        // One cycle press at a time, until the right gun is in hand.
+        if (this.legs.tap(w)) out.buttons |= Button.Next
+        this.swapAt = w.tick + 6
+        return
+      }
+    }
+    const q = this.engaged ? this.foe(t!.id) : undefined
+    if (!q) {
+      if (!p.reloading && left < def.mag && (left === 0 || (!t?.visible && left < def.mag * 0.6)) && this.legs.tap(w)) out.buttons |= Button.Reload
       return
     }
-    if (!this.engaged) {
-      if (!p.reloading && left < def.mag && (left === 0 || (!t?.visible && left < def.mag * 0.6)) && this.tap(w)) out.buttons |= Button.Reload
-      return
-    }
-    const long = d > (p.weapon === 'shotgun' ? 20 : 25)
-    if (long && p.weapon !== 'rocket') out.buttons |= Button.Aim
+    const lob = p.weapon === 'duck' || p.weapon === 'rocket', spam = w.chaos?.kind === 'rockets'
+    if (!lob && d > (p.weapon === 'shotgun' ? 20 : p.weapon === 'sniper' ? 12 : 25)) out.buttons |= Button.Aim
     if (d > def.range) return
-    const q = w.players.find(q => q.id === t!.id)!
-    const eye = eyeOf(p), to = { x: q.pos.x - eye.x, y: q.pos.y + 1 - eye.y, z: q.pos.z - eye.z }
-    const len = Math.hypot(to.x, to.y, to.z) || 1
+    const eye = eyeOf(p), to = { x: q.pos.x - eye.x, y: q.pos.y + 1 - eye.y, z: q.pos.z - eye.z }, len = Math.hypot(to.x, to.y, to.z) || 1
     const dir = aimDir(this.yaw, this.pitch)
-    const off = Math.acos(clamp((dir.x * to.x + dir.y * to.y + dir.z * to.z) / len, -1, 1))
+    const off = p.weapon === 'duck' ? Math.abs(wrap(yawTo(to.x, to.z) - this.yaw)) : Math.acos(clamp((dir.x * to.x + dir.y * to.y + dir.z * to.z) / len, -1, 1))
     // Pulls the trigger when it looks about right, not when it is exact.
-    if (off > Math.atan(1.1 / len) + this.skill.error * 2) return
-    if (p.weapon === 'rocket' && rayWorld(w.map, eye, dir, ROCKET.radius + 1) <= ROCKET.radius) return
+    if (off > (p.weapon === 'blower' ? 0.35 : p.weapon === 'sniper' ? Math.atan(0.7 / len) : Math.atan(1.1 / len) + this.skill.error * (lob ? 3 : 2))) return
+    // Lining up a scope takes a moment, and the glint of it is the warning.
+    if (p.weapon === 'sniper' && w.tick - t!.since < (0.7 + this.skill.settle * 0.6) * TICK_RATE) return
+    if (p.weapon === 'rocket' && rayWorld(w.map, eye, dir, ROCKET.radius + 1) <= (spam ? 2.5 : ROCKET.radius)) return
     if (def.auto) {
       if (w.tick >= this.restUntil && w.tick >= this.burstUntil) {
         const burst = d < 12 ? 0.5 + this.random() * 0.7 : 0.2 + this.random() * 0.35
@@ -690,8 +903,35 @@ export class Brain implements Bot {
       this.trigger = !this.trigger && w.tick >= this.restUntil
       if (this.trigger) {
         out.buttons |= Button.Fire
-        this.restUntil = w.tick + Math.round((def.interval + this.between(this.skill.pause) * 0.5) * TICK_RATE)
+        this.restUntil = w.tick + Math.round((def.interval + this.between(this.skill.pause) * (spam ? 0.1 : 0.5)) * TICK_RATE)
       }
     }
+  }
+
+  /** Six metres of firm ground the way it is going. */
+  private dashable(p: Player): boolean {
+    const v = Math.hypot(p.vel.x, p.vel.z)
+    if (v < 3) return false
+    for (let r = 2; r <= 8; r += 1.5) if (this.deadly(p, p.vel.x / v * r, p.vel.z / v * r)) return false
+    return true
+  }
+
+  /** The class ability, when it makes sense. */
+  private ability(w: World, p: Player, out: Input) {
+    if (p.abilityWait > 0 || this.legs.busy || w.phase !== 'playing') return
+    const t = this.target, close = this.engaged && t!.id > 0, d = t ? far(p.pos, t.pos) : Infinity, hurt = w.tick < this.alarm
+    const facing = close && Math.abs(wrap(yawTo(t!.pos.x - p.pos.x, t!.pos.z - p.pos.z) - this.yaw)) < 0.3
+    const goal = this.goal, chaos = w.chaos?.kind
+    let use = false
+    switch (p.cls) {
+      case 'trooper': use = (facing && d < 13 && this.often(1.5)) || (chaos === 'moon' && !t && p.grounded && this.often(0.15)); break
+      case 'scout': use = p.grounded && this.dashable(p)
+        && ((close && d < 25 && this.often(1.2)) || (goal !== null && ERRANDS.includes(goal.why) && this.often(0.8)) || hurt && this.often(3)); break
+      case 'sniper': use = (hurt && d < 60) || (this.shots >= 2 && this.often(1.5)); break
+      case 'heavy': use = facing && d > 6 && d < 50 && this.often(hurt ? 5 : 0.7); break
+      case 'engineer': use = (this.holding && goal?.why === 'post' && this.often(1)) || (goal?.why === 'objective' && flat(p.pos, goal) < 6 && this.often(1)) || (facing && d > 5 && d < 24 && this.often(1)); break
+      case 'medic': use = p.hp < CLASSES.medic.hp * 0.65 || (p.team !== 0 && w.players.some(q => q !== p && q.alive && q.team === p.team && q.hp < 65 && far(q.pos, p.pos) < 4.5)); break
+    }
+    if (use && this.legs.tap(w)) out.buttons |= Button.Ability
   }
 }
