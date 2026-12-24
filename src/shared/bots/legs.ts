@@ -75,10 +75,13 @@ export class Legs {
   private swing: { at: Vec3; until: number; bit: boolean } | null = null
   private anchor: Vec3 = { x: 0, y: 0, z: 0 }
   private anchorTick = 0
+  /** The spot before this one: it got here from there, so it can go back. */
+  private last: Vec3 = { x: 0, y: 0, z: 0 }
   /** Times in a row it noticed that it was not getting anywhere. */
   stuck = 0
   private shoveUntil = 0
   private shoveYaw = 0
+  private hopping = false
   private tapped = -9
   private slipping = 0
   private wedged = 0
@@ -147,7 +150,11 @@ export class Legs {
   /** Tries out the next ride of the path ahead of time, one a tick. */
   private vet(w: World) {
     const { nav } = this, next = this.path.find(s => s.via >= 0 && nav.specials[s.via].works === undefined && nav.specials[s.via].way !== 'hop' && nav.specials[s.via].way !== 'zip')
-    if (next && myTurn(w) && !works(nav, w.map, next.via)) this.path = []
+    if (next && myTurn(w) && !works(nav, w.map, next.via)) {
+      // Keep walking that way while thinking again.
+      this.path.splice(this.path.indexOf(next))
+      this.replanAt = w.tick
+    }
   }
 
   private plain(s: Step) { return s.via < 0 || this.nav.specials[s.via].way === 'hop' }
@@ -182,6 +189,8 @@ export class Legs {
     let from = 0
     for (let k = 0; k < Math.min(8, path.length) && this.plain(path[k]); k++) {
       const c = path[k].node
+      // Beside a ledge is not on it.
+      if (!p.grounded && path[k].via === -2 && flat(p.pos, nav.point(c)) > 0.4) break
       if (Math.abs(nav.floor[c] - p.pos.y) < 0.9 && Math.hypot(nav.x(c) - p.pos.x, nav.z(c) - p.pos.z) < 1) from = k + 1
     }
     // Not round the corner yet: the next one is behind an edge, or under a low eave.
@@ -356,10 +365,13 @@ export class Legs {
       if (len < 0.3) { this.slipping = 0; return }
       gx /= -len; gz /= -len
       const ends = (dx: number, dz: number) => [2, 4, 7].some(r => nav.fatal(x + dx * r, z + dz * r, y))
-      const sides = [[-gz, gx], [gz, -gx]], down = [[gx, gz], [gx - gz, gz + gx], [gx + gz, gz - gx], ...sides, [-gx, -gz]]
-      const way = (this.wedged > 1 ? [sides[this.wedged % 2], ...down] : down).find(([dx, dz]) => !ends(dx * 0.8, dz * 0.8)) ?? [gx, gz]
+      // The roomier side first.
+      const room = (dx: number, dz: number) => rayWorld(w.map, { x, y: y + 1, z }, { x: dx, y: 0, z: dz }, 12), sides = [[-gz, gx], [gz, -gx]]
+      if (room(gz, -gx) > room(-gz, gx)) sides.reverse()
+      const down = [[gx, gz], [gx - gz, gz + gx], [gx + gz, gz - gx], ...sides, [-gx, -gz]]
+      const way = (this.wedged > 0 ? [sides[this.wedged % 4 > 2 ? 1 : 0], ...down] : down).find(([dx, dz]) => !ends(dx * 0.8, dz * 0.8)) ?? [gx, gz]
       this.slideWay = yawTo(way[0], way[1])
-      this.slideUntil = w.tick + (this.wedged > 1 ? 24 : 12)
+      this.slideUntil = w.tick + (this.wedged > 0 ? 24 : 12)
       this.slipping = 0
       this.ride = null
       this.path = []
@@ -373,7 +385,7 @@ export class Legs {
   /** Standing about for no reason: hop, step aside and think again. Returns true when the goal itself looks hopeless. */
   unstick(w: World, p: Player, move: Move): boolean {
     let hopeless = false
-    if (Math.hypot(this.anchor.x - p.pos.x, this.anchor.y - p.pos.y, this.anchor.z - p.pos.z) > 1.2) this.still(w, p)
+    if (Math.hypot(this.anchor.x - p.pos.x, this.anchor.y - p.pos.y, this.anchor.z - p.pos.z) > 1.2) { this.last = this.anchor; this.still(w, p) }
     else if (w.tick - this.anchorTick > TICK_RATE) {
       this.anchorTick = w.tick
       this.stuck++
@@ -381,14 +393,16 @@ export class Legs {
       this.shoveYaw = this.random() * 6.3
       for (let n = 0; n < 8; n++) {
         this.shoveYaw += 0.785
-        if (this.nav.safe(p.pos.x + Math.cos(this.shoveYaw) * 1.6, p.pos.z + Math.sin(this.shoveYaw) * 1.6, p.pos.y)) break
+        if ([0.4, 1.6].every(r => this.nav.safe(p.pos.x + Math.cos(this.shoveYaw) * r, p.pos.z + Math.sin(this.shoveYaw) * r, p.pos.y))) break
       }
+      this.hopping = this.stuck % 2 === 1 || flat(p.pos, this.last) > 6
+      if (!this.hopping) this.shoveYaw = Math.atan2(this.last.z - p.pos.z, this.last.x - p.pos.x)
       if (this.path.length) this.avoid.add(this.path[0].node)
       if (this.avoid.size > 60) this.avoid.clear()
       this.path = []
       hopeless = this.stuck > 1
     }
-    if (w.tick < this.shoveUntil) { move.dx = Math.cos(this.shoveYaw); move.dz = Math.sin(this.shoveYaw); move.jump = true }
+    if (w.tick < this.shoveUntil) { move.dx = Math.cos(this.shoveYaw); move.dz = Math.sin(this.shoveYaw); move.jump = this.hopping }
     return hopeless
   }
 }

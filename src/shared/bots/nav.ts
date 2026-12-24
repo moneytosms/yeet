@@ -569,12 +569,17 @@ export class Nav {
   /** The usable node someone at a point can simply step to, or -1. */
   here(p: Vec3): number {
     const c = this.column(p.x, p.z), n = this.n
+    // In the middle of a jump, what counts is the floor below.
+    const py = this.stairAt(p.x, p.z, p.y)
     let best = -1, near = 2.2
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) for (let e = c + j * n + i, k = this.first[e] ?? 0; k < (this.first[e + 1] ?? 0); k++) {
-      const x = this.x(k), z = this.z(k), d = Math.hypot(x - p.x, z - p.z) + Math.abs(this.floor[k] - p.y) * 0.8
-      if (!(this.flags[k] & OPEN) || d >= near) continue
-      const y = Math.max(p.y, this.floor[k]) + PLAYER.step
+      const x = this.x(k), z = this.z(k), d = Math.hypot(x - p.x, z - p.z) + Math.abs(this.floor[k] - py) * 0.8
+      if (!(this.flags[k] & OPEN) || d >= near || this.floor[k] - py > JUMP) continue
+      const y = Math.max(py, this.floor[k]) + PLAYER.step
       if (this.hits((x + p.x) / 2, (z + p.z) / 2, y, 0.3, 1.2) > -Infinity) continue
+      // Under a low eave, the first bit counts most.
+      const u = p.x + (x - p.x) * 0.2, v = p.z + (z - p.z) * 0.2
+      if (this.hits(u, v, Math.max(py, this.stairAt(u, v, py)) + PLAYER.step, R, PLAYER.height - PLAYER.step) > -Infinity) continue
       near = d; best = k
     }
     return best
@@ -617,7 +622,7 @@ export class Nav {
    *  Edges of lava are out, unless they stand on one as bad already (`edgy`). */
   safe(x: number, z: number, y: number, drop = 2.5, edgy = 0): boolean {
     const a = this.nodeAt(x, z, y)
-    return a >= 0 && !this.fatal(x, z, y + 0.6) && this.floor[a] - y < 1 && y - this.floor[a] < drop && (this.weight[a] < 4 || this.weight[a] <= edgy) && this.hits(x, z, y + PLAYER.step, R, TALL - PLAYER.step) === -Infinity
+    return a >= 0 && !this.fatal(x, z, y + 0.6) && this.floor[a] - y < 1 && y - this.floor[a] < drop && (this.weight[a] < 4 || this.weight[a] <= edgy) && this.hits(x, z, Math.max(y, this.stairAt(x, z, y)) + PLAYER.step, R, TALL - PLAYER.step) === -Infinity
   }
   /** Would someone at height y who goes to (x, z) end in lava or the sea? */
   fatal(x: number, z: number, y: number): boolean { return this.bad(x, z, this.stairAt(x, z, y), 0.3) }
