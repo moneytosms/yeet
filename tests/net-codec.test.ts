@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import { addSelf, decodeSnap, encodeSnap } from '../src/shared/codec.ts'
+import { ZERO_MOVE } from '../src/shared/movement.ts'
 import type { GameEvent, Player, Snapshot } from '../src/shared/types.ts'
 
 const v = (x: number, y: number, z: number) => ({ x, y, z })
@@ -60,7 +61,7 @@ test('empty objective, draw and missing weapons survive', () => {
 })
 
 test('the receiver gets its own movement state at full precision', () => {
-  const self = { move: { coyote: 4, buffer: 3, slideWait: 12 }, pos: v(1.2345, 0.0009, -89.9999), vel: v(8.999, -0.767, 0.001), buggy: { pos: v(3.3333, 1, 2), vel: v(23.99, 0, 0), yaw: -2.2222 } }
+  const self = { move: { ...ZERO_MOVE, coyote: 4, buffer: 3, slideWait: 12 }, pos: v(1.2345, 0.0009, -89.9999), vel: v(8.999, -0.767, 0.001), buggy: { pos: v(3.3333, 1, 2), vel: v(23.99, 0, 0), yaw: -2.2222 } }
   const out = decodeSnap(addSelf(encodeSnap(snap, events), self))
   close(out.ev, events)
   expect(out.self!.move).toEqual(self.move)
@@ -70,6 +71,6 @@ test('the receiver gets its own movement state at full precision', () => {
 })
 
 test('a busy 8 player snapshot fits in 1.5 KB', () => {
-  const self = { move: { coyote: 0, buffer: 0, slideWait: 0 }, pos: v(0, 0, 0), vel: v(0, 0, 0), buggy: { pos: v(0, 0, 0), vel: v(0, 0, 0), yaw: 0 } }
+  const self = { move: { ...ZERO_MOVE }, pos: v(0, 0, 0), vel: v(0, 0, 0), buggy: { pos: v(0, 0, 0), vel: v(0, 0, 0), yaw: 0 } }
   expect(addSelf(encodeSnap(snap, []), self).byteLength).toBeLessThanOrEqual(1500)
 })
