@@ -45,6 +45,8 @@ export class CameraRig {
 
   /** Looking through a sight: no body, no gun, a narrow view. */
   scoped = false
+  /** Third person with a wall right behind: the camera is inside your own body. */
+  tight = false
   /** How much nearer things look than through the plain lens. */
   zoom = 1
   private time = 0
@@ -114,7 +116,8 @@ export class CameraRig {
     const ease = 1 - Math.exp(-14 * dt)
     this.recoil *= Math.exp(-11 * dt)
     this.shake *= Math.exp(-6 * dt)
-    const pos = new THREE.Vector3(), quat = new THREE.Quaternion()
+    const pos = new THREE.Vector3(), quat = new THREE.Quaternion(), wasTight = this.tight
+    this.tight = false
     let fov = 65
     const look = () => quat.setFromEuler(new THREE.Euler(cam.pitch + (this.reduceMotion ? 0 : this.recoil), cam.yaw, 0, 'YXZ'))
     this.focus.set(feet.x, feet.y, feet.z)
@@ -188,6 +191,7 @@ export class CameraRig {
       const pivot = new THREE.Vector3(head.x, head.y, head.z).lerp(shoulder, k)
       const want = pivot.clone().addScaledVector(new THREE.Vector3(fwd.x, fwd.y, fwd.z), -this.dist)
       pos.copy(pivot).lerp(want, this.clear(pivot, want))
+      this.tight = pos.distanceTo(new THREE.Vector3(head.x, head.y, head.z)) < (wasTight ? 1.15 : 0.95)
       anchor = head
       look()
       fov = cam.aiming ? 50 : self.sliding && !this.reduceMotion ? 72 : 65

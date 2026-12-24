@@ -148,7 +148,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     if (angle !== null) rig.overview(angle)
     else if (self) rig.update(view, self, cam, dt, view.players.find((p) => p.id === killer), actors.bodyOf(selfId))
     const walking = !!self && self.alive && self.vehicle === null
-    hidden = walking && (cam.mode === 'first' || rig.scoped)
+    hidden = walking && (cam.mode === 'first' || rig.scoped || rig.tight)
     near.follow(focus.x, focus.z)
     detail.fov = camera.fov
     detail.used = gl.info.render.triangles

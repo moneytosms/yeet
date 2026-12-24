@@ -12,6 +12,7 @@ import { floorBelow, type Near } from './near.ts'
 import { paintMaterial, type Pool } from './pool.ts'
 import { pose, THROWN, type Angles, type Motion, type Pose } from './pose.ts'
 import { Ropes } from './rope.ts'
+import { bounce, sunTint } from './world.ts'
 
 export const TEAM_COLOURS = [new THREE.Color(0xe9e4d6), new THREE.Color(0xd4503c), new THREE.Color(0x1f97a2)]
 const LONERS = [0xc85a3a, 0x3d8f86, 0x7d8f3f, 0xb4607a, 0xe3d7bd, 0x5c7182, 0x8c4a3c, 0x4e9a64].map((c) => new THREE.Color(c))
@@ -416,12 +417,12 @@ export class ViewModel {
 
   setLook(look: MapLook) {
     const { sun, fill, sky } = this.lights
-    sun.color.set(look.sunColour)
+    sun.color.copy(sunTint(look))
     sun.intensity = look.sunPower * 0.92
     fill.color.set(look.ambientSky)
     fill.intensity = look.ambientPower * 0.66
     sky.color.set(look.ambientSky)
-    sky.groundColor.set(look.ambientGround)
+    sky.groundColor.copy(bounce(look))
     sky.intensity = look.ambientPower * 2.15
   }
 
