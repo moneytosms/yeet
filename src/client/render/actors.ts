@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { PLAYER } from '../../shared/constants.ts'
 import type { MapDef, Player, Snapshot, Vehicle, WeaponId } from '../../shared/types.ts'
 import type { CameraState } from './api.ts'
-import type { Effects } from './effects.ts'
+import { FLASH_SECONDS, starFlash, type Effects } from './effects.ts'
 import { Batch, flat, joint, type Model } from './models.ts'
 import type { StandName } from './standins.ts'
 
@@ -273,6 +273,11 @@ export class ViewModel {
   private bob = 0
   private reload = 0
   private ads = 0
+  private flash: THREE.Mesh
+  private spill = new THREE.PointLight(0xffb060, 0, 2.2, 2)
+  private flashLeft = 0
+  private muzzles = new Map<WeaponId, THREE.Vector3>()
+  private weapon: WeaponId = 'rifle'
 
   constructor(models: Record<StandName, Model>) {
     const fill = new THREE.DirectionalLight(0xbfd8ee, 0.8)
@@ -287,6 +292,7 @@ export class ViewModel {
       g.scale.setScalar(0.8)
       this.guns.set(id, g)
       this.hold.add(g)
+      this.muzzles.set(id, joint(models[id], 'muzzle').pivot.clone().multiplyScalar(0.8))
     }
     for (const [name, x, y, z, rx, rz] of [['arm_r', 0.14, -0.2, 0.42, 1.72, -0.2], ['arm_l', -0.3, -0.24, 0.2, 1.82, 0.62]] as const) {
       const g = new THREE.Group()
@@ -299,12 +305,40 @@ export class ViewModel {
       g.rotation.set(rx, 0, rz)
       this.hold.add(g)
     }
+    const star = starFlash()
+    this.flash = new THREE.Mesh(star.geo, star.mat)
+    this.flash.visible = false
+    this.hold.add(this.flash, this.spill)
   }
 
-  kick() { this.kickback = 1 }
+  kick() {
+    this.kickback = 1
+    this.flashLeft = FLASH_SECONDS
+    this.flash.rotation.z = Math.random() * Math.PI * 2
+  }
+
+  /** Where the drawn muzzle appears in the world, for tracers. */
+  muzzle(main: THREE.PerspectiveCamera): THREE.Vector3 {
+    this.hold.updateMatrix()
+    const p = this.muzzles.get(this.weapon)!.clone().applyMatrix4(this.hold.matrix)
+    // The gun is drawn with a narrower lens than the world.
+    const k = Math.tan(THREE.MathUtils.degToRad(main.fov / 2)) / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))
+    p.x *= k
+    p.y *= k
+    return p.applyMatrix4(main.matrixWorld)
+  }
 
   update(p: Player, cam: CameraState, dt: number) {
     for (const [id, g] of this.guns) g.visible = id === p.weapon
+    this.weapon = p.weapon
+    const muzzle = this.muzzles.get(p.weapon)!
+    // Just ahead of the barrel, so the burst is not cut in half by it.
+    this.flash.position.set(muzzle.x, muzzle.y, muzzle.z - 0.04)
+    this.flash.scale.setScalar(p.weapon === 'rifle' ? 0.22 : 0.3)
+    this.spill.position.set(muzzle.x, muzzle.y + 0.1, muzzle.z + 0.05)
+    this.flash.visible = this.flashLeft > 0
+    this.spill.intensity = this.flashLeft > 0 ? 2.5 : 0
+    this.flashLeft -= dt
     for (const m of this.team) m.color.copy(colourOf(p))
     const speed = p.grounded && !p.sliding ? Math.hypot(p.vel.x, p.vel.z) : 0
     this.bob += dt * speed * 1.5

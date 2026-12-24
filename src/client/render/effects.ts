@@ -7,6 +7,26 @@ interface Tracer { life: number; from: THREE.Vector3; dir: THREE.Vector3; len: n
 
 const tmp = new THREE.Object3D()
 
+/** Seconds a muzzle flash stays on screen. */
+export const FLASH_SECONDS = 0.04
+
+/** A flat five-pointed burst, 1 across, with a bright middle. */
+export function starFlash(): { geo: THREE.BufferGeometry; mat: THREE.MeshBasicMaterial } {
+  const pos: number[] = [], col: number[] = []
+  const tip = new THREE.Color(0xff8a24), core = new THREE.Color(0xfff0c4)
+  const at = (k: number, r: number) => [Math.cos((k * Math.PI) / 5) * r, Math.sin((k * Math.PI) / 5) * r, 0]
+  for (let k = 0; k < 10; k++) {
+    // Uneven spikes read as fire rather than a badge.
+    const r = (j: number) => (j % 2 ? 0.14 : [0.5, 0.34, 0.46, 0.3, 0.42][(j % 10) / 2])
+    pos.push(0, 0, 0, ...at(k, r(k)), ...at(k + 1, r((k + 1) % 10)))
+    for (const j of [-1, k, k + 1]) col.push(...(j >= 0 && j % 2 === 0 ? tip : core).toArray())
+  }
+  const geo = new THREE.BufferGeometry()
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
+  return { geo, mat: new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }) }
+}
+
 class Cubes {
   private bits: Bit[]
   private next = 0
@@ -59,6 +79,11 @@ export class Effects {
   private tracerMesh: THREE.InstancedMesh
   private tracers: Tracer[] = Array.from({ length: 64 }, () => ({ life: 0, from: new THREE.Vector3(), dir: new THREE.Vector3(), len: 0 }))
   private nextTracer = 0
+  private flashes = Array.from({ length: 8 }, () => ({ life: 0, at: new THREE.Vector3(), size: 0.25, roll: 0 }))
+  private nextFlash = 0
+  private flashMesh: THREE.InstancedMesh
+  /** Spill from the latest flash. Always in the scene, so shaders are never rebuilt. */
+  private light = new THREE.PointLight(0xffb060, 0, 3, 2)
 
   constructor(scene: THREE.Scene) {
     const additive = () => new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })
@@ -69,14 +94,21 @@ export class Effects {
     this.tracerMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat, this.tracers.length)
     this.tracerMesh.frustumCulled = false
     this.tracerMesh.count = 0
-    scene.add(this.tracerMesh)
+    const star = starFlash()
+    this.flashMesh = new THREE.InstancedMesh(star.geo, star.mat, this.flashes.length)
+    this.flashMesh.frustumCulled = false
+    this.flashMesh.count = 0
+    scene.add(this.tracerMesh, this.flashMesh, this.light)
   }
 
-  muzzle(p: Vec3, dir: Vec3, big: boolean) {
-    const s = big ? 0.42 : 0.24
-    this.glow.emit(p, 0xffb257, s, 0.07, 0, 0, 0)
-    this.glow.emit({ x: p.x + dir.x * 0.18, y: p.y + dir.y * 0.18, z: p.z + dir.z * 0.18 }, 0xffe0a8, s * 0.6, 0.06, 0, 0, 0)
-    for (let i = 0; i < (big ? 6 : 2); i++) this.solid.emit(p, 0xb9b2a6, 0.07, 0.3, 1.2, 0.5, -1, 1.5, 4)
+  muzzle(p: Vec3, big: boolean) {
+    const f = this.flashes[this.nextFlash = (this.nextFlash + 1) % this.flashes.length]
+    f.at.set(p.x, p.y, p.z)
+    f.size = big ? 0.34 : 0.25
+    f.roll = Math.random() * Math.PI * 2
+    f.life = FLASH_SECONDS
+    this.light.position.copy(f.at)
+    this.light.intensity = 3
   }
   tracer(from: Vec3, to: Vec3) {
     const t = this.tracers[this.nextTracer = (this.nextTracer + 1) % this.tracers.length]
@@ -111,7 +143,23 @@ export class Effects {
     this.glow.emit(p, 0xff9a3d, 0.22, 0.08, 0, 0, 0)
   }
 
-  update(dt: number) {
+  update(dt: number, camera: THREE.Camera) {
+    let lit = 0, stars = 0
+    for (const f of this.flashes) {
+      if (f.life <= 0) continue
+      tmp.position.copy(f.at)
+      tmp.quaternion.copy(camera.quaternion)
+      tmp.rotateZ(f.roll)
+      tmp.scale.setScalar(f.size)
+      tmp.updateMatrix()
+      this.flashMesh.setMatrixAt(stars++, tmp.matrix)
+      f.life -= dt
+      lit = 1
+    }
+    this.flashMesh.count = stars
+    this.flashMesh.visible = stars > 0
+    this.flashMesh.instanceMatrix.needsUpdate = true
+    if (!lit) this.light.intensity = 0
     let n = 0
     for (const t of this.tracers) {
       if (t.life <= 0) continue
@@ -123,7 +171,7 @@ export class Effects {
       const end = Math.min(head, t.len), mid = (tail + end) / 2
       tmp.position.copy(t.from).addScaledVector(t.dir, mid)
       tmp.lookAt(tmp.position.x + t.dir.x, tmp.position.y + t.dir.y, tmp.position.z + t.dir.z)
-      tmp.scale.set(0.035, 0.035, Math.max(0.1, end - tail))
+      tmp.scale.set(0.022, 0.022, Math.max(0.1, end - tail))
       tmp.updateMatrix()
       this.tracerMesh.setMatrixAt(n++, tmp.matrix)
     }

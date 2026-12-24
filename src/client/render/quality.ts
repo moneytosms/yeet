@@ -13,13 +13,24 @@ export class Quality {
   private good = 0
   private warmup = 2
   private ceiling = LEVELS.length - 1
-  constructor(public index: number) {}
+  private auto = true
+  private readonly start: number
+  constructor(public index: number) { this.start = index }
+
+  /** Fix a level by name, or go back to following frame time. */
+  set(name: 'auto' | Level['name']) {
+    this.auto = name === 'auto'
+    this.index = this.auto ? this.start : LEVELS.findIndex((l) => l.name === name)
+    this.ceiling = LEVELS.length - 1
+    this.sum = this.n = this.good = 0
+    this.warmup = 2
+  }
   get level() { return LEVELS[this.index] }
 
   /** Feed each frame's length in seconds; true when the level changed. */
   sample(dt: number): boolean {
     // Hitches from loading or a hidden tab say nothing about the GPU.
-    if (dt > 0.2) return false
+    if (!this.auto || dt > 0.2) return false
     if (this.warmup > 0) { this.warmup -= dt; return false }
     this.sum += dt
     this.n++

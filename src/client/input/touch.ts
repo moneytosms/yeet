@@ -11,25 +11,28 @@ const ICONS = {
   reload: svg('<path d="M19 12a7 7 0 1 1-2.1-5"/><path d="M19 3v5h-5"/>'),
   use: svg('<path d="M9 12V5a1.5 1.5 0 0 1 3 0v6-2a1.5 1.5 0 0 1 3 0v2a1.5 1.5 0 0 1 3 0v4a6 6 0 0 1-6 6c-3 0-4-1.5-7-7a1.5 1.5 0 0 1 2.6-1.4z"/>'),
   weapon: svg('<path d="M3 8h18v4h-8l-2 2H9l-1 4H4l1.5-6H3z"/>'),
+  slide: svg('<path d="M6 6l6 6-6 6M13 6l6 6-6 6"/>'),
   camera: svg('<path d="M4 8h4l2-3h4l2 3h4v11H4z"/><circle cx="12" cy="13" r="3.5"/>'),
 }
 type Name = keyof typeof ICONS
 
+/** [distance from the button side, distance from the bottom, size]; the camera button hangs from the top. */
+const PLACE: Record<Name, [number, number, number]> = {
+  fire: [26, 74, 82], jump: [38, 12, 56], aim: [124, 88, 56], reload: [108, 20, 56], slide: [182, 34, 56],
+  use: [40, 170, 48], weapon: [102, 162, 48], camera: [14, 56, 48],
+}
+const PLACES = Object.entries(PLACE).map(([name, [x, y, size]]) => ['right', 'left'].map((side) =>
+  `.touch${side === 'left' ? '.lefty' : ''} [data-b=${name}]{${side === 'left' ? 'right:auto;' : ''}${side}:calc(${x}px + env(safe-area-inset-${side}));${name === 'camera' ? 'top' : 'bottom'}:${y}px;width:${size}px;height:${size}px}`).join('')).join('')
+
 const CSS = `
 .touch{position:fixed;inset:0;touch-action:none;user-select:none;-webkit-user-select:none;pointer-events:auto;color:#f7f3e8}
-.touch button{position:absolute;display:grid;place-items:center;width:56px;height:56px;padding:0;border-radius:50%;border:1.5px solid rgba(247,243,232,.45);background:rgba(24,30,30,.38);color:inherit;touch-action:none}
+.touch button{position:absolute;display:grid;place-items:center;padding:0;border-radius:50%;border:1.5px solid rgba(247,243,232,.45);background:rgba(24,30,30,.38);color:inherit;touch-action:none}
 .touch button.on{background:rgba(247,243,232,.85);color:#1c2222}
 .touch svg{width:56%;height:56%;pointer-events:none}
-.touch [data-b=fire]{right:calc(26px + env(safe-area-inset-right));bottom:74px;width:82px;height:82px}
-.touch [data-b=jump]{right:calc(38px + env(safe-area-inset-right));bottom:12px}
-.touch [data-b=aim]{right:calc(124px + env(safe-area-inset-right));bottom:88px}
-.touch [data-b=reload]{right:calc(108px + env(safe-area-inset-right));bottom:20px}
-.touch [data-b=use]{right:calc(40px + env(safe-area-inset-right));bottom:170px;width:48px;height:48px}
-.touch [data-b=weapon]{right:calc(102px + env(safe-area-inset-right));bottom:162px;width:48px;height:48px}
-.touch [data-b=camera]{right:calc(14px + env(safe-area-inset-right));top:56px;width:42px;height:42px}
 .touch i{position:absolute;border-radius:50%;pointer-events:none;transform:translate(-50%,-50%);display:none}
 .touch i.ring{width:${RADIUS * 2}px;height:${RADIUS * 2}px;border:1.5px solid rgba(247,243,232,.45);background:rgba(24,30,30,.2)}
 .touch i.knob{width:48px;height:48px;background:rgba(247,243,232,.7)}
+${PLACES}
 `
 
 interface Finger { kind: 'move' | 'look' | 'button'; name?: Name; x: number; y: number; startX: number; startY: number }
@@ -66,12 +69,16 @@ export class TouchControls {
     parent.appendChild(this.root)
   }
 
+  /** Buttons and look on the left, stick on the right. */
+  set lefty(on: boolean) { this.root.classList.toggle('lefty', on) }
+  get lefty() { return this.root.classList.contains('lefty') }
+
   private down(e: PointerEvent) {
     e.preventDefault()
     this.root.setPointerCapture(e.pointerId)
     const button = (e.target as HTMLElement).closest('button')
     const name = button?.dataset.b as Name | undefined
-    const kind = name ? 'button' : e.clientX < innerWidth / 2 ? 'move' : 'look'
+    const kind = name ? 'button' : (e.clientX < innerWidth / 2) !== this.lefty ? 'move' : 'look'
     this.fingers.set(e.pointerId, { kind, name, x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY })
     if (kind === 'move') {
       for (const el of [this.ring, this.knob]) { el.style.display = 'block'; el.style.left = `${e.clientX}px`; el.style.top = `${e.clientY}px` }
@@ -81,9 +88,9 @@ export class TouchControls {
     else if (name === 'aim') { this.aiming = !this.aiming; button!.classList.toggle('on', this.aiming) }
     else {
       button!.classList.add('on')
-      const bit = { fire: Button.Fire, jump: Button.Jump, reload: Button.Reload, use: Button.Use, weapon: Button.Next }[name]
+      const bit = { fire: Button.Fire, jump: Button.Jump, slide: Button.Slide, reload: Button.Reload, use: Button.Use, weapon: Button.Next }[name]
       this.on.tap(bit)
-      if (name === 'fire' || name === 'jump' || name === 'use') this.held |= bit
+      if (name === 'fire' || name === 'jump' || name === 'slide' || name === 'use') this.held |= bit
     }
   }
 
@@ -116,7 +123,7 @@ export class TouchControls {
       this.ring.style.display = this.knob.style.display = 'none'
     } else if (f.name && f.name !== 'aim') {
       this.root.querySelector(`[data-b=${f.name}]`)?.classList.remove('on')
-      const bit = { fire: Button.Fire, jump: Button.Jump, use: Button.Use }[f.name as 'fire']
+      const bit = { fire: Button.Fire, jump: Button.Jump, slide: Button.Slide, use: Button.Use }[f.name as 'fire']
       if (bit) this.held &= ~bit
     }
   }

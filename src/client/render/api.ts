@@ -5,6 +5,10 @@ export interface CameraState { mode: CameraMode; yaw: number; pitch: number; aim
 export interface GameRenderer {
   /** Draws one frame. */
   frame(view: Snapshot, selfId: number, cam: CameraState, dt: number): void
+  /** Draws the whole island from high up, for the menu backdrop. */
+  orbit(view: Snapshot, angle: number, dt: number): void
+  /** 'auto' follows the measured frame time. */
+  setQuality(quality: 'auto' | 'low' | 'medium' | 'high'): void
   events(ev: GameEvent[], selfId: number): void
   /** Ground point under a screen position (-1..1), for top-down mouse aim. */
   pick(x: number, y: number): { x: number; z: number } | null

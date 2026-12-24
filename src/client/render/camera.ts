@@ -32,9 +32,21 @@ export class CameraRig {
     return t / len
   }
 
-  update(view: Snapshot, self: Player, cam: CameraState, dt: number) {
+  /** High above the island, slowly circling. */
+  overview(angle: number) {
+    const c = this.camera, r = this.map.radius
+    c.fov = c.aspect < 1.5 ? Math.min(80, 40 * 1.5 / c.aspect) : 40
+    c.position.set(Math.sin(angle) * r * 1.75, r * 1.05, Math.cos(angle) * r * 1.75)
+    c.lookAt(0, -r * 0.14, 0)
+    c.updateProjectionMatrix()
+    c.updateMatrixWorld()
+    this.focus.set(0, 0, 0)
+    this.key = ''
+  }
+
+  update(view: Snapshot, self: Player, cam: CameraState, dt: number, killer?: Player) {
     const car = self.vehicle === null ? undefined : view.vehicles.find((v) => v.id === self.vehicle)
-    const key = cam.mode + (car ? 'car' : '')
+    const key = self.alive ? cam.mode + (car ? 'car' : '') : 'dead'
     const c = this.camera
     if (key !== this.key) {
       if (this.key) { this.fromPos.copy(c.position); this.fromQuat.copy(c.quaternion); this.fromFov = c.fov; this.blend = 0 }
@@ -50,7 +62,17 @@ export class CameraRig {
     const look = () => quat.setFromEuler(new THREE.Euler(cam.pitch + this.recoil, cam.yaw, 0, 'YXZ'))
     this.focus.set(feet.x, feet.y, feet.z)
 
-    if (cam.mode === 'top') {
+    if (!self.alive) {
+      // Pull back from the body, on the far side from whoever did it, and watch them.
+      const at = killer?.pos
+      const yaw = at ? Math.atan2(feet.x - at.x, feet.z - at.z) : cam.yaw
+      const pivot = { x: feet.x, y: feet.y + 1.6, z: feet.z }
+      const want = new THREE.Vector3(feet.x + Math.sin(yaw) * 6, feet.y + 4, feet.z + Math.cos(yaw) * 6)
+      pos.copy(want).lerp(new THREE.Vector3(pivot.x, pivot.y, pivot.z), 1 - this.clear(pivot, want))
+      const target = at ? new THREE.Vector3(at.x, at.y + 1, at.z) : new THREE.Vector3(feet.x, feet.y + 0.4, feet.z)
+      quat.setFromRotationMatrix(new THREE.Matrix4().lookAt(pos, target, UP))
+      fov = 58
+    } else if (cam.mode === 'top') {
       const at = car ? car.pos : feet
       pos.set(at.x, at.y + (car ? 38 : 27), at.z + (car ? 14 : 10))
       quat.setFromRotationMatrix(new THREE.Matrix4().lookAt(pos, new THREE.Vector3(at.x, at.y + 1, at.z), UP))
@@ -67,12 +89,11 @@ export class CameraRig {
       this.focus.set(car.pos.x, car.pos.y, car.pos.z)
     } else if (cam.mode === 'first') {
       pos.set(feet.x, feet.y + (self.sliding ? 1.0 : 1.6), feet.z)
-      if (!self.alive) pos.y = feet.y + 0.4
       look()
       fov = cam.aiming ? (scoped ? 24 : 52) : 74
     } else {
-      this.dist += ((cam.aiming ? 1.9 : self.alive ? 3.7 : 5) - this.dist) * ease
-      this.side += ((cam.aiming ? 0.65 : self.alive ? 0.9 : 0) - this.side) * ease
+      this.dist += ((cam.aiming ? 1.9 : 3.7) - this.dist) * ease
+      this.side += ((cam.aiming ? 0.65 : 0.9) - this.side) * ease
       const fwd = direction(cam.yaw, cam.pitch)
       const head = { x: feet.x, y: feet.y + (self.sliding ? 1.3 : 1.9), z: feet.z }
       const shoulder = new THREE.Vector3(head.x + Math.cos(cam.yaw) * this.side, head.y, head.z - Math.sin(cam.yaw) * this.side)
@@ -89,7 +110,7 @@ export class CameraRig {
     c.quaternion.copy(quat)
     let f = this.fov
     if (this.blend < 1) {
-      this.blend = Math.min(1, this.blend + dt / 0.35)
+      this.blend = Math.min(1, this.blend + dt / (this.key === 'dead' ? 0.8 : 0.35))
       const t = this.blend * this.blend * (3 - 2 * this.blend)
       c.position.lerpVectors(this.fromPos, pos, t)
       c.quaternion.slerpQuaternions(this.fromQuat, quat, t)

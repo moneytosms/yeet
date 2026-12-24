@@ -27,12 +27,12 @@ export function rebase(moveX: number, moveZ: number, from: number, to: number): 
   return { moveX: moveX * c + moveZ * s, moveZ: moveZ * c - moveX * s }
 }
 
-/** Floating stick offset in pixels to movement; pushing past the rim sprints. */
+/** Floating stick offset in pixels to movement; pushing all the way sprints. */
 export function stick(dx: number, dy: number, radius: number): { x: number; y: number; sprint: boolean } {
   const len = Math.hypot(dx, dy)
   if (len < radius * 0.14) return { x: 0, y: 0, sprint: false }
   const k = Math.min(1, len / radius) / len
-  return { x: dx * k, y: 0 - dy * k, sprint: len > radius * 1.25 }
+  return { x: dx * k, y: 0 - dy * k, sprint: len >= radius * 0.96 }
 }
 
 function rayBox(o: Vec3, d: Vec3, min: Vec3, max: Vec3): number {

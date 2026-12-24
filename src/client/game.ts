@@ -243,7 +243,7 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
     if (!match) {
       const view = backdrop?.view()
       orbit += dt * 0.06
-      if (view) renderer.frame(view, backdrop!.selfId, { mode: 'third', yaw: orbit, pitch: -0.15, aiming: false }, dt)
+      if (view) renderer.orbit(view, orbit, dt)
       return
     }
     const frame = match.loop.frame(dt)

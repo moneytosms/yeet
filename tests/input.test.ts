@@ -31,7 +31,8 @@ describe('movement frames', () => {
   })
   test('stick has a dead zone, is capped, and sprints past the rim', () => {
     expect(stick(2, 2, 56)).toEqual({ x: 0, y: 0, sprint: false })
-    expect(stick(0, -56, 56)).toEqual({ x: 0, y: 1, sprint: false })
+    expect(stick(0, -48, 56).sprint).toBe(false)
+    expect(stick(0, -56, 56)).toEqual({ x: 0, y: 1, sprint: true })
     expect(stick(100, 0, 56)).toEqual({ x: 1, y: 0, sprint: true })
   })
 })
