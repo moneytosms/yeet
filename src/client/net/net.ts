@@ -206,7 +206,7 @@ export class NetSession implements Session {
       return { player: next, buggy: null }
     }
     const next = { ...buggy, pos: { ...buggy.pos }, vel: { ...buggy.vel } }
-    this.sim.driveBuggy(next, input, this.map())
+    this.sim.driveBuggy(next, input, this.map(), this.snaps.at(-1)!.chaos?.kind)
     return { player, buggy: next }
   }
 
