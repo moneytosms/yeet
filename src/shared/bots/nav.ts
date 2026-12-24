@@ -365,7 +365,7 @@ export class Nav {
     for (const v of map.vents) {
       this.each(v.pos, v.radius + 0.6, v.pos.y, b => { this.weight[b] += 6 })
       const from = this.close(v.pos.x, v.pos.y, v.pos.z, v.radius + 1.5, 2, 2), seen: number[] = []
-      for (let turn = 0; turn < 12; turn++) for (let r = 0.5; r < v.radius + 7; r += 0.7) {
+      for (let turn = 0; turn < 12; turn++) for (let r = v.radius + 0.5; r < v.radius + 7; r += 0.7) {
         const x = v.pos.x + Math.cos(turn * 0.524) * r, z = v.pos.z + Math.sin(turn * 0.524) * r, c = this.column(x, z)
         let to = -1
         for (let b = this.first[c]; b < this.first[c + 1]; b++) if (floor[b] <= v.top - 0.4 && floor[b] > v.pos.y + 2 && floor[b] > v.top - 7) to = b

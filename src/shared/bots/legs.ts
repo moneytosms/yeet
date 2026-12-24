@@ -325,7 +325,8 @@ export class Legs {
       } else if (p.grounded && spent > 0.3) this.finish(true)
       else if (p.vel.y < 5) this.land(p, to, move)
     } else if (s.way === 'vent') {
-      if (p.pos.y < to.y + 0.3) this.head(p, s.at, move)
+      // Up with the air, then over to the landing, also when the lift ends a little below it.
+      if (p.pos.y < to.y + 0.3 && (r.stage === 0 || p.vel.y > 1.5 || p.pos.y < start.y + 3)) this.head(p, s.at, move)
       if (r.stage === 0 && !p.grounded && p.pos.y > start.y + 1.5) stage(1)
       if (r.stage === 0 ? spent > 3 : spent > 9) this.finish(false)
       else if (r.stage === 1 && p.grounded) this.finish(p.pos.y > to.y - 1.5)
