@@ -2,7 +2,10 @@ import { BUGGY, DT, PLAYER, RESPAWN_SECONDS, REWIND_MS, ROCKET, TICK_RATE, WEAPO
 import { RULES } from './modes/index.ts'
 import { random } from './rng.ts'
 import type { Secret, World } from './sim.ts'
-import { Button, type GameEvent, type Input, type MapDef, type Player, type Vec3, type Vehicle, type WeaponId } from './types.ts'
+import { canSee, rayBox, rayWorld } from './space.ts'
+import { Button, type GameEvent, type Input, type Player, type Vec3, type Vehicle, type WeaponId } from './types.ts'
+
+export { canSee, rayWorld }
 
 type Cause = Extract<GameEvent, { t: 'kill' }>['weapon']
 /** Where something was at the end of a tick. `low` is a sliding player. */
@@ -23,47 +26,6 @@ export const aimDir = (yaw: number, pitch: number): Vec3 =>
   ({ x: -Math.sin(yaw) * Math.cos(pitch), y: Math.sin(pitch), z: -Math.cos(yaw) * Math.cos(pitch) })
 const along = (o: Vec3, d: Vec3, t: number): Vec3 => ({ x: o.x + d.x * t, y: o.y + d.y * t, z: o.z + d.z * t })
 export const friends = (a: Player, b: Player) => a !== b && a.team !== 0 && a.team === b.team
-
-/** Distance along the ray to an axis-aligned box, 0 from inside, Infinity for a miss. */
-function rayBox(o: Vec3, d: Vec3, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): number {
-  let near = 0, far = Infinity
-  for (let a = 0; a < 3; a++) {
-    const p = a === 0 ? o.x : a === 1 ? o.y : o.z, v = a === 0 ? d.x : a === 1 ? d.y : d.z
-    const lo = a === 0 ? x0 : a === 1 ? y0 : z0, hi = a === 0 ? x1 : a === 1 ? y1 : z1
-    if (Math.abs(v) < 1e-12) { if (p < lo || p > hi) return Infinity; continue }
-    const t0 = (lo - p) / v, t1 = (hi - p) / v
-    near = Math.max(near, Math.min(t0, t1)); far = Math.min(far, Math.max(t0, t1))
-    if (near > far) return Infinity
-  }
-  return near
-}
-
-/** Distance along a unit ray to the first box or terrain, or `max` if clear. */
-export function rayWorld(map: MapDef, o: Vec3, d: Vec3, max: number): number {
-  let best = max
-  for (const b of map.boxes) best = Math.min(best, rayBox(o, d, b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z))
-  // March over the terrain: long strides while high above it, then halve down to the surface.
-  const above = (t: number) => o.y + d.y * t - map.heightAt(o.x + d.x * t, o.z + d.z * t)
-  let from = 0, gap = above(0)
-  if (gap < 0) return 0
-  while (from < best) {
-    const to = Math.min(best, from + Math.min(6, Math.max(0.4, gap * 0.4)))
-    gap = above(to)
-    if (gap < 0) {
-      let lo = from, hi = to
-      for (let n = 0; n < 12; n++) { const mid = (lo + hi) / 2; if (above(mid) < 0) hi = mid; else lo = mid }
-      return lo
-    }
-    from = to
-  }
-  return best
-}
-
-/** True when nothing solid is between two points. */
-export function canSee(map: MapDef, a: Vec3, b: Vec3): boolean {
-  const x = b.x - a.x, y = b.y - a.y, z = b.z - a.z, len = Math.hypot(x, y, z)
-  return len < 1e-6 || rayWorld(map, a, { x: x / len, y: y / len, z: z / len }, len) >= len - 1e-3
-}
 
 export function record(tracks: Map<number, Track[]>, id: number, tick: number, o: { pos: Vec3; yaw: number; sliding?: boolean }) {
   let list = tracks.get(id)
