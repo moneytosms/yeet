@@ -1,11 +1,10 @@
-// Instanced props, pickups, rockets and the mode objectives.
+// Props within a triangle budget, pickups, things in flight and the mode objectives.
 import * as THREE from 'three'
 import { PROPS } from '../../shared/props.ts'
-import type { MapDef, PropId, Snapshot } from '../../shared/types.ts'
-import { TEAM_COLOURS } from './actors.ts'
-import type { Effects } from './effects.ts'
+import type { MapDef, PropId } from '../../shared/types.ts'
+import { TEAM_COLOURS, type Frame } from './actors.ts'
 import { apparent, pickLevel, type Level } from './lod.ts'
-import type { Pool } from './pool.ts'
+import { release } from './world.ts'
 
 const UP = new THREE.Vector3(0, 1, 0)
 
@@ -40,8 +39,13 @@ export interface Detail {
   lodScale: number
   /** Real shadows are cast within this distance of the focus; 0 means blobs only. */
   shadows: number
-  /** Props beyond this are not drawn. */
-  distance: number
+  /** Props that look smaller than this are not drawn: radius over distance. */
+  smallest: number
+  /** Triangles the whole picture may use, and how many the last one used. */
+  budget: number
+  used: number
+  /** The menu's view of the whole map. */
+  overview: boolean
 }
 
 /** Full models cast with lod1, everything else with lod2. */
@@ -51,16 +55,22 @@ export function levelOf(current: Level | undefined, distance: number, d: Detail)
 export const casterOf = (level: Level): 1 | 2 => (level === 0 ? 1 : 2)
 
 /** Their far versions lose the roofs' colour, so the menu keeps them a step finer. */
-const BUILDINGS: PropId[] = ['house_a', 'house_b', 'tower', 'warehouse']
+const BUILDINGS: string[] = ['house_a', 'house_b', 'tower', 'warehouse']
 
 /** Props that hang over water or lie flat get no blob. */
-const NO_BLOB: PropId[] = ['dock', 'bridge', 'boat', 'ramp', 'fence']
+const NO_BLOB: string[] = ['dock', 'bridge', 'boat', 'ramp', 'fence']
 
-interface Placed { model: PropId; matrix: THREE.Matrix4; pos: THREE.Vector3; radius: number; blob: number; level?: Level }
+interface Placed { model: PropId; matrix: THREE.Matrix4; pos: THREE.Vector3; sphere: THREE.Sphere; radius: number; blob: number; lamp: boolean; away: number; casts: boolean; level?: Level }
+/** Remembers a duck between frames, to squash it when it bounces. */
+interface Hop { vy: number; squash: number; speed: number }
 
 export class Items {
   private props: Placed[]
-  private rings: THREE.InstancedMesh
+  private group = new THREE.Group()
+  private hops = new Map<number, Hop>()
+  /** Below 1 while the picture would go over its budget. */
+  private thrift = 1
+  private spent = 0
   private hill = band(0xf0ead8, false)
   private zone = band(0xe2603f, true)
   private trail = 0
@@ -69,19 +79,64 @@ export class Items {
   constructor(scene: THREE.Scene, private map: MapDef) {
     this.props = map.props.map((p) => {
       const [w, h, d] = PROPS[p.model].size
+      const pos = new THREE.Vector3(p.pos.x, p.pos.y + h / 2, p.pos.z), radius = Math.hypot(w, h, d) / 2
       return {
-        model: p.model,
+        model: p.model, pos, radius, lamp: /lamp|lantern|torch/.test(p.model), away: 0, casts: false, sphere: new THREE.Sphere(pos, radius + 1),
         matrix: new THREE.Matrix4().makeRotationAxis(UP, (p.rot * Math.PI) / 2).setPosition(p.pos.x, p.pos.y, p.pos.z),
-        pos: new THREE.Vector3(p.pos.x, p.pos.y + h / 2, p.pos.z),
-        radius: Math.hypot(w, h, d) / 2,
-        blob: NO_BLOB.includes(p.model) ? 0 : Math.max(w, d) * 0.68,
+        blob: NO_BLOB.includes(p.model) ? 0 : Math.min(9, Math.max(w, d) * 0.68),
       }
     })
-    const ring = new THREE.RingGeometry(0.55, 0.72, 16).rotateX(-Math.PI / 2)
-    this.rings = new THREE.InstancedMesh(ring, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.65, depthWrite: false }), map.pickups.length || 1)
-    this.rings.setColorAt(0, new THREE.Color())
-    this.rings.frustumCulled = false
-    scene.add(this.rings, this.hill, this.zone)
+    this.group.add(this.hill, this.zone)
+    scene.add(this.group)
+  }
+
+  dispose() {
+    this.group.removeFromParent()
+    release(this.group)
+  }
+
+  /** A pool of light on the ground under a lamp, and a halo round it. */
+  private shine(p: Placed, fx: Frame['fx']) {
+    const foot = p.matrix.elements[13], high = (p.pos.y - foot) * 2
+    fx.signs.add({ shape: 'glow', at: new THREE.Vector3(p.pos.x, foot + 0.09, p.pos.z), flat: true, size: 6 + high * 1.4, colour: 0xffb46a, alpha: 0.34, light: true })
+    fx.signs.add({ shape: 'glow', at: new THREE.Vector3(p.pos.x, foot + high * 0.9, p.pos.z), size: 2.6, colour: 0xffc27d, alpha: 0.4, light: true })
+  }
+
+  /**
+   * Draws every prop in view, near ones in full. When that would not fit what is left of the
+   * triangle budget, detail comes nearer and the smallest distant things go.
+   */
+  private drawProps({ camera, frustum, focus, detail: d, pool, fx }: Frame) {
+    const lens = apparent(1, d.fov), room = Math.max(d.budget * 0.35, d.budget - (d.used - this.spent))
+    const seen = this.props.filter((p) => {
+      const casts = d.shadows > 0 && Math.hypot(p.pos.x - focus.x, p.pos.z - focus.z) - p.radius < d.shadows
+      p.casts = casts
+      p.away = p.pos.distanceTo(camera.position)
+      return casts || frustum.intersectsSphere(p.sphere)
+    })
+    const plan = (thrift: number, commit: boolean) => {
+      let total = 0
+      const scaled = { ...d, lodScale: d.lodScale * thrift }
+      for (const p of seen) {
+        const inView = frustum.intersectsSphere(p.sphere)
+        if (p.radius / Math.max(1, (p.away - p.radius) * lens) < d.smallest / thrift) continue
+        const level = d.overview && BUILDINGS.includes(p.model) && thrift > 0.9 ? 1 : levelOf(p.level, p.away - p.radius, scaled)
+        if (inView) total += pool.tris(p.model, level)
+        if (p.casts) total += pool.tris(p.model, casterOf(level))
+        if (!commit) continue
+        p.level = level
+        if (inView) pool.add(p.model, level, p.matrix, { shadow: p.casts ? casterOf(level) : 0 })
+        else pool.cast(p.model, casterOf(level), p.matrix)
+        if (inView && !p.casts && p.blob && p.away * lens < 120) pool.blob(p.pos.x, p.matrix.elements[13], p.pos.z, p.blob)
+      }
+      return total
+    }
+    if (this.map.look.night) for (const p of seen) if (p.lamp && p.away < 110) this.shine(p, fx)
+    let need = plan(this.thrift, false)
+    while (need > room && this.thrift > 0.12) need = plan((this.thrift *= 0.88), false)
+    this.spent = plan(this.thrift, true)
+    // Detail comes back slowly, so it does not flicker at the limit.
+    if (need < room * 0.86) this.thrift = Math.min(1, this.thrift * 1.01)
   }
 
   /** Levels for things that move, remembered by key. */
@@ -91,18 +146,11 @@ export class Items {
     return level
   }
 
-  update(view: Snapshot, camera: THREE.Camera, focus: THREE.Vector3, d: Detail, pool: Pool, time: number, dt: number, fx: Effects) {
-    for (const p of this.props) {
-      const away = p.pos.distanceTo(camera.position)
-      if (away - p.radius > d.distance) continue
-      p.level = d.distance === Infinity && BUILDINGS.includes(p.model) ? 1 : levelOf(p.level, away - p.radius, d)
-      const casts = Math.hypot(p.pos.x - focus.x, p.pos.z - focus.z) - p.radius < d.shadows
-      pool.add(p.model, p.level, p.matrix, { shadow: casts ? casterOf(p.level) : 0 })
-      if (!casts && p.blob) pool.blob(p.pos.x, p.matrix.elements[13], p.pos.z, p.blob)
-    }
+  update(f: Frame) {
+    const { view, camera, detail: d, pool, time, dt, fx } = f
+    this.drawProps(f)
 
-    const o = new THREE.Object3D(), colour = new THREE.Color()
-    let rings = 0
+    const o = new THREE.Object3D()
     for (const p of view.pickups) {
       if (!p.available) continue
       o.position.set(p.pos.x, p.pos.y + 0.55 + Math.sin(time * 2.4 + p.id) * 0.13, p.pos.z)
@@ -110,32 +158,50 @@ export class Items {
       o.scale.setScalar(p.kind === 'health' ? 1 : 1.35)
       o.updateMatrix()
       pool.add(p.kind, this.pick(`pickup${p.id}`, o.position, camera, d), o.matrix)
-      if (rings < this.rings.instanceMatrix.count) {
-        o.position.set(p.pos.x, p.pos.y + 0.06, p.pos.z)
-        o.rotation.set(0, 0, 0)
-        o.scale.setScalar(1 + Math.sin(time * 3 + p.id) * 0.08)
-        o.updateMatrix()
-        this.rings.setMatrixAt(rings, o.matrix)
-        this.rings.setColorAt(rings++, colour.set(p.kind === 'health' ? 0xff8c74 : 0x7fe6d4))
-      }
+      fx.signs.add({ shape: 'ring', at: new THREE.Vector3(p.pos.x, p.pos.y + 0.07, p.pos.z), flat: true, size: 1.45 + Math.sin(time * 3 + p.id) * 0.1, thick: 0.2, alpha: 0.7, colour: p.kind === 'health' ? 0xff8c74 : 0x7fe6d4 })
     }
-    this.rings.count = rings
-    this.rings.visible = rings > 0
-    this.rings.instanceMatrix.needsUpdate = true
-    this.rings.instanceColor!.needsUpdate = true
 
     this.trail += dt
-    const smoke = this.trail > 0.025
-    if (smoke) this.trail = 0
+    const puff = this.trail > 0.025
+    if (puff) this.trail = 0
     for (const r of view.projectiles) {
-      const dir = new THREE.Vector3(r.vel.x, r.vel.y, r.vel.z).normalize()
       o.position.set(r.pos.x, r.pos.y, r.pos.z)
-      o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), dir)
       o.scale.setScalar(1)
+      const key = `flying${r.id}`, dir = new THREE.Vector3(r.vel.x, r.vel.y, r.vel.z), speed = dir.length()
+      if (r.kind === 'rocket') {
+        o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), dir.normalize())
+        o.updateMatrix()
+        pool.add('rocket_shell', this.pick(key, o.position, camera, d), o.matrix)
+        if (puff) fx.smoke(o.position.addScaledVector(dir, -0.4))
+        continue
+      }
+      let hop = this.hops.get(r.id)
+      if (!hop) this.hops.set(r.id, (hop = { vy: r.vel.y, squash: 0, speed: 0 }))
+      // A bounce turns the fall round; harder ones flatten it more.
+      if (hop.vy < -1.5 && r.vel.y > hop.vy + 3) {
+        hop.squash = -Math.min(0.62, 0.22 + (r.vel.y - hop.vy) * 0.025)
+        hop.speed = 0
+        fx.dust(o.position, 4)
+      }
+      hop.vy = r.vel.y
+      if (!f.calm) {
+        const h = Math.min(dt, 0.033)
+        hop.speed += (-hop.squash * 520 - hop.speed * 13) * h
+        hop.squash = THREE.MathUtils.clamp(hop.squash + hop.speed * h, -0.65, 0.5)
+      } else hop.squash = 0
+      const tall = 1 + hop.squash, wide = 1 / Math.sqrt(tall)
+      if (r.kind === 'duck') {
+        // Ducks keep their heads up, whatever happens.
+        o.rotation.set(THREE.MathUtils.clamp(r.vel.y * 0.04, -0.5, 0.5), Math.atan2(-r.vel.x, -r.vel.z), Math.sin(time * 14 + r.id) * 0.18, 'YXZ')
+        o.position.y -= 0.2 * (1 - tall)
+      } else o.rotation.set(time * speed * 0.8, r.id, 0)
+      o.scale.set(wide, tall, wide)
       o.updateMatrix()
-      pool.add('rocket_shell', this.pick(`rocket${r.id}`, o.position, camera, d), o.matrix)
-      if (smoke) fx.smoke(o.position.addScaledVector(dir, -0.4))
+      pool.add(r.kind === 'duck' ? 'duck_shell' : 'party_bomb', this.pick(key, o.position, camera, d), o.matrix)
+      if (r.kind === 'bomb' && puff) fx.spark({ x: r.pos.x, y: r.pos.y + 0.35, z: r.pos.z })
     }
+    for (const id of this.hops.keys()) if (!view.projectiles.some((r) => r.id === id)) this.hops.delete(id)
+    o.rotation.order = 'XYZ'
 
     const { flags, hill, zone } = view.objective
     flags?.forEach((f, i) => {

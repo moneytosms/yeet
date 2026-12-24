@@ -13,7 +13,9 @@ export const MAPS: Record<MapId, { name: string; line: string }> = {
   city: { name: 'Neon Heights', line: 'Rooftops first, streets later' },
 }
 export const MAP_IDS = Object.keys(MAPS) as MapId[]
-/** 'shuffle' plays them in turn. */
+/** Maps fit to play. The others are still the first island under another name. */
+export const READY: MapId[] = ['island', 'volcano']
+/** 'shuffle' plays the ready ones in turn. */
 export type MapPick = MapId | 'shuffle'
 
 const built = new Map<MapId, MapDef>()
@@ -23,4 +25,4 @@ export function getMap(id: MapId): MapDef {
   return m
 }
 /** The map that follows this one. */
-export const mapAfter = (id: MapId, pick: MapPick): MapId => pick === 'shuffle' ? MAP_IDS[(MAP_IDS.indexOf(id) + 1) % MAP_IDS.length] : pick
+export const mapAfter = (id: MapId, pick: MapPick): MapId => pick === 'shuffle' ? READY[(READY.indexOf(id) + 1) % READY.length] : pick

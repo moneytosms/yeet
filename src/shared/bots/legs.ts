@@ -270,8 +270,8 @@ export class Legs {
       } else if (p.grounded) this.finish(Math.abs(p.pos.y - to.y) < 1.2)
       else if (spent > 2.5) this.finish(false)
     } else if (s.way === 'drop') {
-      if (p.grounded && (p.pos.y < start.y - 1 || (d < 0.8 && Math.abs(p.pos.y - to.y) < 1))) this.finish(true)
-      else if (spent > (p.grounded ? 1.2 : 6)) this.finish(false)
+      if (p.grounded && (p.pos.y < Math.min(start.y - 1, to.y + 1.6) || (d < 0.8 && Math.abs(p.pos.y - to.y) < 1))) this.finish(true)
+      else if (spent > (p.grounded && Math.hypot(p.vel.x, p.vel.z) < 3 ? 1.2 : 6)) this.finish(false)
       else if (!p.grounded && d < 0.6) move.dx = move.dz = 0
       // A crack or a kerb in the way.
       else if (p.grounded && spent > 0.3 && Math.hypot(p.vel.x, p.vel.z) < 2) move.jump = true

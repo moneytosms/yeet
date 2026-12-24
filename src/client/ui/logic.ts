@@ -1,13 +1,13 @@
 // The parts of the interface that need no page.
 import { CLASSES, MODES, WEAPONS } from '../../shared/constants.ts'
-import { MAP_IDS, MAPS, type MapPick } from '../../shared/maps.ts'
+import { MAPS, READY, type MapPick } from '../../shared/maps.ts'
 import { CODE_RE, NAME_MAX } from '../../shared/protocol.ts'
-import type { ClassId, GadgetKind, ModeId, Player, Snapshot, Team, Vec3, WeaponId } from '../../shared/types.ts'
+import type { ClassId, GadgetKind, MapId, ModeId, Player, Snapshot, Team, Vec3, WeaponId } from '../../shared/types.ts'
 import type { Settings } from './deps.ts'
 
 export const MODE_IDS = Object.keys(MODES) as ModeId[]
 export const CLASS_IDS = Object.keys(CLASSES) as ClassId[]
-export const MAP_PICKS: MapPick[] = [...MAP_IDS, 'shuffle']
+export const MAP_PICKS: MapPick[] = [...READY, 'shuffle']
 
 export const WEAPON_NAMES: Record<WeaponId, string> = {
   rifle: 'Rifle', shotgun: 'Shotgun', sniper: 'Sniper', rocket: 'Rocket launcher',
@@ -20,8 +20,11 @@ export const GADGET_NAMES: Record<GadgetKind, string> = {
 
 export const stepMode = (mode: ModeId, by: number) => MODE_IDS[(MODE_IDS.indexOf(mode) + by + MODE_IDS.length) % MODE_IDS.length]
 export const stepMapPick = (pick: MapPick, by: number) => MAP_PICKS[(MAP_PICKS.indexOf(pick) + by + MAP_PICKS.length) % MAP_PICKS.length]
+/** Optional per-map preview images. Empty until public/maps/<id>.webp assets land. */
+export const MAP_THUMBS: Partial<Record<MapId, string>> = {}
+
 export const mapPickLabel = (pick: MapPick) => pick === 'shuffle' ? 'Shuffle' : MAPS[pick].name
-export const mapPickLine = (pick: MapPick) => pick === 'shuffle' ? 'All four maps in turn' : MAPS[pick].line
+export const mapPickLine = (pick: MapPick) => pick === 'shuffle' ? 'Every map in turn' : MAPS[pick].line
 
 export function parseMapPick(raw: string | null): MapPick {
   return raw && MAP_PICKS.includes(raw as MapPick) ? raw as MapPick : 'shuffle'
@@ -31,7 +34,7 @@ export function parseClass(raw: string | null): ClassId {
   return raw && CLASS_IDS.includes(raw as ClassId) ? raw as ClassId : 'trooper'
 }
 
-/** Simple 1..5 comparison pips for class cards. */
+/** Simple 1..5 comparison marks for class cards (Health and Speed only; ability wait is shown as plain seconds). */
 export function classMarks(cls: ClassId): { hp: number; speed: number; ready: number } {
   const d = CLASSES[cls]
   const scale = (v: number, lo: number, hi: number) => Math.max(1, Math.min(5, Math.round(1 + ((v - lo) / (hi - lo)) * 4)))
@@ -40,6 +43,43 @@ export function classMarks(cls: ClassId): { hp: number; speed: number; ready: nu
     speed: scale(d.speed, 0.85, 1.15),
     ready: scale(22 - d.cooldown, 2, 16),
   }
+}
+
+/** Plain-word descriptor for class cards; returns null for middle-of-the-pack stats. */
+export function classStatWord(kind: 'health' | 'speed', cls: ClassId): string {
+  const d = CLASSES[cls]
+  if (kind === 'health') return d.hp >= 120 ? 'Tough' : d.hp <= 92 ? 'Light' : 'Steady'
+  return d.speed >= 1.1 ? 'Fast' : d.speed >= 1.04 ? 'Quick' : d.speed <= 0.92 ? 'Slow' : 'Steady'
+}
+
+/** Plain cooldown text next to the ability name, e.g. "12 s wait". */
+export const abilityWaitText = (cls: ClassId): string => `${CLASSES[cls].cooldown} s wait`
+
+/** How long a chaos event slams in large before docking beside the timer. */
+export const CHAOS_SLAM_MS = 2000
+
+/** Edge speed streak strength (0..1) while grappling, ziplining, or falling fast. */
+export function speedStreakIntensity(me: Player | undefined): number {
+  if (!me || !me.alive) return 0
+  const speed = Math.hypot(me.vel.x, me.vel.y, me.vel.z)
+  if (me.hook !== null) return Math.max(0.7, Math.min(1, speed / 26))
+  if (me.zip !== null) return Math.max(0.62, Math.min(1, speed / 20))
+  if (!me.grounded && me.vel.y < -12) return Math.max(0.18, Math.min(1, (-me.vel.y - 12) / 14))
+  return 0
+}
+
+/** Picks at most one on-screen hint at a time in priority order. */
+export function pickHint(o: {
+  click: boolean
+  buggy: 'enter' | 'exit' | null
+  teach: 'grapple' | 'ability' | null
+  cls: ClassId
+  touch: boolean
+}): string | null {
+  if (o.click) return 'Click to aim'
+  if (o.buggy) return `${o.touch ? 'Tap Use' : 'Press F'} to ${o.buggy === 'exit' ? 'get out' : 'get in the buggy'}`
+  if (o.teach) return firstTimeHint(o.teach, o.cls, o.touch)
+  return null
 }
 
 /** VITE_SERVER when set, otherwise the page's own origin. No trailing slash. */

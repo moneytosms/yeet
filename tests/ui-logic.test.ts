@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
-import { bearing, buggyHint, classMarks, clock, crosshairGap, explain, firstTimeHint, inviteLink, mapPickLabel, markers, parseClass, parseCode, parseMapPick, parseSettings, serverAddress, stepMapPick, stepMode, verdict, DEFAULT_SETTINGS } from '../src/client/ui/logic.ts'
+import { abilityWaitText, bearing, buggyHint, classMarks, classStatWord, clock, crosshairGap, explain, firstTimeHint, inviteLink, mapPickLabel, markers, parseClass, parseCode, parseMapPick, parseSettings, pickHint, serverAddress, speedStreakIntensity, stepMapPick, stepMode, verdict, DEFAULT_SETTINGS } from '../src/client/ui/logic.ts'
+import { READY } from '../src/shared/maps.ts'
 import type { Player, Snapshot } from '../src/shared/types.ts'
 
 const player = (o: Partial<Player> = {}): Player => ({
@@ -79,7 +80,7 @@ test('marks the objective, off-height teammates and names the winner', () => {
 test('map pick, class marks and first-time hints', () => {
   expect(parseMapPick('volcano')).toBe('volcano')
   expect(parseMapPick('nonsense')).toBe('shuffle')
-  expect(stepMapPick('city', 1)).toBe('shuffle')
+  expect(stepMapPick(READY.at(-1)!, 1)).toBe('shuffle')
   expect(stepMapPick('shuffle', 1)).toBe('island')
   expect(mapPickLabel('shuffle')).toBe('Shuffle')
   expect(parseClass('engineer')).toBe('engineer')
@@ -89,4 +90,27 @@ test('map pick, class marks and first-time hints', () => {
   expect(firstTimeHint('grapple', 'trooper', false)).toMatch(/E/)
   expect(firstTimeHint('grapple', 'trooper', true)).toMatch(/Hook/)
   expect(firstTimeHint('ability', 'engineer', false)).toMatch(/Turret/)
+})
+
+test('plain class words, single-hint priority and speed streak triggers', () => {
+  expect(classStatWord('health', 'heavy')).toBe('Tough')
+  expect(classStatWord('health', 'scout')).toBe('Light')
+  expect(classStatWord('speed', 'scout')).toBe('Fast')
+  expect(classStatWord('speed', 'heavy')).toBe('Slow')
+  expect(abilityWaitText('scout')).toBe('7 s wait')
+  expect(abilityWaitText('engineer')).toBe('20 s wait')
+
+  // At most one hint, in strict priority order: click > buggy > grapple > ability.
+  expect(pickHint({ click: true, buggy: 'enter', teach: 'grapple', cls: 'trooper', touch: false })).toBe('Click to aim')
+  expect(pickHint({ click: false, buggy: 'enter', teach: 'grapple', cls: 'trooper', touch: true })).toMatch(/buggy/)
+  expect(pickHint({ click: false, buggy: null, teach: 'grapple', cls: 'trooper', touch: true })).toMatch(/Hook/)
+  expect(pickHint({ click: false, buggy: null, teach: null, cls: 'trooper', touch: true })).toBeNull()
+
+  // Speed streaks fire for grapple, zipline, and fast falling only while alive.
+  expect(speedStreakIntensity(undefined)).toBe(0)
+  expect(speedStreakIntensity(player())).toBe(0)
+  expect(speedStreakIntensity(player({ hook: { x: 1, y: 5, z: 0 }, vel: { x: 0, y: 12, z: 0 } }))).toBeGreaterThan(0.6)
+  expect(speedStreakIntensity(player({ zip: 0, vel: { x: 10, y: 0, z: 0 } }))).toBeGreaterThan(0.6)
+  expect(speedStreakIntensity(player({ grounded: false, vel: { x: 0, y: -20, z: 0 } }))).toBeGreaterThan(0.4)
+  expect(speedStreakIntensity(player({ alive: false, hook: { x: 1, y: 5, z: 0 } }))).toBe(0)
 })
