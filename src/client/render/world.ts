@@ -84,30 +84,20 @@ function chunkGeometry(map: MapDef, x0: number, z0: number, { cell, step }: type
   return g
 }
 
-/** Dirt tracks from every point of interest towards the middle of the island. */
+const MASK = 256
+/** Where the roads run, as a picture the ground shader reads. */
 function pathMask(map: MapDef): { tex: THREE.CanvasTexture; data: Uint8ClampedArray } {
-  const size = 512, c = document.createElement('canvas')
+  const size = MASK, c = document.createElement('canvas')
   c.width = c.height = size
-  const g = c.getContext('2d', { willReadFrequently: true })!
-  g.fillStyle = '#000'
-  g.fillRect(0, 0, size, size)
-  const px = (v: number) => ((v + EXTENT) / (EXTENT * 2)) * size
-  const points = [...map.vehicleSpawns.map((v) => v.pos), ...map.hills.map((v) => v.pos), ...map.flags,
-    ...map.props.filter((p) => /house|tower|warehouse|dock/.test(p.model)).map((p) => p.pos)]
-  g.lineCap = 'round'
-  for (const [width, alpha] of [[4.4, 0.45], [2.8, 1]]) {
-    g.strokeStyle = `rgba(255,255,255,${alpha})`
-    g.lineWidth = (width / (EXTENT * 2)) * size
-    for (const p of points) {
-      g.beginPath()
-      g.moveTo(px(p.x), px(p.z))
-      g.quadraticCurveTo(px(p.x * 0.65 - p.z * 0.18), px(p.z * 0.65 + p.x * 0.18), px(0), px(0))
-      g.stroke()
-    }
+  const g = c.getContext('2d')!, image = g.createImageData(size, size), { data } = image
+  for (let z = 0; z < size; z++) for (let x = 0; x < size; x++) {
+    const v = 255 * (map.roadAt?.(((x + 0.5) / size) * EXTENT * 2 - EXTENT, ((z + 0.5) / size) * EXTENT * 2 - EXTENT) ?? 0)
+    data.set([v, v, v, 255], (z * size + x) * 4)
   }
+  g.putImageData(image, 0, 0)
   const tex = new THREE.CanvasTexture(c)
   tex.flipY = false
-  return { tex, data: g.getImageData(0, 0, size, size).data }
+  return { tex, data }
 }
 
 function terrainMaterial(map: MapDef, mask: THREE.Texture): THREE.MeshLambertMaterial {
@@ -358,8 +348,8 @@ export class World {
       const y = snap(this.map.heightAt(x, z), NEAR.step)
       if (y < this.map.waterY + 0.25) continue
       if (this.map.boxes.some((b) => x > b.min.x && x < b.max.x && z > b.min.z && z < b.max.z && b.min.y < y + 0.5)) continue
-      const px = Math.floor(((x + EXTENT) / (EXTENT * 2)) * 512), pz = Math.floor(((z + EXTENT) / (EXTENT * 2)) * 512)
-      const path = this.mask.data[(pz * 512 + px) * 4] ?? 0
+      const px = Math.floor(((x + EXTENT) / (EXTENT * 2)) * MASK), pz = Math.floor(((z + EXTENT) / (EXTENT * 2)) * MASK)
+      const path = this.mask.data[(pz * MASK + px) * 4] ?? 0
       const turn = n * 40, size = 0.7 + noise(gx, gz + 3) * 0.8
       const grassy = y > this.map.waterY + 1.6 && path < 60
       // Flowers and tufts gather in drifts.

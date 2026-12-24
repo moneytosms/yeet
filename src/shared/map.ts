@@ -3,7 +3,9 @@ import { BUGGIES, FLAGS, HILLS, PICKUPS, SPAWNS } from './map/spots.ts'
 import { heightAt, RADIUS, WATER_Y } from './map/terrain.ts'
 import type { MapDef, Vec3 } from './types.ts'
 
-export { roadAt } from './map/roads.ts'
+import { roadAt } from './map/roads.ts'
+
+export { roadAt }
 
 /** Ground, or the top of whatever stands on it when the ground here is covered or under water. */
 function floorAt(x: number, z: number): Vec3 {
@@ -19,7 +21,7 @@ export const PLACES: { name: string; pos: Vec3; radius: number }[] = ([
 ] as [string, number, number, number][]).map(([name, x, z, radius]) => ({ name, pos: { x, y: heightAt(x, z), z }, radius }))
 
 export const ISLAND: MapDef = {
-  radius: RADIUS, waterY: WATER_Y, heightAt, props, boxes,
+  radius: RADIUS, waterY: WATER_Y, heightAt, roadAt, props, boxes,
   spawns: SPAWNS.map(({ at, team }) => ({ ...facing(at), team })),
   vehicleSpawns: BUGGIES.map(facing),
   pickups: PICKUPS.map(([kind, x, z]) => ({ kind, pos: floorAt(x, z) })),
