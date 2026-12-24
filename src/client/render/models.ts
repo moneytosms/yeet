@@ -11,6 +11,8 @@ import { standIn, type StandName } from './standins.ts'
 export interface Joint { name: string; parent: string; pivot: THREE.Vector3; geo: THREE.BufferGeometry | null }
 /** Joints in parent-before-child order. The root joint is named ''. */
 export type Model = Joint[]
+/** Models light enough to have no distant versions. */
+const SINGLE = new Set(['health', 'flag'])
 /** Full, lod1 and lod2 of every model. */
 export type Models = Record<StandName, [Model, Model, Model]>
 
@@ -115,7 +117,7 @@ export async function loadModels(progress: (done: number) => void = () => {}): P
   const all = await Promise.all(MODEL_NAMES.map(async (name): Promise<[Model, Model, Model]> => {
     const rig = RIGS[name] ?? []
     const usable = (m: Model | null) => (m && (NEEDS[name] ?? []).every((n) => joint(m, n).geo) ? m : null)
-    let [lod1, lod2] = (await Promise.all([fetchModel(`${name}.lod1`, rig), fetchModel(`${name}.lod2`, rig)])).map(usable)
+    let [lod1, lod2] = SINGLE.has(name) ? [] : (await Promise.all([fetchModel(`${name}.lod1`, rig), fetchModel(`${name}.lod2`, rig)])).map(usable)
     let base = lod1
     if (!lod1 || !lod2) {
       // No light version on disk: the full model has to do.
