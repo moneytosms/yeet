@@ -4,6 +4,16 @@ const canvas = document.querySelector<HTMLCanvasElement>('#game')!
 const ui = document.querySelector<HTMLElement>('#ui')!
 const query = new URLSearchParams(location.search)
 
+// A new version went out while this page was loading, so its files are gone: load the new page, at most every 10 seconds.
+addEventListener('vite:preloadError', (e) => {
+  try {
+    if (Date.now() - Number(sessionStorage.getItem('reloaded') ?? 0) < 10_000) return
+    sessionStorage.setItem('reloaded', String(Date.now()))
+  } catch { return }
+  e.preventDefault()
+  setTimeout(() => location.reload(), 1500)
+})
+
 const style = document.createElement('style')
 style.textContent = 'html,body{margin:0;height:100%;overflow:hidden;background:#1c2a2e;overscroll-behavior:none}#game{display:block;width:100vw;height:100vh;height:100dvh;touch-action:none}#loading{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;color:#f6eedd;font:600 18px system-ui,sans-serif}#loading i{width:min(260px,60vw);height:8px;border-radius:4px;background:#f6eedd30;overflow:hidden}#loading b{display:block;height:100%;width:0;background:#f6eedd;transition:width .15s}'
 document.head.appendChild(style)
