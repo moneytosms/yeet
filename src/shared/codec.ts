@@ -1,5 +1,15 @@
 // Binary form of a 'snap' message. Positions and velocities are centimetres in int16, angles 16 bit.
+// A trailer carries the receiving player's own state at full precision, for prediction.
+import type { MoveState } from './movement.ts'
 import type { GameEvent, ModeId, PickupKind, Snapshot, Vec3, WeaponId } from './types.ts'
+
+/** What the receiver needs to predict itself, and nobody else needs. `buggy` only while driving. */
+export interface Self {
+  move: MoveState
+  pos: Vec3
+  vel: Vec3
+  buggy?: { pos: Vec3; vel: Vec3; yaw: number }
+}
 
 const MODE_IDS: ModeId[] = ['ffa', 'tdm', 'koth', 'ctf', 'zone']
 const WEAPON_IDS: WeaponId[] = ['rifle', 'shotgun', 'sniper', 'rocket']
@@ -46,6 +56,7 @@ class Reader {
   private view: DataView
   private n = 0
   constructor(buf: ArrayBuffer) { this.view = new DataView(buf) }
+  more() { return this.n < this.view.byteLength }
   u8() { return this.view.getUint8(this.n++) }
   u16() { this.n += 2; return this.view.getUint16(this.n - 2) }
   i16() { this.n += 2; return this.view.getInt16(this.n - 2) }
@@ -119,7 +130,22 @@ export function encodeSnap(s: Snapshot, ev: GameEvent[]): ArrayBuffer {
   return w.done()
 }
 
-export function decodeSnap(buf: ArrayBuffer): { s: Snapshot; ev: GameEvent[] } {
+/** Appends the trailer to an encoded snapshot, so the rest is encoded once for everyone. */
+export function addSelf(snap: ArrayBuffer, self: Self): ArrayBuffer {
+  const w = new Writer()
+  const exact = (v: Vec3) => { w.f32(v.x); w.f32(v.y); w.f32(v.z) }
+  w.u8(self.buggy ? 1 : 0)
+  w.u8(self.move.coyote); w.u8(self.move.buffer); w.u8(self.move.slideWait)
+  exact(self.pos); exact(self.vel)
+  if (self.buggy) { exact(self.buggy.pos); exact(self.buggy.vel); w.f32(self.buggy.yaw) }
+  const tail = new Uint8Array(w.done())
+  const out = new Uint8Array(snap.byteLength + tail.length)
+  out.set(new Uint8Array(snap))
+  out.set(tail, snap.byteLength)
+  return out.buffer
+}
+
+export function decodeSnap(buf: ArrayBuffer): { s: Snapshot; ev: GameEvent[]; self?: Self } {
   const r = new Reader(buf)
   const team = () => r.u8() as 0 | 1 | 2
   const phase = () => (r.u8() ? 'results' : 'playing') as Snapshot['phase']
@@ -175,5 +201,10 @@ export function decodeSnap(buf: ArrayBuffer): { s: Snapshot; ev: GameEvent[] } {
       case 'phase': return { t, phase: phase() }
     }
   })
-  return { s, ev }
+  if (!r.more()) return { s, ev }
+  const exact = (): Vec3 => ({ x: r.f32(), y: r.f32(), z: r.f32() })
+  const driving = !!r.u8()
+  const self: Self = { move: { coyote: r.u8(), buffer: r.u8(), slideWait: r.u8() }, pos: exact(), vel: exact() }
+  if (driving) self.buggy = { pos: exact(), vel: exact(), yaw: r.f32() }
+  return { s, ev, self }
 }

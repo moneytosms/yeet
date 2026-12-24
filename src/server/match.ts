@@ -1,10 +1,10 @@
 // One running room: who is connected, bots, the 30 Hz loop. No Cloudflare APIs, so it runs in tests.
-import { encodeSnap } from '../shared/codec.ts'
+import { addSelf, encodeSnap } from '../shared/codec.ts'
 import { MAX_PLAYERS, MODES, SNAPSHOT_RATE, TICK_RATE } from '../shared/constants.ts'
 import { BATCH_MAX, CLOSE_ABUSE, CLOSE_LEAVE, MESSAGE_MAX, NAME_MAX, PROTOCOL, REJOIN_MS, type ServerMsg } from '../shared/protocol.ts'
-import type { Bot, World } from '../shared/sim.ts'
-import type { GameEvent, Input, ModeId } from '../shared/types.ts'
-import { BOT_NAMES, idleInput, type Sim } from './sim.ts'
+import { snapshot, type Bot, type MovingPlayer, type World } from '../shared/sim.ts'
+import { Button, type GameEvent, type Input, type ModeId } from '../shared/types.ts'
+import { BOT_NAMES, botInput, idleInput, makeBot, type Sim } from './sim.ts'
 
 export interface Conn {
   send(data: string | ArrayBuffer): void
@@ -22,8 +22,14 @@ interface Seat {
   conn: Conn | null
   until: number
   queue: Input[]
-  /** Highest seq accepted. */
+  /** Highest seq accepted, and the seq of the last input given to the simulation. */
   seq: number
+  applied: number
+  /**
+   * The simulation moves a player even on ticks with no input. So the client is told `applied + drift`: the
+   * number of ticks its position really contains. A missed tick adds one, a discarded input takes one away.
+   */
+  drift: number
   /** Ticks since an input arrived. */
   silent: number
   /** Flood budget: messages available, when last refilled, and how many were refused. */
@@ -33,8 +39,17 @@ interface Seat {
 }
 
 const TICK_MS = 1000 / TICK_RATE
-/** Inputs buffered per player; older ones are dropped, which bounds added delay. */
-const QUEUE_MAX = 6
+/**
+ * The queue is a jitter buffer. A newcomer's inputs are used once START have arrived, so there is slack from
+ * the outset, and a late input leaves it one deeper, which makes the next miss less likely.
+ * Above KEEP, inputs standing for ticks already simulated are discarded; above MAX, any.
+ */
+const QUEUE_START = 3
+const QUEUE_KEEP = 4
+const QUEUE_MAX = 8
+const DRIFT_MAX = 6
+/** A press must not be lost with a discarded input. */
+const PRESSES = Button.Fire | Button.Jump | Button.Reload | Button.Use | Button.Next
 const SILENT_TICKS = TICK_RATE / 2
 const BURST = 60
 const PER_SECOND = 40
@@ -62,7 +77,7 @@ function parseInput(v: unknown): Input | null {
 export class Match {
   readonly world: World
   private seats: Seat[] = []
-  private bots = new Map<number, Bot>()
+  private bots = new Map<number, Bot | null>()
   private events: GameEvent[] = []
   private timer: ReturnType<typeof setTimeout> | null = null
   private next = 0
@@ -85,7 +100,7 @@ export class Match {
   }
 
   private seat(token: string, name: string, id: number, conn: Conn | null, kept?: Saved): Seat & Partial<Saved> {
-    return { token, name, id, conn, until: kept?.until ?? 0, queue: [], seq: 0, silent: 0, budget: BURST, refilled: Date.now(), refused: 0, ...(kept && { kills: kept.kills, deaths: kept.deaths, score: kept.score }) }
+    return { token, name, id, conn, until: kept?.until ?? 0, queue: [], seq: 0, applied: 0, drift: 0, silent: 0, budget: BURST, refilled: Date.now(), refused: 0, ...(kept && { kills: kept.kills, deaths: kept.deaths, score: kept.score }) }
   }
 
   get people() { return this.seats.filter((s) => s.conn).length }
@@ -96,7 +111,7 @@ export class Match {
     if (seat) {
       // A half-dead socket may still hold the place: the new one takes over.
       seat.conn?.close(CLOSE_LEAVE, 'rejoined elsewhere')
-      Object.assign(seat, { conn, queue: [], seq: 0, silent: 0, budget: BURST, refilled: Date.now(), refused: 0 })
+      Object.assign(seat, { conn, queue: [], seq: 0, applied: 0, drift: 0, silent: 0, budget: BURST, refilled: Date.now(), refused: 0 })
     } else {
       if (this.people >= MAX_PLAYERS) {
         this.send(conn, { t: 'no', reason: 'Room is full' })
@@ -131,7 +146,7 @@ export class Match {
     while (this.world.players.length < MAX_PLAYERS) {
       const n = this.botCount++
       const id = this.sim.addPlayer(this.world, { name: BOT_NAMES[n % BOT_NAMES.length], bot: true })
-      this.bots.set(id, this.sim.createBot(this.seed + n + 1, 'normal'))
+      this.bots.set(id, makeBot(this.sim, this.seed + n + 1))
     }
   }
 
@@ -166,7 +181,7 @@ export class Match {
         input.viewTick = Math.min(input.viewTick, this.world.tick)
         seat.queue.push(input)
       }
-      seat.queue.splice(0, seat.queue.length - QUEUE_MAX)
+      while (seat.queue.length > QUEUE_MAX) this.discard(seat)
     } else if (m?.t === 'ping' && Number.isFinite(m.at)) {
       this.send(conn, { t: 'pong', at: m.at })
     } else if (m?.t === 'mode' && isMode(m.mode)) {
@@ -174,6 +189,32 @@ export class Match {
       this.sim.setMode(this.world, m.mode)
       this.o.onMode?.(m.mode)
     } else this.refuse(seat)
+  }
+
+  /** Drops the oldest queued input, keeping its presses. */
+  private discard(seat: Seat) {
+    const old = seat.queue.shift()!
+    seat.queue[0].buttons |= old.buttons & PRESSES
+    seat.applied = old.seq
+    seat.drift = Math.max(-DRIFT_MAX, seat.drift - 1)
+  }
+
+  /** This tick's input for a person, or none to let the simulation repeat the last one. */
+  private take(s: Seat): Input | null {
+    while (s.drift > 0 && s.queue.length > QUEUE_KEEP) this.discard(s)
+    if (!s.applied && s.queue.length && s.queue.length < QUEUE_START) return null
+    const input = s.queue.shift()
+    if (input) {
+      s.applied = input.seq
+      return input
+    }
+    // Stop someone who dropped or stopped sending from running on for ever.
+    if (!s.conn || ++s.silent > SILENT_TICKS) {
+      s.drift = 0
+      const p = this.world.players.find((p) => p.id === s.id)
+      if (p) return idleInput(s.applied, p.yaw, p.pitch, this.world.tick)
+    } else if (s.applied) s.drift = Math.min(DRIFT_MAX, s.drift + 1)
+    return null
   }
 
   private refuse(seat: Seat) {
@@ -245,22 +286,32 @@ export class Match {
   private tick() {
     if (this.expire()) this.fill()
     const inputs = new Map<number, Input>()
-    for (const [id, bot] of this.bots) inputs.set(id, bot.think(this.world, id))
+    for (const [id, bot] of this.bots) {
+      const input = botInput(bot, this.world, id)
+      if (input) inputs.set(id, input)
+    }
     for (const s of this.seats) {
       if (s.id < 0) continue
-      const input = s.queue.shift()
+      const input = this.take(s)
       if (input) inputs.set(s.id, input)
-      // Stop someone who dropped or stopped sending from running on for ever.
-      else if (!s.conn || ++s.silent > SILENT_TICKS) {
-        const p = this.world.players.find((p) => p.id === s.id)
-        if (p) inputs.set(s.id, idleInput(p.lastSeq, p.yaw, p.pitch, this.world.tick))
-      }
     }
     this.events.push(...this.sim.step(this.world, inputs))
-    if (this.world.tick % (TICK_RATE / SNAPSHOT_RATE) === 0) {
-      const data = encodeSnap(this.world, this.events)
-      this.events = []
-      for (const s of this.seats) if (s.conn) this.raw(s.conn, data)
+    for (const s of this.seats) {
+      const p = this.world.players.find((p) => p.id === s.id)
+      if (p) p.lastSeq = Math.max(0, s.applied + s.drift)
+    }
+    if (this.world.tick % (TICK_RATE / SNAPSHOT_RATE) === 0) this.broadcast()
+  }
+
+  /** Encoded at once, because the snapshot shares objects with the world. */
+  private broadcast() {
+    const data = encodeSnap(snapshot(this.world), this.events)
+    this.events = []
+    for (const s of this.seats) {
+      const p: MovingPlayer | undefined = this.world.players.find((p) => p.id === s.id)
+      if (!s.conn || !p) continue
+      const buggy = p.seat === 0 ? this.world.vehicles.find((v) => v.id === p.vehicle) : undefined
+      this.raw(s.conn, addSelf(data, { move: p.move ?? { coyote: 0, buffer: 0, slideWait: 0 }, pos: p.pos, vel: p.vel, buggy }))
     }
   }
 }

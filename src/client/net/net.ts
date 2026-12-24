@@ -1,11 +1,12 @@
 // Online play: batches inputs, predicts our own movement, draws everyone else slightly in the past.
 import { SIM, type Sim } from '../../server/sim.ts'
-import { decodeSnap } from '../../shared/codec.ts'
+import { decodeSnap, type Self } from '../../shared/codec.ts'
 import { INPUT_RATE, INTERP_MS, TICK_RATE } from '../../shared/constants.ts'
+import type { MovingPlayer } from '../../shared/sim.ts'
 import { BATCH_MAX, CLOSE_ABUSE, CLOSE_LEAVE, PROTOCOL, type ClientMsg, type ServerMsg } from '../../shared/protocol.ts'
-import type { GameEvent, Input, ModeId, Player, Snapshot, Vec3 } from '../../shared/types.ts'
+import type { GameEvent, Input, ModeId, Player, Snapshot, Vec3, Vehicle } from '../../shared/types.ts'
 import type { Session } from '../session.ts'
-import { distance, lerpSnapshot, lerpVec } from './interp.ts'
+import { distance, lerpAngle, lerpSnapshot, lerpVec } from './interp.ts'
 
 const TICK_MS = 1000 / TICK_RATE
 const PING_MS = 2000
@@ -32,8 +33,13 @@ export async function createRoom(mode: ModeId, server: string = location.origin)
   return ((await r.json()) as { code: string }).code
 }
 
-/** A predicted tick: the input and the state it produced, including anything private movePlayer keeps. */
-interface Predicted { input: Input; state: Player }
+/** Inputs from earlier messages sent again, so a lost message costs nothing. */
+const RESEND = 4
+
+/** Ourselves, and our buggy while we drive it. */
+interface State { player: MovingPlayer; buggy: Vehicle | null }
+/** What moves when we press forward. */
+const body = (s: State): Player | Vehicle => s.buggy ?? s.player
 
 export class NetSession implements Session {
   selfId = -1
@@ -45,13 +51,16 @@ export class NetSession implements Session {
   private sim: Sim
   private seq = 0
   private outbox: Input[] = []
-  private pending: Predicted[] = []
-  private acked: Predicted | undefined
+  private sent: Input[] = []
+  /** Inputs the server has not acknowledged. */
+  private pending: Input[] = []
   private snaps: Snapshot[] = []
   /** Server time minus our clock, ms. */
   private offset = 0
-  private self: Player | null = null
-  private previous: Vec3 | null = null
+  private self: State | null = null
+  private previous: State | null = null
+  /** How far the last snapshot moved our prediction, m. */
+  private corrected = 0
   private error: Vec3 = { x: 0, y: 0, z: 0 }
   private errorAt = 0
   private predictedAt = 0
@@ -109,7 +118,7 @@ export class NetSession implements Session {
         this.selfId = m.id
         this.token = m.token
         // The server may have started over, so nothing from before can be trusted.
-        this.outbox = []; this.pending = []; this.snaps = []; this.acked = undefined; this.self = this.previous = null
+        this.outbox = []; this.sent = []; this.pending = []; this.snaps = []; this.self = this.previous = null
         this.send({ t: 'ping', at: performance.now() })
         this.ready?.resolve()
         this.ready = null
@@ -155,7 +164,11 @@ export class NetSession implements Session {
       ws.close()
       return this.lost(1006)
     }
-    if (this.outbox.length) this.send({ t: 'in', inputs: this.outbox.splice(0).slice(-BATCH_MAX) })
+    if (this.outbox.length) {
+      const fresh = this.outbox.splice(0).slice(RESEND - BATCH_MAX)
+      this.send({ t: 'in', inputs: [...this.sent, ...fresh] })
+      this.sent = [...this.sent, ...fresh].slice(-RESEND)
+    }
     if (now - this.pinged >= PING_MS) {
       this.pinged = now
       this.send({ t: 'ping', at: now })
@@ -166,15 +179,22 @@ export class NetSession implements Session {
     return (performance.now() + this.offset - INTERP_MS) / TICK_MS
   }
 
-  /** We only predict walking: the simulation alone drives buggies and the dead. */
-  private walking(p: Player) {
-    return p.alive && p.vehicle === null && this.snaps.at(-1)?.phase === 'playing'
+  /** We predict walking and driving. Riding and being dead are left to the server. */
+  private predicted(s: State) {
+    return s.player.alive && (s.player.vehicle === null || s.buggy !== null)
   }
 
-  private predict(state: Player, input: Input): Player {
-    const next = { ...state, pos: { ...state.pos }, vel: { ...state.vel } }
-    this.sim.movePlayer(next, input, this.sim.map)
-    return next
+  private predict(state: State, input: Input): State {
+    if (!this.predicted(state)) return state
+    const { player, buggy } = state
+    if (!buggy) {
+      const next: MovingPlayer = { ...player, pos: { ...player.pos }, vel: { ...player.vel }, move: player.move && { ...player.move } }
+      this.sim.movePlayer(next, input, this.sim.map)
+      return { player: next, buggy: null }
+    }
+    const next = { ...buggy, pos: { ...buggy.pos }, vel: { ...buggy.vel } }
+    this.sim.driveBuggy(next, input, this.sim.map)
+    return { player, buggy: next }
   }
 
   sendInput(partial: Omit<Input, 'seq' | 'viewTick'>) {
@@ -183,15 +203,15 @@ export class NetSession implements Session {
     if (!this.snaps.length) return
     const input: Input = { ...partial, seq: ++this.seq, viewTick: Math.max(0, Math.round(this.renderTick())) }
     this.outbox.push(input)
-    if (!this.self) return
-    this.previous = this.self.pos
-    if (this.walking(this.self)) this.self = this.predict(this.self, input)
-    this.pending.push({ input, state: this.self })
+    this.pending.push(input)
     if (this.pending.length > TICK_RATE * 2) this.pending.shift()
+    if (!this.self) return
+    this.previous = this.self
+    this.self = this.predict(this.self, input)
     this.predictedAt = performance.now()
   }
 
-  private snapshot({ s, ev }: { s: Snapshot; ev: GameEvent[] }) {
+  private snapshot({ s, ev, self }: { s: Snapshot; ev: GameEvent[]; self?: Self }) {
     const now = performance.now()
     const sample = s.tick * TICK_MS - now
     const last = this.snaps.at(-1)
@@ -201,39 +221,50 @@ export class NetSession implements Session {
     } else this.offset += (sample - this.offset) * 0.05
     this.snaps.push(s)
     if (this.snaps.length > 30) this.snaps.shift()
-    this.reconcile(s)
+    if (self) this.reconcile(s, self)
     if (ev.length) for (const cb of this.eventListeners) cb(ev)
   }
 
   /** Start again from where the server says we were, and replay the inputs it has not seen yet. */
-  private reconcile(s: Snapshot) {
+  private reconcile(s: Snapshot, self: Self) {
     const server = s.players.find((p) => p.id === this.selfId)
     if (!server) return
-    const shown = this.self && this.selfPosition()
-    while (this.pending.length && this.pending[0].input.seq <= server.lastSeq) this.acked = this.pending.shift()
-    // Private fields come from our own history, everything the server sends overrides them.
-    let state: Player = { ...this.acked?.state, ...server }
-    let previous = state.pos
-    for (const p of this.pending) {
-      previous = state.pos
-      if (this.walking(state)) state = this.predict(state, p.input)
-      p.state = state
+    const before = this.self
+    const shown = before && this.selfPosition()
+    while (this.pending.length && this.pending[0].seq <= server.lastSeq) this.pending.shift()
+    const mine = self.buggy && s.vehicles.find((v) => v.id === server.vehicle)
+    let state: State = {
+      player: { ...server, pos: self.pos, vel: self.vel, move: self.move },
+      buggy: mine ? { ...mine, ...self.buggy } : null,
+    }
+    let previous = state
+    for (const input of this.pending) {
+      previous = state
+      state = this.predict(state, input)
     }
     this.self = state
     this.previous = previous
     this.error = { x: 0, y: 0, z: 0 }
-    if (shown && this.walking(state)) {
+    // Only a correction of the same thing counts: getting in or out is not one.
+    const same = before && this.predicted(state) && this.predicted(before) && !before.buggy === !state.buggy
+    this.corrected = same ? distance(body(before).pos, body(state).pos) : 0
+    if (same && this.corrected < SNAP_DISTANCE) {
       const fresh = this.selfPosition()
-      if (distance(shown, fresh) < SNAP_DISTANCE) this.error = { x: shown.x - fresh.x, y: shown.y - fresh.y, z: shown.z - fresh.z }
+      this.error = { x: shown!.x - fresh.x, y: shown!.y - fresh.y, z: shown!.z - fresh.z }
     }
     this.errorAt = performance.now()
   }
 
-  /** Predicted feet position between ticks, plus what is left of the last correction. */
+  /** How far we are between the last two predicted ticks. */
+  private progress() {
+    return Math.min(1, (performance.now() - this.predictedAt) / TICK_MS)
+  }
+
+  /** Predicted position of us or our buggy between ticks, plus what is left of the last correction. */
   private selfPosition(): Vec3 {
-    const now = performance.now()
-    const p = lerpVec(this.previous ?? this.self!.pos, this.self!.pos, Math.min(1, (now - this.predictedAt) / TICK_MS))
-    const k = 0.5 ** ((now - this.errorAt) / SMOOTH_MS)
+    const to = body(this.self!)
+    const p = lerpVec(body(this.previous ?? this.self!).pos, to.pos, this.progress())
+    const k = 0.5 ** ((performance.now() - this.errorAt) / SMOOTH_MS)
     return { x: p.x + this.error.x * k, y: p.y + this.error.y * k, z: p.z + this.error.z * k }
   }
 
@@ -249,11 +280,20 @@ export class NetSession implements Session {
     // Score, clock and phase are not worth delaying.
     Object.assign(out, { phase: last.phase, timeLeft: last.timeLeft, teamScores: last.teamScores, winner: last.winner })
     const server = last.players.find((p) => p.id === this.selfId)
-    const n = out.players.findIndex((p) => p.id === this.selfId)
     if (server && this.self) {
-      // In a buggy or dead, our position comes from the same delayed timeline as the buggy.
-      const pos = this.walking(this.self) || n < 0 ? this.selfPosition() : out.players[n].pos
-      const me: Player = { ...server, pos, vel: this.self.vel, grounded: this.self.grounded, sliding: this.self.sliding, ...this.look }
+      const n = out.players.findIndex((p) => p.id === this.selfId)
+      const { player, buggy } = this.self
+      const me: Player = { ...server, pos: player.pos, vel: player.vel, grounded: player.grounded, sliding: player.sliding, ...this.look }
+      if (buggy) {
+        const from = this.previous?.buggy ?? buggy
+        const car = { ...buggy, pos: this.selfPosition(), yaw: lerpAngle(from.yaw, buggy.yaw, this.progress()) }
+        out.vehicles = out.vehicles.map((v) => (v.id === car.id ? car : v))
+        // The driver sits left of the middle, as the simulation seats them.
+        me.pos = { x: car.pos.x - Math.cos(car.yaw) * 0.45, y: car.pos.y, z: car.pos.z + Math.sin(car.yaw) * 0.45 }
+        me.vel = { ...car.vel }
+      } else if (this.predicted(this.self)) me.pos = this.selfPosition()
+      // Riding or dead, we are on the same delayed timeline as everyone else.
+      else if (n >= 0) me.pos = out.players[n].pos
       if (n < 0) out.players.push(me)
       else out.players[n] = me
     }
