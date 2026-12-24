@@ -24,7 +24,7 @@ export const stepMapPick = (pick: MapPick, by: number) => MAP_PICKS[(MAP_PICKS.i
 export const MAP_THUMBS: Partial<Record<MapId, string>> = {}
 
 export const mapPickLabel = (pick: MapPick) => pick === 'shuffle' ? 'Shuffle' : MAPS[pick].name
-export const mapPickLine = (pick: MapPick) => pick === 'shuffle' ? 'All four maps in turn' : MAPS[pick].line
+export const mapPickLine = (pick: MapPick) => pick === 'shuffle' ? 'Every map in turn' : MAPS[pick].line
 
 export function parseMapPick(raw: string | null): MapPick {
   return raw && MAP_PICKS.includes(raw as MapPick) ? raw as MapPick : 'shuffle'

@@ -40,11 +40,15 @@ async function pair() {
   await a.waitForTimeout(500); await shot(a, 'room')
   const b = await open('Bo', new URL(a.url()).search, true)
   await b.getByRole('button', { name: /join/i }).first().click()
-  await b.getByRole('button', { name: /medic/i }).first().click()
-  await b.waitForTimeout(3000); await shot(b, 'joined')
+  for (const [p, cls] of [[b, /medic/i], [a, /heavy/i]]) {
+    await p.getByRole('button', { name: 'Play', exact: true }).click()
+    await p.getByRole('button', { name: cls }).first().click()
+  }
+  await b.waitForTimeout(3000); await shot(b, 'joined'); await shot(a, 'host')
   for (const [p, other] of [[a, 'Bo'], [b, 'Asha']]) if (!(await p.locator('#ui').innerHTML()).includes(other)) { errors++; console.log(`${other} not visible to the other player`) }
 }
 try {
+  // Alone first: the frame rate of the solo runs is worth measuring undisturbed.
   await Promise.all([solo('laptop', false), solo('phone', true)])
   if (url) await pair()
 } catch (e) { errors++; console.log(e.message) }
