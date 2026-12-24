@@ -4,8 +4,6 @@ const config: CapacitorConfig = {
   appId: 'com.islandshooter.game',
   appName: 'Island Shooter',
   webDir: 'dist',
-  android: { backgroundColor: '#101820' },
-  plugins: { KeepAwake: { enabled: true } },
+  android: { backgroundColor: '#1f2a28' },
 }
-
 export default config

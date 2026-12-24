@@ -1,13 +1,13 @@
+// Builds the web game, wraps it with Capacitor and writes release/island-shooter.apk.
 import { spawnSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
-
-const run = (command, args) => {
-  const result = spawnSync(command, args, { stdio: 'inherit', shell: process.platform === 'win32' })
-  if (result.status !== 0) process.exit(result.status ?? 1)
+import { copyFileSync, mkdirSync } from 'node:fs'
+const run = (command, args, cwd) => {
+  const { status } = spawnSync(command, args, { stdio: 'inherit', cwd })
+  if (status !== 0) process.exit(status ?? 1)
 }
-
 run('npm', ['run', 'build'])
-if (!existsSync('android')) process.exit(1)
-run('npx', ['cap', 'add', 'android'])
 run('npx', ['cap', 'sync', 'android'])
-run('bash', ['-lc', 'cd android && ./gradlew assembleDebug'])
+run('./gradlew', ['assembleDebug', '--no-daemon', '-q'], 'android')
+mkdirSync('release', { recursive: true })
+copyFileSync('android/app/build/outputs/apk/debug/app-debug.apk', 'release/island-shooter.apk')
+console.log('release/island-shooter.apk')
