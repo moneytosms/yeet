@@ -25,6 +25,7 @@ async function solo(tag, phone) {
   const page = await open(tag, '/', phone)
   await page.waitForTimeout(700); await shot(page, `${tag}-menu`)
   await page.getByRole('button', { name: /solo/i }).click()
+  await page.getByRole('button', { name: /scout/i }).first().click()
   await page.waitForTimeout(1500)
   if (!phone) { await page.mouse.click(640, 360); await page.keyboard.down('KeyW'); await page.mouse.down() }
   await page.waitForTimeout(3000); await shot(page, `${tag}-3s`)
@@ -39,6 +40,7 @@ async function pair() {
   await a.waitForTimeout(500); await shot(a, 'room')
   const b = await open('Bo', new URL(a.url()).search, true)
   await b.getByRole('button', { name: /join/i }).first().click()
+  await b.getByRole('button', { name: /medic/i }).first().click()
   await b.waitForTimeout(3000); await shot(b, 'joined')
   for (const [p, other] of [[a, 'Bo'], [b, 'Asha']]) if (!(await p.locator('#ui').innerHTML()).includes(other)) { errors++; console.log(`${other} not visible to the other player`) }
 }
