@@ -1,10 +1,15 @@
-// ?ui=menu|room|play|results|pause (&touch=1): each screen with made-up data over a plain background.
+// ?ui=menu|classes|room|play|scope|loading|results|pause|settings (&touch=1&chaos=moon&scope=sniper&respawn=1&hints=1&lefty=1&board=1): each screen with made-up data.
 import '../ui.css'
-import type { Player, Snapshot } from '../../shared/types.ts'
+import './v2.css'
+import { CLASSES, HOOK } from '../../shared/constants.ts'
+import type { ChaosKind, ClassId, MapId, Player, Snapshot, WeaponId } from '../../shared/types.ts'
+import { TouchControls } from '../input/touch.ts'
 import { add, h } from './dom.ts'
 import { createHud } from './hud.ts'
-import { DEFAULT_SETTINGS, inviteLink } from './logic.ts'
-import { pausePanel, roomPanel, settingsPanel, startScreen } from './menu.ts'
+import { DEFAULT_SETTINGS, inviteLink, parseClass, parseMapPick } from './logic.ts'
+import { classPanel, loadingScreen, pausePanel, roomPanel, settingsPanel, startScreen } from './menu.ts'
+
+declare global { interface Window { __ready?: boolean } }
 
 const params = new URLSearchParams(location.search)
 const which = params.get('ui')
@@ -14,58 +19,126 @@ document.documentElement.classList.add('preview')
 document.body.classList.toggle('is-touch', touch)
 const none = () => {}
 
+const mapId = (params.get('map') as MapId) || 'volcano'
+const mapPick = parseMapPick(params.get('mapPick') ?? mapId)
+const cls: ClassId = parseClass(params.get('cls') ?? 'engineer')
+const chaosKind = (params.get('chaos') as ChaosKind | null)
+const scopeWeapon = (params.get('scope') as WeaponId | null) ?? (which === 'scope' ? 'sniper' : null)
+const isRespawn = params.has('respawn')
+const showHints = params.has('hints')
+const lefty = params.has('lefty')
+
 const names = ['Ana', 'Marlow', 'Pike', 'Sable', 'Juno', 'Brisk', 'Tamsin', 'Orrin']
 const players: Player[] = names.map((name, i) => ({
-  id: i + 1, name, bot: i > 2, team: i % 2 ? 2 : 1, cls: 'trooper', hook: null, zip: null, hookWait: 0, abilityWait: 0, pos: { x: i * 3, y: 0, z: -i * 4 }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0,
-  grounded: true, sliding: false, hp: i ? 100 : 64, alive: true, weapon: 'rifle', ammo: { rifle: 18 }, reloading: false,
+  id: i + 1, name, bot: i > 2, team: i % 2 ? 2 : 1,
+  cls: (['engineer', 'scout', 'sniper', 'heavy', 'trooper', 'medic', 'scout', 'trooper'] as ClassId[])[i],
+  hook: null, zip: null,
+  hookWait: i === 0 ? (showHints ? 0 : 1.4) : 0,
+  abilityWait: i === 0 ? (showHints ? 0 : 6.2) : 0,
+  pos: { x: i * 4, y: i === 2 ? 14 : i === 4 ? -9 : 0, z: -i * 6 },
+  vel: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0,
+  grounded: true, sliding: false, hp: i ? 100 : 72, alive: !(isRespawn && i === 0),
+  weapon: i === 0 && scopeWeapon ? scopeWeapon : i === 0 ? 'shotgun' : 'rifle',
+  ammo: { rifle: 18, shotgun: 4, sniper: 5, burst: 21, pistol: 12 },
+  reloading: false,
   vehicle: null, seat: 0, kills: 12 - i, deaths: 3 + i, score: 12 - i, lastSeq: 0,
 }))
+
 const view: Snapshot = {
-  tick: 1, mapId: 'island', gadgets: [], chaos: null, mode: (params.get('mode') as Snapshot['mode']) ?? 'tdm', phase: which === 'results' ? 'results' : 'playing', timeLeft: which === 'results' ? 7 : 224,
-  teamScores: [0, 31, 27], winner: which === 'results' ? { team: 1 } : null, players, projectiles: [], pickups: [],
+  tick: 1,
+  mapId,
+  gadgets: which === 'play' && !isRespawn
+    ? [{ id: 10, kind: 'turret', owner: 1, team: 1, pos: { x: 2, y: 0, z: -4 }, yaw: 0, hp: 58, left: 14 }]
+    : [],
+  chaos: chaosKind ? { kind: chaosKind, left: 13 } : null,
+  mode: (params.get('mode') as Snapshot['mode']) ?? 'tdm',
+  phase: which === 'results' ? 'results' : 'playing',
+  timeLeft: which === 'results' ? 7 : 224,
+  teamScores: [0, 31, 27],
+  winner: which === 'results' ? { team: 1 } : null,
+  players,
+  projectiles: [],
+  pickups: [],
   vehicles: [{ id: 1, pos: { x: 2, y: 0, z: 0 }, yaw: 0, vel: { x: 0, y: 0, z: 0 }, hp: 250, alive: true, seats: [null, null] }],
   objective: params.get('mode') === 'ctf'
-    ? { flags: [{ pos: { x: -40, y: 0, z: -10 }, carrier: null, home: true }, { pos: { x: 40, y: 0, z: 20 }, carrier: 3, home: false }] }
-    : { hill: { pos: { x: 30, y: 0, z: -40 }, radius: 8, team: 2, contested: false } },
+    ? { flags: [{ pos: { x: -40, y: 11, z: -10 }, carrier: null, home: true }, { pos: { x: 40, y: -7, z: 20 }, carrier: 3, home: false }] }
+    : { hill: { pos: { x: 30, y: 12, z: -40 }, radius: 8, team: 2, contested: false } },
 }
 
 if (which === 'menu' || which === 'settings') {
-  const start = startScreen({ name: 'Ana', mode: 'ffa', invite: params.get('room'), error: params.get('error') ?? '', rejoin: null, onSolo: none, onCreate: none, onJoin: none, onSettings: none })
+  const start = startScreen({
+    name: 'Ana', mode: 'ffa', map: mapPick,
+    invite: params.get('room'), error: params.get('error') ?? '', rejoin: null,
+    onSolo: none, onCreate: none, onJoin: none, onSettings: none,
+  })
   add(root, start.el)
   if (which === 'settings') {
     start.el.hidden = true
     add(root, settingsPanel(DEFAULT_SETTINGS, none, none))
   }
+} else if (which === 'classes') {
+  add(root, classPanel({ current: cls, firstSpawn: !params.has('mid'), onPick: none, onBack: params.has('mid') ? none : undefined }))
+} else if (which === 'loading') {
+  const load = loadingScreen(mapId)
+  load.set(mapId, 0.62)
+  add(root, load.el)
 } else {
   let now = 0
-  const hud = createHud({ touch, onPause: none, onScores: () => hud.toggle(), now: () => now })
+  const hud = createHud({
+    touch,
+    hints: { grapple: !showHints, ability: !showHints },
+    onPause: none,
+    onScores: () => hud.toggle(),
+    onPickClass: none,
+    now: () => now,
+  })
   add(root, hud.el)
-  hud.update(view, 1, { mode: 'third', yaw: 0, pitch: 0, aiming: false }, 48, innerHeight)
-  if (which === 'play') {
-    const pos = { x: 0, y: 0, z: 0 }
-    hud.events([
-      { t: 'kill', by: 4, to: 5, weapon: 'shotgun' },
-      { t: 'kill', by: 1, to: 6, weapon: 'rifle' },
-      { t: 'kill', by: null, to: 8, weapon: 'fall' },
-      { t: 'hit', by: 1, to: 4, dmg: 27, head: true, pos },
-      { t: 'hit', by: 4, to: 1, dmg: 17, head: false, pos },
-      { t: 'objective', text: 'Teal holds the hill', team: 2 },
-    ], 1)
-    players[0].reloading = true
-    hud.update(view, 1, { mode: 'third', yaw: 0, pitch: 0, aiming: false }, 48, innerHeight)
-    now = 100
-    hud.update(view, 1, { mode: 'third', yaw: 0, pitch: 0, aiming: false }, 48, innerHeight)
-    // Stand-ins for the input module's stick and buttons, to check that nothing covers them.
-    if (touch && params.has('zones')) add(root,
-      h('div', { style: 'position:fixed;left:16px;bottom:16px;width:150px;height:150px;border:2px dashed #fff;border-radius:50%' }),
-      h('div', { style: 'position:fixed;right:16px;bottom:16px;width:190px;height:170px;border:2px dashed #fff' }))
+
+  const cam = { mode: 'third' as const, yaw: 0, pitch: 0, aiming: !!scopeWeapon }
+  if (scopeWeapon) hud.setScopeDistance(146)
+  if (which === 'results') {
+    hud.setAwards([
+      { id: 'ducks', title: 'Duck magnet', playerId: 2, playerName: 'Marlow', stat: '7 hits', line: 'Mostly ducks to the face' },
+      { id: 'air', title: 'Frequent flyer', playerId: 1, playerName: 'Ana', stat: '48 s airborne', line: 'Rarely touched the floor' },
+      { id: 'longest', title: 'Long distance', playerId: 3, playerName: 'Pike', stat: '118 m', line: 'Sent by registered post' },
+    ])
   }
-  if (params.has('board')) hud.toggle(), hud.update(view, 1, { mode: 'third', yaw: 0, pitch: 0, aiming: false }, 48, innerHeight)
-  if (which === 'pause') add(root, pausePanel({ solo: false, onResume: none, onInvite: none, onSettings: none, onLeave: none }))
+  hud.update(view, 1, cam, 48, innerHeight)
+
+  if (which === 'play' || which === 'scope') {
+    const pos = { x: 0, y: 0, z: 0 }
+    if (!scopeWeapon && !isRespawn) {
+      hud.events([
+        { t: 'kill', by: 4, to: 5, weapon: 'duck' },
+        { t: 'kill', by: 1, to: 6, weapon: 'turret' },
+        { t: 'kill', by: null, to: 8, weapon: 'lava' },
+        { t: 'hit', by: 1, to: 4, dmg: 27, head: true, pos },
+        { t: 'hit', by: 4, to: 1, dmg: 17, head: false, pos },
+      ], 1)
+    }
+    hud.update(view, 1, cam, 48, innerHeight)
+    now = 100
+    hud.update(view, 1, cam, 48, innerHeight)
+
+    if (touch && !isRespawn) {
+      const pad = new TouchControls(root, { look: none, tap: none, camera: none })
+      pad.lefty = lefty
+      pad.updateCooldowns({
+        hookWait: players[0].hookWait,
+        hookMax: HOOK.cooldown,
+        abilityWait: players[0].abilityWait,
+        abilityMax: CLASSES[players[0].cls].cooldown,
+      })
+    }
+  }
+  if (params.has('board')) { hud.toggle(); hud.update(view, 1, cam, 48, innerHeight) }
+  if (which === 'pause') add(root, pausePanel({ solo: false, cls, onResume: none, onClass: none, onInvite: none, onSettings: none, onLeave: none }))
   if (which === 'room') {
-    const room = roomPanel({ code: 'KTRMW', link: inviteLink(location.origin, 'KTRMW'), mode: view.mode, share: touch, onMode: none, onPlay: none, onLeave: none })
-    room.update(view.mode, players, 1, true)
+    const room = roomPanel({ code: 'KTRMW', link: inviteLink(location.origin, 'KTRMW'), mode: view.mode, map: mapPick, share: touch, onMode: none, onMap: none, onPlay: none, onLeave: none })
+    room.update(view.mode, mapPick, players, 1, !params.has('guest'))
     add(root, room.el)
   }
 }
+
 add(root, h('div', { class: 'rotate' }, 'Turn your phone sideways'))
+window.__ready = true

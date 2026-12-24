@@ -1,11 +1,12 @@
-// Start screen, room panel, pause and settings.
+// Start screen, room panel, class picker, map loading screen, pause and settings.
 import { renderSVG } from 'uqr'
-import { MODES, MAX_PLAYERS } from '../../shared/constants.ts'
+import { CLASSES, MAX_PLAYERS, MODES } from '../../shared/constants.ts'
+import { MAPS, type MapPick } from '../../shared/maps.ts'
 import { NAME_MAX } from '../../shared/protocol.ts'
-import type { ModeId, Player } from '../../shared/types.ts'
+import type { ClassId, MapId, ModeId, Player } from '../../shared/types.ts'
 import type { Settings } from './deps.ts'
 import { h, text } from './dom.ts'
-import { cleanName, parseCode, stepMode } from './logic.ts'
+import { CLASS_IDS, WEAPON_NAMES, classMarks, cleanName, mapPickLabel, mapPickLine, parseCode, stepMapPick, stepMode } from './logic.ts'
 
 export const button = (label: string, onclick: () => void, cls = '') => h('button', { type: 'button', class: `btn ${cls}`, onclick }, label)
 
@@ -28,22 +29,118 @@ function modePicker(mode: ModeId, pick: (m: ModeId) => void) {
   return { el, show(m: ModeId) { mode = m; text(name, MODES[m].name) } }
 }
 
+function mapPicker(pick: MapPick, onPick: (m: MapPick) => void) {
+  const name = h('output', {}, mapPickLabel(pick))
+  const line = h('p', { class: 'pick-line' }, mapPickLine(pick))
+  const set = (m: MapPick) => {
+    pick = m
+    text(name, mapPickLabel(m))
+    text(line, mapPickLine(m))
+    onPick(m)
+  }
+  const stepper = h('div', { class: 'stepper map-stepper' },
+    h('button', { type: 'button', 'aria-label': 'Previous map', onclick: () => set(stepMapPick(pick, -1)) }, '‹'),
+    name,
+    h('button', { type: 'button', 'aria-label': 'Next map', onclick: () => set(stepMapPick(pick, 1)) }, '›'))
+  const el = h('div', { class: 'picker-wrap' }, stepper, line)
+  return {
+    el,
+    show(m: MapPick) {
+      pick = m
+      text(name, mapPickLabel(m))
+      text(line, mapPickLine(m))
+    },
+    lock(locked: boolean) { stepper.classList.toggle('locked', locked) },
+  }
+}
+
+function pips(label: string, n: number) {
+  return h('div', { class: 'pip-row', 'aria-label': `${label} ${n} of 5` },
+    h('span', {}, label),
+    h('div', { class: 'pips' }, ...[1, 2, 3, 4, 5].map((i) => h('i', { class: i <= n ? 'on' : '' }))))
+}
+
+export interface ClassOptions {
+  current: ClassId
+  /** True before first spawn; false when changing mid-match. */
+  firstSpawn?: boolean
+  onPick(cls: ClassId): void
+  onBack?(): void
+}
+
+export function classPanel(o: ClassOptions) {
+  const cards = CLASS_IDS.map((id) => {
+    const def = CLASSES[id]
+    const marks = classMarks(id)
+    const active = id === o.current
+    const card = h('button', {
+      type: 'button',
+      class: `class-card${active ? ' active' : ''}`,
+      'aria-pressed': String(active),
+      onclick: () => o.onPick(id),
+    },
+    h('div', { class: 'cc-head' },
+      h('strong', {}, def.name),
+      h('span', { class: 'cc-ability' }, def.ability)),
+    h('p', { class: 'cc-line' }, def.line),
+    h('p', { class: 'cc-guns' }, `${WEAPON_NAMES[def.guns[0]]}  /  ${WEAPON_NAMES[def.guns[1]]}`),
+    h('p', { class: 'cc-aline' }, def.abilityLine),
+    h('div', { class: 'cc-stats' },
+      pips('HP', marks.hp),
+      pips('SPD', marks.speed),
+      pips('CD', marks.ready)))
+    return card
+  })
+  return h('section', { class: 'screen sheet class-sheet' },
+    h('div', { class: 'slab class-slab' },
+      h('div', { class: 'class-head' },
+        h('div', {},
+          h('h2', {}, o.firstSpawn ? 'Pick your kit' : 'Switch kit'),
+          h('p', { class: 'note' }, o.firstSpawn ? 'One tap picks and drops you in.' : 'One tap picks. Applies at your next spawn.')),
+        o.onBack ? button('Back', o.onBack, 'quiet') : null),
+      h('div', { class: 'class-grid' }, ...cards)))
+}
+
+export function loadingScreen(mapId: MapId) {
+  const info = MAPS[mapId]
+  const title = h('h2', {}, info.name)
+  const line = h('p', {}, info.line)
+  const fill = h('b')
+  const el = h('section', { class: 'screen map-load', role: 'status', 'aria-live': 'polite' },
+    h('div', { class: 'slab map-load-card' },
+      h('span', { class: 'map-load-kicker' }, 'Heading to'),
+      title,
+      line,
+      h('div', { class: 'map-load-bar' }, fill)))
+  return {
+    el,
+    set(nextMap: MapId, done: number) {
+      const m = MAPS[nextMap]
+      text(title, m.name)
+      text(line, m.line)
+      fill.style.width = `${Math.round(Math.max(0.05, Math.min(1, done)) * 100)}%`
+    },
+  }
+}
+
 export interface StartOptions {
   name: string
   mode: ModeId
+  map: MapPick
   /** Set when the page was opened from an invite link. */
   invite: string | null
   error: string
   /** Set after a dropped connection. */
   rejoin: string | null
-  onSolo(name: string, mode: ModeId): void
-  onCreate(name: string, mode: ModeId): void
+  onSolo(name: string, mode: ModeId, map: MapPick): void
+  onCreate(name: string, mode: ModeId, map: MapPick): void
   onJoin(name: string, code: string): void
   onSettings(): void
 }
 
 export function startScreen(o: StartOptions) {
   let mode = o.mode
+  let map = o.map
   const error = h('p', { class: 'error', role: 'alert' }, o.error)
   const name = h('input', { class: 'text', value: o.name, maxlength: NAME_MAX, placeholder: 'Your name', 'aria-label': 'Your name', autocomplete: 'nickname', spellcheck: 'false' })
   const code = h('input', { class: 'text code', placeholder: 'Code', 'aria-label': 'Room code', maxlength: 200, autocapitalize: 'characters', autocomplete: 'off', spellcheck: 'false' })
@@ -59,16 +156,21 @@ export function startScreen(o: StartOptions) {
     text(error, 'A room code is 5 letters.')
     code.focus()
   })
+  const modes = modePicker(mode, (m) => { mode = m })
+  const maps = mapPicker(map, (m) => { map = m })
   const actions = o.invite
     ? [
-        h('p', { class: 'invite' }, 'You are invited to room ', h('b', {}, o.invite)),
+        h('p', { class: 'invite' }, 'Invited to room ', h('b', {}, o.invite)),
         button('Join game', named((n) => o.onJoin(n, o.invite!)), 'primary'),
-        button('Play solo instead', named((n) => o.onSolo(n, mode))),
+        button('Play solo instead', named((n) => o.onSolo(n, mode, map))),
       ]
     : [
-        modePicker(mode, (m) => { mode = m }).el,
-        button('Play solo', named((n) => o.onSolo(n, mode)), 'primary'),
-        button('Create room', named((n) => o.onCreate(n, mode)), 'second'),
+        h('div', { class: 'pick-pair' },
+          h('div', { class: 'pick-cell' }, h('label', { class: 'pick-lbl' }, 'Mode'), modes.el),
+          h('div', { class: 'pick-cell' }, h('label', { class: 'pick-lbl' }, 'Map'), maps.el)),
+        h('div', { class: 'row' },
+          button('Play solo', named((n) => o.onSolo(n, mode, map)), 'primary'),
+          button('Create room', named((n) => o.onCreate(n, mode, map)), 'second')),
         h('form', { class: 'join', onsubmit: (e: Event) => { e.preventDefault(); join() } }, code, h('button', { class: 'btn' }, 'Join')),
       ]
   if (o.invite) name.addEventListener('keydown', (e) => { if (e.key === 'Enter') named((n) => o.onJoin(n, o.invite!))() })
@@ -85,8 +187,10 @@ export interface RoomOptions {
   code: string
   link: string
   mode: ModeId
+  map: MapPick
   share: boolean
   onMode(mode: ModeId): void
+  onMap(map: MapPick): void
   onPlay(): void
   onLeave(): void
 }
@@ -101,10 +205,11 @@ export function roomPanel(o: RoomOptions) {
   const link = h('input', { class: 'text link', readonly: true, value: o.link, 'aria-label': 'Invite link', onfocus: () => link.select() })
   const qr = h('div', { class: 'qr', role: 'img', 'aria-label': 'QR code of the invite link' })
   qr.innerHTML = renderSVG(o.link, { border: 2, blackColor: '#17261f', whiteColor: '#f6eedd' })
-  const picker = modePicker(o.mode, o.onMode)
+  const modes = modePicker(o.mode, o.onMode)
+  const maps = mapPicker(o.map, o.onMap)
   const who = h('ul', { class: 'who' })
   const count = h('h3', {}, 'Here now')
-  const hostNote = h('p', { class: 'note' }, 'The host picks the mode.')
+  const hostNote = h('p', { class: 'note' }, 'The host picks the mode and map.')
   let shown = ''
   const el = h('section', { class: 'screen sheet' },
     h('div', { class: 'slab room' },
@@ -112,14 +217,19 @@ export function roomPanel(o: RoomOptions) {
         h('h2', {}, 'Room ', h('b', { class: 'roomcode' }, o.code)),
         link,
         h('div', { class: 'row' }, copy, o.share && button('Share', () => { navigator.share({ title: 'Island shooter', url: o.link }).catch(() => {}) })),
-        picker.el, hostNote),
+        h('div', { class: 'pick-pair' },
+          h('div', { class: 'pick-cell' }, h('label', { class: 'pick-lbl' }, 'Mode'), modes.el),
+          h('div', { class: 'pick-cell' }, h('label', { class: 'pick-lbl' }, 'Map'), maps.el)),
+        hostNote),
       h('div', { class: 'col side' }, qr, count, who),
       h('div', { class: 'row foot' }, button('Leave', o.onLeave, 'quiet'), button('Play', o.onPlay, 'primary'))))
   return {
     el,
-    update(mode: ModeId, players: Player[], selfId: number, host: boolean) {
-      picker.show(mode)
-      picker.el.classList.toggle('locked', !host)
+    update(mode: ModeId, map: MapPick, players: Player[], selfId: number, host: boolean) {
+      modes.show(mode)
+      maps.show(map)
+      modes.el.classList.toggle('locked', !host)
+      maps.lock(!host)
       hostNote.hidden = host
       const people = players.filter((p) => !p.bot)
       const key = people.map((p) => `${p.id}:${p.name}`).join()
@@ -133,7 +243,9 @@ export function roomPanel(o: RoomOptions) {
 
 export interface PauseOptions {
   solo: boolean
+  cls: ClassId
   onResume(): void
+  onClass(): void
   onInvite(): void
   onSettings(): void
   onLeave(): void
@@ -144,7 +256,8 @@ export function pausePanel(o: PauseOptions) {
     h('div', { class: 'slab narrow' },
       h('h2', {}, o.solo ? 'Paused' : 'Menu'),
       button('Resume', o.onResume, 'primary'),
-      !o.solo && button('Invite friends', o.onInvite, 'second'),
+      button(`Switch kit (${CLASSES[o.cls].name})`, o.onClass, 'second'),
+      !o.solo && button('Invite friends', o.onInvite),
       button('Settings', o.onSettings),
       button('Leave match', o.onLeave, 'quiet')))
 }

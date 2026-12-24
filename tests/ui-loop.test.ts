@@ -4,10 +4,10 @@ import { createLoop, type LoopState } from '../src/client/ui/loop.ts'
 import type { GameEvent, Snapshot } from '../src/shared/types.ts'
 
 function setup(code: string | null) {
-  const state: LoopState = { menu: false, hidden: false }
+  const state: LoopState = { menu: false, hidden: false, loading: false }
   const sent: { moveZ: number; yaw: number }[] = []
   let emit: (ev: GameEvent[]) => void = () => {}
-  const view = { players: [] } as unknown as Snapshot
+  const view = { mapId: 'island', players: [] } as unknown as Snapshot
   const session = { selfId: 7, code, view: () => view, sendInput: (i) => void sent.push(i), onEvents: (cb) => void (emit = cb) } as Partial<Session> as Session
   const renderer = { frame: vi.fn(), events: vi.fn() }
   const audio = { update: vi.fn(), events: vi.fn() }
@@ -59,4 +59,16 @@ test('draws each frame and passes events to renderer, sound and display', () => 
   s.loop.frame(0.016)
   expect(s.input.frame).toHaveBeenCalledTimes(1)
   expect(s.seen).toEqual([ev])
+})
+
+test('holds input and rendering while a new map is loading', () => {
+  const solo = setup(null), online = setup('ABCDE')
+  solo.state.loading = online.state.loading = true
+  second(solo.loop)
+  second(online.loop)
+  expect(solo.sent).toHaveLength(0)
+  expect(online.sent[0]).toMatchObject({ moveZ: 0 })
+  solo.loop.frame(0.016)
+  expect(solo.input.frame).not.toHaveBeenCalled()
+  expect(solo.renderer.frame).not.toHaveBeenCalled()
 })

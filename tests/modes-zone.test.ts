@@ -225,3 +225,16 @@ test('a full match with players fighting ends and the next one starts clean', ()
   expect(zone(w).radius).toBe(90)
   expect(zone(w).x).toBeCloseTo(0)
 })
+
+test('on a 180 m map the circle covers it all and ends on fair ground', () => {
+  // A cone 60 m tall with a lava lake at the centre and cliffs half way out.
+  const map = { ...flatMap(), radius: 180, heightAt: (x: number, z: number) => { const d = Math.hypot(x, z); return d > 90 ? 0 : d > 60 ? (90 - d) * 2 : 60 }, lava: [{ pos: { x: 0, y: 60, z: 0 }, radius: 20 }] }
+  for (let seed = 1; seed <= 40; seed++) {
+    const { x, z } = createWorld({ mode: 'zone', seed, map }).modeState.zone!.target, d = Math.hypot(x, z)
+    expect(d).toBeGreaterThan(20)
+    expect(d < 62 || d > 88).toBe(true)
+    expect(d).toBeLessThanOrEqual(170)
+  }
+  const { w } = world('zone', [0, 0], { map })
+  expect(zone(w).radius).toBe(180)
+})
