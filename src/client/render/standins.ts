@@ -90,6 +90,8 @@ function prop(id: PropId): B[] {
       return b
     }
     case 'ramp': return solid(0xa9835a)
+    // Props of one map: their solid parts are enough.
+    default: return solid(STONE)
   }
 }
 
