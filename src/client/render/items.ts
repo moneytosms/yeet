@@ -81,7 +81,7 @@ export class Items {
       const [w, h, d] = PROPS[p.model].size
       const pos = new THREE.Vector3(p.pos.x, p.pos.y + h / 2, p.pos.z), radius = Math.hypot(w, h, d) / 2
       return {
-        model: p.model, pos, radius, lamp: /lamp|lantern/.test(p.model), away: 0, casts: false, sphere: new THREE.Sphere(pos, radius + 1),
+        model: p.model, pos, radius, lamp: /lamp|lantern|torch/.test(p.model), away: 0, casts: false, sphere: new THREE.Sphere(pos, radius + 1),
         matrix: new THREE.Matrix4().makeRotationAxis(UP, (p.rot * Math.PI) / 2).setPosition(p.pos.x, p.pos.y, p.pos.z),
         blob: NO_BLOB.includes(p.model) ? 0 : Math.min(9, Math.max(w, d) * 0.68),
       }

@@ -18,9 +18,7 @@ export type Models = Record<ModelName, Lods>
 export const CLASS_IDS = Object.keys(CLASSES) as ClassId[]
 export const GUNS = Object.keys(WEAPONS) as WeaponId[]
 /** Models light enough to have no distant versions. */
-const SINGLE = new Set<ModelName>(['health', 'flag'])
-/** Made in code only: there is no file to ask for. */
-const DRAWN = new Set<ModelName>(['zip_handle'])
+const SINGLE = new Set<ModelName>(['health', 'flag', 'heal_ring'])
 /** What to draw while a model has no file yet. */
 const ALIAS: Partial<Record<ModelName, ModelName>> = {
   ...Object.fromEntries(CLASS_IDS.map((c) => [`soldier_${c}`, 'soldier'])),
@@ -34,13 +32,14 @@ const rigOf = (name: ModelName): [string, string][] =>
   name.startsWith('soldier') ? BODY
     : name === 'buggy' ? [['chassis', ''], ...WHEELS, ['seat_0', ''], ['seat_1', '']]
     : name === 'turret' ? [['head', ''], ['muzzle', 'head']]
+    : name === 'vent' ? [['blades', '']]
     : (GUNS as string[]).includes(name) ? [['muzzle', '']] : []
 /** A detail file that lacks one of these cannot be posed, so it is not used. */
 const needsOf = (name: ModelName): string[] =>
   name.startsWith('soldier') ? ['body', 'head', 'arm_l', 'arm_r', 'leg_l', 'leg_r'] : name === 'buggy' ? ['chassis', ...WHEELS.map((w) => w[0])] : name === 'turret' ? ['head'] : []
 
 /** Lamp and signal glass in models made before there was a "glow" material. */
-const GLOWING = [0xf4cf96, 0xe2583c].map((c) => new THREE.Color(c))
+const GLOWING = [0xf4cf96, 0xe2583c, 0xff9a5c, 0xe8a25c, 0xf0b872].map((c) => new THREE.Color(c))
 const isGlowing = (r: number, g: number, b: number) => GLOWING.some((c) => Math.abs(c.r - r) + Math.abs(c.g - g) + Math.abs(c.b - b) < 0.02)
 
 /** Geometry relative to its joint, with the material colour moved into vertex colours. */
@@ -107,7 +106,6 @@ function fromScene(scene: THREE.Object3D, rig: [string, string][]): Model {
 const loader = new GLTFLoader()
 
 async function fetchModel(file: string, rig: [string, string][]): Promise<Model | null> {
-  if (DRAWN.has(file.split('.')[0] as ModelName)) return null
   try {
     const res = await fetch(`${import.meta.env.BASE_URL}models/${file}.glb`)
     // The dev server answers a missing file with the HTML page.

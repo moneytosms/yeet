@@ -61,9 +61,10 @@ export class Ropes {
       this.mesh.setMatrixAt(this.n++, o.matrix)
       a.copy(b)
     }
-    o.position.copy(tip)
+    // Its claws, not its eye, sit where it bit.
+    o.position.copy(tip).addScaledVector(dir, -0.6)
     o.quaternion.setFromUnitVectors(FORWARD, dir)
-    o.scale.setScalar(1.5)
+    o.scale.setScalar(1.3)
     o.updateMatrix()
     pool.add('hook', level, o.matrix)
   }

@@ -86,6 +86,9 @@ export function kinds(models: Models): Map<string, THREE.BufferGeometry[]> {
     } else if (name === 'turret') {
       add('turret:base', levels.map((m) => flat(m, 'base', (n) => n !== 'head' && n !== 'muzzle')))
       add('turret:head', levels.map((m) => joint(m, 'head').geo))
+    } else if (name === 'vent') {
+      add('vent:base', levels.map((m) => flat(m, 'base', (n) => n !== 'blades')))
+      add('vent:blades', levels.map((m) => joint(m, 'blades').geo))
     } else add(name, levels.map((m) => flat(m)))
   }
   return out
@@ -278,7 +281,7 @@ export class Actors {
         this.scene.add((a.tag = nameTag(p.name, colourOf(p))))
         a.tagKey = tagKey
       }
-      if (a.tag) { a.tag.visible = tagged; a.tag.position.set(p.pos.x, p.pos.y + 1.5 + a.head * 0.65, p.pos.z) }
+      if (a.tag) { a.tag.visible = tagged; a.tag.position.set(p.pos.x, p.pos.y + 1.5 + a.head * 1.15, p.pos.z) }
       a.muzzle.set(p.pos.x, p.pos.y + 1.2, p.pos.z)
       const yaw = self && cam.mode !== 'top' ? cam.yaw : p.yaw, pitch = self ? cam.pitch : p.pitch
       if (!p.alive) { this.dead(p, a, f, yaw); continue }
@@ -322,7 +325,7 @@ export class Actors {
     const d = new THREE.Vector3(line.b.x - line.a.x, line.b.y - line.a.y, line.b.z - line.a.z)
     const t = THREE.MathUtils.clamp(((p.pos.x - line.a.x) * d.x + (p.pos.y + ZIP.hang - line.a.y) * d.y + (p.pos.z - line.a.z) * d.z) / d.lengthSq(), 0, 1)
     const at = new THREE.Vector3(line.a.x, line.a.y, line.a.z).addScaledVector(d, t)
-    f.pool.add('zip_handle', level, new THREE.Matrix4().compose(at, new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.atan2(d.y, Math.hypot(d.x, d.z)), Math.atan2(-d.x, -d.z), 0, 'YXZ')), new THREE.Vector3(1, 1, 1)))
+    f.pool.add('zip_handle', level, new THREE.Matrix4().compose(at, new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.atan2(d.y, Math.hypot(d.x, d.z)), Math.atan2(-d.x, -d.z), 0, 'YXZ')), new THREE.Vector3(1, 0.6, 1)))
     if (Math.random() < f.dt * 22) f.fx.spark(at)
   }
 
@@ -476,8 +479,8 @@ export class ViewModel {
     this.weapon = p.weapon
     this.reach += ((p.hook || p.zip !== null ? 1 : 0) - this.reach) * (1 - Math.exp(-20 * dt))
     // From under the barrel to out in front and up, where the rope or the bar is.
-    const k = this.reach, mix = (a: number, b: number) => a + (b - a) * k, up = p.zip === null ? 0 : 0.35
-    this.hang(this.arms.get(p.cls)![1], [mix(-0.045, -0.5), mix(0, 0.12 + up), mix(-0.36, -0.42)], [mix(0.74, 0.12), mix(0.5, 0.62 + up), mix(-0.45, -0.75)])
+    const k = this.reach, near = p.weapon === 'pistol' ? 0.29 : 0, mix = (a: number, b: number) => a + (b - a) * k, up = p.zip === null ? 0 : 0.35
+    this.hang(this.arms.get(p.cls)![1], [mix(-0.045, -0.5), mix(0, 0.12 + up), mix(-0.36 + near, -0.42)], [mix(0.74, 0.12), mix(0.5, 0.62 + up), mix(-0.45, -0.75)])
     const muzzle = this.muzzles.get(p.weapon)!
     // Just ahead of the barrel, so the burst is not cut in half by it.
     this.flash.position.set(muzzle.x, muzzle.y, muzzle.z - 0.04)

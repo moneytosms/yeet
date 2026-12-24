@@ -3,13 +3,14 @@ import * as THREE from 'three'
 import type { MapDef, Vec3 } from '../../shared/types.ts'
 import type { Frame } from './actors.ts'
 import { levelOf } from './items.ts'
+import { joint, type Models } from './models.ts'
 import { floorBelow } from './near.ts'
 import { release } from './world.ts'
 
 const PAD = 0xff7f4a, AIR = 0x9af0e2
 const vec = (p: Vec3) => new THREE.Vector3(p.x, p.y, p.z)
 /** The post model holds its cable this high. */
-const POST = 3
+const POST = 2.85
 
 /** Striped cables, two crossed ribbons each, never thinner than about a pixel. */
 function cables(map: MapDef): THREE.Mesh | null {
@@ -98,6 +99,11 @@ export class Routes {
   private columns
   private still: { kind: 'pad' | 'vent' | 'zip_post'; matrix: THREE.Matrix4; at: THREE.Vector3 }[] = []
 
+  /** Height of a vent's fan. */
+  private blades = 0
+
+  load(models: Models) { if (models.vent) this.blades = joint(models.vent[0], 'blades').pivot.y }
+
   constructor(scene: THREE.Scene, private map: MapDef) {
     this.columns = columns(map)
     const lines = cables(map)
@@ -108,12 +114,14 @@ export class Routes {
       const at = vec(p)
       this.still.push({ kind, at, matrix: new THREE.Matrix4().compose(at, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn), scale) })
     }
-    for (const p of map.pads) place('pad', p.pos, Math.atan2(-p.vel.x, -p.vel.z), new THREE.Vector3(1, 1, 1).setScalar(p.radius / 1.1).setY(1))
-    for (const p of map.vents) place('vent', p.pos, 0, new THREE.Vector3(1, 1, 1).setScalar(p.radius / 1.1).setY(1))
+    for (const p of map.pads) place('pad', p.pos, Math.atan2(-p.vel.x, -p.vel.z), new THREE.Vector3(1, 1, 1).setScalar(p.radius).setY(1))
+    for (const p of map.vents) place('vent', p.pos, 0, new THREE.Vector3(1, 1, 1).setScalar(p.radius).setY(1))
     // Each end hangs from a post that stands on whatever is under it, stretched to fit.
     for (const { a, b } of map.ziplines) for (const [end, other] of [[a, b], [b, a]]) {
       const floor = floorBelow(map, end.x, end.y, end.z)
-      if (end.y - floor < 9) place('zip_post', { x: end.x, y: floor, z: end.z }, Math.atan2(end.x - other.x, end.z - other.z), new THREE.Vector3(1, (end.y - floor) / POST, 1))
+      // Some maps stand their own posts.
+      const own = map.props.some((p) => (p.model as string) === 'zip_post' && Math.hypot(p.pos.x - end.x, p.pos.z - end.z) < 3)
+      if (!own && end.y - floor < 9) place('zip_post', { x: end.x, y: floor, z: end.z }, Math.atan2(end.x - other.x, end.z - other.z), new THREE.Vector3(1, (end.y - floor) / POST, 1))
     }
   }
 
@@ -122,7 +130,10 @@ export class Routes {
     for (const s of this.still) {
       if (!frustum.intersectsSphere(new THREE.Sphere(s.at, 4))) continue
       const away = s.at.distanceTo(camera.position)
-      pool.add(s.kind, levelOf(undefined, away - 1, detail), s.matrix)
+      const level = levelOf(undefined, away - 1, detail)
+      if (s.kind !== 'vent') { pool.add(s.kind, level, s.matrix); continue }
+      pool.add('vent:base', level, s.matrix)
+      pool.add('vent:blades', level, new THREE.Matrix4().makeRotationY(time * 9).setPosition(0, this.blades, 0).premultiply(s.matrix))
     }
     // Rings fly off each pad along the way it throws.
     for (const p of this.map.pads) {

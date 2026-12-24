@@ -85,6 +85,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     actors.load(m)
     viewModel.load(m)
     gadgets.load(m)
+    p.routes.load(m)
     p.pool.load(kinds(m), (kind) => kind.startsWith('soldier_'))
   }
   const clear = () => {

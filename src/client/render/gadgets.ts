@@ -55,11 +55,11 @@ export class Gadgets {
         if (g.left < 3 && Math.random() < dt * 8) fx.dust({ x: at.x, y: at.y + 0.9, z: at.z }, 1)
       } else if (g.kind === 'shield') {
         const shake = Math.sin(time * 70) * 0.05 * s.jolt
-        pool.add('shield', s.level, m.compose(at.setX(at.x + shake), spin, new THREE.Vector3(1, pop * (g.left < 1 ? 0.3 + g.left * 0.7 : 1), 1)), draw)
+        pool.add('shield', s.level, m.compose(at.setX(at.x + shake), spin, new THREE.Vector3(1.5, 1.18 * pop * (g.left < 1 ? 0.3 + g.left * 0.7 : 1), 1)), draw)
       } else {
-        pool.add('heal_ring', s.level, m.compose(at, spin, one.clone().multiplyScalar(pop)), draw)
+        pool.add('heal_ring', s.level, m.compose(at, spin, new THREE.Vector3(HEAL_RING.radius * pop, 1.5, HEAL_RING.radius * pop)), draw)
         const reach = HEAL_RING.radius * 2 * pop, low = { at: at.clone().setY(at.y + 0.08), flat: true, colour: 0x63dca3 } as const
-        fx.signs.add({ ...low, shape: 'ring', size: reach, thick: 0.045, alpha: 0.95 })
+        fx.signs.add({ ...low, shape: 'ring', size: reach, thick: 0.03, alpha: 0.8 })
         fx.signs.add({ ...low, shape: 'glow', size: reach * 1.05, alpha: 0.42 })
         if (!calm) fx.signs.add({ ...low, shape: 'ring', size: reach * ((time * 0.6) % 1), thick: 0.05, alpha: 0.6 * (1 - ((time * 0.6) % 1)) })
         s.drip += dt * 9
