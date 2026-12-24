@@ -11,7 +11,7 @@ const player = (id: number): Player => ({
 })
 const snap: Snapshot = {
   tick: 123456, mapId: 'canyon', chaos: { kind: 'bumper', left: 11.5 },
-  gadgets: [{ id: 7, kind: 'turret', owner: 3, team: 2, pos: v(9, 8, 7), yaw: 1.2, hp: 80, left: 9.5 }],
+  gadgets: Array.from({ length: 8 }, (_, n) => ({ id: n + 7, kind: (['bomb', 'decoy', 'shield', 'turret', 'heal'] as const)[n % 5], owner: n, team: 2 as const, pos: v(9, 8, 7), yaw: 1.2, hp: 450, left: 25 })),
   mode: 'ctf', phase: 'results', timeLeft: 9.5, teamScores: [0, 2, 1], winner: { team: 1 },
   players: Array.from({ length: 8 }, (_, i) => player(i)),
   vehicles: [0, 1, 2, 3].map((id) => ({ id, pos: v(1, 0, 2), yaw: 2.5, vel: v(-3, 0, 4), hp: 250, alive: true, seats: [2, null] })),
@@ -69,7 +69,16 @@ test('the receiver gets its own movement state at full precision', () => {
   expect(decodeSnap(encodeSnap(snap, [])).self).toBeUndefined()
 })
 
-test('a busy 8 player snapshot fits in 1.5 KB', () => {
+test('a miss far out to sea keeps its direction and does not clamp to a corner', () => {
+  const [e] = decodeSnap(encodeSnap(snap, [{ t: 'shot', by: 1, weapon: 'sniper', from: v(170, 20, 0), to: [v(450, 20, 140)] }])).ev
+  const to = e.t === 'shot' ? e.to[0] : v(0, 0, 0)
+  expect(to.x).toBeCloseTo(327)
+  expect((to.x - 170) / to.z).toBeCloseTo(2, 1)
+})
+
+test('a busy 8 player snapshot with 8 gadgets fits in 1.5 KB', () => {
   const self = { move: { coyote: 0, buffer: 0, slideWait: 0 }, pos: v(0, 0, 0), vel: v(0, 0, 0), buggy: { pos: v(0, 0, 0), vel: v(0, 0, 0), yaw: 0 } }
-  expect(addSelf(encodeSnap(snap, []), self).byteLength).toBeLessThanOrEqual(1500)
+  const { byteLength } = addSelf(encodeSnap(snap, []), self)
+  console.log(`snapshot: ${byteLength} bytes`)
+  expect(byteLength).toBeLessThanOrEqual(1500)
 })

@@ -81,6 +81,15 @@ class Reader {
   list<T>(item: () => T): T[] { return Array.from({ length: this.u16() }, item) }
 }
 
+/** Coordinates past this do not fit in an int16 of centimetres. */
+const FAR = 327
+/** The end of a shot, cut short along its line when it would not fit, so long misses keep their direction. */
+function shotEnd(from: Vec3, to: Vec3): Vec3 {
+  let k = 1
+  for (const a of ['x', 'y', 'z'] as const) if (Math.abs(to[a]) > FAR) k = Math.min(k, (Math.sign(to[a]) * FAR - from[a]) / (to[a] - from[a]))
+  return { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k, z: from.z + (to.z - from.z) * k }
+}
+
 export function encodeSnap(s: Snapshot, ev: GameEvent[]): ArrayBuffer {
   const w = new Writer()
   const list = <T>(items: T[], item: (v: T) => void) => { w.u16(items.length); items.forEach(item) }
@@ -135,7 +144,7 @@ export function encodeSnap(s: Snapshot, ev: GameEvent[]): ArrayBuffer {
   list(ev, (e) => {
     w.u8(EVENTS.indexOf(e.t))
     switch (e.t) {
-      case 'shot': w.u16(e.by); w.u8(WEAPON_IDS.indexOf(e.weapon)); w.vec(e.from); list(e.to, (v) => w.vec(v)); break
+      case 'shot': w.u16(e.by); w.u8(WEAPON_IDS.indexOf(e.weapon)); w.vec(e.from); list(e.to, (v) => w.vec(shotEnd(e.from, v))); break
       case 'hit': w.u16(e.by); w.u16(e.to); w.u16(Math.round(e.dmg)); w.u8(e.head ? 1 : 0); w.vec(e.pos); break
       case 'kill': w.id(e.by); w.u16(e.to); w.u8(KILLERS.indexOf(e.weapon)); break
       case 'boom': w.vec(e.pos); break

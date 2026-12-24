@@ -1,9 +1,11 @@
-import { equip, record, stepProjectiles, damage, unseat, useWeapon, type Track } from './combat.ts'
-import { BUGGY, CLASSES, DT, MATCH_SECONDS, MAX_PLAYERS, MODES, PICKUP_SECONDS, PLAYER, RESULTS_SECONDS, TICK_RATE, WEAPONS } from './constants.ts'
+import { armRockets, endChaos, stepChaos } from './chaos.ts'
+import { damage, damageVehicle, equip, record, stepProjectiles, unseat, useWeapon, type Track } from './combat.ts'
+import { BUGGY, CHAOS, CLASSES, DT, MATCH_SECONDS, MAX_PLAYERS, MODES, PICKUP_SECONDS, PLAYER, RESULTS_SECONDS, TICK_RATE, WEAPONS } from './constants.ts'
+import { removeGadgets, stepGadgets, useAbility, type LiveGadget } from './gadgets.ts'
 import { RULES, type ModeState } from './modes/index.ts'
 import { cleanInput, movePlayer, ZERO_MOVE, type MoveState } from './movement.ts'
 import { random } from './rng.ts'
-import { Button, type ClassId, type GameEvent, type Input, type MapDef, type ModeId, type Player, type Snapshot, type Team } from './types.ts'
+import { Button, type ChaosKind, type ClassId, type GameEvent, type Input, type MapDef, type ModeId, type Player, type Projectile, type Snapshot, type Team, type Vehicle } from './types.ts'
 import { resetVehicle, stepVehicles, useBuggy } from './vehicles.ts'
 
 export { aimDir, canSee, eyeOf, rayWorld } from './combat.ts'
@@ -26,7 +28,17 @@ export interface Secret {
   ramAfter: number
   /** The class to spawn as. */
   cls: ClassId
+  /** Rounds still to come from this trigger pull. */
+  burst: number
+  /** Own guns, put away during the rockets event. */
+  kit: Pick<Player, 'weapon' | 'ammo'> | null
+  /** Who last threw this player about, and the tick that stops mattering. */
+  shover: { id: number; until: number } | null
+  /** Tick lava can bite again. */
+  burnAfter: number
 }
+
+export interface Shell extends Projectile { bounces?: number }
 
 /** Snapshot plus private simulation state. Use `snapshot` to get only the public part. */
 export interface World extends Snapshot {
@@ -38,9 +50,15 @@ export interface World extends Snapshot {
   phaseEnds: number
   nextPlayer: number
   nextProjectile: number
+  nextGadget: number
+  projectiles: Shell[]
+  gadgets: LiveGadget[]
+  /** Tick the next chaos event starts, and the kind that ran last. */
+  chaosAt: number
+  lastChaos: ChaosKind | null
   secrets: Map<number, Secret>
   /** Recent positions for lag compensation. */
-  tracks: { players: Map<number, Track[]>; vehicles: Map<number, Track[]> }
+  tracks: { players: Map<number, Track[]>; vehicles: Map<number, Track[]>; gadgets: Map<number, Track[]> }
   /** Tick each destroyed buggy or taken pickup returns. */
   vehicleBack: Map<number, number>
   pickupBack: Map<number, number>
@@ -54,6 +72,8 @@ export interface Bot { think(world: World, id: number): Input }
 const HEAL = 50
 const PICKUP_REACH = 1.4
 const DROWN_DEPTH = 1.1
+/** `gap` in ticks. */
+const LAVA = { damage: 28, toss: 14, gap: 10 }
 /** What a player keeps doing when their input is late. */
 const REPEATED = Button.Sprint | Button.Slide | Button.Aim
 
@@ -61,8 +81,8 @@ export function createWorld(o: { mode: ModeId; seed: number; map: MapDef }): Wor
   const w: World = {
     tick: 0, mapId: o.map.id, mode: o.mode, phase: 'playing', timeLeft: MATCH_SECONDS, teamScores: [0, 0, 0], winner: null,
     players: [], projectiles: [], gadgets: [], chaos: null, objective: {}, vehicles: [], pickups: [],
-    map: o.map, nextMap: o.map, rng: o.seed | 0, phaseEnds: 0, nextPlayer: 1, nextProjectile: 1, secrets: new Map(),
-    tracks: { players: new Map(), vehicles: new Map() }, vehicleBack: new Map(), pickupBack: new Map(), pending: [], modeState: {},
+    map: o.map, nextMap: o.map, rng: o.seed | 0, phaseEnds: 0, nextPlayer: 1, nextProjectile: 1, nextGadget: 1, chaosAt: 0, lastChaos: null, secrets: new Map(),
+    tracks: { players: new Map(), vehicles: new Map(), gadgets: new Map() }, vehicleBack: new Map(), pickupBack: new Map(), pending: [], modeState: {},
   }
   startMatch(w)
   w.pending = []
@@ -86,7 +106,7 @@ export function addPlayer(w: World, o: { name: string; bot: boolean }): number {
   }
   p.team = pickTeam(w)
   w.players.push(p)
-  w.secrets.set(id, { input: cleanInput({ seq: 0, moveX: 0, moveZ: 0, yaw: 0, pitch: 0, buttons: 0, viewTick: 0 }), held: 0, wait: 0, click: 0, reload: 0, respawnAt: 0, ramAfter: 0, cls: 'trooper' })
+  w.secrets.set(id, { input: cleanInput({ seq: 0, moveX: 0, moveZ: 0, yaw: 0, pitch: 0, buttons: 0, viewTick: 0 }), held: 0, wait: 0, click: 0, reload: 0, respawnAt: 0, ramAfter: 0, cls: 'trooper', burst: 0, kit: null, shover: null, burnAfter: 0 })
   // With one life each, latecomers wait for the next match unless the mode still lets them in.
   if (RULES[w.mode].respawns || w.phase === 'results' || RULES[w.mode].joinable?.(w)) spawn(w, w.pending, p)
   return id
@@ -96,6 +116,7 @@ export function removePlayer(w: World, id: number): void {
   const p = w.players.find(p => p.id === id)
   if (!p) return
   unseat(w, p)
+  removeGadgets(w, w.pending, id)
   w.players = w.players.filter(q => q !== p)
   w.secrets.delete(id)
   w.tracks.players.delete(id)
@@ -127,7 +148,7 @@ function enterMap(w: World, map: MapDef) {
   w.vehicles = map.vehicleSpawns.map((s, n) => ({ id: n + 1, pos: { ...s.pos }, yaw: s.yaw, vel: { x: 0, y: 0, z: 0 }, hp: BUGGY.hp, alive: true, seats: [null, null] }))
   w.pickups = map.pickups.map((p, n) => ({ id: n + 1, kind: p.kind, pos: { ...p.pos }, available: true }))
   for (const p of w.players) { p.vehicle = null; p.seat = 0 }
-  w.tracks.players.clear(); w.tracks.vehicles.clear(); w.vehicleBack.clear(); w.pickupBack.clear()
+  w.tracks.players.clear(); w.tracks.vehicles.clear(); w.tracks.gadgets.clear(); w.vehicleBack.clear(); w.pickupBack.clear()
 }
 
 /** The smaller team, or the one with fewer humans. */
@@ -160,6 +181,7 @@ function startMatch(w: World) {
   w.projectiles = []
   w.gadgets = []
   w.chaos = null
+  w.chaosAt = w.tick + CHAOS.first * TICK_RATE
   w.objective = {}
   w.vehicles.forEach(v => resetVehicle(w, v))
   for (const k of w.pickups) k.available = true
@@ -179,7 +201,7 @@ function spawn(w: World, ev: GameEvent[], p: Player) {
     let foe = 60, crowd = 0
     for (const q of w.players) {
       if (!q.alive || q === p) continue
-      const d = Math.hypot(q.pos.x - s.pos.x, q.pos.z - s.pos.z)
+      const d = Math.hypot(q.pos.x - s.pos.x, q.pos.y - s.pos.y, q.pos.z - s.pos.z)
       if (p.team === 0 || q.team !== p.team) foe = Math.min(foe, d)
       if (d < 1.5) crowd = 40
     }
@@ -195,12 +217,14 @@ function spawn(w: World, ev: GameEvent[], p: Player) {
   ;(p as MovingPlayer).move = { ...ZERO_MOVE }
   p.cls = w.secrets.get(p.id)!.cls
   p.hook = null; p.zip = null; p.hookWait = 0; p.abilityWait = 0
-  p.hp = PLAYER.hp; p.alive = true
+  p.hp = CLASSES[p.cls].hp; p.alive = true
   const { guns } = CLASSES[p.cls]
   p.weapon = guns[0]; p.ammo = Object.fromEntries(guns.map(g => [g, WEAPONS[g].mag])); p.reloading = false
   p.vehicle = null; p.seat = 0
   const s = w.secrets.get(p.id)!
-  s.wait = s.click = s.reload = 0
+  s.wait = s.click = s.reload = s.burst = 0
+  s.kit = null; s.shover = null
+  if (w.chaos?.kind === 'rockets') armRockets(p, s)
   s.input = { ...s.input, moveX: 0, moveZ: 0, yaw: best.yaw, pitch: 0 }
   w.tracks.players.delete(p.id)
   ev.push({ t: 'spawn', id: p.id })
@@ -211,9 +235,9 @@ function stepPickups(w: World, ev: GameEvent[]) {
     if (!k.available) { if (w.tick >= (w.pickupBack.get(k.id) ?? 0)) k.available = true; else continue }
     const p = w.players.find(p => p.alive && p.vehicle === null
       && Math.hypot(p.pos.x - k.pos.x, p.pos.z - k.pos.z) < PICKUP_REACH && Math.abs(p.pos.y - k.pos.y) < 1.8
-      && (k.kind === 'health' ? p.hp < PLAYER.hp : (p.ammo[k.kind] ?? -1) < WEAPONS[k.kind].mag))
+      && (k.kind === 'health' ? p.hp < CLASSES[p.cls].hp : w.chaos?.kind !== 'rockets' && (p.ammo[k.kind] ?? -1) < WEAPONS[k.kind].mag))
     if (!p) continue
-    if (k.kind === 'health') p.hp = Math.min(PLAYER.hp, p.hp + HEAL)
+    if (k.kind === 'health') p.hp = Math.min(CLASSES[p.cls].hp, p.hp + HEAL)
     else {
       const fresh = p.ammo[k.kind] === undefined
       p.ammo[k.kind] = WEAPONS[k.kind].mag
@@ -226,12 +250,30 @@ function stepPickups(w: World, ev: GameEvent[]) {
   }
 }
 
+/** Lava bites and throws its victim up, high enough to steer or hook out. */
+function stepLava(w: World, ev: GameEvent[]) {
+  const inside = (o: Player | Vehicle) => w.map.lava.some(l => o.pos.y <= l.pos.y + 0.05 && Math.hypot(o.pos.x - l.pos.x, o.pos.z - l.pos.z) < l.radius)
+  for (const p of w.players) {
+    const s = w.secrets.get(p.id)!
+    if (!p.alive || p.vehicle !== null || w.tick < s.burnAfter || !inside(p)) continue
+    s.burnAfter = w.tick + LAVA.gap
+    p.vel.y = LAVA.toss; p.grounded = false; p.sliding = false
+    damage(w, ev, p, null, LAVA.damage, 'lava')
+  }
+  for (const v of w.vehicles) {
+    if (!v.alive || w.tick % LAVA.gap !== 0 || !inside(v)) continue
+    v.vel.y = LAVA.toss / 2
+    damageVehicle(w, ev, v, null, LAVA.damage * 2, 'lava')
+  }
+}
+
 /** Advances one tick. A player with no input repeats their last movement without firing. */
 export function step(w: World, inputs: Map<number, Input>): GameEvent[] {
   const ev = w.pending
   w.pending = []
   w.tick++
   const pressed = new Map<number, number>()
+  if (w.phase === 'playing') stepChaos(w, ev)
 
   for (const p of w.players) {
     const s = w.secrets.get(p.id)!, raw = inputs.get(p.id)
@@ -261,10 +303,14 @@ export function step(w: World, inputs: Map<number, Input>): GameEvent[] {
   for (const v of w.vehicles) if (v.alive) record(w.tracks.vehicles, v.id, w.tick, v)
   for (let n = 0; n < w.players.length; n++) {
     const p = w.players[(n + w.tick) % w.players.length], s = w.secrets.get(p.id)!
-    if (p.alive && !(p.vehicle !== null && p.seat === 0)) useWeapon(w, ev, p, s, s.input, pressed.get(p.id) ?? 0)
+    if (!p.alive || (p.vehicle !== null && p.seat === 0)) continue
+    useAbility(w, ev, p, s.input, pressed.get(p.id) ?? 0)
+    useWeapon(w, ev, p, s, s.input, pressed.get(p.id) ?? 0)
   }
+  stepGadgets(w, ev)
   stepProjectiles(w, ev)
   stepPickups(w, ev)
+  stepLava(w, ev)
 
   for (const p of w.players) {
     if (p.alive) {
@@ -277,6 +323,7 @@ export function step(w: World, inputs: Map<number, Input>): GameEvent[] {
     rules.tick?.(w, ev)
     if (w.tick >= w.phaseEnds || rules.finished(w)) {
       w.phase = 'results'
+      endChaos(w)
       w.phaseEnds = w.tick + RESULTS_SECONDS * TICK_RATE
       w.winner = rules.winner(w)
       ev.push({ t: 'phase', phase: 'results' })
