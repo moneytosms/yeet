@@ -187,6 +187,14 @@ export class Pool {
     this.faded = new Fill(this.scene, 12, this.fading, faded, true)
   }
 
+  /** One of everything, so every batch and shader has been used once before play starts. */
+  warm(at: THREE.Matrix4) {
+    this.add(GUNS[0], 1, at, { shadow: 1 })
+    this.add('soldier_trooper:body', 1, at, { outline: true })
+    this.add(GUNS[0], 1, at, { faded: true })
+    this.blob(at.elements[12], at.elements[13], at.elements[14], 0.1)
+  }
+
   /** Triangles in one level of a kind. */
   tris(kind: string, level: Level): number { return this.counts.get(`${kind}/${level}`) ?? 0 }
 
