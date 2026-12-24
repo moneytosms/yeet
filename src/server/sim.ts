@@ -1,6 +1,6 @@
 // The simulation as one object, so tests can swap the map or the bots.
 import { createBot, type Difficulty } from '../shared/bots.ts'
-import { CLASSES, WEAPONS } from '../shared/constants.ts'
+import { CLASSES } from '../shared/constants.ts'
 import { getMap, MAP_IDS, MAPS, mapAfter, type MapPick } from '../shared/maps.ts'
 import { random } from '../shared/rng.ts'
 import { addPlayer, createWorld, driveBuggy, movePlayer, removePlayer, setClass, setMap, setMode, step, type Bot, type World } from '../shared/sim.ts'
@@ -47,16 +47,9 @@ export function advance(sim: Sim, w: World, inputs: Map<number, Input>, pick: Ma
   return events
 }
 
-/**
- * Sets the class for the next spawn. With `now`, for someone who has only just been added, also dresses the
- * body they already have, because `addPlayer` spawns at once as a trooper.
- */
+/** Sets the class for the next spawn. With `now`, for someone who has only just been added, at once. */
 export function chooseClass(w: World, id: number, cls: ClassId, now = false) {
-  setClass(w, id, cls)
-  const p = w.players.find((p) => p.id === id)
-  if (!now || !p?.alive) return
-  const { guns, hp } = CLASSES[cls]
-  Object.assign(p, { cls, hp, weapon: guns[0], ammo: Object.fromEntries(guns.map((g) => [g, WEAPONS[g].mag])) })
+  setClass(w, id, cls, now)
 }
 
 export function randomClass(rng: { rng: number }): ClassId {

@@ -6,6 +6,8 @@ import type { ModeRules } from './index.ts'
 const MOVE_TICKS = 60 * TICK_RATE
 /** One point a second while a team holds the hill alone. */
 const POINT_TICKS = TICK_RATE
+/** Feet may be this far below or above the hill's floor. Slopes and jumps count; the cellar below and the bridge above do not. */
+const BELOW = 2.5, ABOVE = 5
 
 export interface KothState {
   hill: number
@@ -44,7 +46,7 @@ export const koth: ModeRules = {
     const h = hills[s.hill]
     let one = false, two = false
     for (const p of w.players) {
-      if (!p.alive || Math.hypot(p.pos.x - h.pos.x, p.pos.z - h.pos.z) > h.radius) continue
+      if (!p.alive || Math.hypot(p.pos.x - h.pos.x, p.pos.z - h.pos.z) > h.radius || p.pos.y < h.pos.y - BELOW || p.pos.y > h.pos.y + ABOVE) continue
       if (p.team === 1) one = true
       else if (p.team === 2) two = true
     }

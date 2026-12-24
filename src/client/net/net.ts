@@ -253,7 +253,7 @@ export class NetSession implements Session {
     while (this.pending.length && this.pending[0].seq <= server.lastSeq) this.pending.shift()
     const mine = self.buggy && s.vehicles.find((v) => v.id === server.vehicle)
     let state: State = {
-      player: { ...server, pos: self.pos, vel: self.vel, move: self.move },
+      player: { ...server, pos: self.pos, vel: self.vel, move: self.move, hook: self.hook, hookWait: self.hookWait, abilityWait: self.abilityWait },
       buggy: mine ? { ...mine, ...self.buggy } : null,
     }
     let previous = state
