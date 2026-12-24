@@ -4,7 +4,7 @@ import { movePlayer, type Mover } from '../movement.ts'
 import { rayWorld } from '../space.ts'
 import type { World } from '../sim.ts'
 import { Button, type MapDef, type Player, type Vec3 } from '../types.ts'
-import { navFor, type Nav, type Special } from './nav.ts'
+import { JUMP, navFor, type Nav, type Special } from './nav.ts'
 import { overview, stretch, type Step, type Taste } from './route.ts'
 
 /** What the legs want this tick. */
@@ -126,7 +126,8 @@ export class Legs {
     }
     const { path } = this, last = path.length ? path[path.length - 1].node : -1
     const next = path.length ? path[0] : null
-    const lost = next !== null && next.via < 0 && Math.hypot(nav.x(next.node) - p.pos.x, (nav.floor[next.node] - p.pos.y) * 1.5, nav.z(next.node) - p.pos.z) > (drive ? 14 : 6)
+    // Too far off the path, or fallen off the stairs.
+    const lost = next !== null && next.via < 0 && ((p.grounded && !drive && nav.floor[next.node] - p.pos.y > JUMP + 0.2) || Math.hypot(nav.x(next.node) - p.pos.x, (nav.floor[next.node] - p.pos.y) * 1.5, nav.z(next.node) - p.pos.z) > (drive ? 14 : 6))
     // A goal that moved a little does not spoil a long path at once.
     const moved = this.route.length > 0 && nav.region[this.end] !== this.route[this.route.length - 1]
     const fresh = !path.length || lost || drive !== this.driving || w.tick >= this.replanAt || (moved && w.tick >= this.replanAt - 7 * TICK_RATE)
@@ -176,6 +177,16 @@ export class Legs {
     this.plan(w, p, to, false)
     this.vet(w)
     const { nav, path } = this
+    // A pad throws whoever touches its rim, planned or not: go with it, and think again up there.
+    const pad = p.grounded || p.vel.y < 14 ? undefined : w.map.pads.find(q => flat(p.pos, q.pos) < 3 && p.pos.y > q.pos.y - 1 && p.pos.y < q.pos.y + 6)
+    if (pad) for (let index = nav.ways(nav.nearest(pad.pos.x, pad.pos.z, pad.pos.y)); index >= 0; index = nav.specials[index].next) {
+      const special = nav.specials[index]
+      if (special.way !== 'pad') continue
+      const k = path.findIndex(s => s.via === index)
+      this.path = k < 0 ? [] : path.slice(k)
+      this.ride = { special, index, stage: 1, since: w.tick, begun: w.tick }
+      return this.riding(w, p, move)
+    }
     // Hanging over an air vent on the way elsewhere: step off it.
     const vent = p.grounded ? undefined : w.map.vents.find(v => flat(p.pos, v.pos) < v.radius + 0.6 && p.pos.y > v.top - 1.5 && p.pos.y < v.top + 2)
     if (vent) {
