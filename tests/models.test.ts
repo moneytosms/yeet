@@ -39,14 +39,15 @@ function read(name: string) {
 
 const PROP_IDS = Object.keys(PROPS) as PropId[]
 const CLASSES = ['trooper', 'scout', 'sniper', 'heavy', 'engineer', 'medic'].map((n) => `soldier_${n}`)
-const GUNS = ['rifle', 'shotgun', 'sniper', 'rocket', 'rocket_shell']
+const NEW_GUNS = ['smg', 'lmg', 'burst', 'pistol', 'duck', 'blower', 'duck_shell']
+const GUNS = ['rifle', 'shotgun', 'sniper', 'rocket', 'rocket_shell', ...NEW_GUNS]
 const OLD = [...PROP_IDS, 'soldier', 'rifle', 'shotgun', 'sniper', 'rocket', 'rocket_shell', 'buggy', 'health', 'flag']
-const NEW = [...CLASSES]
+const NEW = [...CLASSES, ...NEW_GUNS]
 const ALL = [...new Set([...OLD, ...NEW])]
 const FAR = ALL.filter((n) => n !== 'health' && n !== 'flag')
 // Big set pieces get more than the 2,000 of small props.
 const BUDGET: Record<string, number> = {
-  ...Object.fromEntries(CLASSES.map((n) => [n, 6000])), soldier: 3500, buggy: 7000, house_a: 12000, house_b: 12000, tower: 8000, warehouse: 11500, dock: 5500, bridge: 3000, boat: 4000,
+  ...Object.fromEntries(CLASSES.map((n) => [n, 6000])), ...Object.fromEntries(GUNS.map((n) => [n, 2500])), soldier: 3500, buggy: 7000, house_a: 12000, house_b: 12000, tower: 8000, warehouse: 11500, dock: 5500, bridge: 3000, boat: 4000,
   pine: 1300, palm: 1300, rock_a: 1200, crate: 1200, fence: 1200, wall: 1350, container: 1700, bush: 700, rock_b: 700,
 }
 /** Soft overhang allowed past the footprint: awnings, eaves, steps and pots. */
@@ -118,7 +119,7 @@ test.each(CLASSES)('%s moves on the joints of the soldier and wears team cloth',
 test.each(GUNS)('%s has a muzzle and points to -Z', (name) => {
   const { min, max, parent } = read(name)
   expect(parent.has('muzzle')).toBe(true)
-  if (name !== 'rocket_shell') expect(-min[2]!).toBeGreaterThan(max[2]!)
+  if (!name.endsWith('_shell')) expect(-min[2]!).toBeGreaterThan(max[2]!)
 })
 
 test('buggy has wheels and seats and fits its collision size', () => {
