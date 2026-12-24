@@ -1,0 +1,179 @@
+// Binary form of a 'snap' message. Positions and velocities are centimetres in int16, angles 16 bit.
+import type { GameEvent, ModeId, PickupKind, Snapshot, Vec3, WeaponId } from './types.ts'
+
+const MODE_IDS: ModeId[] = ['ffa', 'tdm', 'koth', 'ctf', 'zone']
+const WEAPON_IDS: WeaponId[] = ['rifle', 'shotgun', 'sniper', 'rocket']
+const PICKUPS: PickupKind[] = ['health', 'shotgun', 'sniper', 'rocket']
+const KILLERS = [...WEAPON_IDS, 'buggy', 'zone', 'fall'] as const
+const EVENTS = ['shot', 'hit', 'kill', 'boom', 'pickup', 'spawn', 'reload', 'jump', 'objective', 'phase'] as const
+const NONE = 0xffff
+const TURN = Math.PI * 2
+
+const utf8 = new TextEncoder()
+const text = new TextDecoder()
+
+class Writer {
+  private view = new DataView(new ArrayBuffer(16384))
+  private n = 0
+  private room(size: number) {
+    if (this.n + size > this.view.byteLength) {
+      const bigger = new Uint8Array(this.view.byteLength * 2 + size)
+      bigger.set(new Uint8Array(this.view.buffer))
+      this.view = new DataView(bigger.buffer)
+    }
+    const at = this.n
+    this.n += size
+    return at
+  }
+  u8(v: number) { const at = this.room(1); this.view.setUint8(at, v) }
+  u16(v: number) { const at = this.room(2); this.view.setUint16(at, v) }
+  i16(v: number) { const at = this.room(2); this.view.setInt16(at, Math.max(-32768, Math.min(32767, Math.round(v)))) }
+  u32(v: number) { const at = this.room(4); this.view.setUint32(at, v) }
+  f32(v: number) { const at = this.room(4); this.view.setFloat32(at, v) }
+  str(v: string) {
+    const b = utf8.encode(v).slice(0, 255)
+    this.u8(b.length)
+    const at = this.room(b.length)
+    new Uint8Array(this.view.buffer).set(b, at)
+  }
+  vec(v: Vec3) { this.i16(v.x * 100); this.i16(v.y * 100); this.i16(v.z * 100) }
+  yaw(v: number) { this.u16(Math.round((((v % TURN) + TURN) % TURN) / TURN * 65536) % 65536) }
+  id(v: number | null | undefined) { this.u16(v ?? NONE) }
+  done(): ArrayBuffer { return this.view.buffer.slice(0, this.n) as ArrayBuffer }
+}
+
+class Reader {
+  private view: DataView
+  private n = 0
+  constructor(buf: ArrayBuffer) { this.view = new DataView(buf) }
+  u8() { return this.view.getUint8(this.n++) }
+  u16() { this.n += 2; return this.view.getUint16(this.n - 2) }
+  i16() { this.n += 2; return this.view.getInt16(this.n - 2) }
+  u32() { this.n += 4; return this.view.getUint32(this.n - 4) }
+  f32() { this.n += 4; return this.view.getFloat32(this.n - 4) }
+  str() {
+    const len = this.u8()
+    this.n += len
+    return text.decode(new Uint8Array(this.view.buffer, this.n - len, len))
+  }
+  vec(): Vec3 { return { x: this.i16() / 100, y: this.i16() / 100, z: this.i16() / 100 } }
+  /** -PI..PI */
+  yaw() { const a = this.u16() / 65536 * TURN; return a >= Math.PI ? a - TURN : a }
+  id(): number | null { const v = this.u16(); return v === NONE ? null : v }
+  list<T>(item: () => T): T[] { return Array.from({ length: this.u16() }, item) }
+}
+
+export function encodeSnap(s: Snapshot, ev: GameEvent[]): ArrayBuffer {
+  const w = new Writer()
+  const list = <T>(items: T[], item: (v: T) => void) => { w.u16(items.length); items.forEach(item) }
+
+  w.u32(s.tick)
+  w.u8(MODE_IDS.indexOf(s.mode))
+  w.u8(s.phase === 'results' ? 1 : 0)
+  w.f32(s.timeLeft)
+  for (const v of s.teamScores) w.f32(v)
+  w.u8(s.winner ? 1 : 0)
+  if (s.winner) { w.id(s.winner.player); w.u8(s.winner.team ?? 255) }
+
+  list(s.players, (p) => {
+    w.u16(p.id)
+    w.str(p.name)
+    w.u16((p.bot ? 1 : 0) | (p.grounded ? 2 : 0) | (p.sliding ? 4 : 0) | (p.alive ? 8 : 0) | (p.reloading ? 16 : 0) | (p.seat << 5) | (p.team << 6))
+    w.vec(p.pos); w.vec(p.vel); w.yaw(p.yaw); w.i16(p.pitch * 10000)
+    w.u8(Math.max(0, Math.min(255, Math.ceil(p.hp))))
+    w.u8(WEAPON_IDS.indexOf(p.weapon))
+    const owned = WEAPON_IDS.filter((id) => p.ammo[id] !== undefined)
+    w.u8(owned.reduce((m, id) => m | (1 << WEAPON_IDS.indexOf(id)), 0))
+    for (const id of owned) w.u8(p.ammo[id]!)
+    w.id(p.vehicle)
+    w.u16(p.kills); w.u16(p.deaths); w.f32(p.score); w.u32(p.lastSeq)
+  })
+  list(s.vehicles, (v) => {
+    w.u16(v.id); w.vec(v.pos); w.yaw(v.yaw); w.vec(v.vel)
+    w.u16(Math.max(0, Math.ceil(v.hp))); w.u8(v.alive ? 1 : 0)
+    w.id(v.seats[0]); w.id(v.seats[1])
+  })
+  list(s.projectiles, (p) => { w.u16(p.id); w.u16(p.owner); w.vec(p.pos); w.vec(p.vel) })
+  list(s.pickups, (p) => { w.u16(p.id); w.u8(PICKUPS.indexOf(p.kind)); w.vec(p.pos); w.u8(p.available ? 1 : 0) })
+
+  const { hill, flags, zone } = s.objective
+  w.u8((hill ? 1 : 0) | (flags ? 2 : 0) | (zone ? 4 : 0))
+  if (hill) { w.vec(hill.pos); w.f32(hill.radius); w.u8(hill.team); w.u8(hill.contested ? 1 : 0) }
+  if (flags) list(flags, (f) => { w.vec(f.pos); w.id(f.carrier); w.u8(f.home ? 1 : 0) })
+  if (zone) { w.f32(zone.x); w.f32(zone.z); w.f32(zone.radius) }
+
+  list(ev, (e) => {
+    w.u8(EVENTS.indexOf(e.t))
+    switch (e.t) {
+      case 'shot': w.u16(e.by); w.u8(WEAPON_IDS.indexOf(e.weapon)); w.vec(e.from); list(e.to, (v) => w.vec(v)); break
+      case 'hit': w.u16(e.by); w.u16(e.to); w.u16(Math.round(e.dmg)); w.u8(e.head ? 1 : 0); w.vec(e.pos); break
+      case 'kill': w.id(e.by); w.u16(e.to); w.u8(KILLERS.indexOf(e.weapon)); break
+      case 'boom': w.vec(e.pos); break
+      case 'pickup': w.u16(e.by); w.u8(PICKUPS.indexOf(e.kind)); w.vec(e.pos); break
+      case 'spawn': w.u16(e.id); break
+      case 'reload': case 'jump': w.u16(e.by); break
+      case 'objective': w.str(e.text); w.u8(e.team); break
+      case 'phase': w.u8(e.phase === 'results' ? 1 : 0); break
+    }
+  })
+  return w.done()
+}
+
+export function decodeSnap(buf: ArrayBuffer): { s: Snapshot; ev: GameEvent[] } {
+  const r = new Reader(buf)
+  const team = () => r.u8() as 0 | 1 | 2
+  const phase = () => (r.u8() ? 'results' : 'playing') as Snapshot['phase']
+
+  const s: Snapshot = {
+    tick: r.u32(), mode: MODE_IDS[r.u8()], phase: phase(), timeLeft: r.f32(),
+    teamScores: [r.f32(), r.f32(), r.f32()], winner: null,
+    players: [], vehicles: [], projectiles: [], pickups: [], objective: {},
+  }
+  if (r.u8()) {
+    const player = r.id(), side = r.u8()
+    s.winner = {}
+    if (player !== null) s.winner.player = player
+    if (side !== 255) s.winner.team = side as 0 | 1 | 2
+  }
+
+  s.players = r.list(() => {
+    const id = r.u16(), name = r.str(), f = r.u16()
+    const pos = r.vec(), vel = r.vec(), yaw = r.yaw(), pitch = r.i16() / 10000
+    const hp = r.u8(), weapon = WEAPON_IDS[r.u8()], owned = r.u8()
+    const ammo: Partial<Record<WeaponId, number>> = {}
+    WEAPON_IDS.forEach((w, i) => { if (owned & (1 << i)) ammo[w] = r.u8() })
+    return {
+      id, name, bot: !!(f & 1), grounded: !!(f & 2), sliding: !!(f & 4), alive: !!(f & 8), reloading: !!(f & 16),
+      seat: ((f >> 5) & 1) as 0 | 1, team: ((f >> 6) & 3) as 0 | 1 | 2,
+      pos, vel, yaw, pitch, hp, weapon, ammo, vehicle: r.id(),
+      kills: r.u16(), deaths: r.u16(), score: r.f32(), lastSeq: r.u32(),
+    }
+  })
+  s.vehicles = r.list(() => ({
+    id: r.u16(), pos: r.vec(), yaw: r.yaw(), vel: r.vec(), hp: r.u16(), alive: !!r.u8(),
+    seats: [r.id(), r.id()] as [number | null, number | null],
+  }))
+  s.projectiles = r.list(() => ({ id: r.u16(), owner: r.u16(), pos: r.vec(), vel: r.vec() }))
+  s.pickups = r.list(() => ({ id: r.u16(), kind: PICKUPS[r.u8()], pos: r.vec(), available: !!r.u8() }))
+
+  const has = r.u8()
+  if (has & 1) s.objective.hill = { pos: r.vec(), radius: r.f32(), team: team(), contested: !!r.u8() }
+  if (has & 2) s.objective.flags = r.list(() => ({ pos: r.vec(), carrier: r.id(), home: !!r.u8() }))
+  if (has & 4) s.objective.zone = { x: r.f32(), z: r.f32(), radius: r.f32() }
+
+  const ev = r.list((): GameEvent => {
+    const t = EVENTS[r.u8()]
+    switch (t) {
+      case 'shot': return { t, by: r.u16(), weapon: WEAPON_IDS[r.u8()], from: r.vec(), to: r.list(() => r.vec()) }
+      case 'hit': return { t, by: r.u16(), to: r.u16(), dmg: r.u16(), head: !!r.u8(), pos: r.vec() }
+      case 'kill': return { t, by: r.id(), to: r.u16(), weapon: KILLERS[r.u8()] }
+      case 'boom': return { t, pos: r.vec() }
+      case 'pickup': return { t, by: r.u16(), kind: PICKUPS[r.u8()], pos: r.vec() }
+      case 'spawn': return { t, id: r.u16() }
+      case 'reload': case 'jump': return { t, by: r.u16() }
+      case 'objective': return { t, text: r.str(), team: team() }
+      case 'phase': return { t, phase: phase() }
+    }
+  })
+  return { s, ev }
+}

@@ -1,0 +1,60 @@
+import { expect, test } from 'vitest'
+import { decodeSnap, encodeSnap } from '../src/shared/codec.ts'
+import type { GameEvent, Player, Snapshot } from '../src/shared/types.ts'
+
+const v = (x: number, y: number, z: number) => ({ x, y, z })
+const player = (id: number): Player => ({
+  id, name: `Sixteen chars ${id}`.padEnd(16, 'x').slice(0, 16), bot: id % 2 === 0, team: (id % 3) as 0 | 1 | 2,
+  pos: v(-89.25, 3.5, 77.01), vel: v(12, -8.6, 0.33), yaw: -1.5, pitch: 0.7, grounded: true, sliding: id === 1,
+  hp: 63, alive: true, weapon: 'sniper', ammo: { rifle: 30, shotgun: 0, sniper: 5, rocket: 2 }, reloading: true,
+  vehicle: id === 2 ? 0 : null, seat: 1, kills: 300, deaths: 2, score: 12.5, lastSeq: 100000,
+})
+const snap: Snapshot = {
+  tick: 123456, mode: 'ctf', phase: 'results', timeLeft: 9.5, teamScores: [0, 2, 1], winner: { team: 1 },
+  players: Array.from({ length: 8 }, (_, i) => player(i)),
+  vehicles: [0, 1, 2, 3].map((id) => ({ id, pos: v(1, 0, 2), yaw: 2.5, vel: v(-3, 0, 4), hp: 250, alive: true, seats: [2, null] })),
+  projectiles: Array.from({ length: 16 }, (_, id) => ({ id, owner: 3, pos: v(1, 2, 3), vel: v(34, 0, -1) })),
+  pickups: Array.from({ length: 24 }, (_, id) => ({ id, kind: 'rocket' as const, pos: v(5, 1, -5), available: id % 2 === 0 })),
+  objective: {
+    hill: { pos: v(4, 0, 4), radius: 6, team: 2, contested: true },
+    flags: [{ pos: v(-40, 0, 0), carrier: null, home: true }, { pos: v(40, 0, 0), carrier: 5, home: false }],
+    zone: { x: 1.5, z: -2, radius: 45 },
+  },
+}
+const events: GameEvent[] = [
+  { t: 'shot', by: 1, weapon: 'shotgun', from: v(1, 2, 3), to: [v(4, 5, 6), v(7, 8, 9)] },
+  { t: 'hit', by: 1, to: 2, dmg: 27, head: true, pos: v(1, 1, 1) },
+  { t: 'kill', by: null, to: 2, weapon: 'zone' },
+  { t: 'boom', pos: v(-1, 0, 1) },
+  { t: 'pickup', by: 3, kind: 'health', pos: v(0, 0, 0) },
+  { t: 'spawn', id: 4 },
+  { t: 'reload', by: 4 },
+  { t: 'jump', by: 4 },
+  { t: 'objective', text: 'Flag taken', team: 1 },
+  { t: 'phase', phase: 'results' },
+]
+
+/** Allows the rounding of the wire format: a centimetre, or a ten-thousandth of a turn. */
+function close(a: unknown, b: unknown, path = 'root') {
+  if (typeof b === 'number') return expect(Math.abs((a as number) - b), path).toBeLessThan(0.006)
+  if (typeof b !== 'object' || b === null) return expect(a, path).toBe(b)
+  expect(Object.keys(a as object).sort(), path).toEqual(Object.keys(b).sort())
+  for (const [k, value] of Object.entries(b)) close((a as Record<string, unknown>)[k], value, `${path}.${k}`)
+}
+
+test('every field and event survives a round trip', () => {
+  const out = decodeSnap(encodeSnap(snap, events))
+  close(out.s, snap)
+  close(out.ev, events)
+})
+
+test('empty objective, draw and missing weapons survive', () => {
+  const s: Snapshot = { ...snap, mode: 'ffa', phase: 'playing', winner: null, objective: {}, players: [{ ...player(1), ammo: { rifle: 3 } }] }
+  close(decodeSnap(encodeSnap(s, [])).s, s)
+  close(decodeSnap(encodeSnap({ ...s, winner: {} }, [])).s.winner, {})
+  close(decodeSnap(encodeSnap({ ...s, winner: { player: 7 } }, [])).s.winner, { player: 7 })
+})
+
+test('a busy 8 player snapshot fits in 1.5 KB', () => {
+  expect(encodeSnap(snap, []).byteLength).toBeLessThanOrEqual(1500)
+})

@@ -14,7 +14,7 @@ export const PICKUP_SECONDS = 20
 
 export const PLAYER = {
   radius: 0.4, height: 1.8, eye: 1.6, hp: 100, headFrom: 1.45,
-  walk: 6.5, sprint: 9, slide: 12, aim: 4, accel: 70, airAccel: 22, jump: 8.6, gravity: 23, step: 0.55,
+  walk: 6.5, sprint: 9, slide: 12, aim: 4, accel: 70, airAccel: 22, jump: 9, gravity: 23, step: 0.55,
 }
 
 export const BUGGY = { hp: 250, radius: 1.5, length: 3.8, width: 2, height: 1.5, accel: 20, maxSpeed: 24, turn: 2.2, grip: 6, ramSpeed: 8, respawn: 15 }
