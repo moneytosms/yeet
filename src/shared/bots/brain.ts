@@ -492,9 +492,9 @@ export class Brain implements Bot {
   private rumour(w: World, p: Player): Vec3 | null {
     const list = w.players.filter(q => q.alive && q !== p && (p.team === 0 || q.team !== p.team))
     if (!list.length) return null
-    // The closer, the likelier.
+    // The closest, and on a big map rather people than bots.
     let best = list[0], top = Infinity
-    for (const q of list) { const s = (flat(q.pos, p.pos) + Math.abs(q.pos.y - p.pos.y) * 1.5) * (0.9 + this.random() * 0.2); if (s < top) { top = s; best = q } }
+    for (const q of list) { const s = (flat(q.pos, p.pos) + Math.abs(q.pos.y - p.pos.y) * 1.5) * (0.9 + this.random() * 0.2) * (q.bot || w.map.radius < 110 ? 1 : 0.6); if (s < top) { top = s; best = q } }
     return { x: best.pos.x + (this.random() - 0.5) * 24, y: best.pos.y, z: best.pos.z + (this.random() - 0.5) * 24 }
   }
 
@@ -674,8 +674,8 @@ export class Brain implements Bot {
     move.jump = !posted && this.often(this.me.jumpy + (chaos === 'moon' ? 1.5 : 0) + (p.weapon === 'rocket' ? 0.5 : 0))
     // Sliding under the shots.
     if (d > 6 && this.often(p.cls === 'scout' || this.me.character === 'duck' ? 0.9 : 0.25)) { move.sprint = true; move.buttons |= Button.Slide }
-    // On another floor for a while: go there instead.
-    if (!posted && Math.abs(t.pos.y - p.pos.y) > 5 && d < 12) this.legs.go(w, p, t.pos, move)
+    // On another floor for a while, or a target bobbing over a vent: go there instead.
+    if ((!posted && Math.abs(t.pos.y - p.pos.y) > 5 && d < 12) || this.legs.lifted(w, p)) this.legs.go(w, p, t.pos, move)
   }
 
   /** A live bomb, a duck or a rocket about to go off near us, a moment after noticing. */

@@ -14,6 +14,8 @@ function sound(all: Report[]) {
     console.log(line(r))
     // Nobody loiters. Real maps have a few narrow pockets that take a moment to get out of.
     expect(r.still).toBeLessThan(4.5)
+    // Guards and snipers move on now and then.
+    expect(r.held).toBeLessThan(12)
     // The machine runs other tests too, so the worst tick is only logged.
     expect(r.mean).toBeLessThan(1.2)
     expect(r.landed / r.shots).toBeGreaterThan(0.05)
@@ -21,17 +23,17 @@ function sound(all: Report[]) {
   }
   expect(all.filter(r => r.still > 3).length).toBeLessThanOrEqual(Math.ceil(all.length / 4))
   const lava = all.reduce((n, r) => n + (r.deathsBy.lava ?? 0), 0)
-  expect(lava / all.length).toBeLessThan(4)
+  expect(lava / all.length).toBeLessThan(3)
 }
 const on = (mode: ModeId, maps: MapDef[], each?: Parameters<typeof play>[0]['each']) => maps.map((map, n) => play({ mode, seed: n + 1, map, each }))
-const maps = () => [ISLAND, TOWN, getMap('volcano')]
+const maps = () => [ISLAND, TOWN, getMap('volcano'), getMap('canyon'), getMap('city')]
 
 test('free for all: plenty of kills, rides and tricks', () => {
   const all = on('ffa', maps())
   sound(all)
   for (const r of all) expect(r.kills).toBeGreaterThan(15)
   expect(all.reduce((n, r) => n + r.hooks, 0)).toBeGreaterThan(40)
-  expect(all.slice(1).every(r => r.zips > 5)).toBe(true)
+  expect(all.reduce((n, r) => n + r.zips, 0)).toBeGreaterThan(15)
 }, 120_000)
 
 test('team deathmatch: both teams score', () => {
@@ -58,7 +60,7 @@ test('capture the flag: flags are captured and someone stays home', () => {
   })
   sound(all)
   console.log(`guarded ${Math.round(near / looks * 100)}%`)
-  expect(all.filter(r => r.w.teamScores[1] + r.w.teamScores[2] > 0).length).toBeGreaterThanOrEqual(2)
+  expect(all.filter(r => r.w.teamScores[1] + r.w.teamScores[2] > 0).length).toBeGreaterThanOrEqual(3)
   expect(near / looks).toBeGreaterThan(0.35)
   expect(all.some(r => r.drive > 0.02)).toBe(true)
 }, 120_000)

@@ -228,6 +228,8 @@ export class Nav {
     if (!busy) return rise > STEEP * long ? 0 : 1
     const ax = this.x(a), az = this.z(a), bx = this.x(b), bz = this.z(b), mx = (ax + bx) / 2, mz = (az + bz) / 2
     const top = Math.max(fa, fb)
+    // A long way down needs a clear shaft: the edge of a stair in it would catch the feet.
+    if (rise < -1.2 && this.hits(bx, bz, fb + 1.1, R, fa - fb - 1.1) > -Infinity) return 0
     let jump = false
     // Something between the two spots: step or hop over it, if low enough.
     const over = this.hits(mx, mz, top)

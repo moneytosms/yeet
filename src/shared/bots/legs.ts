@@ -185,6 +185,11 @@ export class Legs {
     return path.length ? nav.point(path[Math.min(3, path.length - 1)].node) : to
   }
 
+  /** The air vent holding it up. */
+  lifted(w: World, p: Player) {
+    return p.grounded || p.hook ? undefined : w.map.vents.find(v => flat(p.pos, v.pos) < v.radius + 0.6 && p.pos.y > v.pos.y + 1.5 && p.pos.y < v.top + 2)
+  }
+
   /** Walks towards a place, however far. */
   go(w: World, p: Player, to: Vec3, move: Move) {
     if (this.swing) return this.swinging(w, p, move)
@@ -203,12 +208,14 @@ export class Legs {
       return this.riding(w, p, move)
     }
     // Caught by an air vent on the way elsewhere: ride it to the landing nearest the goal.
-    const vent = p.grounded || p.hook ? undefined : w.map.vents.find(v => flat(p.pos, v.pos) < v.radius + 0.6 && p.pos.y > v.pos.y + 1.5 && p.pos.y < v.top + 2)
+    const vent = this.lifted(w, p)
     if (vent) {
       let best = -1, short = Infinity
-      for (let index = nav.ways(nav.nearest(vent.pos.x, vent.pos.z, vent.pos.y)); index >= 0; index = nav.specials[index].next) {
-        const { way, to: end, works } = nav.specials[index], far = flat(nav.point(end), to) + (works === false || this.avoid.has(-index - 1) ? 1000 : 0)
-        if (way === 'vent' && far < short) { short = far; best = index }
+      for (let index = 0; index < nav.specials.length; index++) {
+        const { way, at, to: end, works } = nav.specials[index]
+        if (way !== 'vent' || at !== vent.pos) continue
+        const far = flat(nav.point(end), to) + (works === false || this.avoid.has(-index - 1) ? 1000 : 0)
+        if (far < short) { short = far; best = index }
       }
       if (best >= 0) {
         this.path = []
