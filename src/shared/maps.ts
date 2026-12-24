@@ -13,8 +13,8 @@ export const MAPS: Record<MapId, { name: string; line: string }> = {
   city: { name: 'Neon Heights', line: 'Rooftops first, streets later' },
 }
 export const MAP_IDS = Object.keys(MAPS) as MapId[]
-/** Maps fit to play. The others are still the first island under another name. */
-export const READY: MapId[] = ['island', 'volcano', 'canyon']
+/** Maps fit to play. */
+export const READY: MapId[] = ['island', 'volcano', 'canyon', 'city']
 /** 'shuffle' plays the ready ones in turn. */
 export type MapPick = MapId | 'shuffle'
 
