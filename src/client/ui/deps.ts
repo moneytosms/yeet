@@ -1,6 +1,6 @@
 // What the game loop needs from the parts built elsewhere.
 import type { MapPick } from '../../shared/maps.ts'
-import type { ClassId, GameEvent, Input, MapDef, ModeId, Snapshot, Vec3 } from '../../shared/types.ts'
+import type { ClassId, GameEvent, Input, MapDef, ModeId, Rules, Snapshot, Vec3 } from '../../shared/types.ts'
 import type { CameraMode, CameraState, GameRenderer } from '../render/api.ts'
 import type { Session } from '../session.ts'
 
@@ -37,8 +37,8 @@ export interface GameAudio {
 
 /** Where matches come from. Replaced by fakes in tests. */
 export interface Sessions {
-  solo(name: string, mode: ModeId, map?: MapPick, cls?: ClassId): Session
-  create(mode: ModeId, server: string, map?: MapPick): Promise<string>
+  solo(name: string, mode: ModeId, map?: MapPick, cls?: ClassId, rules?: Rules): Session
+  create(mode: ModeId, server: string, map?: MapPick, rules?: Rules): Promise<string>
   join(o: { code: string; name: string; token?: string; server: string; cls?: ClassId }): Promise<Session & { token?: string }>
 }
 

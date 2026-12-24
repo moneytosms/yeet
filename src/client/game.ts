@@ -3,7 +3,7 @@ import './ui.css'
 import './ui/v2.css'
 import { WEAPONS } from '../shared/constants.ts'
 import { getMap, type MapPick } from '../shared/maps.ts'
-import type { ClassId, MapId, ModeId } from '../shared/types.ts'
+import type { ClassId, MapId, ModeId, Rules } from '../shared/types.ts'
 import { aimDistance, eyeOf } from './input/logic.ts'
 import type { Session } from './session.ts'
 import { LocalSession } from './net/local.ts'
@@ -11,15 +11,15 @@ import { createRoom, NetSession } from './net/net.ts'
 import type { GameDeps, Sessions, Settings } from './ui/deps.ts'
 import { add, h } from './ui/dom.ts'
 import { createHud } from './ui/hud.ts'
-import { CLASS_IDS, explain, inviteLink, parseClass, parseCode, parseMapPick, parseSettings, serverAddress } from './ui/logic.ts'
+import { CLASS_IDS, explain, inviteLink, parseClass, parseCode, parseMapPick, parseRules, parseSettings, randomName, serverAddress } from './ui/logic.ts'
 import { createLoop } from './ui/loop.ts'
 import { classPanel, loadingScreen, pausePanel, roomPanel, settingsPanel, startScreen } from './ui/menu.ts'
 
 export type { GameAudio, GameDeps, GameInput, Quality, Settings } from './ui/deps.ts'
 
 const online: Sessions = {
-  solo: (name, mode, map, cls) => new LocalSession({ name, mode, map, cls }),
-  create: (mode, server, map) => createRoom(mode, server, map),
+  solo: (name, mode, map, cls, rules) => new LocalSession({ name, mode, map, cls, rules }),
+  create: (mode, server, map, rules) => createRoom(mode, server, map, rules),
   join: (o) => NetSession.connect(o),
 }
 
@@ -44,8 +44,10 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
 
   let settings = parseSettings(read(local, 'prefs'))
   let name = read(local, 'name') ?? ''
+  if (!name) { name = randomName(); write(local, 'name', name) }
   let mode: ModeId = 'ffa'
   let mapPick: MapPick = parseMapPick(read(local, 'map'))
+  let rules: Rules = parseRules(read(local, 'rules'))
   let chosenClass: ClassId = parseClass(read(local, 'cls'))
   let usedGrapple = read(local, 'hint:grapple') === '1'
   let usedAbility = read(local, 'hint:ability') === '1'
@@ -66,6 +68,8 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
   let room: ReturnType<typeof roomPanel> | null = null
   let start: ReturnType<typeof startScreen> | null = null
   let backdrop: Session | null = null
+  let backdropMap: MapId = 'island'
+  let backdropGen = 0
   let orbit = 0
   /** Down and waiting: the mouse is free to pick a class. */
   let down = false
@@ -152,6 +156,8 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
         write(local, 'map', m)
         session.setMap(m)
       },
+      rules: session.rules,
+      onRules: (r) => session.setRules(r),
       onPlay: () => askClassOnPlay ? showClasses(true, () => showRoom(true)) : resume(),
       onLeave: () => leave(),
     })
@@ -160,47 +166,75 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
   }
 
   function showSettings(back: () => void) {
-    open('settings', settingsPanel(settings, apply, back))
+    open('settings', settingsPanel(settings, apply, back, { touch }))
+  }
+
+  function swapBackdrop(pick: MapPick) {
+    const target: MapId = pick === 'shuffle' ? backdropMap : pick
+    if (match || (backdrop && target === backdropMap)) return
+    backdropMap = target
+    const gen = ++backdropGen
+    try {
+      backdrop?.close()
+      backdrop = sessions.solo('', mode, target, chosenClass, rules)
+      void renderer.setMap(getMap(target)).catch((e) => {
+        if (gen === backdropGen) console.error('Backdrop swap failed:', e)
+      })
+    } catch (e) { console.error(e) }
   }
 
   function showMenu(error = '', rejoin: string | null = null) {
     open('none', null)
     start?.el.remove()
     start = startScreen({
-      name, mode, map: mapPick, error, rejoin,
+      name, mode, map: mapPick, rules, touch, error, rejoin,
       invite: rejoin ? null : parseCode(new URLSearchParams(location.search).get('room') ?? ''),
+      onMapChange: (mp) => { mapPick = mp; write(local, 'map', mp); swapBackdrop(mp) },
+      onModeChange: (m) => { mode = m },
+      onRulesChange: (r) => { rules = r; write(local, 'rules', JSON.stringify(r)) },
       onSettings: () => {
         start!.el.hidden = true
         showSettings(() => { open('none', null); start!.el.hidden = false })
       },
-      onSolo: (n, m, mp) => {
-        remember(n, m, mp)
+      onSolo: (n, m, mp, r) => {
+        remember(n, m, mp, r)
         setUrl(null)
         try {
-          const session = sessions.solo(n, m, mp, chosenClass)
+          const session = sessions.solo(n, m, mp, chosenClass, r)
           play(session, true)
         } catch (e) { console.error(e); start!.error('The match could not start.') }
       },
-      onCreate: (n, m, mp) => {
-        remember(n, m, mp)
-        void enter(async () => sessions.create(m, server, mp), true)
+      onCreate: (n, m, mp, r) => {
+        remember(n, m, mp, r)
+        void enter(async () => sessions.create(m, server, mp, r), true)
       },
       onJoin: (n, code) => {
-        remember(n, mode, mapPick)
+        remember(n, mode, mapPick, rules)
         void enter(async () => code, false)
       },
     })
     add(root, start.el)
-    // The island drifting past behind the menu.
-    try { backdrop ??= sessions.solo('', mode, 'island', chosenClass) } catch (e) { console.error(e) }
+    // The chosen map drifting past behind the menu.
+    const initial: MapId = mapPick === 'shuffle' ? 'island' : mapPick
+    if (!backdrop) {
+      backdropMap = initial
+      try {
+        backdrop = sessions.solo('', mode, initial, chosenClass, rules)
+        if (initial !== 'island') void renderer.setMap(getMap(initial)).catch((e) => console.error(e))
+      } catch (e) { console.error(e) }
+    } else if (initial !== backdropMap) {
+      swapBackdrop(initial)
+    }
   }
 
-  function remember(n: string, m: ModeId, mp: MapPick) {
+  function remember(n: string, m: ModeId, mp: MapPick, r: Rules) {
     name = n
     mode = m
     mapPick = mp
+    rules = r
     write(local, 'name', n)
     write(local, 'map', mp)
+    write(local, 'rules', JSON.stringify(r))
   }
 
   /** The token kept for this tab, if it is for this room: it gives back the same player. */
@@ -392,7 +426,7 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
     }
 
     hud.update(view, session.selfId, cam, session.ping(), innerHeight, !touch && !down && !document.pointerLockElement && overlay === 'none')
-    room?.update(view.mode, session.mapPick, view.players, session.selfId, session.host)
+    room?.update(view.mode, session.mapPick, view.players, session.selfId, session.host, session.rules)
     // The camera can also be switched from the keyboard: keep the choice.
     if (cam.mode !== settings.camera && overlay === 'none') { settings = { ...settings, camera: cam.mode }; write(local, 'prefs', JSON.stringify(settings)) }
   }
