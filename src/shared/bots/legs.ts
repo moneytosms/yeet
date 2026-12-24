@@ -1,5 +1,5 @@
 // Gets a bot from where it is to where it wants to be: plans, follows the path, takes rides, and gets unstuck.
-import { HOOK, PLAYER, TICK_RATE, ZIP } from '../constants.ts'
+import { PLAYER, TICK_RATE, ZIP } from '../constants.ts'
 import type { World } from '../sim.ts'
 import { Button, type Player, type Vec3 } from '../types.ts'
 import { navFor, type Nav, type Special } from './nav.ts'
@@ -60,7 +60,6 @@ export class Legs {
 
   reset(w: World, p: Player) {
     this.forget()
-    this.avoid.clear()
     this.taste.salt = Math.floor(this.random() * 1e9)
     this.still(w, p)
     this.shoveUntil = 0
@@ -143,6 +142,8 @@ export class Legs {
       if (!this.plain(first)) {
         const special = nav.specials[first.via], start = nav.point(special.from), off = flat(p.pos, start)
         if (off < 0.8 && Math.abs(start.y - p.pos.y) < 1 && p.grounded) {
+          // The hook is still winding in: find another way.
+          if (special.way === 'hook' && p.hookWait > 0.7) { this.avoid.add(-first.via - 1); this.path = []; return }
           this.ride = { special, index: first.via, stage: 0, since: w.tick, begun: w.tick }
           return this.riding(w, p, move)
         }
@@ -185,7 +186,7 @@ export class Legs {
     if (this.path.length && this.path[0].via === r.index) this.path.shift()
     if (ok) return
     this.avoid.add(-r.index - 1)
-    if (this.avoid.size > 40) this.avoid.clear()
+    if (this.avoid.size > 60) this.avoid.clear()
     this.path = []
   }
 
@@ -206,7 +207,7 @@ export class Legs {
       else if (spent > 2.5) this.finish(false)
     } else if (s.way === 'drop') {
       if (p.grounded && p.pos.y < start.y - 1) this.finish(true)
-      else if (spent > 6) this.finish(false)
+      else if (spent > (p.grounded ? 1.2 : 6)) this.finish(false)
       else if (!p.grounded && d < 0.6) move.dx = move.dz = 0
     } else if (s.way === 'pad') {
       if (r.stage === 0) {
@@ -232,18 +233,16 @@ export class Legs {
 
   private hooking(w: World, p: Player, move: Move, r: Ride, to: Vec3) {
     const spent = (w.tick - r.since) / TICK_RATE
+    move.gaze = r.stage < 2 ? lookAt(p, r.special.at) : null
     if (r.stage === 0) {
       move.dx = move.dz = 0
-      move.gaze = lookAt(p, r.special.at)
       if (p.hook) { r.stage = 1; r.since = w.tick }
-      else if (spent > 2.2 + p.hookWait) return this.finish(false)
-      else if (p.hookWait <= 0 && this.aimed(p, move.gaze) && spent > 0.15) move.buttons |= Button.Grapple
-    } else if (r.stage === 1) {
-      move.gaze = lookAt(p, r.special.at)
-      if (!p.hook) { r.stage = 2; r.since = w.tick }
-      // Let go once high enough to drift over the edge.
-      else if (p.pos.y < to.y + 0.2) move.buttons |= Button.Grapple
+      else if (spent > 3) return this.finish(false)
+      else if (p.hookWait <= 0 && spent > 0.15 && this.aimed(p, move.gaze!) && this.tap(w)) move.buttons |= Button.Grapple
     }
+    // Held to the end, the pull lands us over the edge.
+    if (r.stage === 1 && p.hook) move.buttons |= Button.Grapple
+    else if (r.stage === 1) { r.stage = 2; r.since = w.tick }
     if (r.stage === 2 && p.grounded) this.finish(p.pos.y > to.y - 1.5)
     else if (r.stage === 2 && spent > 3) this.finish(false)
   }
@@ -259,9 +258,14 @@ export class Legs {
     move.sprint = true
     this.head(p, s.at, move)
     const near = Math.hypot(s.at.x - p.pos.x, s.at.y - p.pos.y - 1, s.at.z - p.pos.z)
-    if (p.hook) { s.bit = true; if (near > HOOK.range * 0.15) move.buttons |= Button.Grapple }
+    if (p.hook) {
+      if (!s.bit) { s.bit = true; s.until = w.tick + 1.6 * TICK_RATE }
+      // Let go in full flight, not dangling at the end of the rope.
+      const speed = Math.hypot(p.vel.x, p.vel.y, p.vel.z)
+      if (near > 5 && (speed > 6 || s.until - w.tick > 1.2 * TICK_RATE)) move.buttons |= Button.Grapple
+    }
     else if (s.bit) { this.swing = null; this.path = []; return }
-    else if (this.aimed(p, move.gaze) && p.hookWait <= 0) move.buttons |= Button.Grapple
+    else if (this.aimed(p, move.gaze) && p.hookWait <= 0 && this.tap(w)) move.buttons |= Button.Grapple
     if (w.tick > s.until) { this.swing = null; this.path = [] }
   }
 
@@ -279,7 +283,7 @@ export class Legs {
         if (this.nav.safe(p.pos.x + Math.cos(this.shoveYaw) * 1.6, p.pos.z + Math.sin(this.shoveYaw) * 1.6, p.pos.y)) break
       }
       if (this.path.length) this.avoid.add(this.path[0].node)
-      if (this.avoid.size > 40) this.avoid.clear()
+      if (this.avoid.size > 60) this.avoid.clear()
       this.path = []
       hopeless = this.stuck > 1
     }

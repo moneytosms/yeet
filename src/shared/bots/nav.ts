@@ -3,7 +3,7 @@
 // hopping; everything else (gap jumps, long drops, ziplines, pads, vents, grapple shots) is a "special" link. Nodes are
 // grouped into small regions, so a long trip is planned over a few hundred regions and only the next stretch in detail.
 import { HOOK, PLAYER, ZIP } from '../constants.ts'
-import { rayWorld } from '../space.ts'
+import { canSee, rayWorld } from '../space.ts'
 import type { Box, MapDef, Vec3 } from '../types.ts'
 
 /** Highest ledge a jump gets onto. */
@@ -259,6 +259,15 @@ export class Nav {
     this.head[from] = this.specials.length - 1
   }
 
+  /** A jump through here would grab a zipline. */
+  private cabled(x: number, y: number, z: number): boolean {
+    return this.map.ziplines.some(({ a, b }) => {
+      const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, h = y + ZIP.hang
+      const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (h - a.y) * dy + (z - a.z) * dz) / (dx * dx + dy * dy + dz * dz)))
+      return Math.hypot(a.x + dx * t - x, a.y + dy * t - h, a.z + dz * t - z) < ZIP.reach + 1
+    })
+  }
+
   /** Jumps over gaps, and long ways down cliffs. */
   private jumps() {
     const { n, count, floor, col, first, link, flags, land } = this
@@ -272,11 +281,13 @@ export class Nav {
       for (let k = 1; k * long <= 5; k++) {
         const t = k * long / 7.4, y = fa + PLAYER.jump * t - PLAYER.gravity / 2 * t * t, e = c + turn * k
         const px = x + DI[d] * k, pz = z + DJ[d] * k
-        if (land[e] > y || this.hits(px, pz, y + 0.3) > -Infinity) break
+        if (land[e] > y || this.hits(px, pz, y + 0.3) > -Infinity || this.hits(px - DI[d] / 2, pz - DJ[d] / 2, y + 0.3) > -Infinity) break
         if (k < 2) continue
         let hit = -1
         for (let b = first[e]; b < first[e + 1]; b++) if (floor[b] <= y + 0.1 && floor[b] > y - 1.6 && floor[b] > fa - 1.4) hit = b
-        if (hit >= 0 && (to < 0 || floor[hit] > floor[to] + 1.4)) { this.special('leap', a, hit, k * long + 3, this.point(hit)); break }
+        if (hit >= 0 && (to < 0 || floor[hit] > floor[to] + 1.4)) {
+          if (this.cabled((x + px) / 2, fa + 1.2, (z + pz) / 2)) break
+          this.special('leap', a, hit, k * long + 3, this.point(hit)); break }
       }
       if (to >= 0) continue
       // Down: walk off and fall, sliding along whatever is too steep to stand on.
@@ -288,7 +299,7 @@ export class Nav {
         fall += long / 6.5
         y -= PLAYER.gravity * fall * long / 6.5
         if (land[e] >= y) { if (land[e] > before + 0.3) break; y = land[e]; fall = 0.15 }
-        if (this.hits(px, pz, before) > -Infinity || this.bad(px, pz, land[e]) && y <= land[e] + 0.5) break
+        if (this.hits(px, pz, before) > -Infinity || this.hits(px - DI[d] / 2, pz - DJ[d] / 2, before) > -Infinity || this.bad(px, pz, land[e]) && y <= land[e] + 0.5) break
         let hit = -1
         for (let b = first[e]; b < first[e + 1]; b++) if (floor[b] <= before + 0.3 && floor[b] >= y - 0.3) hit = b
         if (hit >= 0) { if (k > 1) this.special('drop', a, hit, k * long + 2, this.point(hit)); break }
@@ -390,6 +401,9 @@ export class Nav {
             const x = this.x(b), y = floor[b] + PLAYER.eye, z = this.z(b)
             const dx = lip.x - x, dy = lip.y - y, dz = lip.z - z, len = Math.hypot(dx, dy, dz)
             if (Math.abs(rayWorld(this.map, { x, y, z }, { x: dx / len, y: dy / len, z: dz / len }, len + 2) - len) > 0.5) continue
+            // The body follows the rope: feet and head need to clear everything too.
+            const clear = [0.4, TALL].every(up => canSee(this.map, { x, y: floor[b] + up, z }, { x: lip!.x + ux * 0.6, y: lip!.y - 1 + up, z: lip!.z + uz * 0.6 }))
+            if (!clear) continue
             pairs.set(key, had + 1)
             this.special('hook', b, a, len / HOOK.speed * 8 + 8, lip)
           }
@@ -402,7 +416,12 @@ export class Nav {
     const y = this.floor[a] - 0.25
     for (let t = 1; t > -0.6; t -= 0.1) {
       const x = this.x(a) + ux * t, z = this.z(a) + uz * t
-      if (this.ground(x, z) >= y || this.hits(x, z, y - 0.05, 0.01, 0.1) > -Infinity) return { x, y, z }
+      if (this.ground(x, z) < y && this.hits(x, z, y - 0.05, 0.01, 0.1) === -Infinity) continue
+      // Room to be pulled up past the edge, and in over it.
+      const qx = x + ux * 0.5, qz = z + uz * 0.5
+      // A door right below the edge would let us fly in under it.
+      if (this.ground(x, z) < y - 1.5 && this.hits(x - ux * 0.05, z - uz * 0.05, y - 1.6, 0.01, 0.1) === -Infinity) return null
+      return this.hits(qx, qz, y - 2, R, TALL + 2.3) > -Infinity || this.hits(x - ux * 0.3, z - uz * 0.3, y + 0.27) > -Infinity ? null : { x, y, z }
     }
     return null
   }
@@ -557,8 +576,8 @@ export class Nav {
   }
 
   /** Bytes held, roughly. */
-  get bytes() {
-    const own = Object.values(this).reduce((n, v) => n + (ArrayBuffer.isView(v) ? v.byteLength : 0), 0)
+  get bytes(): number {
+    const own = Object.values(this).reduce((n: number, v) => n + (ArrayBuffer.isView(v) ? v.byteLength : 0), 0)
     const lists = this.near.first.byteLength + this.near.list.byteLength
     return own + lists + this.specials.length * 100 + this.mid.length * 90 + this.out.reduce((n, l) => n + 24 + l.length * 48, 0) + (this.cells.length + this.perches.length) * 8
   }
