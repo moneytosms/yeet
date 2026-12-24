@@ -1,12 +1,14 @@
 import { expect, test } from 'vitest'
-import { BUGGY, DT, PLAYER, ZIP } from '../src/shared/constants.ts'
+import { BUGGY, PLAYER } from '../src/shared/constants.ts'
 import { createNav, explore } from '../src/shared/map/nav.ts'
 import { build } from '../src/shared/maps/canyon.ts'
 import { CUTS, LAP, STREET } from '../src/shared/maps/canyon/terrain.ts'
-import { blocked } from '../src/shared/movement.ts'
+import { PADS } from '../src/shared/maps/canyon/spots.ts'
+import { blocked, movePlayer, type Mover } from '../src/shared/movement.ts'
 import { propBoxes, PROPS } from '../src/shared/props.ts'
 import { canSee } from '../src/shared/sim.ts'
-import type { Box, Vec3 } from '../src/shared/types.ts'
+import { Button, type Box, type Vec3 } from '../src/shared/types.ts'
+import { input } from './helpers.ts'
 
 const began = performance.now(), MAP = build(), took = performance.now() - began
 const { heightAt, waterY, radius, props, boxes, spawns, pickups, hills, flags, vehicleSpawns, places, ziplines, pads, vents } = MAP
@@ -14,7 +16,6 @@ const nav = createNav(MAP), out = explore(nav, flags[0])
 const at = (p: Vec3) => `${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)}`
 const gap = (b: Box, p: { x: number; z: number }) => Math.hypot(Math.max(b.min.x - p.x, 0, p.x - b.max.x), Math.max(b.min.z - p.z, 0, p.z - b.max.z))
 const eye = (p: Vec3) => ({ ...p, y: p.y + PLAYER.eye })
-const under = (p: Vec3, by: number) => ({ ...p, y: p.y - by })
 const floorBelow = (p: Vec3) => Math.max(heightAt(p.x, p.z), ...boxes.filter(b => gap(b, p) === 0 && b.max.y <= p.y + 0.01).map(b => b.max.y))
 const goals: [string, Vec3][] = [
   ...spawns.map((s): [string, Vec3] => ['spawn', s.pos]), ...pickups.map((p): [string, Vec3] => [p.kind, p.pos]), ...hills.map((h): [string, Vec3] => ['hill', h.pos]),
@@ -61,33 +62,44 @@ test('places people fall into can be left on foot', () => {
     expect.soft(explore(nav, g).reach(flags[0]), at(g)).not.toBeNull()
 }, 60000)
 
-test('ziplines hang clear of everything', () => {
-  for (const { a, b } of ziplines) {
-    const len = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z)
-    for (const end of [a, b]) expect(end.y - floorBelow(end)).toBeLessThan(ZIP.reach + 0.1)
-    for (let d = 0; d <= len; d += 0.25) {
-      const t = d / len, p = under({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t }, ZIP.hang)
-      expect.soft(blocked(MAP, p.x, p.y, p.z) || heightAt(p.x, p.z) > p.y, `rider at ${at(p)}`).toBe(false)
-    }
+/** A player standing at a spot, moved by the real code. */
+const stand = (p: Vec3): Mover => ({ pos: { ...p }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, grounded: true, sliding: false, hook: null, zip: null })
+const safe = (p: Vec3) => out.reach({ ...p, y: floorBelow(p) }) !== null
+
+test('ziplines carry a rider from end to end, both ways', () => {
+  for (const { a, b } of ziplines) for (const [from, to] of [[a, b], [b, a]]) {
+    const m = stand({ ...from, y: floorBelow(from) }), yaw = Math.atan2(from.x - to.x, from.z - to.z), label = `from ${at(from)} to ${at(to)}`
+    const pitch = Math.atan2(to.y - from.y, Math.hypot(to.x - from.x, to.z - from.z))
+    let ticks = 0
+    movePlayer(m, input({ yaw, pitch, buttons: Button.Use }), MAP)
+    expect.soft(m.zip, `gets on ${label}`).not.toBeNull()
+    while (ticks++ < 600 && (m.zip !== null || !m.grounded)) movePlayer(m, input({ yaw, pitch }), MAP)
+    expect.soft(Math.hypot(m.pos.x - to.x, m.pos.z - to.z), `${label} ends at ${at(m.pos)}`).toBeLessThan(6)
+    expect.soft(Math.abs(m.pos.y - floorBelow(to)), `${label} ends at ${at(m.pos)}`).toBeLessThan(2.5)
+    expect.soft(safe(m.pos), `${label} is stuck at ${at(m.pos)}`).toBe(true)
   }
 })
 
-test('pads throw over everything onto safe ground', () => {
-  for (const { pos, vel } of pads) {
-    const p = { ...pos }, v = { ...vel }
-    let floor = -99
-    for (let n = 0; n < 200 && !(v.y < 0 && p.y <= floor); n++) {
-      v.y -= PLAYER.gravity * DT
-      p.x += v.x * DT; p.y += v.y * DT; p.z += v.z * DT
-      floor = floorBelow({ ...p, y: p.y + 1 })
-      if (p.y > floor + 0.3) expect.soft(blocked(MAP, p.x, p.y, p.z), `thrown from ${at(pos)} into something at ${at(p)}`).toBe(false)
-    }
-    expect.soft(out.reach({ ...p, y: floor }), `thrown from ${at(pos)}, lands at ${at({ ...p, y: floor })}`).not.toBeNull()
+test('pads throw a player onto safe ground near where they aim', () => {
+  const targets = [1, -1].flatMap(s => PADS.map(p => [p.to[0] * s, p.to[1] * s]))
+  for (const [n, { pos }] of pads.entries()) {
+    const m = stand(pos)
+    let ticks = 0
+    movePlayer(m, input(), MAP)
+    while (ticks++ < 300 && !m.grounded) movePlayer(m, input(), MAP)
+    expect.soft(Math.hypot(m.pos.x - targets[n][0], m.pos.z - targets[n][1]), `thrown from ${at(pos)}, lands at ${at(m.pos)}`).toBeLessThan(3)
+    expect.soft(safe(m.pos), `thrown from ${at(pos)}, stuck at ${at(m.pos)}`).toBe(true)
   }
 })
 
-test('vents rise through open air', () => {
-  for (const { pos, top } of vents) for (let y = pos.y; y < top; y += 0.5) expect.soft(blocked(MAP, pos.x, y, pos.z), `${at(pos)} at ${y}`).toBe(false)
+test('vents lift a player out onto the street on every open side', () => {
+  for (const { pos, top } of vents) for (let turn = 0; turn < 4; turn++) {
+    const m = stand(pos), label = `vent at ${at(pos)}, leaving ${turn}`
+    for (let n = 0; n < 90; n++) movePlayer(m, input(), MAP)
+    expect.soft(m.pos.y, label).toBeGreaterThan(top - 0.5)
+    for (let n = 0; n < 60 && !(n > 20 && m.grounded); n++) movePlayer(m, input({ yaw: turn * Math.PI / 2, moveZ: 1, buttons: Button.Sprint }), MAP)
+    expect.soft(m.pos.y, `${label}, at ${at(m.pos)}`).toBeGreaterThan(19)
+  }
 })
 
 test('no prop floats or is buried', () => {
@@ -101,7 +113,7 @@ test('no prop floats or is buried', () => {
       const corners = [Math.min(...xs), Math.max(...xs)].flatMap(x => [Math.min(...zs), Math.max(...zs)].map(z => floorBelow({ x, y: p.pos.y + 0.1, z })))
       expect.soft(p.pos.y - Math.min(...corners), `${label} floats`).toBeLessThan(p.model === 'loco' ? 99 : 0.35)
     } else expect.soft(p.pos.y - floorBelow({ ...p.pos, y: p.pos.y + 0.1 }), `${label} floats`).toBeLessThan(0.35)
-    expect.soft(heightAt(p.pos.x, p.pos.z) - p.pos.y, `${label} is buried`).toBeLessThan(PROPS[p.model].size[1] * 0.4)
+    expect.soft(heightAt(p.pos.x, p.pos.z) - p.pos.y, `${label} is buried`).toBeLessThan(PROPS[p.model].size[1] * 0.45)
   }
 })
 

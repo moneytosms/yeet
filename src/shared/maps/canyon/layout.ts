@@ -59,15 +59,15 @@ const TOWN: Item[] = [
   ['wall', -45, -46, 1], ['crate', -48, -51], ['sandbags', -43, -57], ['lamp', -40, -44], ['crate', -26, -58], ['wall', -34, -62],
   ['sandbags', -56, 5, 1], ['crate', -66, 12], ['crate', -66, 13.4], ['barrel', -67.2, 12.4], ['wall', -60, -9], ['cart', -66, 4, 0], ['wall', -68, 4, 1],
   ['crate', -64, -31], ['wall', -76, -30, 1], ['sandbags', -70, -9], ['barrel', -76, 5], ['cart', -78, 15], ['lamp', -73, 12], ['crate', -85, 2],
-  ['wall', -66, 39], ['crate', -74, 39], ['barrel', -80, 38.5], ['sandbags', -65, 54], ['wall', -48, 60, 1], ['crate', -34, 60], ['wall', -74, -44], ['barrel', -64, -58],
+  ['wall', -66, 39], ['crate', -74, 39], ['barrel', -80, 38.5], ['sandbags', -65, 54], ['wall', -48, 60, 1], ['crate', -36, 61.5], ['wall', -74, -44], ['barrel', -64, -58],
 ]
 /** Ledges, shelves and the canyon floor. */
 const OUTSIDE: Item[] = [
-  ['crate', -18.6, -21, 0, MID], ['barrel', -18.8, -19.8, 0, MID], ['sandbags', -17.6, -11.5, 1, MID], ['crate', -18.4, 18, 0, MID], ['cart', -18, 26, 0, MID], ['barrel', -15.4, 38, 0, MID], ['sandbags', -17, 42, 0, MID],
+  ['crate', -18.6, -21, 0, MID], ['barrel', -18.8, -19.8, 0, MID], ['sandbags', -17.6, -11.5, 1, MID], ['crate', -18.4, 18, 0, MID], ['cart', -18, 26, 0, MID], ['barrel', -18.4, 38, 0, MID], ['sandbags', -17, 42, 0, MID],
   ['cart_spill', -8.5, 4.5], ['cart_spill', -7, -4.8, 2], ['boulder', -9.5, 17], ['boulder', -7, 28, 1], ['boulder', -11, 33], ['crate', -11.4, -25], ['boulder', -8, -31], ['boulder', -10.4, -42, 1], ['sandbags', -8, 42],
-  ['boulder', -8, 53], ['boulder', -10, -53], ['boulder', -7.5, -64, 1], ['boulder', -8, 66], ['boulder', -13, 80, 1], ['boulder', -4, -78], ['boulder', -16, -108], ['boulder', -4, 104, 1],
+  ['boulder', -8, 53], ['boulder', -10, -53], ['boulder', -7.5, -64, 1], ['boulder', -8, 66], ['boulder', -12, 76, 1], ['boulder', -4, -78], ['boulder', -16, -108], ['boulder', -16, 104, 1],
   ['boulder', -17, -66, 1, MID], ['crate', -18, 77, 0, MID],
-  ['sign_jump', -34, -97, 0], ['boat', -112, 47], ['boat', -106, 51, 1], ['crate', -109, 43], ['house_b', -120, -8], ['cart', -115, -5], ['wall', -124, 6], ['wall', -112, -20, 1],
+  ['sign_jump', -34, -97, 0], ['boat', -112, 47], ['crate', -109, 43], ['house_b', -120, -8], ['cart', -117, -1], ['boulder', -94.6, 27.8], ['boulder', -91.5, 10.5, 1], ['boulder', -109, 86.4], ['boulder', -37, 125], ['hoodoo', -112, -88], ['hoodoo', -122.5, -73], ['boulder', -106, -72, 1], ['wall', -124, 6], ['wall', -112, -20, 1],
 ]
 const BOTH: Item[] = [
   ...[-12, -4, 4, 12].map((x): Item => ['trestle', x, 0, 1, MID + 0.05 - 11.6]),
@@ -116,7 +116,7 @@ export function layOut(heightAt: (x: number, z: number) => number, keep: [x: num
   }))
   const tryPut = (model: PropId, x: number, z: number, rot: Rot, gap: number, road: number): boolean => {
     const o = outline(model, x, z, rot), h = samples(o), solid = PROPS[model].solid.length > 0
-    if (Math.min(...h) < WATER_Y + 0.6 || Math.max(...h) - Math.min(...h) > 0.7) return false
+    if (Math.min(...h) < WATER_Y + 0.6 || Math.max(...h) - Math.min(...h) > (model === 'boulder' || model === 'hoodoo' ? 1.2 : 0.7)) return false
     if (inTunnel(o) || roadAt(x, z) > road) return false
     const y = h[4]
     if (keep.some(([a, b, c, r]) => Math.abs(c - y) < 4 && gapTo(o, a, b) < r)) return false
@@ -124,19 +124,21 @@ export function layOut(heightAt: (x: number, z: number) => number, keep: [x: num
     if (taken.some(near) || boxes.some(b => near(b) && b.min.y < y + 8 && b.max.y > y - 1)) return false
     // Nothing on the run-up or the landing of the jumps.
     if (Math.abs(Math.abs(z) - 90) < 5 && Math.abs(x) < 80) return false
-    if (solid) put([model, x, z, rot])
-    else add(model, x, y - 0.12, z, rot)
-    if (!solid) taken.push(o)
+    // Both sides get the same cover, so neither town can complain about that.
+    for (const [a, b, r] of [[x, z, rot], [-x, -z, turn(rot + 2)]] as [number, number, Rot][]) {
+      if (solid) put([model, a, b, r])
+      else { add(model, a, y - 0.12, b, r); taken.push(outline(model, a, b, r)) }
+    }
     return true
   }
   const lines = [LAP, STREET, ...CUTS.filter(c => c.road).map(c => c.points.map(p => [p[0], p[1]] as [number, number]))]
-  for (const s of [1, -1]) for (const line of lines) {
+  for (const line of lines) {
     let left = 4, n = 0
     for (let k = 0; k < line.length - 1; k++) {
       const [ax, az] = line[k], len = Math.hypot(line[k + 1][0] - ax, line[k + 1][1] - az), dx = (line[k + 1][0] - ax) / len, dz = (line[k + 1][1] - az) / len
       for (; left < len; left += 9, n++) {
-        const x = (ax + dx * left) * s, z = (az + dz * left) * s, side = n % 2 ? 1 : -1, set: PropId[] = ['boulder', 'hoodoo', 'boulder', 'cart', 'boulder', 'sandbags']
-        find: for (const e of [side, -side]) for (let off = 4.4; off < 8; off += 0.6) if (tryPut(set[n % set.length], x - dz * off * e, z + dx * off * e, turn(n), 1, 0.05)) break find
+        const x = ax + dx * left, z = az + dz * left, side = n % 2 ? 1 : -1, set: PropId[] = ['boulder', 'hoodoo', 'boulder', 'cart', 'boulder', 'sandbags']
+        find: for (const e of [side, -side]) for (let off = 4.4; off < 8.6; off += 0.6) if (tryPut(set[n % set.length], x - dz * off * e, z + dx * off * e, turn(n), 1, 0.05)) break find
       }
       left -= len
     }
@@ -149,11 +151,11 @@ export function layOut(heightAt: (x: number, z: number) => number, keep: [x: num
     }
   }
   const low = (h: number) => h < 9, shelf = (h: number) => Math.abs(h - MID) < 0.3, town = (h: number) => h > 19.8
-  scatter('hoodoo', 260, 9, h => low(h) || shelf(h))
-  scatter('boulder', 700, 6, h => low(h) || shelf(h))
-  scatter('cactus', 700, 4, h => !town(h))
-  scatter('cactus', 120, 5, town)
-  scatter('barrel', 60, 4, town)
-  scatter('sagebrush', 900, 2.2, () => true)
+  scatter('hoodoo', 130, 9, h => low(h) || shelf(h))
+  scatter('boulder', 350, 6, h => low(h) || shelf(h))
+  scatter('cactus', 350, 4, h => !town(h))
+  scatter('cactus', 60, 5, town)
+  scatter('barrel', 30, 4, town)
+  scatter('sagebrush', 450, 2.2, () => true)
   return { props, boxes }
 }

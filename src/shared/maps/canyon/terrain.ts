@@ -31,7 +31,7 @@ export const coastAt = (x: number, z: number) => {
 type Point3 = [x: number, z: number, y: number]
 /** Ways cut into the slopes: points with heights, and half the width. The first is the road into town. */
 export const CUTS: { points: Point3[]; half: number; road?: boolean }[] = [
-  { points: [[-131, 34, 2.6], [-112, 36, 8.5], [-97, 24, 14.5], [-85, 9, HIGH]], half: 3.4, road: true },
+  { points: [[-131, 34, 2.6], [-112, 36, 8.5], [-97, 24, 14.5], [-85, 9, HIGH]], half: 6, road: true },
   // Off the ledge: up to the rim in the north, down to the river in the south.
   { points: [[-16.5, -37, MID], [-17, -55, HIGH], [-20, -56, HIGH]], half: 2 },
   { points: [[-16.5, 46, MID], [-14.8, 60, 5], [-10.5, 71, 1]], half: 2 },
