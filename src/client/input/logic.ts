@@ -160,8 +160,8 @@ const ARC: Record<TouchButton, number> = {
   fire: 76, jump: 58, grapple: 58, aim: 52, ability: 52,
   slide: 48, reload: 48, weapon: 48, use: 48, build: 48,
 }
-/** Build pieces occupy the exact spots vacated by the hidden gun buttons, keeping jump/hook/slide/build clear. */
-const PIECES_ARC: Record<BuildButton, number> = { wall: 76, floor: 52, ramp: 48, turn: 52 }
+/** Build pieces: wall, floor and ramp stay >= 64 px even at the smallest setting; turn stays >= 48 px. */
+const PIECES_ARC: Record<BuildButton, number> = { wall: 76, floor: 72, ramp: 72, turn: 52 }
 
 const TOUCH_EDGE = 12
 const TOUCH_MIN_GAP = 11
@@ -171,7 +171,7 @@ const TOUCH_TOP_CLEAR = 128
 interface Spot { x: number; y: number; size: number }
 
 function packTouch(scale: number): { scale: number; buttons: Record<TouchButton, Spot>; pieces: Record<BuildButton, Spot> } {
-  const s = (base: number) => Math.max(48, Math.round(base * scale))
+  const s = (base: number, min = 48) => Math.max(min, Math.round(base * scale))
   const sz = Object.fromEntries((Object.keys(ARC) as TouchButton[]).map((k) => [k, s(ARC[k])])) as Record<TouchButton, number>
   const r = (k: TouchButton) => sz[k] / 2
   const g = Math.max(TOUCH_MIN_GAP, Math.round(12 * scale))
@@ -193,35 +193,50 @@ function packTouch(scale: number): { scale: number; buttons: Record<TouchButton,
   buttons.slide = { x: jx + r('jump') + g + r('slide'), y: TOUCH_EDGE + r('slide'), size: sz.slide }
 
   // Circle-circle outer tangent placement so every arc neighbour shares the exact same edge-to-edge gap.
-  const place = (k: TouchButton, p1: TouchButton, p2: TouchButton, pick: (a: { x: number; y: number }, b: { x: number; y: number }) => { x: number; y: number }) => {
-    const a = buttons[p1], b = buttons[p2]
-    const d1 = a.size / 2 + g + sz[k] / 2, d2 = b.size / 2 + g + sz[k] / 2
+  const tangent = (a: Spot, b: Spot, sizeK: number, pick: (c1: { x: number; y: number }, c2: { x: number; y: number }) => { x: number; y: number }): Spot => {
+    const d1 = a.size / 2 + g + sizeK / 2, d2 = b.size / 2 + g + sizeK / 2
     const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy)
     const t = (d1 * d1 - d2 * d2 + d * d) / (2 * d)
     const h = Math.sqrt(Math.max(0, d1 * d1 - t * t))
     const mx = a.x + (t * dx) / d, my = a.y + (t * dy) / d
     const c = pick({ x: mx + h * (-dy / d), y: my + h * (dx / d) }, { x: mx - h * (-dy / d), y: my - h * (dx / d) })
-    buttons[k] = { x: c.x, y: c.y, size: sz[k] }
+    return { x: c.x, y: c.y, size: sizeK }
   }
+  const outer = (a: Spot, b: Spot, sizeK: number) => tangent(a, b, sizeK, (c1, c2) => (c1.x > c2.x ? c1 : c2))
+  const edgeGap = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.y - b.y) - (a.size + b.size) / 2
 
   // Inner concentric arc around fire: scope (aim) and skill (ability).
-  place('aim', 'jump', 'fire', (a, b) => (a.x > b.x ? a : b))
-  place('ability', 'aim', 'grapple', (a, b) => (a.x > b.x ? a : b))
-  if (Math.hypot(buttons.ability.x - buttons.fire.x, buttons.ability.y - buttons.fire.y) - r('ability') - r('fire') < g) {
-    place('ability', 'fire', 'grapple', (a, b) => (a.x > b.x ? a : b))
+  buttons.aim = outer(buttons.jump, buttons.fire, sz.aim)
+  buttons.ability = outer(buttons.aim, buttons.grapple, sz.ability)
+  if (edgeGap(buttons.ability, buttons.fire) < g) {
+    buttons.ability = outer(buttons.fire, buttons.grapple, sz.ability)
   }
 
   // Outer concentric arc around thumb sweep: use, gun switch (weapon), build.
-  place('use', 'slide', 'aim', (a, b) => (a.x > b.x ? a : b))
-  place('weapon', 'use', 'ability', (a, b) => (a.x > b.x ? a : b))
-  place('build', 'weapon', 'ability', (a, b) => (a.y > b.y ? a : b))
+  buttons.use = outer(buttons.slide, buttons.aim, sz.use)
+  buttons.weapon = outer(buttons.use, buttons.ability, sz.weapon)
+  buttons.build = tangent(buttons.weapon, buttons.ability, sz.build, (c1, c2) => (c1.y > c2.y ? c1 : c2))
 
-  const pieces: Record<BuildButton, Spot> = {
-    wall: { x: buttons.fire.x, y: buttons.fire.y, size: s(PIECES_ARC.wall) },
-    floor: { x: buttons.aim.x, y: buttons.aim.y, size: s(PIECES_ARC.floor) },
-    ramp: { x: buttons.use.x, y: buttons.use.y, size: s(PIECES_ARC.ramp) },
-    turn: { x: buttons.ability.x, y: buttons.ability.y, size: s(PIECES_ARC.turn) },
+  // Build pieces: wall, floor, ramp >= 64 px and turn >= 48 px, packed cleanly around kept buttons.
+  const wSize = s(PIECES_ARC.wall, 64), fSize = s(PIECES_ARC.floor, 64), rSize = s(PIECES_ARC.ramp, 64), tSize = s(PIECES_ARC.turn, 48)
+  const wx = TOUCH_EDGE + wSize / 2
+  const wyMax = buttons.grapple.y - buttons.grapple.size / 2 - g - wSize / 2
+  const wyMin = Math.max(TOUCH_EDGE + wSize / 2, buttons.jump.y + Math.sqrt(Math.max(0, (buttons.jump.size / 2 + g + wSize / 2) ** 2 - (buttons.jump.x - wx) ** 2)))
+  const wall: Spot = { x: wx, y: Math.min(wyMax, wyMin), size: wSize }
+  const floor = outer(buttons.jump, wall, fSize)
+  const ramp = outer(buttons.slide, floor, rSize)
+  let turn = outer(floor, buttons.grapple, tSize)
+  const kept = [buttons.jump, buttons.slide, buttons.grapple, buttons.build, wall, floor, ramp]
+  if (kept.some((o) => edgeGap(turn, o) < g - 0.1)) {
+    const candidates: Spot[] = [
+      { x: buttons.grapple.x + buttons.grapple.size / 2 + g + tSize / 2, y: buttons.grapple.y, size: tSize },
+      tangent(floor, ramp, tSize, (c1, c2) => (c1.y > c2.y ? c1 : c2)),
+      { x: wall.x + (wall.size / 2 + g + tSize / 2) * 0.7, y: buttons.grapple.y, size: tSize },
+      { x: buttons.build.x + buttons.build.size / 2 + g + tSize / 2, y: buttons.build.y, size: tSize },
+    ]
+    turn = candidates.find((c) => kept.every((o) => edgeGap(c, o) >= g - 0.1)) ?? turn
   }
+  const pieces: Record<BuildButton, Spot> = { wall, floor, ramp, turn }
   return { scale, buttons, pieces }
 }
 

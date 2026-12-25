@@ -63,6 +63,7 @@ describe('touch layout geometry', () => {
           ...kept.map(([name, b]) => ({ name, ...b })),
           ...(Object.entries(pieces) as [BuildButton, { x: number; y: number; size: number }][]).map(([name, b]) => ({ name, ...b })),
         ]
+        for (const k of ['wall', 'floor', 'ramp'] as const) expect(pieces[k].size, `${k} size >= 64`).toBeGreaterThanOrEqual(64)
         for (let i = 0; i < active.length; i++) {
           const a = active[i]
           expect(a.size, `${a.name} size`).toBeGreaterThanOrEqual(MIN_SIZE)
