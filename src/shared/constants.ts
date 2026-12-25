@@ -75,8 +75,8 @@ export const DROP = { seconds: 15, most: 8 }
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
   rifle: { damage: 14, headMul: 1.6, pellets: 1, spread: 0, aimSpread: 0, move: 0.014, bloom: 0.009, most: 0.026, calm: 0.2, interval: 0.11, mag: 30, spare: 120, reload: 1.6, range: 120, auto: true, zoom: 1.5 },
   shotgun: { damage: 8, headMul: 1.25, pellets: 9, spread: 0.092, aimSpread: 0.03, move: 0.006, bloom: 0, most: 0, calm: 0.2, interval: 0.8, mag: 6, spare: 24, reload: 2.1, range: 26, auto: false, zoom: 1.25, shove: 7, shells: true },
-  sniper: { damage: 85, headMul: 2, pellets: 1, spread: 0.07, aimSpread: 0, move: 0.03, bloom: 0, most: 0, calm: 0.2, interval: 1, mag: 5, spare: 20, reload: 2.4, range: 320, auto: false, zoom: 5, shove: 8 },
-  smg: { damage: 10, headMul: 1.4, pellets: 1, spread: 0.002, aimSpread: 0.0065, move: 0.005, bloom: 0.005, most: 0.018, calm: 0.17, interval: 0.075, mag: 45, spare: 180, reload: 1.2, range: 56, auto: true, zoom: 1.3 },
+  sniper: { damage: 85, headMul: 2, pellets: 1, spread: 0.07, aimSpread: 0, move: 0.03, bloom: 0, most: 0, calm: 0.2, interval: 1, mag: 5, spare: 20, reload: 2.8, range: 320, auto: false, zoom: 5, shove: 8 },
+  smg: { damage: 10, headMul: 1.5, pellets: 1, spread: 0.002, aimSpread: 0.0065, move: 0.005, bloom: 0.005, most: 0.018, calm: 0.17, interval: 0.075, mag: 45, spare: 180, reload: 1, range: 56, auto: true, zoom: 1.3 },
   lmg: { damage: 9, headMul: 1.4, pellets: 1, spread: 0.004, aimSpread: 0.009, move: 0.026, bloom: 0.008, most: 0.034, calm: 0.32, interval: 0.09, mag: 80, spare: 240, reload: 3.2, range: 110, auto: true, zoom: 1.5 },
   burst: { damage: 15, headMul: 1.6, pellets: 1, spread: 0, aimSpread: 0, move: 0.012, bloom: 0.004, most: 0.014, calm: 0.15, interval: 0.42, mag: 27, spare: 108, reload: 1.7, range: 140, auto: true, burst: 3, zoom: 2 },
   pistol: { damage: 22, headMul: 1.8, pellets: 1, spread: 0, aimSpread: 0, move: 0.01, bloom: 0.02, most: 0.03, calm: 0.13, interval: 0.2, mag: 12, spare: 48, reload: 1.1, range: 70, auto: false, zoom: 1.3 },

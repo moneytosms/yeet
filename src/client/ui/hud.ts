@@ -26,8 +26,8 @@ const CD_C = 2 * Math.PI * CD_R
 const KEY_FADE_USES = 3
 const USE_PICKUP_REACH = 4.6
 
-type KeyId = 'aim' | 'hook' | 'ability' | 'use' | 'camera' | 'map'
-const KEY_IDS: KeyId[] = ['aim', 'hook', 'ability', 'use', 'camera', 'map']
+type KeyId = 'aim' | 'melee' | 'hook' | 'ability' | 'use' | 'camera' | 'map'
+const KEY_IDS: KeyId[] = ['aim', 'melee', 'hook', 'ability', 'use', 'camera', 'map']
 
 const PICKUP_NAMES: Record<PickupKind, string> = { health: 'Health', ...WEAPON_NAMES }
 
@@ -138,7 +138,7 @@ function killIcon(id: KillWeapon, cls = 'feed-ico', who?: ClassId): Node {
 const classArt = (id: ClassId, cls: string) => artImg(`class-${id}`, cls, `portraits/${id}.webp`)
 
 function readKeyUses(): Record<KeyId, number> {
-  const out: Record<KeyId, number> = { aim: 0, hook: 0, ability: 0, use: 0, camera: 0, map: 0 }
+  const out: Record<KeyId, number> = { aim: 0, melee: 0, hook: 0, ability: 0, use: 0, camera: 0, map: 0 }
   try {
     const raw = JSON.parse(localStorage.getItem('hud:keys') ?? '{}')
     for (const k of KEY_IDS) {
@@ -407,6 +407,7 @@ export function createHud(o: HudOptions) {
   const ksItems: Record<KeyId, { el: HTMLElement; kbd: HTMLElement; lbl: HTMLElement }> = {} as Record<KeyId, { el: HTMLElement; kbd: HTMLElement; lbl: HTMLElement }>
   const keyDefs: [KeyId, string, string][] = [
     ['aim', 'RMB', 'Aim'],
+    ['melee', 'T', 'Bonk'],
     ['hook', 'E', 'Hook'],
     ['ability', 'Q', 'Ability'],
     ['use', 'F', 'Use'],
@@ -570,6 +571,7 @@ export function createHud(o: HudOptions) {
     bonkK = o.touch && !pad ? 'Bonk' : pad ? 'R3' : keyLabel(boundKey(curKeys, 'melee'))
     const camK = keyLabel(boundKey(curKeys, 'camera'))
     text(ksItems.aim.kbd, aimK)
+    text(ksItems.melee.kbd, bonkK)
     text(ksItems.hook.kbd, hookK)
     text(ksItems.ability.kbd, abK)
     text(ksItems.use.kbd, useK)
@@ -650,6 +652,8 @@ export function createHud(o: HudOptions) {
         bumpKey('ability')
       } else if (e.t === 'pickup' && e.by === self) {
         bumpKey('use')
+      } else if (e.t === 'swing' && e.by === self) {
+        bumpKey('melee')
       } else if (e.t === 'dry' && e.by === self) {
         dryAt = t
       } else if (e.t === 'chaos') {

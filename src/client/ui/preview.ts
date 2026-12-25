@@ -33,7 +33,7 @@ const showSpeed = params.has('speed')
 
 const names = ['Ana', 'Marlow', 'Pike', 'Sable', 'Juno', 'Brisk', 'Tamsin', 'Orrin']
 const players: Player[] = names.map((name, i) => ({
-  spare: { rifle: 90, smg: 144, pistol: 36 },
+  spare: { rifle: 90, smg: 144, pistol: 36, shotgun: 14 },
   id: i + 1, name, bot: i > 2, team: i % 2 ? 2 : 1,
   cls: (['engineer', 'scout', 'sniper', 'heavy', 'trooper', 'medic', 'scout', 'trooper'] as ClassId[])[i],
   hook: null, zip: null,
