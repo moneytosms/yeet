@@ -290,7 +290,7 @@ export function createHud(o: HudOptions) {
   const mission = createMission()
   const top = div('top', topRow, score, mission.el)
 
-  // Duck ball: crisp off-screen directional arrow hugging the screen rim towards the giant duck.
+  // Duck ball: arrow towards the giant duck.
   const duckArrowDist = h('b', {}, '0 m')
   const duckArrow = div('duck-arrow', h('i', { class: 'da-ico' }), h('span', {}, 'Duck'), duckArrowDist)
   duckArrow.hidden = true
@@ -800,7 +800,7 @@ export function createHud(o: HudOptions) {
       }
     })
 
-    // Duck ball off-screen arrow hugging the rim when the giant duck is outside the forward view cone.
+    // Duck ball arrow on a ring round the crosshair, clear of the map and every button, while the giant duck is outside the forward view cone.
     const ball = s.objective.ball
     if (playing && me?.alive && ball && cam.mode !== 'top') {
       const ang = bearing(me.pos, cam.yaw, ball.pos)
@@ -809,10 +809,8 @@ export function createHud(o: HudOptions) {
       if (offScreen) {
         const dist = Math.round(Math.hypot(ball.pos.x - me.pos.x, ball.pos.z - me.pos.z))
         const sx = Math.sin(ang), cy = -Math.cos(ang)
-        const limX = 0.42, limY = 0.36
-        const k = Math.min(limX / Math.max(1e-4, Math.abs(sx)), limY / Math.max(1e-4, Math.abs(cy)))
-        duckArrow.style.setProperty('--dx', `${(50 + sx * k * 100).toFixed(1)}%`)
-        duckArrow.style.setProperty('--dy', `${(50 + cy * k * 100).toFixed(1)}%`)
+        duckArrow.style.setProperty('--dx', sx.toFixed(3))
+        duckArrow.style.setProperty('--dy', cy.toFixed(3))
         duckArrow.style.setProperty('--angle', `${ang.toFixed(3)}rad`)
         text(duckArrowDist, `${dist} m`)
       }
