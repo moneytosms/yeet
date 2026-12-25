@@ -128,7 +128,8 @@ export interface HudOptions {
 }
 
 function table(s: Snapshot, selfId: number) {
-  const teams = MODES[s.mode].teams
+  // Ducks keep no score.
+  const teams = MODES[s.mode].teams && s.mode !== 'missions'
   const rows = (players: Player[]) => ranked(players).map((p) => h('tr', { class: p.id === selfId ? 'me' : '' },
     h('th', { scope: 'row' }, p.name, p.bot && h('small', {}, ' bot')),
     h('td', {}, String(p.score)), h('td', {}, String(p.kills)), h('td', {}, String(p.deaths))))
@@ -137,7 +138,7 @@ function table(s: Snapshot, selfId: number) {
     h('tbody', {}, ...rows(players)))
   return h('div', { class: 'tables' }, ...(teams
     ? ([1, 2] as const).map((t) => one(`${teamName(t)} ${s.teamScores[t]}`, s.players.filter((p) => p.team === t), `team${t}`))
-    : [one('Player', s.players, '')]))
+    : [one(s.mode === 'missions' ? 'Friends' : 'Player', s.players, s.mode === 'missions' ? 'team1' : '')]))
 }
 
 function cdSlot(keycap: string, label: string, cls: string) {

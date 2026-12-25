@@ -6,7 +6,7 @@ import type { Foe, FoeKind, GameEvent, MapDef, MapId, Vec3 } from '../../shared/
 import type { Frame } from './actors.ts'
 import { casterOf, levelOf } from './items.ts'
 import type { Level } from './lod.ts'
-import { joint, type Models } from './models.ts'
+import type { Models } from './models.ts'
 import { floorBelow } from './near.ts'
 
 export const FOE_PARTS = ['body', 'head', 'jaw', 'wing_l', 'wing_r', 'foot_l', 'foot_r', 'key'] as const
@@ -32,13 +32,10 @@ export class FoeCrowd {
   private levels = new Map<string, Level>()
   private map?: MapDef
   private m = Object.fromEntries(['root', ...FOE_PARTS].map((n) => [n, new THREE.Matrix4()])) as Record<Part | 'root', THREE.Matrix4>
-  private hatAt = new THREE.Vector3()
 
   load(models: Models, map: MapDef) {
     this.map = map
     for (const [name, lods] of Object.entries(models)) if (name.startsWith('foe_') || name === 'generator') this.pivots.set(name, new Map(lods[0].map((j) => [j.name, j.pivot])))
-    const hat = models[`hat_${map.id}` as keyof Models]
-    if (hat) this.hatAt.copy(joint(hat[0], 'hat').pivot)
     this.seen.clear(); this.scraps = []; this.levels.clear()
   }
 
@@ -252,7 +249,7 @@ export class FoeCrowd {
     put('key', new THREE.Euler(0, 0, s.key))
     if (big) {
       const hat = `hat_${map.id}`, neck = pivots.get('head')!
-      pool.add(hat, level, new THREE.Matrix4().makeTranslation(this.hatAt.x - neck.x, this.hatAt.y - neck.y, this.hatAt.z - neck.z).premultiply(M.head), { shadow: casts ? casterOf(level) : 0 })
+      pool.add(hat, level, new THREE.Matrix4().makeTranslation(-neck.x, -neck.y, -neck.z).premultiply(M.head), { shadow: casts ? casterOf(level) : 0 })
       // The one thing worth hitting.
       const key = new THREE.Vector3(0, 0, 1.2).applyMatrix4(M.key)
       fx.signs.add({ shape: 'ring', at: key, size: 4.4 + Math.sin(time * 5) * 0.3, thick: 0.06, colour: EMBER, alpha: out ? 1 : 0.55 })
