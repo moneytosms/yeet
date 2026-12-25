@@ -12,13 +12,13 @@ const RADIUS = 0.36
 interface Rest { pitch: number; roll: number; height: number; limbs: (t: number) => Partial<Pose> }
 const RESTS: Rest[] = [
   // Starfish on the back.
-  { pitch: Math.PI / 2, roll: 0, height: 0.17, limbs: () => ({ arm_l: [0.2, 0, -1.9], arm_r: [0.2, 0, 1.9], leg_l: [0.1, 0, -0.55], leg_r: [0.1, 0, 0.55], head: [0.2, 0.5, 0] }) },
+  { pitch: Math.PI / 2, roll: 0, height: 0.17, limbs: () => ({ arm_l: [0.2, 0, -1.9], arm_r: [0.2, 0, 1.9], leg_l: [0.1, 0, -0.55], leg_r: [0.1, 0, 0.55], head: [0.2, 0.5, 0], knee_l: 0.7, knee_r: 0.15 }) },
   // Head first in the ground, legs still going.
-  { pitch: Math.PI, roll: 0.12, height: 0.42, limbs: (t) => ({ arm_l: [0, 0, -1.7], arm_r: [0, 0, 1.7], leg_l: [Math.sin(t * 9) * 0.55 * fade(t), 0, -0.2], leg_r: [-Math.sin(t * 9) * 0.55 * fade(t), 0, 0.2], head: [0, 0, 0] }) },
+  { pitch: Math.PI, roll: 0.12, height: 0.42, limbs: (t) => ({ arm_l: [0, 0, -1.7], arm_r: [0, 0, 1.7], leg_l: [Math.sin(t * 9) * 0.55 * fade(t), 0, -0.2], leg_r: [-Math.sin(t * 9) * 0.55 * fade(t), 0, 0.2], head: [0, 0, 0], knee_l: 0.7 + Math.sin(t * 9 + 1) * 0.6 * fade(t), knee_r: 0.5 - Math.sin(t * 9 + 1) * 0.5 * fade(t) }) },
   // Face down with the backside in the air.
-  { pitch: -2.15, roll: 0, height: 0.62, limbs: () => ({ arm_l: [-0.35, 0, -0.3], arm_r: [-0.35, 0, 0.3], leg_l: [1.55, 0, -0.18], leg_r: [1.55, 0, 0.18], head: [0.5, 0.2, 0] }) },
+  { pitch: -2.15, roll: 0, height: 0.62, limbs: () => ({ arm_l: [-0.35, 0, -0.3], arm_r: [-0.35, 0, 0.3], leg_l: [1.55, 0, -0.18], leg_r: [1.55, 0, 0.18], head: [0.5, 0.2, 0], knee_l: 1.5, knee_r: 1.35 }) },
   // Sat down, thinking about it.
-  { pitch: 0.18, roll: 0, height: 0.24, limbs: (t) => ({ arm_l: [0.15, 0, -0.25], arm_r: [0.15, 0, 0.25], leg_l: [1.45, 0, -0.3], leg_r: [1.45, 0, 0.3], head: [-0.65, Math.sin(t * 2) * 0.15, 0] }) },
+  { pitch: 0.18, roll: 0, height: 0.24, limbs: (t) => ({ arm_l: [0.15, 0, -0.25], arm_r: [0.15, 0, 0.25], leg_l: [1.45, 0, -0.3], leg_r: [1.45, 0, 0.3], head: [-0.65, Math.sin(t * 2) * 0.15, 0], knee_l: 0.1, knee_r: 0.5 }) },
 ]
 const fade = (t: number) => Math.max(0, 1 - t / 1.8)
 
@@ -110,6 +110,6 @@ export class Body {
     if (this.still) return this.rest.limbs(this.rested)
     const t = this.age * 13 + this.seed, w = (k: number, a: number) => Math.sin(t * k + a)
     const flail = (a: number, side: number): Angles => [1.4 + w(1, a) * 1.5, 0, side * (0.7 + w(1.3, a) * 0.5)]
-    return { arm_l: flail(0, -1), arm_r: flail(2, 1), leg_l: [w(1.1, 1) * 1.1, 0, -0.25], leg_r: [w(1.1, 4) * 1.1, 0, 0.25], head: [w(0.9, 3) * 0.4, w(0.7, 1) * 0.5, 0] }
+    return { arm_l: flail(0, -1), arm_r: flail(2, 1), leg_l: [w(1.1, 1) * 1.1, 0, -0.25], leg_r: [w(1.1, 4) * 1.1, 0, 0.25], head: [w(0.9, 3) * 0.4, w(0.7, 1) * 0.5, 0], knee_l: 0.8 + w(1.2, 2) * 0.6, knee_r: 0.8 + w(1.1, 5) * 0.6 }
   }
 }

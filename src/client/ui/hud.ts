@@ -277,6 +277,11 @@ export function createHud(o: HudOptions) {
   const topRow = div('top-row', timer, chaosDock)
   const top = div('top', topRow, score)
 
+  // Duck ball: crisp off-screen directional arrow hugging the screen rim towards the giant duck.
+  const duckArrowDist = h('b', {}, '0 m')
+  const duckArrow = div('duck-arrow', h('i', { class: 'da-ico' }), h('span', {}, 'Duck'), duckArrowDist)
+  duckArrow.hidden = true
+
   // The view through a scope
   const scope = createScope()
 
@@ -390,7 +395,7 @@ export function createHud(o: HudOptions) {
     h('button', { type: 'button', class: 'btn', onclick: o.onPause }, 'Menu'))
 
   const el = h('section', { class: 'hud' },
-    speedLines, scope.el, hurt, minimap.el, ping, top, marks, chaosSlam, banner, feedWrap,
+    speedLines, scope.el, hurt, minimap.el, ping, top, marks, duckArrow, chaosSlam, banner, feedWrap,
     crosshair, hitmark, hookTarget, reload, hint, cooldowns, gadgets, vitals, ammoWrap, keyStrip,
     down, tools, board, results)
 
@@ -638,6 +643,7 @@ export function createHud(o: HudOptions) {
     const playing = s.phase === 'playing'
     el.classList.toggle('over', !playing)
     el.classList.toggle('paused-keys', paused)
+    el.classList.toggle('duckball', s.mode === 'duckball')
     el.classList.toggle('is-infection', s.mode === 'infection')
     el.classList.toggle('is-gungame', s.mode === 'gungame')
 
@@ -754,6 +760,26 @@ export function createHud(o: HudOptions) {
         elev.hidden = true
       }
     })
+
+    // Duck ball off-screen arrow hugging the rim when the giant duck is outside the forward view cone.
+    const ball = s.objective.ball
+    if (playing && me?.alive && ball && cam.mode !== 'top') {
+      const ang = bearing(me.pos, cam.yaw, ball.pos)
+      const offScreen = Math.abs(ang) > 0.56
+      show(duckArrow, offScreen)
+      if (offScreen) {
+        const dist = Math.round(Math.hypot(ball.pos.x - me.pos.x, ball.pos.z - me.pos.z))
+        const sx = Math.sin(ang), cy = -Math.cos(ang)
+        const limX = 0.42, limY = 0.36
+        const k = Math.min(limX / Math.max(1e-4, Math.abs(sx)), limY / Math.max(1e-4, Math.abs(cy)))
+        duckArrow.style.left = `${(50 + sx * k * 100).toFixed(1)}%`
+        duckArrow.style.top = `${(50 + cy * k * 100).toFixed(1)}%`
+        duckArrow.style.setProperty('--angle', `${ang.toFixed(3)}rad`)
+        text(duckArrowDist, `${dist} m`)
+      }
+    } else {
+      show(duckArrow, false)
+    }
 
     const alive = !!me?.alive && playing
     const wDef = me ? WEAPONS[me.weapon] : null

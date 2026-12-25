@@ -490,6 +490,10 @@ export interface StartOptions {
   onCreate(name: string, mode: ModeId, map: MapPick, rules: Rules): void
   onJoin(name: string, code: string): void
   onSettings(): void
+  /** Offer the short playable intro once on first visit (never during invite links). */
+  intro?: boolean
+  onIntro?(): void
+  onIntroDismiss?(): void
 }
 
 export function startScreen(o: StartOptions) {
@@ -639,16 +643,27 @@ export function startScreen(o: StartOptions) {
       !o.invite ? optionsBtn : null,
       h('button', { type: 'button', class: 'btn m-top-btn', onclick: o.onSettings }, icon(ICONS.gear, 'm-ico'), h('span', {}, 'Settings'))))
 
+  let introOffer: HTMLElement | null = null
+  if (o.intro && !o.invite) {
+    introOffer = h('div', { class: 'm-intro-offer', role: 'region', 'aria-label': 'Playable intro' },
+      h('div', { class: 'm-intro-copy' },
+        h('strong', {}, 'New here?'),
+        h('span', {}, 'About 75 seconds. Nobody shoots.')),
+      h('div', { class: 'm-intro-btns' },
+        h('button', { type: 'button', class: 'btn primary m-intro-go', onclick: () => { if (introOffer) introOffer.hidden = true; o.onIntro?.() } }, 'Show me the ropes'),
+        h('button', { type: 'button', class: 'btn quiet m-intro-skip', onclick: () => { if (introOffer) introOffer.hidden = true; o.onIntroDismiss?.() } }, 'Straight to play')))
+  }
+
   const playNowBtn = h('button', {
     type: 'button',
     class: 'btn primary m-cta-play',
-    onclick: named((n) => o.onSolo(n, mode, map, rules)),
+    onclick: named((n) => { if (introOffer && !introOffer.hidden) { introOffer.hidden = true; o.onIntroDismiss?.() } o.onSolo(n, mode, map, rules) }),
   }, icon(ICONS.play, 'm-ico'), h('span', {}, 'Play now'))
 
   const friendsBtn = h('button', {
     type: 'button',
     class: 'btn second m-cta-friends',
-    onclick: () => setFriends(true),
+    onclick: () => { if (introOffer && !introOffer.hidden) { introOffer.hidden = true; o.onIntroDismiss?.() } setFriends(true) },
   }, icon(ICONS.friends, 'm-ico'), h('span', {}, 'Play with friends'))
 
   const body = o.invite
@@ -677,6 +692,7 @@ export function startScreen(o: StartOptions) {
     previewBg,
     topBar,
     rejoinBar,
+    introOffer,
     optionsPop,
     body,
     friendsModal)
@@ -696,6 +712,7 @@ export function startScreen(o: StartOptions) {
 
   return {
     el,
+    openFriends: () => setFriends(true),
     error: (message: string) => {
       text(error, message)
       if (friendsOpen) text(friendsError, message)
@@ -843,6 +860,7 @@ export interface PauseOptions {
   onClass(): void
   onInvite(): void
   onSettings(): void
+  onPractice?(): void
   onLeave(): void
 }
 
@@ -858,6 +876,7 @@ export function pausePanel(o: PauseOptions) {
         clsPic,
         h('span', {}, `Change class · ${CLASSES[o.cls].name}`)),
       !o.solo ? button('Invite', o.onInvite) : null,
+      o.onPractice ? button('Practice', o.onPractice) : null,
       button('Settings', o.onSettings),
       button('Leave', o.onLeave, 'quiet')))
 }
@@ -1108,7 +1127,7 @@ export function settingsPanel(
   s: Settings,
   change: (s: Settings) => void,
   done: () => void,
-  opts: { touch?: boolean } = {},
+  opts: { touch?: boolean; onPractice?: () => void } = {},
 ) {
   const isTouch = opts.touch ?? (typeof document !== 'undefined' && document.body.classList.contains('is-touch'))
   let tab: SettingsTab = 'controls'
@@ -1243,5 +1262,7 @@ export function settingsPanel(
         h('div', { class: 'm-set-title' }, h('h2', {}, 'Settings'), subHost),
         h('div', { class: 'm-tabs', role: 'tablist', 'aria-label': 'Settings sections' }, ...tabBtns)),
       body,
-      h('div', { class: 'm-set-foot' }, button('Done', finish, 'primary'))))
+      h('div', { class: 'm-set-foot' },
+        opts.onPractice ? button('Practice', () => { finish(); opts.onPractice!() }, 'quiet') : null,
+        button('Done', finish, 'primary'))))
 }

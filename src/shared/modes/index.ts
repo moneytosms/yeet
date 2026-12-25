@@ -41,6 +41,12 @@ export interface ModeRules {
   chaos?: boolean
   /** Asked when a player's wait is over. False keeps them out. Only for modes that respawn. */
   mayRespawn?(w: World, p: Player): boolean
+  /** Seconds before a killed player respawns. RESPAWN_SECONDS when missing. */
+  respawnSeconds?: number
+  /** Spawns to use instead of w.map.spawns. */
+  spawns?(w: World): World['map']['spawns']
+  /** Buggy spawns to use instead of w.map.vehicleSpawns. */
+  vehicleSpawns?(w: World): World['map']['vehicleSpawns']
   /** A shot, swing, air blast or explosion went by. The mode may push its own things about. `dir` is null for an explosion at `from`. */
   push?(w: World, ev: GameEvent[], by: Player | null, from: Vec3, dir: Vec3 | null, reach: number, power: number): void
 }

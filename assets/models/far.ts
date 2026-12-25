@@ -2,7 +2,6 @@
 import * as canyon from './canyon.ts'
 import * as city from './city.ts'
 import * as volcano from './volcano.ts'
-import { CLASS_FAR } from './classes.ts'
 import { TOYS_FAR } from './toys.ts'
 import { ISLAND_MODELS } from './island.ts'
 import { FURNITURE_MODELS } from './rooms.ts'
@@ -74,7 +73,7 @@ function buggy(): Part {
 }
 
 export const FAR: Record<string, Partial<Record<Level, () => Part>>> = {
-  ...CLASS_FAR, ...TOYS_FAR, ...volcano.FAR, ...canyon.FAR, ...Object.fromEntries(Object.entries(FURNITURE_MODELS).map(([n, d]) => [n, d.far])), ...city.FAR,
+  ...TOYS_FAR, ...volcano.FAR, ...canyon.FAR, ...Object.fromEntries(Object.entries(FURNITURE_MODELS).map(([n, d]) => [n, d.far])), ...city.FAR,
   ...Object.fromEntries(Object.entries(ISLAND_MODELS).map(([n, d]) => [n, d.far])),
   soldier: { lod1: () => soldier('lod1'), lod2: () => soldier('lod2') }, buggy: { lod2: buggy },
 }

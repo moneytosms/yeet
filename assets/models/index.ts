@@ -5,14 +5,13 @@ import type { Part } from '../glb.ts'
 import { FURNITURE_MODELS } from './rooms.ts'
 import { ISLAND_MODELS } from './island.ts'
 import { soldier } from './soldier.ts'
-import { CLASSES } from './classes.ts'
 import { TOYS } from './toys.ts'
 import { buggy, flag, health } from './gear.ts'
 
 export const MODELS: Record<string, () => Part> = {
   ...Object.fromEntries(Object.entries(ISLAND_MODELS).map(([n, d]) => [n, d.full])),
   ...Object.fromEntries(Object.entries(FURNITURE_MODELS).map(([n, d]) => [n, d.full])),
-  soldier, ...CLASSES, ...TOYS, buggy, health, flag,
+  soldier, ...TOYS, buggy, health, flag,
   ...volcano.MODELS, ...canyon.MODELS, ...city.MODELS,
 }
 
@@ -21,9 +20,6 @@ export const LOD = (name: string) => name !== 'health' && name !== 'flag' && nam
 /** How full a coarse cell must be to stay solid. Thin or leafy models need less. */
 export const COVER: Record<string, number> = {
   turret: 0.16, hook: 0.25, pad: 0.22, vent: 0.3, zip_post: 0.3, zip_handle: 0.2, shield: 0.3,
-  soldier_trooper: 0.3, soldier_scout: 0.3, soldier_medic: 0.25, soldier_engineer: 0.3,
   buggy: 0.2,
   ...volcano.COVER, ...canyon.COVER, ...city.COVER,
 }
-/** Triangles for lod1 where a fifth of the full model is not what is wanted. */
-export const TARGET: Record<string, number> = Object.fromEntries(Object.keys(CLASSES).map((n) => [n, 1180]))

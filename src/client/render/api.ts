@@ -19,6 +19,8 @@ export interface GameRenderer {
   pick(x: number, y: number): { x: number; z: number } | null
   /** World direction through the crosshair, and the camera position. */
   aim(): { from: { x: number; y: number; z: number }; dir: { x: number; y: number; z: number } }
+  /** Projects a world point to viewport CSS pixels. */
+  project?(pos: { x: number; y: number; z: number }): { x: number; y: number; behind: boolean } | null
   resize(): void
   stats(): { calls: number; triangles: number; fps: number; quality?: string; /** Milliseconds of work the map's shape took. */ build?: number; /** Geometries on the GPU. */ memory?: number }
   /** Resolves once the full-detail models have replaced the light ones. */

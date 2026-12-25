@@ -269,9 +269,13 @@ export class Brain implements Bot {
 
   /** The foe that matters most: seen beats remembered, near beats far, and it sticks with the current one. */
   private pickTarget(w: World, p: Player): Memory | null {
+    const ball = w.objective.ball
+    const myBallDist = ball ? far(p.pos, ball.pos) : Infinity
     let best: Memory | null = null, top = -Infinity
     for (const m of this.memory.values()) {
       if (m.id > 0 && !w.players.some(q => q.id === m.id && q.alive)) continue
+      // Duck ball: only shoot enemies within 12 m AND nearer the ball than we are.
+      if (ball && (far(p.pos, m.pos) > 12 || far(m.pos, ball.pos) >= myBallDist)) continue
       let score = (m.visible && w.tick >= m.ready ? 100 : 0) + (m.id === this.target?.id ? 12 : 0)
         - far(p.pos, m.pos) * 0.5 - (w.tick - m.tick) / TICK_RATE * 4
       if (m.id < 0) score -= 15
@@ -329,6 +333,8 @@ export class Brain implements Bot {
       }
     }
     if (trip(this.goal)) return
+    // Duck ball: think of the ball first; nobody roams for guns, health or revenge.
+    if (w.objective.ball && p.team !== 0) { this.objective(w, p); return }
     // So near and yet so far: forget about a pickup it cannot get to.
     if (g && (g.why === 'gun' || g.why === 'health') && flat(p.pos, g) < 12) {
       if (!this.chase || far(this.chase.at, g) > 1) this.chase = { at: { x: g.x, y: g.y, z: g.z }, since: w.tick }
@@ -618,7 +624,7 @@ export class Brain implements Bot {
       ? (goal.why === 'zone' || (goal.why === 'objective' && Math.abs(goal.y - p.pos.y) > 4))
       : (ERRANDS.includes(goal.why) || (goal.why === 'post' && !posted)
         // Fighting happens on the hill, not wherever the fight drifts to.
-        || (goal.why === 'objective' && (hill ? flat(p.pos, hill.pos) > hill.radius * 0.75 || Math.abs(p.pos.y - hill.pos.y) > 3 : flat(p.pos, goal) > 6))))
+        || (goal.why === 'objective' && (w.objective.ball ? true : hill ? flat(p.pos, hill.pos) > hill.radius * 0.75 || Math.abs(p.pos.y - hill.pos.y) > 3 : flat(p.pos, goal) > 6))))
 
     if (this.engaged && !errand) this.fight(w, p, move, posted)
     else if (posted) {
@@ -756,7 +762,7 @@ export class Brain implements Bot {
     const to = this.goal
     if (!to || trip(to) || this.legs.busy || to.why === 'cover' || to.why === 'flee' || p.vehicle !== null || this.engaged || this.carrying(w, p)) return
     const d = flat(p.pos, to)
-    if (d < 40) return
+    if (d < (w.objective.ball ? 12 : 40)) return
     const mate = this.buggyFor(w, p, true, 22)
     if (!mate) {
       if (w.tick < this.noDriveUntil || !this.buggyFor(w, p, false, d > 80 ? 45 : 25)) return
@@ -831,8 +837,12 @@ export class Brain implements Bot {
     const t = this.target
     let yaw = this.heading, pitch = 0
     const eye = eyeOf(p), q = this.engaged ? this.foe(t!.id) : undefined
+    const shotBall = this.duckShot(w, p)
     if (move.gaze) ({ yaw, pitch } = move.gaze)
-    else if (q) {
+    else if (shotBall) {
+      yaw = yawTo(shotBall.x - eye.x, shotBall.z - eye.z)
+      pitch = Math.atan2(shotBall.y - 0.5 - eye.y, Math.max(2, flat(eye, shotBall)))
+    } else if (q) {
       const at = { x: q.pos.x, y: q.pos.y + (q.low ? 0.7 : w.chaos?.kind === 'bigheads' ? 1.7 : 1.05), z: q.pos.z }
       const d = Math.hypot(at.x - eye.x, at.z - eye.z)
       if (p.weapon === 'rocket' || p.weapon === 'duck') {
@@ -888,8 +898,33 @@ export class Brain implements Bot {
     return base + stay - (left === 0 && d < 20 ? 40 : 0)
   }
 
+  /** Duck ball: when lined up behind the ball toward the enemy goal, aim through it with the air cannon. */
+  private duckShot(w: World, p: Player): Vec3 | null {
+    const ball = w.objective.ball
+    if (!ball || p.team === 0 || (p.ammo.blower ?? 0) <= 0 || (p.vehicle !== null && p.seat === 0)) return null
+    const d = flat(p.pos, ball.pos)
+    if (d > 15 || Math.abs(ball.pos.y - p.pos.y) > 8) return null
+    const attack = ball.goals[p.team - 1]
+    const ax = attack.pos.x - ball.pos.x, az = attack.pos.z - ball.pos.z, al = Math.hypot(ax, az) || 1
+    const bx = ball.pos.x - p.pos.x, bz = ball.pos.z - p.pos.z, bl = Math.hypot(bx, bz) || 1
+    if ((bx * ax + bz * az) / (bl * al) < 0.88) return null
+    // Aim straight down the ball->goal line so the air cannon drives shots on target.
+    return { x: ball.pos.x + (ax / al) * 1.2, y: ball.pos.y - 0.5, z: ball.pos.z + (az / al) * 1.2 }
+  }
+
   private weapons(w: World, p: Player, out: Input) {
     if ((p.vehicle !== null && p.seat === 0) || this.legs.busy) return
+    const ballTarget = this.duckShot(w, p)
+    if (ballTarget) {
+      if (p.weapon !== 'blower') {
+        if (this.legs.tap(w)) out.buttons |= Button.Next
+        return
+      }
+      const dir = aimDir(this.yaw, this.pitch)
+      const dx = ballTarget.x - p.pos.x, dz = ballTarget.z - p.pos.z, l = Math.hypot(dx, dz) || 1
+      if ((dx * dir.x + dz * dir.z) / l > 0.94) out.buttons |= Button.Fire
+      return
+    }
     const t = this.target, def = WEAPONS[p.weapon], left = p.ammo[p.weapon] ?? 0, lying = pickupInReach(w, p)
     if (lying && lying.kind !== 'health' && this.wants(w, p, lying.kind) && this.legs.tap(w)) { out.buttons |= Button.Use; return }
     if (left < this.rounds) this.shots++

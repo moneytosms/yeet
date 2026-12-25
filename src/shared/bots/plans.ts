@@ -1,12 +1,100 @@
 // Where bots go in the newer modes. Fighting, health and getting about are the brain's business; a plan only says
 // which place matters now. Asked twice a second or so.
 import { TICK_RATE } from '../constants.ts'
+import { getPitch, pitchForward, pitchRight } from '../pitches.ts'
 import type { World } from '../sim.ts'
 import type { ModeId, Player, Vec3 } from '../types.ts'
 import { navFor } from './nav.ts'
 
 /** Null leaves it to the brain, which hunts and roams. `seconds` is how long to stick with it. */
 export type Plan = (w: World, p: Player) => { at: Vec3; seconds: number } | null
+
+const duckballPlan: Plan = (w, p) => {
+  const ball = w.objective.ball
+  if (!ball || p.team === 0) return null
+  // Attack goal: team 1 attacks goals[0], team 2 attacks goals[1].
+  const attack = ball.goals[p.team - 1]
+  const defend = ball.goals[2 - p.team]
+  const mates = w.players.filter(q => q.team === p.team && q.alive).sort((a, b) => a.id - b.id)
+  const keeper = mates[0]
+  const striker = mates.length >= 3 ? mates[mates.length - 1] : null
+
+  // Buggies ram straight through the ball towards the enemy goal!
+  if (p.vehicle !== null && p.seat === 0) {
+    const dx = ball.pos.x - attack.pos.x, dz = ball.pos.z - attack.pos.z
+    const d = Math.hypot(dx, dz) || 1
+    return {
+      at: { x: ball.pos.x + (dx / d) * 1.5, y: ball.pos.y, z: ball.pos.z + (dz / d) * 1.5 },
+      seconds: 0.4,
+    }
+  }
+
+  // One stays back: goalkeeper in front of own goal, tracks ball laterally (rushes out if right on doorstep).
+  if (p === keeper && mates.length >= 2) {
+    const out = pitchForward(defend.yaw), right = pitchRight(defend.yaw)
+    const dBall = Math.hypot(ball.pos.x - defend.pos.x, ball.pos.z - defend.pos.z)
+    if (dBall > 10) {
+      const lat = (ball.pos.x - defend.pos.x) * right.x + (ball.pos.z - defend.pos.z) * right.z
+      const shift = Math.max(-defend.width * 0.35, Math.min(defend.width * 0.35, lat * 0.55))
+      return {
+        at: {
+          x: defend.pos.x + out.x * 3.5 + right.x * shift,
+          y: defend.pos.y,
+          z: defend.pos.z + out.z * 3.5 + right.z * shift,
+        },
+        seconds: 0.4,
+      }
+    }
+  }
+
+  // One waits in front of the enemy goal for rebounds & tap-ins (charges in whenever the ball is in their half!).
+  if (p === striker) {
+    const out = pitchForward(attack.yaw), right = pitchRight(attack.yaw)
+    const dAttack = Math.hypot(ball.pos.x - attack.pos.x, ball.pos.z - attack.pos.z)
+    if (dAttack > 22) {
+      const lat = (ball.pos.x - attack.pos.x) * right.x + (ball.pos.z - attack.pos.z) * right.z
+      const shift = Math.max(-attack.width * 0.38, Math.min(attack.width * 0.38, lat * 0.6))
+      return {
+        at: {
+          x: attack.pos.x + out.x * 9.0 + right.x * shift,
+          y: attack.pos.y,
+          z: attack.pos.z + out.z * 9.0 + right.z * shift,
+        },
+        seconds: 0.35,
+      }
+    }
+  }
+
+  // Attackers line up behind the ball, then sprint through it or blow it aimed at the goal!
+  const ax = attack.pos.x - ball.pos.x, az = attack.pos.z - ball.pos.z
+  const aLen = Math.hypot(ax, az) || 1
+  const dirX = ax / aLen, dirZ = az / aLen
+  const perpX = -dirZ, perpZ = dirX
+  const toPlayer = (p.pos.x - ball.pos.x) * dirX + (p.pos.z - ball.pos.z) * dirZ
+  const latOff = (p.pos.x - ball.pos.x) * perpX + (p.pos.z - ball.pos.z) * perpZ
+  const distBall = Math.hypot(p.pos.x - ball.pos.x, p.pos.z - ball.pos.z)
+
+  // Clamp any attacker waypoint inside the closed pitch walls so bots never try to stand behind a corner barrier.
+  const pitch = getPitch(w.map)
+  const pf = pitchForward(pitch.yaw), pr = pitchRight(pitch.yaw)
+  const inside = (x: number, z: number): Vec3 => {
+    const dx = x - pitch.center.x, dz = z - pitch.center.z
+    const u = Math.max(-pitch.length / 2 + 2.5, Math.min(pitch.length / 2 - 2.5, dx * pf.x + dz * pf.z))
+    const v = Math.max(-pitch.width / 2 + 2.5, Math.min(pitch.width / 2 - 2.5, dx * pr.x + dz * pr.z))
+    return { x: pitch.center.x + pf.x * u + pr.x * v, y: ball.pos.y, z: pitch.center.z + pf.z * u + pr.z * v }
+  }
+
+  // If currently far past the ball, swing slightly round; inside a corner, scoop straight toward goal!
+  if (toPlayer > 0.2 && distBall < 14) {
+    const side = latOff >= 0 ? 1 : -1
+    return { at: inside(ball.pos.x - dirX * 3.2 + perpX * side * 3.2, ball.pos.z - dirZ * 3.2 + perpZ * side * 3.2), seconds: 0.25 }
+  }
+  if (toPlayer < -0.2 && Math.abs(latOff) < 3.4 && distBall < 12) {
+    return { at: inside(ball.pos.x + dirX * 6.0, ball.pos.z + dirZ * 6.0), seconds: 0.25 }
+  }
+  const behind = distBall > 16 ? 2.8 : 2.2
+  return { at: inside(ball.pos.x - dirX * behind, ball.pos.z - dirZ * behind), seconds: 0.25 }
+}
 
 function nearest(from: Player, list: Player[]): Player | null {
   let best: Player | null = null, top = Infinity
@@ -65,6 +153,7 @@ function infectionPlan(w: World, p: Player): { at: Vec3; seconds: number } | nul
 }
 
 export const PLANS: Partial<Record<ModeId, Plan>> = {
+  duckball: duckballPlan,
   gungame: gungamePlan,
   infection: infectionPlan,
 }
