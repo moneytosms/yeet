@@ -1011,8 +1011,8 @@ export class Brain implements Bot {
 
   /** How far it is clear ahead of one front corner, above what the wheels climb. */
   private feel(v: Vehicle, side: number, reach: number): number {
-    const sin = Math.sin(v.yaw), cos = Math.cos(v.yaw), off = side * BUGGY.width / 2
-    return rayWorld(this.w.map, { x: v.pos.x + cos * off, y: v.pos.y + 1.2, z: v.pos.z - sin * off }, { x: -sin, y: 0, z: -cos }, reach)
+    const sin = Math.sin(v.yaw), cos = Math.cos(v.yaw), off = side * BUGGY.width / 2 * 1.15
+    return rayWorld(this.w.map, { x: v.pos.x + cos * off, y: v.pos.y + 0.75, z: v.pos.z - sin * off }, { x: -sin, y: 0, z: -cos }, reach)
   }
 
   // ---- aim and guns ----
@@ -1162,7 +1162,7 @@ export class Brain implements Bot {
     // Pulls the trigger when it looks about right, not when it is exact.
     if (off > (p.weapon === 'claws' ? 0.65 : p.weapon === 'blower' ? 0.35 : p.weapon === 'sniper' ? Math.atan(0.7 / len) : Math.atan(1.1 / len) + this.skill.error * (lob ? 3 : 2))) return
     // Lining up a scope takes a moment, and the glint of it is the warning.
-    if (p.weapon === 'sniper' && w.tick - prey!.since < (0.9 + this.skill.settle * 0.8) * TICK_RATE) return
+    if (p.weapon === 'sniper' && w.tick - prey!.since < (1.3 + this.skill.settle * 0.8) * TICK_RATE) return
     if (p.weapon === 'rocket' && rayWorld(w.map, eye, dir, ROCKET.radius + 1) <= (spam ? 2.5 : ROCKET.radius)) return
     const who = p.weapon === 'claws' ? undefined : w.players.find(o => o.id === q.id)
     if (who && !this.team.shoot(w, p.id, who, this.gang)) { this.barred = true; return }

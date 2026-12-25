@@ -152,3 +152,18 @@ test('neither end of the drawn body ends up inside a wall', () => {
   run(w, 90, [[a, { moveZ: -1 }]])
   expect(v.pos.z - BUGGY.length / 2).toBeGreaterThan(-9.8 - 0.25)
 })
+
+test('takes stairs, but a fence or a post at the corner of the body stops it', () => {
+  const box = (x0: number, x1: number, z0: number, z1: number, h: number): Box => ({ min: { x: x0, y: 0, z: z0 }, max: { x: x1, y: h, z: z1 } })
+  const stairs = flat({ boxes: Array.from({ length: 8 }, (_, n) => box(-3, 3, -8 - n * 0.75 - 0.75, -8 - n * 0.75, 0.46 * (n + 1))).concat(box(-3, 3, -80, -14, 3.68)) })
+  const up = buggy()
+  for (let n = 0; n < 75; n++) driveBuggy(up, input({ moveZ: n < 40 ? 1 : 0 }), stairs)
+  expect(up.pos.y).toBeCloseTo(3.68, 1)
+  const fence = flat({ boxes: [box(-3, 3, -8.4, -8, 1)] }), stop = buggy()
+  for (let n = 0; n < 60; n++) driveBuggy(stop, input({ moveZ: 1 }), fence)
+  expect(stop.pos.z - BUGGY.length / 2).toBeGreaterThan(-8.25)
+  // A thin post meeting one corner: it stays out of the body, and the car slides off it and on.
+  const post = flat({ boxes: [box(0.8, 1.2, -8.4, -8, 4)] }), past = buggy()
+  for (let n = 0; n < 60; n++) driveBuggy(past, input({ moveZ: 1 }), post)
+  expect(past.pos.z).toBeLessThan(-12)
+})

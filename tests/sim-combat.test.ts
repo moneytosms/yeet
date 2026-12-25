@@ -13,10 +13,10 @@ test('rifle does body and head damage from eye height', () => {
   put(a, 0, 0, 10); put(b, 0, 0, 0)
   const ev = run(w, 1, [[a, shoot(a, b)]])
   expect(only(ev, 'shot')[0].from).toEqual({ x: 0, y: 1.6, z: 10 })
-  expect(only(ev, 'hit')[0]).toMatchObject({ by: a.id, to: b.id, dmg: 12, head: false })
-  expect(b.hp).toBe(88)
+  expect(only(ev, 'hit')[0]).toMatchObject({ by: a.id, to: b.id, dmg: 14, head: false })
+  expect(b.hp).toBe(86)
   run(w, 10)
-  expect(only(run(w, 1, [[a, shoot(a, b, 1.65)]]), 'hit')[0]).toMatchObject({ dmg: 19, head: true })
+  expect(only(run(w, 1, [[a, shoot(a, b, 1.65)]]), 'hit')[0]).toMatchObject({ dmg: 22, head: true })
 })
 
 test('boxes and terrain block shots and sight', () => {
@@ -127,7 +127,7 @@ test('teammates cannot hurt each other and do not block', () => {
   put(a, 0, 0, 10); put(c, 0, 0, 5); put(b, 0, 0, 0)
   run(w, 1, [[a, shoot(a, b)]])
   expect(c.hp).toBe(100)
-  expect(b.hp).toBe(88)
+  expect(b.hp).toBe(86)
 })
 
 test('death scores, then respawns away from enemies with a fresh rifle', () => {
