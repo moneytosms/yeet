@@ -269,7 +269,7 @@ function rulesBar(initial: Rules, mode: ModeId, onChange: (r: Rules) => void, co
   return {
     el,
     show(next: Rules) {
-      if (rules.build === next.build && rules.skill === next.skill) return
+      if (rules.build === next.build && rules.skill === next.skill && rules.players === next.players && rules.length === next.length) return
       rules = { ...next }
       sync()
     },
@@ -574,6 +574,8 @@ export function startScreen(o: StartOptions) {
   const optionsBtn = h('button', {
     type: 'button',
     class: 'btn m-top-btn',
+    'aria-label': 'Options',
+    title: 'Options',
     'aria-expanded': 'false',
     onclick: () => setOptions(!optionsOpen),
   }, icon(ICONS.sliders, 'm-ico'), h('span', {}, 'Options'))
@@ -643,7 +645,7 @@ export function startScreen(o: StartOptions) {
     h('div', { class: 'm-top-right' },
       h('div', { class: 'm-name-chip' }, nameInput, rerollBtn),
       !o.invite ? optionsBtn : null,
-      h('button', { type: 'button', class: 'btn m-top-btn', onclick: o.onSettings }, icon(ICONS.gear, 'm-ico'), h('span', {}, 'Settings'))))
+      h('button', { type: 'button', class: 'btn m-top-btn', 'aria-label': 'Settings', title: 'Settings', onclick: o.onSettings }, icon(ICONS.gear, 'm-ico'), h('span', {}, 'Settings'))))
 
   let introOffer: HTMLElement | null = null
   if (o.intro && !o.invite) {
@@ -779,8 +781,8 @@ export function roomPanel(o: RoomOptions) {
   }, icon(ICONS.qr, 'm-ico'), h('span', {}, 'QR'))
 
   const maps = mapCardStrip(o.map, o.onMap, true)
-  const modes = modeCardStrip(o.mode, o.onMode, true)
   const rulesControl = rulesBar(o.rules ?? DEFAULT_RULES, o.mode, (r) => o.onRules?.(r), true)
+  const modes = modeCardStrip(o.mode, (m) => { rulesControl.showMode(m); o.onMode(m) }, true)
 
   const whoGrid = h('ul', { class: 'm-who-grid', 'aria-label': 'Players in room' })
   const countEl = h('span', { class: 'm-room-count' }, `0 / ${MAX_PLAYERS}`)

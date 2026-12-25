@@ -49,6 +49,7 @@
   user-select: text; -webkit-user-select: text;
 }
 .m-name-input:focus { outline: none; }
+.m-name-chip:focus-within { outline: 3px solid var(--teal); outline-offset: 2px; }
 #ui .m-icon-btn {
   display: grid; place-items: center; width: 34px; height: 34px; padding: 0;
   border: 0; border-radius: 2px; background: transparent; color: var(--ink);
@@ -179,15 +180,27 @@
   grid-template-columns: repeat(auto-fit, minmax(126px, 1fr));
   gap: 7px; width: 100%; min-width: 0;
 }
-/* When 6-9 modes are open, switch to crisp balanced columns so all 9 fit with zero scroll. */
+/* When 6-9 modes are open, use a balanced 3-column horizontal grid so every title and line reads cleanly. */
 .m-mode-strip[data-count="6"],
 .m-mode-strip[data-count="7"],
 .m-mode-strip[data-count="8"],
 .m-mode-strip[data-count="9"] {
-  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
 }
-.m-mode-strip[data-count="9"] { grid-template-columns: repeat(9, minmax(0, 1fr)); }
-@media (max-width: 1240px) { .m-mode-strip[data-count="9"] { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+#ui .m-mode-strip[data-count="9"] .m-mode-card {
+  flex-direction: row; align-items: center; gap: 9px;
+  min-height: 48px; padding: 6px 10px;
+}
+.m-mode-strip[data-count="9"] .m-mode-text strong {
+  font-size: 15px; line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.m-mode-strip[data-count="9"] .m-mode-text small {
+  font-size: 12px; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.m-mode-strip.is-compact[data-count="9"] .m-mode-card { min-height: 46px; padding: 5px 8px; gap: 7px; }
+.m-mode-strip.is-compact[data-count="9"] .m-mode-text strong { font-size: 14px; }
+.m-mode-strip.is-compact[data-count="9"] .m-mode-text small { font-size: 12px; }
 #ui .m-mode-card {
   display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 4px;
   min-height: 76px; padding: 7px 9px; text-align: left;
@@ -223,7 +236,7 @@
 .m-mode-strip.is-compact .m-mode-ico { width: 24px; height: 24px; }
 .m-mode-strip.is-compact .m-mode-ico .m-ico { width: 15px; height: 15px; }
 .m-mode-strip.is-compact .m-mode-text strong { font-size: 14px; line-height: 1.02; }
-.m-mode-strip.is-compact .m-mode-text small { font-size: 11px; line-height: 1.08; }
+.m-mode-strip.is-compact .m-mode-text small { font-size: 12px; line-height: 1.08; }
 
 /* --------------------------------------------------------------------------
    RULE SWITCHES (Bot level + Building allowed)
@@ -345,7 +358,7 @@
 .m-slot-empty-dot { width: 22px; height: 22px; margin: 5px 3px; border-radius: 50%; border: 1.5px dashed var(--drift); flex: none; }
 .m-slot-info { display: flex; flex-direction: column; min-width: 0; line-height: 1.05; }
 .m-slot-info strong { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.m-slot-info small { font-size: 10px; text-transform: uppercase; letter-spacing: .04em; opacity: .78; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-slot-info small { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; opacity: .78; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .m-room-foot {
   display: flex; justify-content: space-between; align-items: center; gap: 10px;
@@ -423,18 +436,18 @@
   color: var(--terracotta);
 }
 .m-class-card.active .m-cc-ability { color: #ee9775; }
-.m-cc-ability em { font-style: normal; font-size: 11px; color: #66533f; }
+.m-cc-ability em { font-style: normal; font-size: 12px; color: #66533f; }
 .m-class-card.active .m-cc-ability em { color: #d8ccb6; }
 .m-cc-line { font-size: 13px; line-height: 1.15; flex: 1; opacity: .9; }
 
 .m-cc-bars { display: flex; flex-direction: column; gap: 4px; padding-top: 4px; }
-.m-bar-row { display: grid; grid-template-columns: 44px 1fr 40px; align-items: center; gap: 6px; font-size: 11px; font-weight: 800; }
+.m-bar-row { display: grid; grid-template-columns: 44px 1fr 40px; align-items: center; gap: 6px; font-size: 12px; font-weight: 800; }
 .m-bar-lbl { text-transform: uppercase; letter-spacing: .04em; }
 .m-bar-track { height: 8px; border: 1.5px solid var(--ink); background: rgb(23 38 31 / .12); border-radius: 1px; overflow: hidden; }
 .m-bar-track i { display: block; height: 100%; background: var(--terracotta); }
 .m-class-card.active .m-bar-track { border-color: var(--plaster-light); background: rgb(246 238 221 / .18); }
 .m-class-card.active .m-bar-track i { background: var(--plaster-light); }
-.m-bar-word { font-style: normal; font-size: 11px; font-weight: 600; color: #5b4b38; white-space: nowrap; }
+.m-bar-word { font-style: normal; font-size: 12px; font-weight: 600; color: #5b4b38; white-space: nowrap; }
 .m-class-card.active .m-bar-word { color: #d8ccb6; }
 
 /* --------------------------------------------------------------------------
@@ -563,7 +576,7 @@
 #ui .m-key-tile.is-listening .m-cap { background: var(--terracotta); color: var(--plaster-light); border-color: var(--plaster-light); }
 #ui .m-key-tile.is-clash .m-cap { background: #9e2f16; color: var(--plaster-light); border-color: var(--ink); }
 .m-key-lbl { font-size: 14px; font-weight: 800; line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.m-clash-tag { font-style: normal; font-size: 11px; font-weight: 800; color: #9e2f16; line-height: 1; }
+.m-clash-tag { font-style: normal; font-size: 12px; font-weight: 800; color: #9e2f16; line-height: 1; }
 
 .m-reserved {
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
@@ -571,7 +584,7 @@
 }
 .m-fixed-chip { font-size: 13px; font-weight: 600; color: #5b4b38; display: inline-flex; align-items: center; gap: 4px; }
 .m-fixed-chip kbd {
-  font-family: 'Shoulders', sans-serif; font-weight: 800; font-size: 11px;
+  font-family: 'Shoulders', sans-serif; font-weight: 800; font-size: 12px;
   padding: 1px 5px; border: 1.5px solid var(--drift); border-radius: 2px;
   background: var(--plaster); color: var(--ink);
 }
@@ -594,10 +607,10 @@
   .m-map-strip.is-compact { gap: 10px; }
   .m-map-strip.is-compact .m-map-card { min-height: 112px; max-height: 162px; }
   .m-map-strip.is-compact .m-map-label { font-size: 14px; padding: 3px 8px; }
-  #ui .m-mode-strip.is-compact .m-mode-card { min-height: 92px; padding: 9px 11px; gap: 5px; }
+  #ui .m-mode-strip.is-compact .m-mode-card { min-height: 60px; padding: 8px 11px; gap: 9px; }
   .m-mode-strip.is-compact .m-mode-ico { width: 32px; height: 32px; }
   .m-mode-strip.is-compact .m-mode-text strong { font-size: 16px; }
-  .m-mode-strip.is-compact .m-mode-text small { font-size: 12.5px; }
+  .m-mode-strip.is-compact .m-mode-text small { font-size: 12px; }
   .m-room-players { padding: 12px; gap: 8px; }
   .m-players-head h3 { font-size: 18px; }
   .m-room-count { font-size: 16px; }
@@ -605,128 +618,136 @@
   .m-player-slot { padding: 6px 7px; gap: 8px; }
   .m-slot-pic { width: 42px; height: 48px; }
   .m-slot-info strong { font-size: 16px; }
-  .m-slot-info small { font-size: 11px; }
+  .m-slot-info small { font-size: 12px; }
   .m-room-foot { padding-top: 12px; }
   #ui .m-room-play { min-width: 220px; min-height: 54px; font-size: 26px !important; }
 }
 
 /* --------------------------------------------------------------------------
-   SHORT LANDSCAPE PHONES (667x375 to 932x430) — zero scrolling on main choices!
+   SHORT LANDSCAPE PHONES (667x375 to 932x430) — 44px touch targets, >=12px text, balanced 3x3 modes.
    -------------------------------------------------------------------------- */
 @media (max-height: 500px) {
   .m-start { gap: 4px; padding: max(6px, env(safe-area-inset-top)) var(--right) max(6px, env(safe-area-inset-bottom)) var(--left); }
-  .m-title { font-size: 32px; -webkit-text-stroke: 1.8px var(--ink); text-shadow: 0 3px 0 var(--ink), 2px 4px 0 var(--terracotta); }
+  .m-title { font-size: 30px; -webkit-text-stroke: 1.8px var(--ink); text-shadow: 0 3px 0 var(--ink), 2px 4px 0 var(--terracotta); }
   .m-t-bot { margin-left: 8px; }
-  .m-name-chip { height: 38px; padding: 0 2px 0 8px; }
+  .m-name-chip { height: 44px; padding: 0 2px 0 10px; }
   .m-name-input { width: 96px; font-size: 15px; }
-  #ui .m-top-btn { min-height: 38px; height: 38px; padding: 0 10px; font-size: 15px !important; }
-  .m-options-pop { top: calc(max(6px, env(safe-area-inset-top)) + 44px); }
+  #ui .m-icon-btn { width: 44px; height: 44px; }
+  #ui .m-top-btn { min-height: 44px; height: 44px; padding: 0 12px; font-size: 15px !important; }
+  .m-options-pop { top: calc(max(6px, env(safe-area-inset-top)) + 50px); }
 
-  .m-dock-wrap { padding-top: 26px; }
-  .m-duck-track { height: 32px; }
-  .m-duck-track .duck-walker { width: 34px; height: 34px; }
-  #ui .m-duck-track .menu-duck { width: 34px; height: 34px; }
-  #ui .m-duck-track .menu-duck svg { width: 28px; height: 28px; }
+  .m-dock-wrap { padding-top: 24px; }
+  .m-duck-track { height: 44px; top: -11px; }
+  .m-duck-track .duck-walker { width: 44px; height: 44px; }
+  #ui .m-duck-track .menu-duck { width: 44px; height: 44px; }
+  #ui .m-duck-track .menu-duck svg { width: 30px; height: 30px; }
 
-  .m-dock { padding: 7px 9px 8px; gap: 6px; box-shadow: 0 0 0 2px var(--ink), 0 4px 0 var(--ink); }
-  .m-map-strip { gap: 6px; }
-  #ui .m-map-card { min-height: 54px; max-height: 78px; }
-  .m-map-label { font-size: 10px; padding: 1px 4px 2px; letter-spacing: .02em; }
+  .m-dock { padding: 6px 8px 7px; gap: 5px; box-shadow: 0 0 0 2px var(--ink), 0 4px 0 var(--ink); }
+  .m-map-strip { gap: 5px; }
+  #ui .m-map-card { min-height: 48px; max-height: 60px; }
+  .m-map-label { font-size: 12px; padding: 1px 5px 2px; letter-spacing: .02em; }
   .m-stamp { width: 18px; height: 18px; }
   .m-stamp .m-ico { width: 11px; height: 11px; }
   .m-shuffle-glyph { width: 24px; height: 24px; }
   .m-shuffle-glyph .m-ico { width: 14px; height: 14px; }
 
   .m-dock-bottom { grid-template-columns: 1fr; gap: 5px; }
-  /* Every mode in one row, by icon and name. */
-  .m-mode-strip, .m-mode-strip[data-count] { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 5px; padding: 2px 3px 4px; }
-  #ui .m-mode-card { align-items: center; justify-content: flex-start; min-height: 60px; padding: 5px 3px; gap: 4px; text-align: center; box-shadow: 0 2px 0 var(--ink); }
-  .m-mode-ico { width: 24px; height: 24px; }
+  /* Balanced 3x3 horizontal mode grid: all 9 visible, >=44px tall, zero clipping or 3-line breaks. */
+  .m-mode-strip, .m-mode-strip[data-count] { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-flow: row; gap: 4px; padding: 0; }
+  #ui .m-mode-card, #ui .m-mode-strip[data-count="9"] .m-mode-card {
+    flex-direction: row; align-items: center; justify-content: flex-start;
+    min-height: 44px; padding: 4px 7px; gap: 6px; text-align: left; box-shadow: 0 2px 0 var(--ink);
+  }
+  .m-mode-ico { width: 24px; height: 24px; flex: none; }
   .m-mode-ico .m-ico { width: 14px; height: 14px; }
-  .m-mode-text strong { font-size: 12px; line-height: 1.02; }
+  .m-mode-text strong, .m-mode-strip[data-count="9"] .m-mode-text strong { font-size: 12px; line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .m-mode-text small { display: none; }
 
   .m-cta-group { display: grid; grid-template-columns: 1.3fr 1fr; gap: 6px; }
-  #ui .m-cta-play, #ui .m-cta-friends { min-height: 40px; height: 40px; font-size: 18px !important; padding: 0 12px; }
+  #ui .m-cta-play, #ui .m-cta-friends { min-height: 44px; height: 44px; font-size: 18px !important; padding: 0 12px; }
   #ui .m-cta-friends { font-size: 15px !important; }
 
-  /* Room fits completely in 375px height */
-  .m-room { padding: 8px 10px; gap: 6px; }
-  .m-room-head { padding-bottom: 5px; gap: 6px 10px; }
-  .m-room-code { font-size: 26px; }
-  #ui .m-room-btn { min-height: 32px; padding: 0 8px; font-size: 13px !important; }
-  .m-room-body { grid-template-columns: minmax(0, 1fr) 176px; gap: 8px; }
+  /* Room fits comfortably in 375px height with 44px touch targets and >=12px text. */
+  .m-room-sheet { padding: max(6px, env(safe-area-inset-top)) var(--right) max(6px, env(safe-area-inset-bottom)) var(--left); }
+  .m-room { padding: 6px 8px; gap: 4px; overflow: auto; touch-action: pan-y; }
+  .m-room-head { padding-bottom: 4px; gap: 4px 6px; }
+  .m-room-code { font-size: 22px; letter-spacing: .12em; }
+  #ui .m-room-btn { min-height: 44px; padding: 0 7px; font-size: 12px !important; }
+  .m-room-body { grid-template-columns: minmax(0, 1fr) 168px; gap: 6px; }
   .m-room-picks { gap: 4px; }
-  .m-map-strip.is-compact .m-map-card { min-height: 46px; max-height: 60px; }
-  .m-room-picks .m-mode-strip[data-count] { grid-auto-flow: row; grid-template-columns: repeat(5, minmax(0, 1fr)); }
-  #ui .m-room-picks .m-mode-card { min-height: 46px; padding: 3px; gap: 2px; }
-  .m-room-players { padding: 5px; gap: 4px; }
+  .m-map-strip.is-compact { gap: 4px; }
+  .m-map-strip.is-compact .m-map-card { min-height: 44px; max-height: 46px; }
+  .m-map-strip.is-compact .m-map-label { font-size: 12px; padding: 1px 3px; letter-spacing: 0; }
+  .m-room-picks .m-mode-strip[data-count] { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; }
+  #ui .m-room-picks .m-mode-card { min-height: 44px; padding: 3px 5px; gap: 4px; }
+  .m-room-players { padding: 4px; gap: 3px; }
   .m-who-grid { gap: 3px; }
-  .m-player-slot { padding: 2px 4px; gap: 4px; }
+  .m-player-slot { padding: 3px 4px; gap: 4px; }
   .m-slot-pic { width: 22px; height: 24px; }
   .m-slot-empty-dot { width: 16px; height: 16px; margin: 4px 3px; }
   .m-slot-info strong { font-size: 12px; }
-  .m-slot-info small { font-size: 9px; }
-  .m-room-foot { padding-top: 5px; }
-  .m-room-foot .btn { min-height: 38px; font-size: 17px !important; }
-  #ui .m-mini-seg button, #ui .m-switch { min-height: 30px; font-size: 12px; }
+  .m-slot-info small { font-size: 12px; }
+  .m-room-foot { padding-top: 4px; }
+  .m-room-foot .btn { min-height: 44px; font-size: 16px !important; }
+  #ui .m-mini-seg button, #ui .m-switch { min-height: 44px; min-width: 44px; font-size: 13px; padding: 0 9px; }
 
-  /* Class picker fits cleanly */
+  /* Class picker fits cleanly with >=12px text */
   .m-class-slab { padding: 8px 12px 10px; gap: 4px; }
   .m-sheet-head { padding-bottom: 4px; }
   .m-sheet-head h2 { font-size: 22px; }
   .m-sub { font-size: 12px; }
-  .m-class-grid { column-gap: 8px; row-gap: 24px; margin-top: 20px; }
-  #ui .m-class-card { min-height: 100px; padding: 6px 8px; box-shadow: 0 3px 0 var(--ink); }
+  .m-class-grid { column-gap: 8px; row-gap: 22px; margin-top: 18px; }
+  #ui .m-class-card { min-height: 108px; padding: 6px 8px; box-shadow: 0 3px 0 var(--ink); }
   .m-cc-portrait { width: 92px; height: 110px; right: -4px; }
-  .m-cc-body { padding-right: 72px; gap: 1px; }
+  .m-cc-body { padding-right: 76px; gap: 2px; }
   .m-cc-name { font-size: 18px; }
-  .m-cc-guns { font-size: 10px; }
-  .m-cc-ability { font-size: 11px; }
+  .m-cc-guns { font-size: 12px; line-height: 1.05; }
+  .m-cc-ability { font-size: 12px; line-height: 1.05; }
+  .m-cc-ability em { font-size: 12px; }
   .m-cc-line { display: none; }
   .m-cc-bars { gap: 3px; padding-top: 2px; }
-  .m-bar-row { grid-template-columns: 34px 1fr; font-size: 10px; gap: 4px; }
+  .m-bar-row { grid-template-columns: 42px 1fr; font-size: 12px; gap: 4px; }
   .m-bar-word { display: none; }
   .m-bar-track { height: 6px; }
 
-  /* Settings fits cleanly at 667x375 and 844x390 with zero scrolling */
-  .m-settings { width: 100%; min-height: 0; padding: 8px 12px 9px; gap: 6px; overflow: auto; }
-  .m-set-head { padding-bottom: 5px; gap: 6px 10px; }
+  /* Settings keeps >=44px targets & >=12px text; scrolls smoothly inside safe area when needed. */
+  .m-settings { width: 100%; min-height: 0; padding: 8px 12px 10px; gap: 8px; overflow: auto; touch-action: pan-y; }
+  .m-set-head { padding-bottom: 6px; gap: 6px 10px; }
   .m-set-title { gap: 8px; }
   .m-set-head h2 { font-size: 22px; }
-  #ui .m-tab { min-height: 32px; padding: 0 11px; font-size: 13px; }
-  #ui .m-subtab { min-height: 28px; padding: 0 10px; font-size: 12px; }
-  .m-set-body { min-height: 0; gap: 6px 10px; }
-  .m-set-body.has-extra.is-touch-sub { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); align-items: center; }
-  .m-set-body.is-touch-sub .m-set-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px 12px; }
-  .m-set-body.is-keys .m-set-rows { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px 10px; }
-  .m-set-row { min-height: 28px; grid-template-columns: 62px 1fr auto; gap: 4px; }
-  .m-set-row span { font-size: 12.5px; }
-  .m-set-row output { min-width: 30px; font-size: 12px; }
-  .m-set-row input[type=range] { height: 26px; }
-  #ui .m-seg button { min-height: 26px; font-size: 12px; padding: 0 4px; }
-  .m-set-extra { padding: 6px 8px; gap: 4px; }
-  .m-preview-note { font-size: 11px; }
-  .m-key-editor { gap: 4px; }
+  #ui .m-tab { min-height: 44px; padding: 0 12px; font-size: 13px; }
+  #ui .m-subtab { min-height: 44px; padding: 0 12px; font-size: 12px; }
+  .m-set-body { min-height: 0; gap: 8px 12px; }
+  .m-set-body.has-extra.is-touch-sub { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); align-items: start; }
+  .m-set-body.is-touch-sub .m-set-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; }
+  .m-set-body.is-keys .m-set-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; }
+  .m-set-row { min-height: 44px; grid-template-columns: 68px 1fr auto; gap: 6px; }
+  .m-set-row span { font-size: 13px; }
+  .m-set-row output { min-width: 34px; font-size: 12px; }
+  .m-set-row input[type=range] { height: 36px; }
+  #ui .m-seg button { min-height: 44px; min-width: 44px; font-size: 13px; padding: 0 6px; }
+  .m-set-extra { padding: 8px 10px; gap: 6px; }
+  .m-preview-note { font-size: 12px; }
+  .m-key-editor { gap: 6px; }
   .m-key-status { font-size: 12px; }
-  #ui .m-key-reset { min-height: 26px; padding: 0 8px; font-size: 12px !important; }
-  .m-key-groups { gap: 3px; }
-  .m-key-row { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 4px; }
-  #ui .m-key-tile { min-height: 36px; padding: 3px 5px; gap: 1px; }
-  .m-cap { min-width: 22px; height: 17px; font-size: 11px; padding: 0 4px; }
-  .m-key-lbl { font-size: 11px; }
+  #ui .m-key-reset { min-height: 44px; padding: 0 12px; font-size: 13px !important; }
+  .m-key-groups { gap: 5px; }
+  .m-key-row { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 5px; }
+  #ui .m-key-tile { min-height: 44px; padding: 4px 6px; gap: 2px; }
+  .m-cap { min-width: 24px; height: 19px; font-size: 12px; padding: 0 5px; }
+  .m-key-lbl { font-size: 12px; }
   .m-reserved { display: none; }
-  .m-set-foot { padding-top: 5px; }
-  .m-set-foot .btn { min-height: 34px; min-width: 110px; font-size: 17px !important; }
+  .m-set-foot { padding-top: 6px; }
+  .m-set-foot .btn { min-height: 44px; min-width: 120px; font-size: 17px !important; }
   .m-pause { gap: 7px; padding: 12px; }
   .m-pause h2 { font-size: 26px; }
-  .m-pause .btn { min-height: 40px; font-size: 18px !important; }
+  .m-pause .btn { min-height: 44px; font-size: 18px !important; }
 }
 
 @media (max-width: 720px) {
   .m-name-input { width: 82px; font-size: 14px; }
   .m-top-btn > span:not(.m-ico) { display: none; }
-  #ui .m-top-btn { padding: 0 9px; min-width: 38px; justify-content: center; }
+  #ui .m-top-btn { padding: 0 9px; min-width: 44px; justify-content: center; }
   .m-room-body { grid-template-columns: minmax(0, 1fr) 150px; }
   .m-who-grid { grid-template-columns: 1fr; }
   .m-player-slot.is-empty { display: none; }

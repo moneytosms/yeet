@@ -1,4 +1,4 @@
-# Island shooter: v1 spec
+# Yeet: v1 spec
 
 Working title only; the user has not named the game. **V2 (from 25 Dec 2026): bigger, taller, sillier.** Map and decisions: https://github.com/moneytosms/game/issues/1
 

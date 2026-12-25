@@ -1,4 +1,4 @@
-import { MODES, TICK_RATE } from '../constants.ts'
+import { goalOf, TICK_RATE } from '../constants.ts'
 import { floorBelow } from '../gadgets.ts'
 import type { World } from '../sim.ts'
 import type { Objective, Player, Team, Vec3 } from '../types.ts'
@@ -78,6 +78,6 @@ export const ctf: ModeRules = {
   },
   onKill(_w, killer) { if (killer) killer.score++ },
   canDrive: (w, p) => carried(w, p) < 0,
-  finished: w => Math.max(w.teamScores[1], w.teamScores[2]) >= MODES.ctf.target,
+  finished: w => Math.max(w.teamScores[1], w.teamScores[2]) >= goalOf('ctf', w.length).target,
   winner({ teamScores: [, a, b] }) { return a === b ? null : { team: a > b ? 1 : 2 } },
 }

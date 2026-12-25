@@ -21,7 +21,9 @@ export type ChaosKind = 'moon' | 'bigheads' | 'bumper' | 'rockets' | 'speed'
 /** How good the bots are. 'normal' is a mix. */
 export type BotSkill = 'easy' | 'normal' | 'hard'
 /** What the host can switch besides mode and map. */
-export interface Rules { build: boolean; skill: BotSkill }
+export type MatchLength = 'short' | 'normal' | 'long'
+/** `players` is how many people and bots together: bots fill up to it, and 1 means no bots. `length` scales score and time, see `goalOf`. */
+export interface Rules { build: boolean; skill: BotSkill; players: number; length: MatchLength }
 
 /** Enemies of the missions mode: wind-up ducks. nipper: small, fast, bites. gunner: shoots. roller: big and slow, barrels through. flyer: drops things from above. boss: one per map. nest: stands still and hatches more. */
 export type FoeKind = 'nipper' | 'gunner' | 'roller' | 'flyer' | 'boss' | 'nest'
@@ -200,6 +202,7 @@ export interface Snapshot {
   foes: Foe[]
   /** Whether this room allows building, and what stands. */
   build: boolean
+  length: MatchLength
   pieces: Piece[]
   /** The running event and its seconds left. */
   chaos: { kind: ChaosKind; left: number } | null

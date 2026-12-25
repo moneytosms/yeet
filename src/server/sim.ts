@@ -24,17 +24,20 @@ export const SIM: Sim = { getMap, createWorld, addPlayer, removePlayer, setMode,
 export const isMapPick = (v: unknown): v is MapPick => typeof v === 'string' && (v === 'shuffle' || Object.hasOwn(MAPS, v))
 export const isClass = (v: unknown): v is ClassId => typeof v === 'string' && Object.hasOwn(CLASSES, v)
 
-export const DEFAULT_RULES: Rules = { build: false, skill: 'normal' }
+export const DEFAULT_RULES: Rules = { build: false, skill: 'normal', players: MAX_PLAYERS, length: 'normal' }
 /** Keeps what is valid of something a client sent. */
 export function cleanRules(v: unknown): Partial<Rules> {
   const r = (typeof v === 'object' && v !== null ? v : {}) as Record<string, unknown>, out: Partial<Rules> = {}
   if (typeof r.build === 'boolean') out.build = r.build
   if (r.skill === 'easy' || r.skill === 'normal' || r.skill === 'hard') out.skill = r.skill
+  if (Number.isInteger(r.players) && (r.players as number) >= 1 && (r.players as number) <= MAX_PLAYERS) out.players = r.players as number
+  if (r.length === 'short' || r.length === 'normal' || r.length === 'long') out.length = r.length
   return out
 }
 /** Changes a running world and hands its bots new brains when their level changes. */
 export function applyRules(sim: Sim, w: World, rules: Partial<Rules>, bots: Map<number, Bot | null>, seed: number) {
   if (rules.build !== undefined && rules.build !== w.build) setBuild(w, rules.build)
+  if (rules.length !== undefined) w.length = rules.length
   if (rules.skill === undefined || rules.skill === w.skill) return
   w.skill = rules.skill
   let n = 0
@@ -75,8 +78,8 @@ export function randomClass(rng: { rng: number }): ClassId {
   return ids[Math.floor(random(rng) * ids.length)]
 }
 
-/** How many players bots fill a room up to. */
-export const crewOf = (mode: ModeId) => RULES[mode].crew ?? MAX_PLAYERS
+/** How many players bots fill a room up to. Infection is nothing with fewer than four. */
+export const crewOf = (mode: ModeId, players: number) => Math.min(RULES[mode].crew ?? MAX_PLAYERS, Math.max(mode === 'infection' ? 4 : 1, players))
 
 export const BOT_NAMES = ['Marlow', 'Pike', 'Sable', 'Juno', 'Brisk', 'Tamsin', 'Orrin', 'Wren']
 

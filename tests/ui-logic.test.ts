@@ -8,7 +8,7 @@ const player = (o: Partial<Player> = {}): Player => ({
   hp: 100, alive: true, weapon: 'rifle', guns: ['rifle'], ammo: { rifle: 30 }, reloading: false, reload: 0, vehicle: null, seat: 0, kills: 0, deaths: 0, score: 0, lastSeq: 0, ...o,
 })
 const snap = (o: Partial<Snapshot> = {}): Snapshot => ({
-  tick: 0, mapId: 'island', gadgets: [], foes: [], build: false, pieces: [], chaos: null, mode: 'tdm', phase: 'playing', timeLeft: 60, teamScores: [0, 0, 0], winner: null,
+  tick: 0, mapId: 'island', gadgets: [], foes: [], build: false, length: 'normal', pieces: [], chaos: null, mode: 'tdm', phase: 'playing', timeLeft: 60, teamScores: [0, 0, 0], winner: null,
   players: [player()], vehicles: [], projectiles: [], pickups: [], objective: {}, ...o,
 })
 

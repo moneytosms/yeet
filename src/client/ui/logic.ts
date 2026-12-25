@@ -3,6 +3,7 @@ import { BOSS_NAMES } from '../../shared/boss.ts'
 import { CLASSES, MODES, OPEN_MODES, WEAPONS } from '../../shared/constants.ts'
 import { MAPS, READY, type MapPick } from '../../shared/maps.ts'
 import { CODE_RE, NAME_MAX } from '../../shared/protocol.ts'
+import { cleanRules, DEFAULT_RULES } from '../../server/sim.ts'
 import type { ClassId, GadgetKind, MapId, ModeId, Player, Rules, Snapshot, Team, Vec3, WeaponId } from '../../shared/types.ts'
 import { CONTROL_DEFAULTS, parseControls } from '../input/keys.ts'
 import type { Settings } from './deps.ts'
@@ -57,13 +58,12 @@ export function randomName(rand: () => number = Math.random): string {
   return 'BonkDuck'
 }
 
-export const DEFAULT_RULES: Rules = { build: false, skill: 'normal' }
+export { DEFAULT_RULES }
 
 export function parseRules(raw: string | null): Rules {
-  let v: Partial<Rules> = {}
-  try { v = JSON.parse(raw ?? '{}') ?? {} } catch { /* start from defaults */ }
-  const skill = v.skill === 'easy' || v.skill === 'normal' || v.skill === 'hard' ? v.skill : DEFAULT_RULES.skill
-  return { build: v.build === true, skill }
+  let v: unknown = {}
+  try { v = JSON.parse(raw ?? '{}') } catch { /* start from defaults */ }
+  return { ...DEFAULT_RULES, ...cleanRules(v) }
 }
 
 export const mapPickLabel = (pick: MapPick) => pick === 'shuffle' ? 'Shuffle' : MAPS[pick].name

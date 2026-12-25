@@ -29,7 +29,9 @@ h3 { font-size: 18px; }
 #ui .second { background: var(--teal); color: var(--plaster-light); }
 #ui .quiet { background: transparent; box-shadow: 0 0 0 2px var(--drift); }
 #ui :focus-visible { outline: 3px solid var(--plaster-light); outline-offset: 3px; }
-#ui .slab :focus-visible { outline-color: var(--teal); }
+#ui .slab :focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
+#ui .slab .active:focus-visible, #ui .slab .second:focus-visible, #ui .slab [aria-pressed='true']:focus-visible { outline-color: var(--terracotta); }
+#ui .slab .primary:focus-visible { outline-color: var(--ink); }
 .text { pointer-events: auto; width: 100%; min-width: 0; height: 48px; padding: 0 12px; border: 2px solid var(--ink); border-radius: 3px; background: var(--plaster-light); user-select: text; -webkit-user-select: text; }
 .text::placeholder { color: var(--drift); }
 
@@ -83,6 +85,7 @@ h3 { font-size: 18px; }
 .hud { position: absolute; inset: 0; color: var(--plaster-light); text-shadow: 0 2px 0 var(--ink), 1px 0 0 var(--ink), -1px 0 0 var(--ink), 0 -1px 0 var(--ink); }
 .hud > * { position: absolute; }
 .hud.over > :not(.results, .tools) { display: none; }
+.hud.over .tools .btn:first-child { display: none; }
 .top { top: var(--top); left: 50%; transform: translateX(-50%); display: flex; flex-direction: column-reverse; align-items: center; }
 .timer { font-weight: 800; font-size: 40px; line-height: 1; }
 .score { display: flex; gap: 8px; align-items: baseline; white-space: pre; order: -1; }
@@ -161,7 +164,13 @@ tr.me { background: var(--green); color: var(--plaster); }
 .is-touch .tools { flex-direction: row; }
 
 /* The input module's touch controls (.touch): hidden behind menus, camera button clear of Scores and Menu. */
-#ui.idle > .touch { display: none; }
+#ui.idle > .touch,
+#ui:has(.hud.is-dead) > .touch,
+#ui:has(.hud.over) > .touch,
+#ui:has(.minimap.large) > .touch { display: none; }
+#ui:has(.hud.scoped) > .touch [data-b=build],
+#ui:has(.hud.scoped) > .touch [data-b=use],
+#ui:has(.hud.scoped) > .touch [data-b=weapon] { display: none; }
 #ui .touch [data-b=camera] { top: calc(var(--top) + 62px); right: var(--right); }
 
 /* Short screens: phones held sideways. */

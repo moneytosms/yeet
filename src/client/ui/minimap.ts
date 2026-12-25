@@ -1,6 +1,6 @@
 // Minimap: single-canvas heading-up radar (152 px laptop / 96 px phone) that expands to a half-screen north-up map on M or tap.
 // Redraws at 15 Hz with pre-cached map imagery and zero per-frame DOM allocations.
-import { CLASSES, MODES } from '../../shared/constants.ts'
+import { CLASSES, goalOf, MODES } from '../../shared/constants.ts'
 import { getMap, MAPS } from '../../shared/maps.ts'
 import type { MapDef, MapId, Player, Snapshot, Team } from '../../shared/types.ts'
 import { h, text } from './dom.ts'
@@ -417,7 +417,7 @@ export function createMinimap(o: MinimapOptions): Minimap {
         // Progress arc matching optional hill.progress or owning team's score vs target.
         const rawProg = (hill as { progress?: number }).progress
         if (hill.team || typeof rawProg === 'number') {
-          const target = Math.max(1, MODES[s.mode].target)
+          const target = Math.max(1, goalOf(s.mode, s.length).target)
           const prog = Math.max(0, Math.min(1, typeof rawProg === 'number' ? rawProg : s.teamScores[hill.team] / target))
           ctx.setLineDash([])
           ctx.strokeStyle = C_CREAM

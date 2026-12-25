@@ -1,10 +1,10 @@
 import type { MapPick } from './maps.ts'
 import type { ClassId, GameEvent, Input, ModeId, Rules, Snapshot } from './types.ts'
 
-export const PROTOCOL = 5
+export const PROTOCOL = 6
 
 /**
- * Rooms: POST /api/rooms {mode, map?, build?, skill?} -> {code}; map is a MapPick, 'shuffle' when missing; build and skill are the Rules.
+ * Rooms: POST /api/rooms {mode, map?, build?, skill?, players?, length?} -> {code}; map is a MapPick, 'shuffle' when missing; the rest are the Rules.
  * Then WebSocket /api/rooms/:code/ws?name=...[&token=...][&cls=ClassId], cls being the class to start as.
  * Client messages are JSON text. 'snap' is a binary frame (see codec.ts), everything else is JSON text.
  */

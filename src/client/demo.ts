@@ -116,7 +116,7 @@ export async function run(canvas: HTMLCanvasElement, ui: HTMLElement, query: URL
   let selfVy = 0
 
   const view: Snapshot = {
-    tick: 0, mapId: map.id, gadgets: [], foes: [], build: false, pieces: [], chaos: null, mode: scene === 'match' ? 'tdm' : 'ffa', phase: 'playing', timeLeft: 200, teamScores: [0, 12, 9], winner: null, players,
+    tick: 0, mapId: map.id, gadgets: [], foes: [], build: false, length: 'normal', pieces: [], chaos: null, mode: scene === 'match' ? 'tdm' : 'ffa', phase: 'playing', timeLeft: 200, teamScores: [0, 12, 9], winner: null, players,
     vehicles: map.vehicleSpawns.map((s, i) => ({ id: i + 1, pos: { ...s.pos }, yaw: s.yaw, vel: { x: 0, y: 0, z: 0 }, hp: 250, alive: true, seats: [null, null] })),
     projectiles: [], pickups: map.pickups.map((p, i) => ({ id: i + 1, kind: p.kind, pos: p.pos, available: true })), objective: {},
   }
