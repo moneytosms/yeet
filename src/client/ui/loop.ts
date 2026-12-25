@@ -39,13 +39,15 @@ export function createLoop(deps: Pick<GameDeps, 'renderer' | 'input' | 'audio'>,
   /** Time of the pictures themselves: when one is shown, not when its script happened to run. */
   let shown = 0
   const film: number[][] = AUTO ? (window as unknown as { __film: number[][] }).__film = [] : []
-  session.onEvents((ev) => {
+  const tell = (ev: GameEvent[]) => {
     if (ev.some((e) => e.t === 'spawn' && e.id === session.selfId)) turn = true
     renderer.events(ev, session.selfId)
     const me = session.view()?.players.find((p) => p.id === session.selfId)
     audio.events(ev, session.selfId, { pos: me?.pos ?? { x: 0, y: 0, z: 0 }, yaw: input.camera.yaw })
     onEvents(ev)
-  })
+  }
+  // Our own shots were shown when we fired them.
+  session.onEvents((ev) => tell(input.heard?.(ev, session.selfId) ?? ev))
   /** Sends one input for every tick that is due. */
   const advance = (ms: number) => {
     const { menu, hidden, loading } = state()
@@ -60,7 +62,7 @@ export function createLoop(deps: Pick<GameDeps, 'renderer' | 'input' | 'audio'>,
       const { yaw, pitch } = input.camera
       if (AUTO && !menu && !loading) {
         const i = (session as LocalSession).pilot()
-        if (i) { pilot = i; input.camera.aiming = (i.buttons & Button.Aim) !== 0; session.sendInput(i); continue }
+        if (i) { pilot = i; input.camera.aiming = (i.buttons & Button.Aim) !== 0; if (view) input.mirror?.(view, session.selfId, i); session.sendInput(i); continue }
       }
       session.sendInput(view && !menu && !hidden && !loading ? input.sample(view, session.selfId, renderer) : { moveX: 0, moveZ: 0, yaw, pitch, buttons: 0 })
     }
@@ -100,7 +102,11 @@ export function createLoop(deps: Pick<GameDeps, 'renderer' | 'input' | 'audio'>,
         if (spawns.length) input.camera.yaw = spawns.reduce((a, b) => (away(b) < away(a) ? b : a)).yaw
         input.camera.pitch = -0.08
       }
-      if (!menu && !loading) input.frame(view, session.selfId, dt)
+      if (!menu && !loading) {
+        input.frame(view, session.selfId, dt)
+        const own = input.own?.()
+        if (own?.length) tell(own)
+      }
       const cam = input.camera
       if (pilot) {
         const k = 1 - Math.exp(-14 * dt)

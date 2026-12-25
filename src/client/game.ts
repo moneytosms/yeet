@@ -16,6 +16,7 @@ import { connectLan, lanEnded, lanInvite } from './ui/lan.ts'
 import type { GameDeps, Sessions, Settings } from './ui/deps.ts'
 import { add, h } from './ui/dom.ts'
 import { createBuildBar } from './ui/build.ts'
+import { createCrosshair } from './ui/crosshair.ts'
 import { createHud } from './ui/hud.ts'
 import { CLASS_IDS, cleanName, explain, inviteLink, parseClass, parseCode, parseMapPick, parseMode, parseRules, parseSettings, randomName, serverAddress } from './ui/logic.ts'
 import { createLoop } from './ui/loop.ts'
@@ -71,6 +72,7 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
     loop: ReturnType<typeof createLoop>
     hud: ReturnType<typeof createHud>
     build: ReturnType<typeof createBuildBar>
+    cross: ReturnType<typeof createCrosshair>
     intro: IntroController | null
     /** Null until this match has asked for its map, because the menu shows another one. */
     loadedMap: MapId | null
@@ -413,16 +415,18 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
       onPickClass: pickClass,
       onPickSlot: (n) => input.slot?.(n),
     })
+    const cross = createCrosshair()
     const loop = createLoop(
       { renderer, input, audio },
       session,
       () => ({ menu: overlay !== 'none' || !!match?.intro?.finished, hidden: document.hidden, loading: !!match?.loadingMap }),
       (ev) => {
         hud.events(ev, session.selfId)
+        cross.events(ev, session.selfId)
         match?.intro?.events(ev, session.selfId)
       },
     )
-    match = { session, loop, hud, build: createBuildBar(touch), intro: null, loadedMap: null, loadingMap: null, loadGen: 0, loadEl: null }
+    match = { session, loop, hud, build: createBuildBar(touch), cross, intro: null, loadedMap: null, loadingMap: null, loadGen: 0, loadEl: null }
     session.onClose((reason) => {
       if (match?.session !== session) return
       const code = session.code
@@ -430,7 +434,7 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
       showMenu(explain(reason), code)
       if (code && /^http:\/\/\d/.test(server)) add(root, lanEnded(explain(reason)))
     })
-    add(hud.el, match.build.el)
+    add(hud.el, match.build.el, cross.el)
     add(root, hud.el)
     if (askClass) showClasses(true)
     else setActive(true)
@@ -535,6 +539,7 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
     }
 
     if (input.device) hud.setDevice(input.device)
+    if (input.cross) match.cross.update(view, session.selfId, cam, input.cross, renderer)
     match.build.update(view, session.selfId, cam, settings.keys, input.device)
     const introOn = !!match.intro
     hud.update(view, session.selfId, cam, session.ping(), innerHeight, !touch && !down && input.device !== 'pad' && !document.pointerLockElement && overlay === 'none' && !match.intro?.finished)

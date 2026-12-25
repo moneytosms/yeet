@@ -1,0 +1,25 @@
+/* The middle of the screen: crosshair, hit marker, damage numbers and where you were hit from. Moved by transforms only. */
+.xh { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; z-index: 2; }
+.xh-cross { --c: #fbf4e4; position: absolute; transition: opacity .09s linear; }
+.xh-cross.on { --c: #ff8d6b; }
+.xh-cross i { position: absolute; left: -1px; top: -1px; width: 2px; height: 2px; background: var(--c); box-shadow: 0 0 0 1px rgb(20 30 25 / .55); transition: background-color .1s linear; will-change: transform; }
+.xh-cross i.v { height: 8px; top: -4px; }
+.xh-cross i.h { width: 8px; left: -4px; }
+.xh-cross.round i.v, .xh-cross.round i.h, .xh-cross.dot i.v, .xh-cross.dot i.h { display: none; }
+.xh-ring { position: absolute; left: -50px; top: -50px; width: 100px; height: 100px; display: none; overflow: visible; will-change: transform; }
+.xh-ring circle { fill: none; stroke: var(--c); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-dasharray: 26 14; stroke-dashoffset: 13; filter: drop-shadow(0 0 .6px rgb(20 30 25 / .9)); transition: stroke .1s linear; }
+.xh-cross.round .xh-ring { display: block; }
+.xh-load { position: absolute; left: -20px; top: -20px; width: 40px; height: 40px; transform: rotate(-90deg); transition: opacity .12s linear; }
+.xh-load circle { fill: none; stroke: rgb(20 30 25 / .4); stroke-width: 3; }
+.xh-load circle + circle { stroke: #fbf4e4; stroke-width: 1.8; }
+.xh-hit { position: absolute; opacity: 0; will-change: transform, opacity; }
+.xh-hit i { position: absolute; left: -.9px; top: -13px; width: 1.8px; height: 7px; border-radius: 1px; background: #fffaf0; box-shadow: 0 0 0 .75px rgb(20 30 25 / .45); transform-origin: .9px 13px; }
+.xh-hit i:nth-child(1) { transform: rotate(45deg); } .xh-hit i:nth-child(2) { transform: rotate(135deg); }
+.xh-hit i:nth-child(3) { transform: rotate(225deg); } .xh-hit i:nth-child(4) { transform: rotate(315deg); }
+.xh-hit.head i { background: #ff9a6b; height: 8.5px; top: -14.5px; transform-origin: .9px 14.5px; }
+.xh-hit.kill i { background: #ff6a45; width: 2.4px; left: -1.2px; height: 10px; top: -17px; transform-origin: 1.2px 17px; }
+.xh-num { position: fixed; left: 0; top: 0; font: 800 17px/1 'Shoulders', sans-serif; color: #fffaf0; text-shadow: 0 0 2px rgb(20 30 25 / .9), 0 1px 1px rgb(20 30 25 / .8); opacity: 0; will-change: transform, opacity; }
+.xh-num.head { color: #ffb48a; }
+.xh-num.kill { color: #ff8d6b; }
+.xh-from { position: absolute; left: -130px; top: -130px; width: 260px; height: 260px; opacity: 0; will-change: transform, opacity; }
+@media (max-height: 480px) { .xh-from { left: -100px; top: -100px; width: 200px; height: 200px; } }

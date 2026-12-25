@@ -1,6 +1,6 @@
 // The parts of the interface that need no page.
 import { BOSS_NAMES } from '../../shared/boss.ts'
-import { CLASSES, goalOf, LENGTH_MODES, MODES, OPEN_MODES, WEAPONS } from '../../shared/constants.ts'
+import { CLASSES, goalOf, LENGTH_MODES, MODES, OPEN_MODES } from '../../shared/constants.ts'
 import { MAPS, READY, type MapPick } from '../../shared/maps.ts'
 import { CODE_RE, NAME_MAX } from '../../shared/protocol.ts'
 import { cleanRules, DEFAULT_RULES } from '../../server/sim.ts'
@@ -207,14 +207,6 @@ export function clock(seconds: number): string {
 export function bearing(from: Vec3, yaw: number, to: { x: number; z: number }): number {
   const x = to.x - from.x, z = to.z - from.z
   return Math.atan2(x * Math.cos(yaw) - z * Math.sin(yaw), -x * Math.sin(yaw) - z * Math.cos(yaw))
-}
-
-/** Gap from the centre to each crosshair arm, in pixels. kick is the extra spread from firing. */
-export function crosshairGap(weapon: Player['weapon'], aiming: boolean, kick: number, height: number): number {
-  const def = WEAPONS[weapon]
-  const spread = (aiming ? def.aimSpread : def.spread) + kick
-  // Half the screen covers about 35 degrees.
-  return Math.round(Math.max(3, spread * height * 0.71))
 }
 
 export const teamName = (team: Team) => team === 1 ? 'Terracotta' : 'Teal'

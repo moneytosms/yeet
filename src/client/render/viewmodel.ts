@@ -6,7 +6,7 @@ import { SWITCH_SECONDS } from '../../shared/guns.ts'
 import type { ClassId, MapLook, Player, WeaponId } from '../../shared/types.ts'
 import { colourOf } from './actors.ts'
 import type { CameraState } from './api.ts'
-import { FLASH_SECONDS, starFlash } from './effects.ts'
+import { FLASH_SECONDS, flashCard } from './gunfire.ts'
 import { flat, joint, type Models } from './models.ts'
 import { GLOW } from './pool.ts'
 import { bounce, sunTint } from './world.ts'
@@ -17,19 +17,43 @@ const PIECES = ['bolt', 'mag', 'right', 'left'] as const, POINTS = ['muzzle', 's
 type Point = (typeof POINTS)[number]
 interface Gun { group: THREE.Group; pieces: Partial<Record<(typeof PIECES)[number], THREE.Object3D>>; rest: Map<THREE.Object3D, THREE.Vector3>; at: Record<Point, THREE.Vector3>; fine: boolean }
 
-/** Where the grip sits from the hip, how far the sight is from the eye when raised, how far the bolt kicks back, size of the flash. */
-const FEEL: Record<WeaponId, { hip: [number, number, number]; relief: number; bolt: number; flash: number; kick: number }> = {
-  rifle: { hip: [0.15, -0.19, -0.33], relief: 0.13, bolt: 0.05, flash: 0.2, kick: 0.6 },
-  smg: { hip: [0.14, -0.18, -0.33], relief: 0.12, bolt: 0.035, flash: 0.15, kick: 0.45 },
-  lmg: { hip: [0.16, -0.21, -0.34], relief: 0.13, bolt: 0.04, flash: 0.28, kick: 0.6 },
-  burst: { hip: [0.15, -0.21, -0.36], relief: 0.2, bolt: 0.045, flash: 0.18, kick: 0.6 },
-  shotgun: { hip: [0.15, -0.19, -0.34], relief: 0.26, bolt: 0.1, flash: 0.42, kick: 1.9 },
-  sniper: { hip: [0.16, -0.22, -0.36], relief: 0.1, bolt: 0.08, flash: 0.34, kick: 2 },
-  pistol: { hip: [0.12, -0.17, -0.46], relief: 0.42, bolt: 0.035, flash: 0.17, kick: 1.1 },
-  rocket: { hip: [0.17, -0.23, -0.36], relief: 0.26, bolt: 0, flash: 0.45, kick: 1.8 },
-  duck: { hip: [0.17, -0.23, -0.36], relief: 0.3, bolt: 0, flash: 0.3, kick: 1.5 },
-  blower: { hip: [0.18, -0.27, -0.42], relief: 0.3, bolt: 0, flash: 0, kick: 1.5 },
-  claws: { hip: [0.2, -0.2, -0.46], relief: 0.4, bolt: 0, flash: 0, kick: 0 },
+/**
+ * Where the grip sits from the hip, how far the sight is from the eye when raised, how far the bolt kicks back, size of the flash.
+ * Each shot throws the gun `back` (metres), `rise` and `roll` (radians); `stiff` is how fast it comes home.
+ */
+interface Feel { hip: [number, number, number]; relief: number; bolt: number; flash: number; back: number; rise: number; roll: number; stiff: number }
+const FEEL: Record<WeaponId, Feel> = {
+  rifle: { hip: [0.2, -0.235, -0.5], relief: 0.15, bolt: 0.05, flash: 0.34, back: 0.026, rise: 0.03, roll: 0.02, stiff: 26 },
+  smg: { hip: [0.19, -0.225, -0.5], relief: 0.14, bolt: 0.035, flash: 0.22, back: 0.016, rise: 0.016, roll: 0.026, stiff: 34 },
+  lmg: { hip: [0.215, -0.26, -0.5], relief: 0.15, bolt: 0.04, flash: 0.42, back: 0.032, rise: 0.022, roll: 0.03, stiff: 21 },
+  burst: { hip: [0.2, -0.25, -0.52], relief: 0.22, bolt: 0.045, flash: 0.32, back: 0.022, rise: 0.026, roll: 0.012, stiff: 30 },
+  shotgun: { hip: [0.2, -0.235, -0.5], relief: 0.28, bolt: 0.1, flash: 0.6, back: 0.085, rise: 0.15, roll: 0.05, stiff: 15 },
+  sniper: { hip: [0.21, -0.26, -0.5], relief: 0.12, bolt: 0.08, flash: 0.55, back: 0.1, rise: 0.13, roll: 0.03, stiff: 13 },
+  pistol: { hip: [0.17, -0.2, -0.6], relief: 0.44, bolt: 0.035, flash: 0.3, back: 0.035, rise: 0.12, roll: 0.03, stiff: 25 },
+  rocket: { hip: [0.22, -0.27, -0.5], relief: 0.28, bolt: 0, flash: 0.7, back: 0.1, rise: 0.12, roll: 0.05, stiff: 13 },
+  duck: { hip: [0.21, -0.26, -0.5], relief: 0.32, bolt: 0, flash: 0.45, back: 0.08, rise: 0.12, roll: 0.06, stiff: 15 },
+  blower: { hip: [0.22, -0.3, -0.56], relief: 0.32, bolt: 0, flash: 0, back: 0.09, rise: 0.1, roll: 0.06, stiff: 14 },
+  claws: { hip: [0.22, -0.22, -0.52], relief: 0.4, bolt: 0, flash: 0, back: 0, rise: 0, roll: 0, stiff: 20 },
+}
+/** Seconds to raise the sight. */
+const RAISE = 0.15
+
+/** A value that swings back home, a little past it: `soft` 1 stops dead, less bounces. */
+class Spring {
+  at = 0
+  private speed = 0
+  constructor(private soft = 0.62) {}
+  /** Throws it so that it gets about this far out. */
+  hit(far: number, stiff: number) { this.speed += far * stiff * 1.9 }
+  update(home: number, stiff: number, dt: number) {
+    // Small steps: a slow picture must not make it explode.
+    const n = Math.max(1, Math.ceil(dt * 240)), h = dt / n
+    for (let i = 0; i < n; i++) {
+      this.speed += ((home - this.at) * stiff * stiff - this.speed * 2 * this.soft * stiff) * h
+      this.at += this.speed * h
+    }
+    return this.at
+  }
 }
 const GLOVES: Record<ClassId, number> = { trooper: 0x5d6148, scout: 0xa8683f, sniper: 0x54663f, heavy: 0x5b544c, engineer: 0xb5603c, medic: 0xd9d2c0 }
 const DOTS: WeaponId[] = ['rifle', 'lmg']
@@ -128,7 +152,19 @@ export class ViewModel {
   private material = finishMaterial(this.team, this.glove)
   private env: THREE.WebGLRenderTarget | null = null
   private weapon: WeaponId = 'rifle'
-  private kickback = 0
+  /** Recoil, the weight of the gun behind a turning view, and the body under it. */
+  private back = new Spring()
+  private rise = new Spring()
+  private roll = new Spring(0.45)
+  private swayX = new Spring(0.7)
+  private swayY = new Spring(0.7)
+  private dip = new Spring(0.55)
+  private lean = new Spring(0.8)
+  private wall = new Spring(1)
+  private pace = 0
+  private falling = 0
+  private tilt = 0
+  private breath = 0
   private bob = 0
   private ads = 0
   private run = 0
@@ -141,14 +177,14 @@ export class ViewModel {
   private turn = 0
   /** Reload progress on this machine's own clock, so that it runs smoothly between snapshots. */
   private load01 = 0
-  private lag = { yaw: 0, pitch: 0, x: 0, y: 0 }
+  private last = { yaw: 0, pitch: 0 }
 
   constructor(private gl: THREE.WebGLRenderer) {
     const { sun, fill, sky } = this.lights
     fill.position.set(-0.5, 0.2, 0.7)
     sun.position.set(0.6, 0.8, 0.4)
-    const star = starFlash()
-    this.flash = new THREE.Mesh(star.geo, star.mat)
+    const card = flashCard()
+    this.flash = new THREE.Mesh(card.geo, card.mat)
     this.flash.visible = false
     this.dot = new THREE.Mesh(new THREE.CircleGeometry(0.0011, 16), new THREE.MeshBasicMaterial({ color: 0xff3a22, toneMapped: false, depthTest: false, transparent: true }))
     this.dot.renderOrder = 5
@@ -226,7 +262,10 @@ export class ViewModel {
   }
 
   kick() {
-    this.kickback = 1
+    const { back, rise, roll, stiff } = FEEL[this.weapon], steady = this.ads > 0.5 ? 0.45 : 1
+    this.back.hit(back * (steady + 0.25), stiff)
+    this.rise.hit(rise * steady, stiff)
+    this.roll.hit(roll * steady * (this.shots % 2 ? 1 : -0.7), stiff)
     this.since = 0
     this.shots++
     this.flashLeft = FLASH_SECONDS
@@ -244,7 +283,8 @@ export class ViewModel {
     return p.applyMatrix4(main.matrixWorld)
   }
 
-  update(p: Player, cam: CameraState, dt: number) {
+  /** `room` is how far it is to whatever stands in front, up to a metre or so. */
+  update(p: Player, cam: CameraState, dt: number, room: number) {
     for (const id of p.guns) this.fetch(id)
     this.fetch(p.weapon)
     this.drawn += dt
@@ -262,13 +302,11 @@ export class ViewModel {
     this.since += dt
     const speed = p.grounded && !p.sliding ? Math.hypot(p.vel.x, p.vel.z) : 0
     const roped = p.hook || p.zip !== null, melee = !!def.melee
-    this.bob += dt * speed * 1.5
-    this.kickback *= Math.exp(-(feel.kick > 1.4 ? 8 : 15) * dt)
+    this.bob += dt * (2.4 + speed * 1.15) * (speed > 0.5 ? 1 : 0)
     const toward = (now: number, on: boolean, rate: number) => now + ((on ? 1 : 0) - now) * (1 - Math.exp(-rate * dt))
     this.reach = toward(this.reach, !!roped, 20)
-    this.run = toward(this.run, speed > PLAYER.walk + 0.6 && !cam.aiming && !p.reloading && this.since > 0.35, 9)
-    // Up in about 0.2 s
-    const step = dt / 0.18
+    this.run = toward(this.run, speed > PLAYER.walk + 0.6 && !cam.aiming && !p.reloading && this.since > 0.3, this.since < 0.1 ? 40 : 9)
+    const step = dt / RAISE
     this.ads = clamp(this.ads + (cam.aiming && !p.reloading && !melee ? step : -step), 0, 1)
     const ads = smoothstep(this.ads, 0, 1)
     if (p.reloading && p.weapon === id) {
@@ -277,29 +315,41 @@ export class ViewModel {
     } else this.load01 = 0
     const t = this.load01
 
-    // The gun trails a little behind the view as it turns.
-    const l = this.lag, dy = Math.atan2(Math.sin(cam.yaw - l.yaw), Math.cos(cam.yaw - l.yaw)), dp = cam.pitch - l.pitch
+    const l = this.last, turnX = Math.atan2(Math.sin(cam.yaw - l.yaw), Math.cos(cam.yaw - l.yaw)), turnY = cam.pitch - l.pitch, per = 1 / Math.max(dt, 1 / 240)
     l.yaw = cam.yaw
     l.pitch = cam.pitch
-    const back = Math.exp(-10 * dt)
-    l.x = clamp(l.x * back + dy * 0.1, -0.05, 0.05)
-    l.y = clamp(l.y * back - dp * 0.1, -0.04, 0.04)
+    // The gun trails a little behind the view as it turns, leans into a strafe and drops as the feet land.
+    const sx = this.swayX.update(clamp(turnX * per * 0.011, -0.055, 0.055), 13, dt), sy = this.swayY.update(clamp(-turnY * per * 0.011, -0.045, 0.045), 13, dt)
+    const aside = p.vel.x * Math.cos(cam.yaw) - p.vel.z * Math.sin(cam.yaw)
+    const lean = this.lean.update(clamp(aside / PLAYER.walk, -1.3, 1.3), 10, dt)
+    if (p.grounded && this.falling < -4) this.dip.hit(Math.min(0.07, -this.falling * 0.0045), 15)
+    this.falling = p.grounded ? 0 : p.vel.y
+    const dip = this.dip.update(p.grounded || roped ? 0 : clamp(p.vel.y * 0.0028, -0.03, 0.03), 15, dt)
+    this.pace += (Math.min(1.25, speed / PLAYER.walk) - this.pace) * (1 - Math.exp(-9 * dt))
+    const back = this.back.update(0, feel.stiff, dt), rise = this.rise.update(0, feel.stiff, dt), roll = this.roll.update(0, feel.stiff, dt)
 
     this.pieces(gun, id, t, dt, p)
-    const swap = this.drawn < SWITCH_SECONDS ? (this.drawn < SWITCH_SECONDS * 0.4 ? this.drawn / (SWITCH_SECONDS * 0.4) : 1 - (this.drawn / SWITCH_SECONDS - 0.4) / 0.6) : 0
-    const load = t ? smoothstep(t, 0, 0.14) * (1 - smoothstep(t, 0.86, 1)) : 0, sway = Math.min(1, speed / PLAYER.walk) * (1 - ads * 0.88), run = this.run * (1 - ads)
-    const k = this.kickback * feel.kick, swing = melee ? hump(this.since, 0, 0.32) : 0, s = gun.at.sight
+    // Dropped fast, and up again a touch too far.
+    const out = this.drawn / SWITCH_SECONDS, come = (out - 0.4) / 0.6, swap = out >= 1 ? 0 : out < 0.4 ? (out / 0.4) ** 2 : (1 - come) ** 2 * (1 - 1.6 * come)
+    const s = gun.at.sight, swing = melee ? hump(this.since, 0, 0.32) : 0, run = this.run * (1 - ads)
+    this.tilt += ((t ? smoothstep(t, 0, 0.12) * (1 - smoothstep(t, 0.86, 1)) : 0) - this.tilt) * (1 - Math.exp(-24 * dt))
+    // Reloading in three beats: out it comes, in with a slap, and the bolt.
+    const load = this.tilt, slap = hump(t, 0.62, 0.74), rack = hump(t, 0.78, 0.92)
+    const near = this.wall.update(clamp((0.95 - room) / 0.55, 0, 1) * (1 - ads * 0.6), 14, dt)
+    const free = 1 - ads * 0.85, step2 = this.pace * (1 - ads * 0.88) * (1 + run * 0.7), bx = Math.sin(this.bob), by = Math.cos(this.bob * 2), idle = Math.sin(this.breath += dt * 1.5) * 0.0016 * free
     // Narrow screens have less room beside the middle.
     const narrow = Math.min(1, 0.45 + this.camera.aspect * 0.32)
+    // A little under life size at the hip, so it leaves the picture to the fight.
+    this.hold.scale.setScalar(lerp(0.86, 1, ads))
     this.hold.position.set(
-      lerp(feel.hip[0] * narrow, -s.x, ads) + Math.cos(this.bob) * 0.009 * sway + l.x * (1 - ads * 0.8) - swing * 0.22 - run * 0.03,
-      lerp(feel.hip[1], -s.y, ads) + Math.abs(Math.sin(this.bob)) * 0.011 * sway + l.y * (1 - ads * 0.8) - swap * 0.32 + load * 0.045 - run * 0.05 + swing * 0.06,
-      lerp(feel.hip[2], -feel.relief - s.z, ads) + k * (0.03 + 0.012 * (1 - ads)) - swing * 0.24,
+      lerp(feel.hip[0] * narrow, -s.x, ads) + bx * 0.0075 * step2 + sx * free - lean * 0.006 * free - swing * 0.22 - run * 0.03 - near * 0.03,
+      lerp(feel.hip[1], -s.y, ads) + by * 0.005 * step2 + sy * free + idle - dip * free - swap * 0.3 + load * 0.05 + slap * 0.022 - run * 0.05 + swing * 0.06 - near * 0.075,
+      lerp(feel.hip[2], -feel.relief - s.z, ads) + back + rack * 0.02 - swing * 0.24 + near * 0.13,
     )
     this.hold.rotation.set(
-      k * 0.05 * (1 - ads * 0.8) - swap * 0.7 + load * 0.2 - run * 0.22 - swing * 0.75 + l.y * 0.8 * (1 - ads),
-      (0.045 + load * 0.16 + run * 0.5 + l.x * 1.2) * (1 - ads) + swing * 0.7,
-      (-load * 0.42 + run * 0.16 + Math.cos(this.bob) * 0.02 * sway) * (1 - ads) + swing * 0.5,
+      rise - swap * 0.75 + load * 0.2 + slap * 0.07 - rack * 0.05 - run * 0.2 - swing * 0.75 + (sy * 0.9 - dip * 0.8 + by * 0.006 * step2) * free - near * 0.62,
+      (0.05 + load * 0.16 + run * 0.34 + sx * 1.3 + near * 0.35) * (1 - ads) + swing * 0.7,
+      (-load * 0.42 - slap * 0.08 + run * 0.16 + bx * 0.016 * step2 - lean * 0.05 + sx * 0.8) * (1 - ads) + roll + swing * 0.5,
       'YXZ',
     )
     this.camera.fov = 58 - ads * 6
@@ -309,7 +359,7 @@ export class ViewModel {
     const m = gun.at.muzzle
     // Just ahead of the barrel, so the burst is not cut in half by it.
     this.flash.position.set(m.x, m.y, m.z - 0.02)
-    this.flash.scale.setScalar(feel.flash * (1 - ads * 0.35))
+    this.flash.scale.setScalar(feel.flash * (1 - ads * 0.45) * (0.6 + 0.4 * Math.max(0, this.flashLeft) / FLASH_SECONDS))
     this.spill.position.set(m.x, m.y + 0.1, m.z + 0.05)
     const lit = this.flashLeft > 0 && feel.flash > 0
     this.flash.visible = lit
@@ -368,7 +418,7 @@ export class ViewModel {
       if (id === 'shotgun') {
         // Shell after shell into the port below.
         const push = Math.abs(Math.sin(t * Math.PI * 5))
-        at.lerp(new THREE.Vector3(-0.02, -0.03 - (1 - push) * 0.2, -0.1), smoothstep(t, 0.03, 0.12) * (1 - smoothstep(t, 0.76, 0.85)))
+        at.lerp(new THREE.Vector3(-0.02, -0.03 - (1 - push) * 0.12, -0.1), smoothstep(t, 0.03, 0.12) * (1 - smoothstep(t, 0.76, 0.85)))
       } else if (id === 'rocket' && mag) at.lerp(new THREE.Vector3(-0.03, 0.05, mag.position.z + 0.02), go)
       else if (mag && id !== 'duck') at.lerp(mag.position.clone().add(new THREE.Vector3(-0.01, id === 'pistol' ? -0.05 : -0.16, 0)), go)
       const slap = hump(t, 0.72, 0.94)

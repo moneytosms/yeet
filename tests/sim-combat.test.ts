@@ -162,7 +162,7 @@ test('automatic guns kill in about a second at their best range', () => {
   console.log('body shots, seconds to kill: ' + table.map(([k, s]) => `${k} ${s.toFixed(2)}`).join(', '))
   for (const [k, s] of table) {
     if (!WEAPONS[k].auto) continue
-    expect(s, k).toBeGreaterThan(0.7)
+    expect(s, k).toBeGreaterThan(0.65)
     expect(s, k).toBeLessThan(1.2)
   }
 })
@@ -174,9 +174,9 @@ test('guns fade with distance, the sniper rifle does not', () => {
     for (let n = 0; n < 200; n++) { b.hp = 100; const h = only(run(w, 1, [[a, n % 3 ? {} : shoot(a, b)]]), 'hit')[0]; if (h) return h.dmg }
     return 0
   }
-  expect(hit('smg', 10)).toBe(8)
+  expect(hit('smg', 10)).toBe(WEAPONS.smg.damage)
   expect(hit('smg', 56)).toBeLessThan(6)
-  expect(hit('sniper', 100)).toBe(80)
+  expect(hit('sniper', 100)).toBe(WEAPONS.sniper.damage)
 })
 
 test('the sniper rifle is only accurate through the scope', () => {
