@@ -133,7 +133,7 @@ export function layOut(): { props: Prop[]; boxes: Box[] } {
   ])
 
   // ---- Middle terrace -----------------------------------------------------------------------------------------
-  put('temple', 0, -88.4, 0)
+  add('temple', 0, 16.6, -88.7)
   group(put, 0, -89, [['idol', -14, 3, 0], ['idol', 14, 3, 0], ['ruin_wall', -16.6, 1.6, 1], ['ruin_wall', 17, 1.6, 3], ['pillar', -11.6, -4.6], ['pillar', 11.6, -4.6], ['crate', 9.6, -4.4]])
   // Upstairs pools with a view, for guests who paid extra.
   group(put, 0, 91, [['tub', -9, -3], ['tub', -4.6, 0.6], ['tub', 0.6, -3.4], ['tub', 7.4, -0.4], ['parasol', -6.6, -4.4], ['parasol', 4, -2], ['sunbed', -2.2, -5], ['sunbed', 7.6, -4.6], ['sunbed', 3, 1.4], ['hut', 15, -2.4, 3], ['basalt_a', -14, -2.6], ['torch', -12, 1.4], ['torch', 10.6, 2.6]])
@@ -145,7 +145,7 @@ export function layOut(): { props: Prop[]; boxes: Box[] } {
 
   bothAt('ember_rock', 101.3, MID, 0.4, 1); bothAt('ruin_wall', 91.4, MID, 9.6, 1)
   ring(both, [['ruin_wall', 134.6, 124.6, 1]])
-  ring(put, [['hut', 61, 126, 0], ['basalt_b', 256, 124.4]])
+  ring(put, [['basalt_a', 61, 126, 0], ['basalt_b', 256, 124.4]])
 
   // ---- Villages -----------------------------------------------------------------------------------------------
   // East, and the same again in the west.
@@ -164,7 +164,7 @@ export function layOut(): { props: Prop[]; boxes: Box[] } {
   ])
   // ---- North beach: Plan B ------------------------------------------------------------------------------------
   group(put, 0, -131, [
-    ['boat', 5, -4, 1], ['boat', -13, 1, 1], ['hut', 16, 1, 1], ['hut', -2.6, 5, 0], ['container', 8, 5, 0], ['crate', 3, 5], ['crate', 3, 3.6], ['barrel', 10.4, 0.6], ['barrel', 10.4, 1.7],
+    ['boat', 5, -4, 1], ['boat', -13, 1, 1], ['hut', 16, 1, 1], ['container', -3.4, 4.6, 1], ['container', 8, 5, 0], ['crate', 3, 5], ['crate', 3, 3.6], ['barrel', 10.4, 0.6], ['barrel', 10.4, 1.7],
     ['basalt_a', -10, 7.4], ['sandbags', -4, -2.4, 1], ['idol', -21, -1, 3], ['hut', -27, 1, 3], ['crate', 24, -4], ['torch', -8, -6], ['torch', 11.6, -7], ['warning', 0, -9.6, 2],
   ])
   // Beams over the ring roads, to swing along from terrace to terrace.

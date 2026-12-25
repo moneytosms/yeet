@@ -73,7 +73,7 @@ const OUTSIDE: Item[] = [
   ['cart_spill', -8.5, 4.5], ['cart_spill', -7, -4.8, 2], ['boulder', -9.5, 17], ['boulder', -7, 28, 1], ['boulder', -11, 33], ['crate', -11.4, -25], ['boulder', -8, -31], ['boulder', -10.4, -42, 1], ['sandbags', -8, 42],
   ['boulder', -8, 53], ['boulder', -10, -53], ['boulder', -7.5, -64, 1], ['boulder', -8, 66], ['boulder', -12, 76, 1], ['boulder', -4, -78], ['boulder', -16, -108], ['boulder', -16, 104, 1],
   ['boulder', -17, -66, 1, MID], ['crate', -18, 77, 0, MID],
-  ['sign_jump', -34, -97, 0], ['boat', -112, 47], ['crate', -109, 43], ['cottage_posh', -120, -8], ['cart', -115.5, 0], ['boulder', -94.6, 27.8], ['boulder', -91.5, 10.5, 1], ['boulder', -109, 86.4], ['boulder', -37, 125], ['hoodoo', -112, -88], ['hoodoo', -123, -70], ['hoodoo', -122, 72], ['boulder', -104, -68, 1], ['wall', -124, 6], ['wall', -112, -20, 1],
+  ['sign_jump', -34, -97, 0], ['boat', -112, 47], ['crate', -109, 43], ['cart', -115.5, 0], ['boulder', -94.6, 27.8], ['boulder', -91.5, 10.5, 1], ['boulder', -109, 86.4], ['boulder', -37, 125], ['hoodoo', -112, -88], ['hoodoo', -123, -70], ['hoodoo', -122, 72], ['boulder', -104, -68, 1], ['wall', -124, 6], ['wall', -112, -20, 1],
 ]
 const BOTH: Item[] = [
   ...[-12, -4, 4, 12].map((x): Item => ['rail_bridge', x, 0, 1, MID + 0.05 - 11.6]),

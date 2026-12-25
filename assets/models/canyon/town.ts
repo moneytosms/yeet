@@ -95,7 +95,7 @@ const house = (o: Style) => (b: Smooth) => {
   drawGable(b, o.roof, o.posh ? bone : rust, 'x', -4.3, 4.3, 3.9, 7.3, 2, 8, o.posh ? 0.46 : 1, wall)
   // Chimney.
   b.box(o.posh ? p.brick : p.stoneDark, 2.6, 8, -1.2, 0.7, 2.1, 0.7, { r: 0.03, keep: true }).box(p.stone, 2.6, 10.05, -1.2, 0.9, 0.16, 0.9, { r: 0.04, upto: 1 }).cyl(clay, 'y', 2.6, 10.18, -1.2, 0.18, 0.34, { n: 8, r2: 0.14, upto: 0 })
-  { const [x, , z, w, h, d] = T.table!; b.box(o.stair, x, h - 0.1, z, w, 0.1, d, { upto: 1 }).box(o.stair, x, 0, z, 0.3, h - 0.1, 0.3, { r: 0.05, upto: 0 }).box(o.stair, x, 0, z, 0.9, 0.12, 0.7, { r: 0.04, upto: 0 }).cyl(clay, 'y', x + 0.2, h, z, 0.16, 0.2, { n: 8, r2: 0.22, upto: 0 }) }
+  { const [x, , z, w, h, d] = T.table!; b.box(o.stair, x, h - 0.1, z, w, 0.1, d, { upto: 1 }).box(o.stair, x, 0, z, 0.3, h - 0.1, 0.3, { r: 0.05, upto: 0 }).box(o.stair, x, 0.08, z, w * 0.9, 0.36, d * 0.85, { r: 0.04, boards: ['y', 0.18], upto: 0 }).cyl(clay, 'y', x + 0.2, h, z, 0.16, 0.2, { n: 8, r2: 0.22, upto: 0 }) }
   block(b, o.board, T.dresser!, { r: 0.04, boards: ['y', 0.48], upto: 1 }); for (const y of [0.5, 1, 1.4]) b.ball(enamel, 0.2, y, -2.68, 0.05, 0.05, 0.04, { n: 0, upto: 0 })
   { const [x, y, z, w, , d] = T.bed!; b.box(o.stair, x, y, z, w, 0.4, d, { r: 0.05, upto: 1 }).box(p.linen, x, y + 0.36, z, w - 0.08, 0.22, d - 0.08, { r: 0.08, upto: 0 }).box(o.cloth, x + 0.3, y + 0.42, z, w - 0.7, 0.18, d, { r: 0.07, upto: 0 }).box(o.stair, x - w / 2 + 0.05, y, z, 0.1, 1.1, d, { r: 0.04, upto: 0 }) }
   if (!o.posh) patches(b, [[HOUSE.walls[1]!, 1.6, 0.8, 2, 1.5, sheet, 0.05], [HOUSE.walls[3]!, -1.4, 0.6, 1.8, 2, sheetPale, -0.03]])
@@ -126,7 +126,7 @@ const barn = (o: Style) => (b: Smooth) => {
   BARN.roof.slice(0, 4).forEach((r) => block(b, timber, r, { r: 0.02, boards: ['z', 0.4] }))
   for (const [z0, z1] of [[-6.3, -1], [1.2, 6.3]] as const) drawGable(b, o.roof, o.posh ? bone : rust, 'z', z0, z1, 5.3, 5.9, 2, 8, o.posh ? 0.6 : 1.1, wall)
   // Rafters over the hole, and trusses below the ceiling.
-  for (const z of [-4, 4]) { b.span(timber, -4.7, 4.7, 5.3, 5.56, z - 0.12, z + 0.12, { upto: 0 }); for (const s of [-1, 1]) b.beam(timber, [s * 4.6, 4.3, z], [s * 3.4, 5.4, z], 0.16, 0.16, { upto: 0 }) }
+  for (const z of [-4, 4]) { b.span(timber, -4.7, 4.7, 5.3, 5.56, z - 0.12, z + 0.12, { upto: 0 }); for (const s of [-1, 1]) b.beam(timber, [s * 4.68, 4.95, z], [s * 4.2, 5.36, z], 0.16, 0.16, { upto: 0 }) }
   // Doors folded back against the front and the back.
   for (const z of [6.06, -6.06]) for (const s of [-1, 1]) {
     b.box(o.posh ? bone : timberPale, s * 3.2, 0.1, z, 2, 3.6, 0.1, { r: 0.03, boards: ['u', 0.4], upto: 1 })
@@ -146,9 +146,9 @@ const tank = (o: Style) => (b: Smooth) => {
   // Stairs hang on a stringer, with a rail outside.
   TOWER.slice(4, 28).forEach(([x, y, z, w, h, d], i) => { b.box(o.stair, x, y, z, w, h, d, { r: 0.04, boards: [w > d ? 'z' : 'x', 0.3] }); if (i % 8 === 7) b.box(leg, x, y + h, z, 0.12, 0.1, 0.12, { upto: 0 }) })
   drawFloor(b, o.floor, TOWER[28]!)
-  for (const i of [33, 34, 35]) block(b, o.trim, TOWER[i]!, { r: 0.04 })
+  for (const i of [35, 36, 37]) block(b, o.trim, TOWER[i]!, { r: 0.04 })
   // Girts between the legs, and short braces under the deck.
-  TOWER.slice(36, 44).forEach((g) => block(b, leg, g, { r: 0.03 }))
+  TOWER.slice(38, 46).forEach((g) => block(b, leg, g, { r: 0.03 }))
   for (const x of [-1, 1]) for (const z of [-1, 1]) for (const y of [4.9, 8.1, 10.9]) b.beam(leg, [x * 2.35, y, z * 2.4], [x * 1.65, y + 0.72, z * 2.4], 0.14, 0.14, { upto: 0 })
   // Round tank in staves, hooped, with a hat.
   b.cyl(body, 'y', 0, 12, 0.8, 2.4, 4.1, { n: 20, keep: true })

@@ -44,8 +44,8 @@ const lavafall = (b: Smooth) => {
 /** Standing columns that fill a block, one a little shorter than the next. */
 const columns = (b: Smooth, x: number, z: number, w: number, h: number, n: number, seed: number) => {
   const k = w / n, r = (k / 2) * 1.1
-  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) b.cyl(COLUMN[Math.floor(hash(i, j, seed) * 4)]!, 'y', x - w / 2 + (i + 0.5) * k, 0, z - w / 2 + (j + 0.5) * k, r, h - hash(i, j, seed + 1) * 0.12, { n: 6, r: 0.05, upto: 0, skip: 'y' })
-  b.box(basalt, x, 0, z, w * 0.98, h - 0.05, w * 0.98, { r: 0, keep: true, tone: hash(seed) })
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) b.cyl(COLUMN[Math.floor(hash(i, j, seed) * 4)]!, 'y', x - w / 2 + (i + 0.5) * k, 0, z - w / 2 + (j + 0.5) * k, r, h - hash(i, j, seed + 1) * 0.12, { n: 6, r: 0.05, upto: 1, skip: 'y' })
+  b.box(basalt, x, 0, z, w * 0.84, h - 0.16, w * 0.84, { r: 0, tone: hash(seed) }).box(basalt, x, 0, z, w * 0.98, h - 0.05, w * 0.98, { r: 0, far: true, tone: hash(seed) })
 }
 const steps = (b: Smooth) => V.basalt_a.solid.forEach(([x, , z, w, h], i) => columns(b, x, z, w, h, 2, i + 3))
 const clump = (b: Smooth) => columns(b, 0, 0, 2.85, 1.5, 3, 11)

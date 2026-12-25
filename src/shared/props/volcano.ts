@@ -63,6 +63,11 @@ export const TEMPLE: Plan = {
   roof: [],
   things: { jar: box(4.9, 5.7, 0, 1.2, -4.8, -4), jar2: box(-5.7, -4.9, 0, 1.2, 4, 4.8) },
 }
+/** An ellipsoid in layers of four crossed boxes. */
+const round = (x: number, y: number, z: number, rx: number, ry: number, rz: number, n: number): Part[] => range(n).flatMap(i => {
+  const lo = y - ry + 2 * ry * i / n, hi = lo + 2 * ry / n, k = Math.sqrt(1 - ((Math.abs((lo + hi) / 2 - y) - ry / n / 2) / ry) ** 2)
+  return hi < 0.1 ? [] : [[0.97, 0.35], [0.87, 0.62], [0.62, 0.87], [0.35, 0.97]].map(([a, b]) => box(x - rx * k * a, x + rx * k * a, Math.max(0, lo), hi, z - rz * k * b, z + rz * k * b))
+})
 /** Lamps on wires, crowns and canopies: nobody bumps into those. */
 const lamp = (x: number, y: number, z: number): Part => box(x - 0.25, x + 0.25, y - 1.1, y, z - 0.25, z + 0.25)
 
@@ -103,10 +108,10 @@ export const VOLCANO_PROPS = {
   idol: { size: [4, 6, 4], stand: true, solid: [box(-1.9, 1.9, 0, 0.7, -1.8, 1.8), box(-1.45, 1.45, 0.7, 4.8, -1.35, 1.45), box(-1.9, 1.9, 1.4, 3.8, -0.6, 0.6), box(-1.1, 1.1, 4.8, 5.8, -1, 1)] },
 
   // Beach villages.
-  hut: { size: [8.4, 6.2, 7.4], stand: true, solid: [box(-4, 4, 5.7, 5.85, -0.17, 0.17), ...planParts(HUT)], soft: [...[-3.25, 3.25].map(z => box(-4.1, 4.1, 3, 3.6, z - 0.4, z + 0.4)), lamp(0, 3.4, 0)] },
+  hut: { size: [8.4, 6.2, 7.4], stand: true, solid: [...planParts(HUT)], soft: [...[-3.25, 3.25].map(z => box(-4.1, 4.1, 3, 3.6, z - 0.4, z + 0.4)), lamp(0, 3.4, 0)] },
   // A room on legs with doors front and back.
-  stilt_hut: { size: [7.4, 8.8, 7.4], stand: true, solid: [box(-3.5, 3.5, 8.4, 8.55, -0.17, 0.17), ...[-2.9, 2.9].map(z => box(-3.2, 3.2, 2.5, 2.72, z - 0.12, z + 0.12)), ...planParts(STILTS)], soft: [...[-2.9, 2.9].map(z => box(-1.5, 1.5, 3.6, 5.9, z - 0.1, z + 0.1)), lamp(0, 6.3, 0)] },
-  tiki_bar: { size: [10, 10.8, 9], stand: true, solid: planParts(BAR), soft: [lamp(-1, 3.5, 1), lamp(0, 7.2, -1)] },
+  stilt_hut: { size: [7.4, 8.8, 7.4], stand: true, solid: [...[-2.9, 2.9].map(z => box(-3.2, 3.2, 2.5, 2.72, z - 0.12, z + 0.12)), ...planParts(STILTS)], soft: [...[-2.9, 2.9].map(z => box(-1.5, 1.5, 3.6, 5.9, z - 0.1, z + 0.1)), lamp(0, 6.3, 0)] },
+  tiki_bar: { size: [10, 10.8, 9], stand: true, solid: planParts(BAR), soft: [box(-5.1, 5.1, 6.8, 7.3, -4.6, 2.2), lamp(-1, 3.5, 1), lamp(0, 7.2, -1)] },
   // A beam on two bamboo poles, to swing from.
   swing: { size: [11.4, 9.2, 1.2], stand: true, solid: [...[-5, 5].map(x => box(x - 0.25, x + 0.25, 0, 9, -0.25, 0.25)), box(-5.6, 5.6, 8.2, 8.6, -0.2, 0.2), box(-0.3, 0.3, 6.9, 7.6, -0.3, 0.3)], soft: [box(-0.2, 0.2, 7.5, 8.3, -0.2, 0.2)] },
   // Hot-spring hall: doors on all four sides, an opening in the roof over the pool.
@@ -119,9 +124,7 @@ export const VOLCANO_PROPS = {
   sunbed: { size: [1, 1, 2.2], stand: true, solid: [box(-0.45, 0.45, 0.5, 0.75, -1.05, -0.6), [0, 0, 0, 0.9, 0.5, 2.1]] },
   torch: { size: [0.6, 2.8, 0.6], stand: false, solid: [[0, 0, 0, 0.3, 2.4, 0.3]], soft: [box(-0.3, 0.3, 2, 2.8, -0.3, 0.3)] },
   warning: { size: [2.6, 2.4, 0.4], stand: false, solid: [box(-1.25, 1.25, 0.74, 2.24, -0.15, 0.15), ...[-0.9, 0.9].map(x => box(x - 0.1, x + 0.1, 0, 0.74, -0.16, -0.04))] },
-  big_duck: { size: [5, 5.4, 6], stand: true, solid: [
-    box(-0.6, 0.6, 3.2, 3.75, 2.2, 3), box(-0.15, 0.15, 5.1, 5.35, 0.6, 1.1), box(-0.5, 0.5, 2.6, 2.75, -2.6, -1.8),
-    box(-1.6, 1.6, 0, 0.5, -2, 1.4), box(-0.9, 0.9, 0, 0.5, -2.4, 1.8), box(-1.9, 1.9, 0, 0.5, -0.9, 0.3), box(-1.8, 1.8, 0.5, 1.2, -2.5, 1.9), box(-2.3, 2.3, 0.5, 1.2, -1.4, 0.6), box(-0.7, 0.7, 0.5, 1.2, -2.8, 2.2), box(-1.8, 1.8, 1.2, 2, -2.5, 1.9), box(-2.4, 2.4, 1.2, 2, -1.6, 0.8), box(-0.8, 0.8, 1.2, 2, -2.8, 2.2), box(-1.5, 1.5, 2, 2.6, -2.1, 1.5), box(-2.2, 2.2, 2, 2.6, -1.2, 0.4), box(-0.8, 0.8, 2, 2.6, -2.9, 1.8), box(-0.7, 0.7, 2.6, 3.2, -0.9, 2.1), box(-1.1, 1.1, 2.6, 3.2, 0.4, 1.7), box(-0.9, 0.9, 2.6, 3.2, 0.2, 1.9), box(-0.4, 0.4, 2.6, 3.2, -1, 2.2), box(-1.2, 1.2, 3.2, 4.5, -0.1, 2.3), box(-1.4, 1.4, 3.2, 4.5, 0.5, 1.6), box(-0.5, 0.5, 3.2, 4.5, -0.4, 2.5), box(-0.9, 0.9, 4.5, 5.1, 0.1, 2), box(-1.1, 1.1, 4.5, 5.1, 0.5, 1.6), box(-0.4, 0.4, 4.5, 5.1, -0.1, 2.2)] },
+  big_duck: { size: [5, 5.4, 6], stand: true, solid: [...round(0, 1.25, -0.3, 2.4, 1.6, 2.65, 7), ...round(0, 3.85, 1.05, 1.4, 1.42, 1.4, 5), box(-0.7, 0.7, 1.9, 2.75, -2.8, -1.7), box(-0.6, 0.6, 3.2, 3.75, 2.2, 3), box(-0.6, 0.6, 3.8, 4.4, 2.2, 2.5), box(-1.3, 1.3, 3.7, 4.45, 0.4, 2.05), box(-2.3, 2.3, 1.1, 2.2, -1.55, 0.3)] },
 
   // Plants.
   jungle_tree: { size: [6.4, 10.2, 6.4], stand: false, solid: [[0, 0, 0, 1, 7, 1]], soft: [box(-3.3, 3.3, 5, 10.3, -3.3, 3.3)] },

@@ -43,4 +43,8 @@ export const stairs = (along: 'x' | 'z', from: number, to: number, side0: number
 
 /** Roof with its ridge along an axis: `half` from ridge to eave, rising `rise`. The slope runs through the middle of every step. */
 export const gable = (ridge: 'x' | 'z', from: number, to: number, half: number, y: number, rise: number, n: number): Part[] =>
-  range(n).map((i) => { const w = half * (1 - i / n), lo = y + rise * i / n, hi = lo + rise / n; return ridge === 'x' ? box(from, to, lo, hi, -w, w) : box(-w, w, lo, hi, from, to) })
+  range(n + 1).map((i) => {
+    // The last one is the ridge cap.
+    const w = i < n ? half * (1 - i / n) : 0.17, lo = y + rise * i / n, hi = lo + (i < n ? rise / n : 0.15)
+    return ridge === 'x' ? box(from, to, lo, hi, -w, w) : box(-w, w, lo, hi, from, to)
+  })

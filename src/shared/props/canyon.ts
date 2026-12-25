@@ -72,7 +72,7 @@ export const HOUSE: Plan = {
     box(-3.6, 1.6, 3.65, 3.9, 3.5, 5), box(-3.6, 1.6, 3.9, 4.8, 4.86, 5), box(-3.6, -3.46, 3.9, 4.8, 3.5, 4.86), box(1.46, 1.6, 3.9, 4.8, 3.5, 4.86), ...[-3.4, 1.4].map(x => box(x - 0.11, x + 0.11, 0, 3.65, 4.7, 4.92)),
   ],
   stairs: stairs('z', -2.8, 1.8, 2.3, 3.7, 0, 3.6, 8, 0.8).map(([x, y, z, w, h, d]): Part => [x, y, -z - 0.6, w, h, d]),
-  roof: gable('x', -4.3, 4.3, 3.9, 7.3, 2, 8),
+  roof: [...gable('x', -4.3, 4.3, 3.9, 7.3, 2, 8), box(2.25, 2.95, 8, 10.3, -1.55, -0.85)],
   things: { table: box(-2.6, -1, 0, 0.85, -0.6, 0.6), dresser: box(-0.6, 1, 0, 1.9, -3.2, -2.7), bed: box(-3.7, -1.7, 3.9, 4.5, -3.1, -1.9) },
 }
 
@@ -86,7 +86,7 @@ export const COTTAGE: Plan = {
   floors: [box(-4.4, 4.4, 3.4, 3.7, 2.8, 4.9), ...[-4.1, -1.4, 1.4, 4.1].map(x => box(x - 0.12, x + 0.12, 0, 3.4, 4.5, 4.74))],
   stairs: [],
   roof: [box(-4.3, 4.3, 3.4, 3.7, -3.2, 2.8), ...gable('x', -4.3, 4.3, 3.1, 3.7, 1.7, 7)],
-  things: { stove: box(-3.6, -2.7, 0, 1.1, -2.4, -1.5), crate: box(-1.3, -0.1, 0, 1.2, -2.4, -1.3), bench: box(2.6, 3.6, 0, 0.6, 0.6, 2.4) },
+  things: { pipe: box(-3.26, -3.04, 1.1, 3.4, -2.16, -1.94), stove: box(-3.6, -2.7, 0, 1.1, -2.4, -1.5), crate: box(-1.3, -0.1, 0, 1.2, -2.4, -1.3), bench: box(2.6, 3.6, 0, 0.6, 0.6, 2.4) },
 }
 
 /** Livery barn: doors a buggy fits through at both ends, a hay loft with a hatch, and a hole somebody made in the roof. */
@@ -97,7 +97,9 @@ export const BARN: Plan = {
     { along: 'z', at: -4.85, from: -5.7, to: 5.7, y: 0, h: 5.6, t: 0.3, holes: [{ u: 0, w: 2, y: 3.1, h: 2.1 }] },
     { along: 'z', at: 4.85, from: -5.7, to: 5.7, y: 0, h: 5.6, t: 0.3, holes: [{ u: 2, w: 1.8, y: 0, h: 2.7 }] },
   ],
-  floors: [box(-4.7, -2.3, 2.7, 3, -1.5, 5.7), box(-2.45, -2.25, 0, 2.7, -1.5, -1.3), box(-2.45, -2.25, 0, 2.7, 5.4, 5.6)],
+  // The hay loft on its posts, two trusses, and the doors folded back outside.
+  floors: [box(-4.7, -2.3, 2.7, 3, -1.5, 5.7), box(-2.45, -2.25, 0, 2.7, -1.5, -1.3), box(-2.45, -2.25, 0, 2.7, 5.4, 5.6),
+    ...[-4, 4].map(z => box(-4.7, 4.7, 5.3, 5.6, z - 0.12, z + 0.12)), ...[-3.2, 3.2].flatMap(x => [-6.06, 6.06].map(z => box(x - 1, x + 1, 0.1, 3.7, z - 0.08, z + 0.08)))],
   stairs: stairs('z', -4.5, -1.5, -4.7, -3.2, 0, 3, 6),
   roof: [box(-5.3, 5.3, 5.6, 5.9, -6.3, -1), box(-5.3, 5.3, 5.6, 5.9, 1.2, 6.3), box(-5.3, 0.6, 5.6, 5.9, -1, 1.2), box(2.8, 5.3, 5.6, 5.9, -1, 1.2),
     ...gable('z', -6.3, -1, 5.3, 5.9, 2, 8), ...gable('z', 1.2, 6.3, 5.3, 5.9, 2, 8)],
@@ -116,6 +118,8 @@ const TOWER: Part[] = [
   box(-4.2, 4.2, 11.6, 12, -2.8, 4.2),
   // The round tank: two boxes make an eight-sided one.
   box(-2.4, 2.4, 12, 16.3, -0.5, 2.1), box(-1.4, 1.4, 12, 16.3, -1.6, 3.2), box(-1.9, 1.9, 12, 16.4, -1.05, 2.65), box(-0.9, 0.9, 16.4, 16.9, -0.1, 1.7),
+  // Boards with the town's name.
+  box(-1.6, 1.6, 13.5, 15.6, -1.7, 3.3), box(-2.5, 2.5, 13.5, 15.6, -0.8, 2.4),
   box(-4.2, 0.8, 12, 12.9, 4, 4.2), box(-4.2, -4, 12, 12.9, -2.8, 0.6), box(4, 4.2, 12, 12.9, -2.8, 0.6),
   // Girts between the legs, for the hook and for whoever overshoots.
   ...[5.6, 8.8].flatMap(y => [...[-2.4, 2.4].map(z => box(-2.15, 2.15, y, y + 0.25, z - 0.12, z + 0.12)), ...[-2.4, 2.4].map(x => box(x - 0.12, x + 0.12, y, y + 0.25, -2.15, 2.15))]),
@@ -128,7 +132,7 @@ const awning = (x: number, w: number, z: number): Part => box(x - w / 2, x + w /
 const SOFT = {
   hotel: [lamp(0.5, 4.2, 0.8), lamp(-4, 4.2, 0.6), lamp(0.5, 8.6, 0.4), lamp(0, 4.3, 5.8)],
   shop: [lamp(-2.2, 4, 0.6), lamp(2.4, 4, 1.2), lamp(-0.5, 3.8, 4.3)],
-  house: [lamp(0, 3.6, 0), lamp(0, 7.3, 0.4)],
+  house: [lamp(0, 3.6, 0), lamp(0, 7.3, 0.4), box(-2.95, -1.05, 0.5, 1.2, 3.5, 3.9)],
   cottage: [lamp(0.4, 3.4, 0.2), lamp(0, 3.4, 3.8)],
   barn: [lamp(0, 5.6, 3), lamp(0, 5.6, -3)],
 }
@@ -161,9 +165,9 @@ export const CANYON_PROPS = {
     box(-0.45, 0.45, 3.6, 4.6, 11.65, 12.35),
   ], soft: [box(-0.8, 0.8, 9, 13.7, -12, 12), box(-0.2, 0.2, 3.2, 9, 11.9, 12.5)] },
   // Two tall posts and a beam to swing from. Lanterns hang from it.
-  gantry: { size: [13.4, 10.4, 1.6], stand: true, solid: [...[-6, 6].map(x => box(x - 0.3, x + 0.3, 0, 10, -0.3, 0.3)), box(-6.6, 6.6, 9.2, 9.7, -0.25, 0.25), ...[-6, 6].map(x => box(x - 0.6, x + 0.6, 0, 0.7, -0.6, 0.6)), ...[-3, 0, 3].map(x => box(x - 0.3, x + 0.3, 7.6, 8.4, -0.3, 0.3))] },
+  gantry: { size: [13.4, 10.4, 1.6], stand: true, solid: [...[-6, 6].map(x => box(x - 0.3, x + 0.3, 0, 10, -0.3, 0.3)), box(-6.6, 6.6, 9.2, 9.7, -0.25, 0.25), ...[-5.4, 5.4].map(x => box(x - 0.3, x + 0.3, 8.7, 9.2, -0.13, 0.13)), ...[-6, 6].map(x => box(x - 0.6, x + 0.6, 0, 0.7, -0.6, 0.6)), ...[-3, 0, 3].map(x => box(x - 0.3, x + 0.3, 7.6, 8.4, -0.3, 0.3))] },
   // Everything anybody ever left on a train.
-  lost_pile: { size: [6.4, 9, 6.4], stand: true, solid: [box(-3, 3, 0, 1.2, -2.4, 2.4), box(-2.2, 1.6, 1.2, 2.4, -1.8, 1.4), box(-1.2, 0.8, 2.4, 3.6, -1.2, 0.8), box(-0.35, -0.05, 3.6, 7.4, -0.35, -0.05)], soft: [box(-3.2, 3.2, 6.2, 9, -3.2, 3.2)] },
+  lost_pile: { size: [6.4, 9, 6.4], stand: true, solid: [box(-3, 3, 0, 1.2, -2.4, 2.4), box(-2.2, 1.6, 1.2, 2.4, -1.8, 1.4), box(-1.2, 0.8, 2.4, 3.6, -1.2, 0.8), box(-0.35, -0.05, 3.6, 7.4, -0.35, -0.05), box(0.4, 1.6, 2.4, 3.6, 0.9, 1.3), box(-1.8, 1.8, 1.3, 2.1, 2.4, 2.55)], soft: [box(-3.2, 3.2, 6.2, 9, -3.2, 3.2)] },
   hotel_posh: { size: [12.4, 10.6, 13.2], stand: true, solid: planParts(HOTEL), soft: [...SOFT.hotel, awning(-4, 2.2, 5), awning(4, 2.2, 5)] },
   hotel_rust: { size: [12.4, 10.6, 13.2], stand: true, solid: planParts(HOTEL), soft: [...SOFT.hotel] },
   shop_posh: { size: [10.6, 6.8, 9.6], stand: true, solid: planParts(SHOP), soft: [...SOFT.shop, awning(-3.5, 2.3, 4), awning(2.5, 2.3, 4)] },
@@ -185,7 +189,7 @@ export const CANYON_PROPS = {
   cactus: { size: [1.9, 3.5, 1], stand: false, solid: [box(-0.28, 0.28, 0, 3.3, -0.28, 0.28), box(-0.85, -0.28, 1.1, 1.5, -0.2, 0.2), box(-0.85, -0.45, 1.5, 2.3, -0.2, 0.2), box(0.28, 0.85, 1.5, 1.9, -0.2, 0.2), box(0.45, 0.85, 1.9, 2.8, -0.2, 0.2)] },
   sagebrush: { size: [1.6, 0.9, 1.6], stand: false, solid: [], soft: [box(-0.8, 0.8, 0, 0.9, -0.8, 0.8)] },
   boulder: { size: [3.6, 2.4, 3.2], stand: true, solid: [box(-1.65, 1.65, 0, 1.5, -1.45, 1.45), box(-1.5, 1.5, 1.5, 2.15, -1.3, 1.3)] },
-  hoodoo: { size: [3.6, 7.6, 3.6], stand: false, solid: [box(-1.4, 1.4, 0, 1.7, -1.4, 1.4), box(-1.05, 1.05, 1.5, 4.9, -1.05, 1.05), box(-1.55, 1.55, 4.9, 6.7, -1.5, 1.5), box(-0.6, 0.7, 6.7, 7.25, -0.6, 0.7)] },
+  hoodoo: { size: [3.6, 7.6, 3.6], stand: false, solid: [box(-1.4, 1.4, 0, 1.7, -1.4, 1.4), box(-1.05, 1.05, 1.5, 4.9, -1.05, 1.05), box(-1.55, 1.55, 4.9, 6.7, -1.5, 1.5), box(-0.7, 0.8, 6.7, 7.2, -0.9, 0.9)] },
   sign_posh_a: SIGN, sign_posh_b: SIGN, sign_posh_c: SIGN, sign_rust_a: SIGN, sign_rust_b: SIGN, sign_rust_c: SIGN,
   sign_jump: SIGN,
 } satisfies Record<string, PropDef>

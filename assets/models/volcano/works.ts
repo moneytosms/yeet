@@ -29,7 +29,7 @@ const deck = (b: Smooth) => {
 const lab = (b: Smooth) => {
   const T = LAB.things
   drawWalls(b, LAB, { wall: p.enamel, trim: p.tealDark, plinth: p.steel }); drawFloor(b, p.steelPale, LAB.roof[0]!)
-  b.box(p.tealDark, 0, 3.24, 0, 7.2, 0.14, 5.2, { r: 0.04, upto: 1 })
+  b.box(p.tealDark, 0, 3.36, 0, 7.2, 0.14, 5.2, { r: 0.04, upto: 1 })
   block(b, p.steelPale, T.desk!, { r: 0.04, upto: 1 }); b.box(p.tealDark, -2.7, 1, -1.4, 0.2, 0.14, 0.9, { r: 0.02, upto: 0 }).cyl(p.glass, 'y', -2.6, 1, -0.95, 0.09, 0.14, { n: 8, upto: 0 })
   // Samples, and the stick.
   { const [x, , z, w, h, d] = T.shelf!; for (const y of [0.05, 0.75, 1.45, 2.12]) b.box(p.steel, x, y, z, w, 0.08, d, { r: 0, upto: 1 }); b.box(p.steel, x + w / 2 - 0.03, 0, z, 0.06, h, d, { r: 0, upto: 1 }); for (let i = 0; i < 9; i++) b.cyl(i % 4 === 1 ? hot : i % 3 ? p.lens : basaltDark, 'y', x - 0.02, 0.15 + Math.floor(i / 3) * 0.7, z - 0.36 + (i % 3) * 0.36, 0.11, 0.34, { n: 8, upto: 0 }) }

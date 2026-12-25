@@ -85,14 +85,14 @@ const crane = (b: Smooth) => {
 }
 const gantry = (b: Smooth) => {
   const S = CANYON_PROPS.gantry.solid
-  for (const i of [0, 1]) { block(b, timber, S[i]!, { r: 0.06, keep: true }); block(b, p.stoneSmall, S[i + 3]!, { r: 0.08 }) }
+  for (const i of [0, 1]) { block(b, timber, S[i]!, { r: 0.06, keep: true }); block(b, p.stoneSmall, S[i + 5]!, { r: 0.08 }) }
   block(b, timber, S[2]!, { r: 0.06, keep: true }); for (const s of [-1, 1]) { b.beam(timberPale, [s * 5.75, 8.5, 0], [s * 5.1, 9.24, 0], 0.22, 0.26, { upto: 1 }); for (const y of [2.2, 8.9]) b.box(iron, s * 6, y, 0, 0.66, 0.14, 0.66, { r: 0.02, upto: 0 }); b.cyl(timber, 'x', s * 6.3 - 0.2, 9.95, 0, 0.12, 0.4, { n: 8, upto: 0 }) }
   for (const x of [-3, 0, 3]) { b.rod(iron, [x, 9.2, 0], [x, 8.4, 0], 0.035, { upto: 0, thin: true }); b.box(iron, x, 7.6, 0, 0.62, 0.1, 0.62, { r: 0.03, upto: 1 }).box(lampGlow, x, 7.7, 0, 0.44, 0.56, 0.44, { r: 0.03 }).cyl(iron, 'y', x, 8.24, 0, 0.44, 0.24, { n: 8, r2: 0.06, upto: 1 }); for (const i of [-1, 1]) for (const k of [-1, 1]) b.box(iron, x + i * 0.24, 7.68, k * 0.24, 0.05, 0.6, 0.05, { r: 0, upto: 0 }) }
 }
 /** Suitcases, a clock that stopped caring and an umbrella for eight. */
 const pile = (b: Smooth) => {
   const bag = (m: Mat, x: number, y: number, z: number, w: number, h: number, d: number, a = 0) => { b.box(m, x, y, z, w, h, d, { r: 0.08, turn: [0, a, 0] }); for (const s of [-1, 1]) b.box(p.leather, x + Math.cos(a) * s * w * 0.28, y, z - Math.sin(a) * s * w * 0.28, 0.12, h + 0.02, d + 0.03, { r: 0.02, turn: [0, a, 0], upto: 0 }); b.box(p.brassy, x + Math.sin(a) * d / 2, y + h * 0.62, z + Math.cos(a) * d / 2, 0.24, 0.14, 0.06, { r: 0.02, turn: [0, a, 0], upto: 0 }) }
-  bag(clay, -1.8, 0, 1.2, 2.3, 1.15, 2.2); bag(tealDeep, 0.7, 0, 1.3, 2.4, 1.2, 2); bag(p.canvas, 2.3, 0, 0.1, 1.3, 1.1, 2.4); bag(sheetPale, -1.9, 0, -1.2, 2.1, 1.2, 2.2); bag(p.leather, 0.5, 0, -1.2, 2.5, 1.15, 2.2); bag(rust, 2.2, 0, -1.7, 1.4, 1.05, 1.3)
+  bag(clay, -1.8, 0, 1.2, 2.3, 1.15, 2.2); bag(tealDeep, 0.7, 0, 1.3, 2.4, 1.2, 2); bag(p.canvas, 2.3, 0, 0.1, 1.3, 1.1, 2.4); bag(sheetPale, -1.9, 0, -1.2, 2.1, 1.2, 2.2); bag(p.leather, 0.5, 0, -1.2, 2.5, 1.15, 2.2); bag(rust, 2.2, 0, -1.7, 1.4, 1.05, 1.3); bag(enamel, 2.45, 0, 1.85, 1, 1.1, 1); bag(tealDeep, 1.2, 1.2, -1.35, 0.8, 1.1, 0.8)
   bag(p.redPaint, -1.2, 1.2, 0.5, 1.9, 1.2, 1.6); bag(tealFaded, 0.6, 1.2, 0.2, 1.8, 1.1, 1.9); bag(timberPale, -0.7, 1.2, -1.2, 2.6, 1.1, 1.1); bag(bone, -0.3, 2.4, -0.2, 1.8, 1.15, 1.7)
   b.cyl(p.brassy, 'z', 1, 2.95, 1.05, 0.62, 0.24, { n: 18 }).cyl(enamel, 'z', 1, 2.95, 1.28, 0.54, 0.03, { n: 18, upto: 1 }).box(dark, 1, 2.94, 1.33, 0.05, 0.4, 0.02, { r: 0, upto: 0 }).box(dark, 1.12, 2.94, 1.33, 0.26, 0.05, 0.02, { r: 0, upto: 0 }).box(p.redPaint, 1, 2.2, 1.1, 0.6, 0.3, 0.4, { r: 0.05, upto: 0 })
   b.cyl(timber, 'y', -0.2, 3.5, -0.2, 0.1, 4.6, { n: 8, keep: true })

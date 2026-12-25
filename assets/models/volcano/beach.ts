@@ -17,7 +17,7 @@ const board = (b: Smooth, m: Mat, x: number, z: number, lean: number) => b.box(m
 
 const hut = (b: Smooth) => {
   const T = HUT.things
-  drawWalls(b, HUT, REED); block(b, thatchDark, HUT.roof[0]!, { r: 0.02 }); drawGable(b, thatch, thatchDark, 'x', -4, 4, 3.5, 3.7, 2, 8, 0.7, bamboo)
+  drawWalls(b, HUT, REED); block(b, p.driftB, HUT.roof[0]!, { r: 0.02, boards: ['z', 0.4] }); drawGable(b, thatch, thatchDark, 'x', -4, 4, 3.5, 3.7, 2, 8, 0.7, bamboo)
   for (const z of [3.02, -3.02]) { pole(b, 'x', 0, 3.2, z, 7.4); hem(b, 0, 3.45, z * 1.15, 8, 'x') }
   // Two surfboards, one of them with a bite out of it.
   board(b, p.teal, -2.6, 3.1, 0); board(b, p.linen, -1.85, 3.1, 0); b.box(clothFlat, -1.85, 0.6, 3.15, 0.12, 1.6, 0.02, { r: 0, upto: 0, thin: true })
@@ -29,7 +29,7 @@ const stilts = (b: Smooth) => {
   const F = STILTS.floors
   drawWalls(b, STILTS, REED); drawFloor(b, p.driftA, F[0]!); F.slice(1).forEach((f) => { block(b, p.beam, f, { r: 0.05, keep: true }); b.box(p.ropeFlat, f[0], 2.1, f[2], 0.56, 0.24, 0.56, { r: 0.03, upto: 0 }) })
   for (const z of [-2.9, 2.9]) b.box(p.beam, 0, 2.5, z, 6.4, 0.22, 0.24, { r: 0.03, upto: 1 })
-  block(b, thatchDark, STILTS.roof[0]!, { r: 0.02 }); drawGable(b, thatch, thatchDark, 'x', -3.5, 3.5, 3.4, 6.6, 1.8, 7, 0.7, bamboo); for (const z of [-3.45, 3.45]) hem(b, 0, 6.35, z, 7, 'x')
+  block(b, p.driftB, STILTS.roof[0]!, { r: 0.02, boards: ['z', 0.4] }); drawGable(b, thatch, thatchDark, 'x', -3.5, 3.5, 3.4, 6.6, 1.8, 7, 0.7, bamboo); for (const z of [-3.45, 3.45]) hem(b, 0, 6.35, z, 7, 'x')
   for (const s of [-1, 1]) for (const e of [-1, 1]) b.box(e * s > 0 ? cloth : p.linen, e * 1.32, 3.7, s * 2.9, 0.3, 2.1, 0.06, { r: 0.02, upto: 1, thin: true })
   block(b, p.warmX, STILTS.things.chest!, { r: 0.05, boards: ['y', 0.27], upto: 1 }); for (const z of [1.6, 2.3]) b.box(p.iron, -2.3, 3, z, 0.83, 0.83, 0.09, { r: 0, upto: 0 }); hang(b, 0, 6.3, 0)
 }
@@ -38,7 +38,7 @@ const bar = (b: Smooth) => {
   const F = BAR.floors, T = BAR.things
   drawWalls(b, BAR, REED); drawFloor(b, p.driftA, F[0]!); drawFloor(b, p.driftB, F[1]!); for (const i of [2, 3, 7, 8, 9, 10]) block(b, p.beam, F[i]!, { r: 0.05, keep: true })
   for (const i of [4, 5, 6]) { const [x, y, z, w, h, d] = F[i]!, along = w > d, l = along ? w : d; b.box(p.beam, x, y + h - 0.1, z, along ? w : 0.2, 0.1, along ? 0.2 : d, { r: 0.03, keep: true }); for (let k = 0; k < l / 0.3; k++) { const u = (k + 0.5) * 0.3 - l / 2; b.box(bambooFlat, along ? x + u : x, y, along ? z : z + u, 0.14, h - 0.08, 0.14, { r: 0, upto: 0 }) } b.box(bambooFlat, x, y, z, w, h, d, { r: 0, far: true }) }
-  drawStairs(b, p.warmX, p.beam, BAR.stairs); block(b, thatchDark, BAR.roof[0]!, { r: 0.04 }); b.box(thatch, 0, 7.44, -1.2, 9.4, 0.12, 6, { r: 0.03, boards: ['z', 0.7], keep: true })
+  drawStairs(b, p.warmX, p.beam, BAR.stairs); block(b, p.driftB, BAR.roof[0]!, { r: 0.04, boards: ['z', 0.4] }); b.box(thatch, 0, 7.44, -1.2, 9.4, 0.12, 6, { r: 0.03, boards: ['z', 0.7], keep: true })
   for (const z of [-4.36, 1.96]) hem(b, 0, 7.25, z, 9.7, 'x'); for (const x of [-4.86, 4.86]) hem(b, x, 7.25, -1.2, 6.3, 'z')
   // The mask: brows, eyes that glow at night, a grin and a crest of leaves.
   b.box(p.warmY, 0, 7.5, -1.2, 3.1, 3, 1.1, { r: 0.12, keep: true }); for (const s of [1, -1]) { const z = -1.2 + s * 0.58, t: V3 = [0, 0, 0]
