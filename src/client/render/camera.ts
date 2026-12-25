@@ -261,7 +261,7 @@ export class CameraRig {
       if (fresh) this.boom.set(Math.min(this.dist, room))
       this.boom.reach(soft, dt)
       along(this.boom.now)
-      if (this.through(room < this.boom.now, pos, fresh)) { this.boom.stop(room); along(this.boom.now) }
+      if (this.through(room < this.boom.now, pos, fresh, this.boom.now - room)) { this.boom.stop(room); along(this.boom.now) }
       if (this.passing) this.cut = CUT * 1.6
       this.last.copy(pos)
       anchor = pivot
@@ -314,7 +314,7 @@ export class CameraRig {
         this.boom.reach(Math.min(this.dist, this.passing ? room - 0.15 : room, behind(next, Math.min(this.side.now, beside(next, BALL)), BALL), behind(top, clear, WIDE)), dt)
         pos.copy(seat(top, this.side.now, this.boom.now))
         const blocked = clear < this.side.now || room < this.boom.now
-        if (this.through(blocked, pos, fresh)) { this.side.stop(clear); this.boom.stop(room); pos.copy(seat(top, clear, this.boom.now)) }
+        if (this.through(blocked, pos, fresh, this.boom.now - room)) { this.side.stop(clear); this.boom.stop(room); pos.copy(seat(top, clear, this.boom.now)) }
         if (this.passing) this.cut = CUT
         this.last.copy(pos)
         // With a wall right behind, up and over the head instead of into the neck.
@@ -382,12 +382,13 @@ export class CameraRig {
   private fade(eye: THREE.Vector3, head: Vec3) { return THREE.MathUtils.smoothstep(eye.distanceTo(head as THREE.Vector3), 0.6, 1.5) }
 
   /**
-   * The camera may slide in through a wall that came between, but never into one it was itself turned or carried against.
-   * True when it has to stop short of it.
+   * The camera may slide in through a wall that came between. Against one it was itself turned or carried into it stops
+   * short, unless that would be a leap of more than half a metre: `gap` is how far in it would have to go.
+   * True when it has to stop.
    */
-  private through(blocked: boolean, pos: THREE.Vector3, fresh: boolean): boolean {
+  private through(blocked: boolean, pos: THREE.Vector3, fresh: boolean, gap: number): boolean {
     if (!blocked) this.passing = false
-    else if (!this.passing) this.passing = !fresh && this.blend === 1 && sweep(this.map, this.last, pos, 0.1) === 1
+    else if (!this.passing) this.passing = !fresh && this.blend === 1 && (gap > 0.5 || sweep(this.map, this.last, pos, 0.1) === 1)
     return blocked && !this.passing
   }
 

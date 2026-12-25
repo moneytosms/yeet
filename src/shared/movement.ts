@@ -211,12 +211,14 @@ function moveFlat(m: Mover, map: MapDef, d: { x: number; z: number }, step: numb
 }
 
 /** Metres a corner may be in the way for the feet to go round it by themselves, and the fastest they step aside. */
-const ROUND = { most: 0.36, speed: 4.5 }
+const ROUND = { most: 0.5, speed: 4.5 }
 /** How far to step aside this tick for a corner or door post just ahead that would only be clipped. */
-function sidestep(m: Mover, map: MapDef, step: number): { x: number; z: number } | null {
-  const { pos, vel } = m, speed = Math.hypot(vel.x, vel.z)
-  if (speed < 3) return null
-  const fx = vel.x / speed, fz = vel.z / speed, y = pos.y + step
+function sidestep(m: Mover, map: MapDef, step: number, wx: number, wz: number): { x: number; z: number } | null {
+  const { pos, vel } = m, going = Math.hypot(vel.x, vel.z), want = Math.hypot(wx, wz)
+  // Already stopped against it, what counts is where the feet want to go.
+  const pushing = going < 3 && step > 0 && want > 0.5
+  if (going < 3 && !pushing) return null
+  const speed = Math.max(3, going), fx = pushing ? wx / want : vel.x / going, fz = pushing ? wz / want : vel.z / going, y = pos.y + step
   for (let far = 0.35; far <= Math.max(0.7, speed * 0.16); far += 0.35) {
     const x = pos.x + fx * far, z = pos.z + fz * far
     let left = 0, right = 0
@@ -785,7 +787,7 @@ export function movePlayer(p: { pos: Vec3 }, raw: Input, map: MapDef, chaos: Cha
   if (vel.y > 0) walking = false
 
   const before = Math.hypot(vel.x, vel.y, vel.z), step = roped ? 1.1 : walking ? PLAYER.step : 0
-  const aside = roped || wx * vel.x + wz * vel.z <= 0.6 * speed ? null : sidestep(m, map, step)
+  const aside = roped || speed >= 3 && wx * vel.x + wz * vel.z <= 0.6 * speed ? null : sidestep(m, map, step, wx, wz)
   const { nx, nz, ...feet } = sweep(m, map, vel.x * DT + (aside?.x ?? 0), vel.y * DT, vel.z * DT + (aside?.z ?? 0), step)
   let { on } = feet
   if (!m.grounded && s.dash === 0 && (nx || nz)) {
