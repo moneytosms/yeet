@@ -3,6 +3,7 @@ import { MAPS } from '../../shared/maps.ts'
 import type { MapId } from '../../shared/types.ts'
 import { artImg } from './art.ts'
 import { h, text } from './dom.ts'
+import { MAP_PREVIEWS } from './logic.ts'
 import './loading.css'
 
 const TIPS = [
@@ -30,6 +31,8 @@ export function loadingScreen(mapId: MapId) {
       shown = map
       el.dataset.map = map
       text(title, MAPS[map].name)
+      // A tiny picture of the map, there at once, under the real one as it arrives.
+      picture.style.backgroundImage = `url("${MAP_PREVIEWS[map]}")`
       picture.replaceChildren(artImg(`map-${map}`, 'load-img', `maps/${map}.webp`))
     }
     const part = Math.max(0, Math.min(1, done))

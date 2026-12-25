@@ -141,8 +141,9 @@
 }
 .m-name-chip > * { transform: skewX(4deg); }
 .m-name-input {
-  width: 132px;
-  min-width: 72px;
+  width: 138px;
+  min-width: 112px;
+  height: 40px;
   border: 0;
   background: transparent;
   padding: 0;
@@ -1419,7 +1420,7 @@
   border: 1.5px solid var(--ink);
   border-bottom-width: 2.5px;
   border-radius: 2px;
-  font-family: 'Shoulders', sans-serif;
+  font-family: 'Shoulders', 'Shoulders-Fallback', sans-serif;
   font-weight: 800;
   font-size: 13px;
   line-height: 1;
@@ -1430,7 +1431,7 @@
 .m-clash-tag { font-style: normal; font-size: 12px; font-weight: 800; color: #9e2f16; line-height: 1; }
 .m-reserved { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding-top: 6px; border-top: 1.5px solid rgb(23 38 31 / .14); }
 .m-fixed-chip { font-size: 13px; font-weight: 600; color: #5b4b38; display: inline-flex; align-items: center; gap: 4px; }
-.m-fixed-chip kbd { font-family: 'Shoulders', sans-serif; font-weight: 800; font-size: 12px; padding: 1px 5px; border: 1.5px solid var(--drift); border-radius: 2px; background: var(--plaster); color: var(--ink); }
+.m-fixed-chip kbd { font-family: 'Shoulders', 'Shoulders-Fallback', sans-serif; font-weight: 800; font-size: 12px; padding: 1px 5px; border: 1.5px solid var(--drift); border-radius: 2px; background: var(--plaster); color: var(--ink); }
 .m-set-foot { display: flex; justify-content: flex-end; gap: 10px; border-top: 2px solid var(--ink); padding-top: 10px; }
 .m-set-foot .btn { min-width: 156px; }
 
@@ -1459,7 +1460,7 @@
   .y-logo { width: 132px; }
   #ui .y-rejoin { top: max(6px, env(safe-area-inset-top)); padding: 0 12px; font-size: 15px !important; }
   .m-name-chip { height: 44px; padding: 0 2px 0 8px; }
-  .m-name-input { width: 88px; font-size: 14px; }
+  .m-name-input { width: 120px; min-width: 116px; height: 40px; font-size: 16px; }
   #ui .m-icon-btn { width: 44px; height: 44px; }
   #ui .m-top-btn { min-height: 44px; height: 44px; padding: 0 11px; }
   .m-top-btn > span:not(.m-ico) { display: none; }
@@ -1607,6 +1608,153 @@
   .m-friends-card .lan { gap: 5px; }
   .m-friends-card .lan h3 { font-size: 16px; }
   .m-friends-card .lan-note { font-size: 13px; }
+}
+
+/* Very short landscape browsers (Safari/Chrome bars: 734x343, 712x327, 658x320, 568x320, 863x360).
+   Compact logo, summary, tabs, cards, room dock, pause, class picker & settings so everything fits without clipping. */
+@media (max-height: 370px) {
+  .y-start {
+    gap: 3px;
+    overflow-y: auto;
+    padding: max(4px, env(safe-area-inset-top)) max(8px, var(--right)) max(4px, env(safe-area-inset-bottom)) max(8px, var(--left));
+  }
+  .y-top-bar { gap: 8px; align-items: center; }
+  .y-logo { width: 102px; }
+  .y-top-right { gap: 8px; }
+  .m-name-chip { height: 42px; padding: 0 2px 0 8px; box-shadow: 0 2px 0 var(--ink); }
+  .m-name-input { width: 120px; min-width: 112px; height: 40px; font-size: 15px; }
+  #ui .m-icon-btn { width: 40px; height: 40px; }
+  #ui .m-top-btn { min-height: 40px; height: 40px; padding: 0 10px; box-shadow: 0 2px 0 var(--ink); }
+
+  .y-lobby-grid {
+    grid-template-columns: minmax(0, 1.56fr) minmax(156px, .68fr);
+    gap: 8px;
+    align-items: end;
+  }
+  .y-rail { gap: 4px; padding-bottom: 0; }
+  .y-play-bar { gap: 3px; }
+  .y-cta-row { gap: 12px; grid-template-columns: 1.5fr 1fr; }
+  #ui .y-cta-play { min-height: 40px; height: 40px; font-size: 21px !important; padding: 0 10px; box-shadow: inset 0 -3px 0 #9f3e25, 0 2px 0 var(--ink); }
+  #ui .y-cta-friends { min-height: 40px; height: 40px; font-size: 15px !important; padding: 0 8px; box-shadow: inset 0 -3px 0 #26514d, 0 2px 0 var(--ink); }
+  .y-match-summary { font-size: 11px; line-height: 1.1; padding: 1px 6px; box-shadow: 0 2px 0 var(--ink); }
+
+  .y-mob-tabs { gap: 6px; }
+  #ui .y-mob-tab { min-height: 40px; height: 40px; font-size: 13px; box-shadow: 0 2px 0 var(--ink); }
+
+  .y-cfg-stack { padding: 5px 6px; box-shadow: 0 3px 0 var(--ink); border-width: 2.5px; }
+  .m-map-strip { gap: 6px; }
+  #ui .m-map-card, #ui .m-map-card[data-map="shuffle"] { min-height: 58px; height: 60px; box-shadow: 0 2px 0 var(--ink); }
+  .m-map-label { font-size: 11px; padding: 2px 5px; }
+
+  .m-mode-strip { gap: 6px; }
+  #ui .m-mode-card { min-height: 40px; height: 40px; box-shadow: 0 2px 0 var(--ink); }
+  .m-mode-art { flex: 0 0 32px; width: 32px; }
+  .m-mode-cap { padding: 1px 4px; }
+  .m-mode-cap strong { font-size: 11px; line-height: 1; }
+
+  .y-rules { gap: 6px 8px; }
+  .y-rule-card { gap: 3px; }
+  .m-rule-lbl { font-size: 11px; }
+  #ui .y-step-btn { width: 40px; height: 40px; }
+  .y-step-val { min-width: 28px; line-height: 40px; font-size: 15px; }
+  #ui .m-mini-seg button { min-width: 40px; min-height: 40px; padding: 0 6px; font-size: 11.5px; }
+  #ui .m-switch { min-height: 40px; height: 40px; font-size: 12px; }
+  #ui .y-reset-btn { min-height: 40px; height: 40px; font-size: 12px; }
+
+  .y-hero-canvas-host { min-height: 96px; }
+  .y-hero-meta { width: 100%; justify-content: center; gap: 6px; margin-bottom: 2px; }
+  #ui .y-hero-arrow { flex: none; width: 40px; height: 40px; box-shadow: 0 2px 0 var(--ink); }
+  .y-hero-title { flex: 1 1 auto; min-width: 0; max-width: 140px; padding: 3px 6px; box-shadow: 0 2px 0 var(--ink); }
+  .y-hero-name { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+
+  /* Room screen compacted for <=370px height */
+  .y-room-screen {
+    gap: 3px;
+    overflow-y: auto;
+    padding: max(4px, env(safe-area-inset-top)) max(8px, var(--right)) max(4px, env(safe-area-inset-bottom)) max(8px, var(--left));
+  }
+  .y-room-top { gap: 4px 6px; }
+  .y-room-id-card { padding: 2px 8px; box-shadow: 0 2px 0 var(--ink); }
+  .y-room-code { font-size: 18px; }
+  #ui .m-room-btn { min-height: 40px; height: 40px; padding: 0 8px; font-size: 11.5px !important; box-shadow: 0 2px 0 var(--ink); }
+  .m-room-invite { gap: 6px; }
+  .m-room-count { font-size: 11px; padding: 2px 6px; box-shadow: 0 2px 0 var(--ink); }
+
+  .y-lineup-stage { min-height: 52px; }
+  .y-lp-item { min-width: 56px; gap: 2px; }
+  .y-lp-portrait { width: 46px; height: 48px; border-bottom-width: 3px; }
+  .y-lp-tag { padding: 1px 5px; box-shadow: 0 2px 0 var(--ink); }
+  .y-lp-tag strong { font-size: 11px; }
+
+  .y-room-dock {
+    grid-template-columns: minmax(0, 1fr) 104px;
+    gap: 8px 8px;
+    padding: 6px;
+    box-shadow: 0 3px 0 var(--ink);
+  }
+  .y-room-mtabs { gap: 6px; }
+  .y-room-dock .m-map-strip.is-compact { gap: 6px; }
+  .y-room-dock .m-map-label { font-size: 11px; padding: 2px 3px; letter-spacing: 0; }
+  #ui .y-room-dock .m-map-strip.is-compact .m-map-card,
+  #ui .y-room-dock .m-map-strip.is-compact .m-map-card[data-map="shuffle"] { min-height: 62px; height: 68px; }
+  .y-room-dock .m-mode-strip.is-compact { gap: 6px; }
+  .y-room-dock .m-mode-strip.is-compact .m-mode-cap { min-height: 40px; padding: 1px 4px; }
+  .y-room-dock .m-mode-strip.is-compact .m-mode-cap strong { font-size: 11px; }
+  .y-room-actions { min-width: 96px; gap: 6px; }
+  #ui .y-room-play { min-height: 44px; font-size: 22px !important; box-shadow: inset 0 -4px 0 #9f3e25, 0 3px 0 var(--ink); }
+  #ui .y-room-leave { min-height: 40px; height: 40px; font-size: 12px !important; box-shadow: 0 2px 0 var(--ink); }
+
+  /* Class picker: scrollable slab with sticky header and readable Health/Speed bars */
+  .m-class-sheet { padding: max(4px, var(--top)) max(8px, var(--right)) max(4px, var(--bottom)) max(8px, var(--left)); }
+  .m-class-slab { max-height: 100%; overflow-y: auto; touch-action: pan-y; padding: 0 10px 10px; gap: 4px; }
+  .m-sheet-head { position: sticky; top: 0; z-index: 6; margin: 0 -10px; padding: 6px 10px; }
+  .m-sheet-head h2 { font-size: 20px; }
+  .m-sheet-head .m-sub { font-size: 12px; }
+  .m-sheet-head .btn { min-height: 40px; font-size: 15px !important; padding: 0 12px; }
+  .m-class-grid { column-gap: 8px; row-gap: 12px; margin-top: 8px; }
+  #ui .m-class-card { min-height: 92px; padding: 5px 7px; }
+  .m-cc-portrait { width: 72px; height: 88px; right: -2px; }
+  .m-cc-body { padding-right: 60px; gap: 1px; }
+  .m-cc-name { font-size: 16px; }
+  .m-cc-guns, .m-cc-ability, .m-cc-ability em { font-size: 11px; }
+  .m-bar-row { grid-template-columns: 38px 1fr; gap: 4px; font-size: 11px; }
+
+  /* Pause menu: all 5 buttons fit cleanly in 320px height without clipping */
+  .m-pause { gap: 6px; padding: 0 12px 10px; overflow-y: auto; max-height: 100%; touch-action: pan-y; }
+  .m-pause h2 { font-size: 22px; margin: 0 -12px 2px; padding: 6px 12px; }
+  #ui .m-pause .btn { min-height: 40px; height: 40px; font-size: 16px !important; box-shadow: inset 0 -2px 0 rgb(23 38 31 / .2), 0 2px 0 var(--ink); }
+  #ui .m-pause .primary { box-shadow: inset 0 -3px 0 #9f3e25, 0 2px 0 var(--ink); }
+
+  /* Friends card */
+  .m-friends-card { gap: 5px; padding: 8px 12px 10px; }
+  .m-friends-card h2 { font-size: 20px; }
+  #ui .m-friends-card .btn { min-height: 40px; font-size: 16px !important; }
+  .m-friends-card .text { height: 40px; }
+  .m-friends-card .lan { gap: 4px; }
+
+  /* Settings: keep header single-row so sliders and toggles fit cleanly without clipping */
+  .m-settings { padding: 0 12px 8px; gap: 6px; }
+  .m-set-head { margin: 0 -12px; padding: 5px 10px; gap: 6px; flex-wrap: nowrap; }
+  .m-set-title { gap: 8px; flex-wrap: nowrap; min-width: 0; }
+  .m-set-head h2 { font-size: 18px; }
+  #ui .m-tab { min-height: 40px; min-width: 40px; padding: 0 12px; font-size: 13px; }
+  #ui .m-subtab { min-height: 40px; min-width: 40px; padding: 0 10px; font-size: 12px; }
+  #ui .m-seg button, #ui .m-key-reset, #ui .m-key-tile { min-height: 40px; min-width: 40px; }
+  .m-set-body.is-touch-sub .m-set-rows, .m-set-body.is-keys .m-set-rows { gap: 6px 14px; }
+  .m-set-row { min-height: 40px; }
+  .m-set-row input[type=range] { height: 40px; }
+  .m-set-foot { padding-top: 6px; }
+  .m-set-foot .btn { min-height: 40px; }
+}
+
+@media (max-height: 370px) and (max-width: 660px) {
+  .y-lobby-grid { grid-template-columns: minmax(0, 1.54fr) minmax(146px, .68fr); gap: 6px; }
+  .m-cc-portrait { width: 58px; height: 74px; }
+  .m-cc-body { padding-right: 48px; }
+  .y-room-dock .m-map-strip.is-compact { gap: 6px; }
+  .m-set-head h2 { display: none; }
+  #ui .m-tab { padding: 0 10px; font-size: 12px; }
+  #ui .m-subtab { padding: 0 8px; font-size: 11.5px; }
 }
 
 @media (max-width: 720px) and (min-height: 501px) {

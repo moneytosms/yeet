@@ -128,7 +128,8 @@ export class LobbyStage {
       return
     }
 
-    this.onFallback?.(false)
+    // Keep the portrait fallback visible until loadHero() delivers the 3D soldier model.
+    this.onFallback?.(true)
     this.host.appendChild(this.canvas)
 
     this.keyLight.position.set(3.2, 4.8, 4.2)
