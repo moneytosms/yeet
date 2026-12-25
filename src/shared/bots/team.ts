@@ -115,10 +115,11 @@ export class Huddle {
   }
 
   private share(w: World) {
-    const { hill, flags, ball } = w.objective
+    const { hill, flags, ball, mission } = w.objective
     const before = this.jobs
     this.jobs = new Map()
-    if (ball) return
+    // Those plan for themselves.
+    if (ball || mission) return
     for (const team of [1, 2]) {
       const mates = w.players.filter(q => q.team === team), free = mates.filter(q => q.bot && this.members.has(q.id)), people = mates.filter(q => !q.bot && q.alive)
       // Whoever fits best and is close, with a liking for the one who does it already.

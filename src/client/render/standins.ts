@@ -1,9 +1,10 @@
 // Box stand-ins, used only while a model file is missing.
 import * as THREE from 'three'
 import { PROPS } from '../../shared/props.ts'
-import type { ClassId, PropId, WeaponId } from '../../shared/types.ts'
+import type { ClassId, MapId, PropId, WeaponId } from '../../shared/types.ts'
 
 export type ModelName = PropId | 'soldier' | `soldier_${ClassId}` | WeaponId | 'buggy' | 'rocket_shell' | 'duck_shell' | 'party_bomb'
+  | 'foe_nipper' | 'foe_gunner' | 'foe_roller' | 'foe_flyer' | 'foe_nest' | 'foe_boss' | `hat_${MapId}` | 'generator' | 'duck_cart' | 'mission_key' | 'cork_shell' | 'egg_shell' | 'magma_shell'
   | 'turret' | 'shield' | 'heal_ring' | 'pad' | 'vent' | 'zip_post' | 'zip_handle' | 'hook' | 'health' | 'flag'
 
 /** [centreX, bottomY, centreZ, width, height, depth, colour] */
@@ -135,6 +136,13 @@ export function standIn(name: ModelName): THREE.Object3D {
     add('pole', [0, 0, 0], [[0, 0, 0, 0.12, 3, 0.12, WOOD_D], [0, 3, 0, 0.2, 0.2, 0.2, 0xd8d3c4], [0, 0, 0, 0.5, 0.15, 0.5, STONE]], [[0.55, 2.2, 0, 1, 0.7, 0.06, 0xffffff], [1.15, 2.35, 0, 0.2, 0.4, 0.06, 0xffffff]])
   } else if (name === 'duck_shell') {
     add('duck', [0, 0, 0], [[0, -0.2, 0.02, 0.36, 0.26, 0.46, 0xf2c94a], [0, 0.04, -0.14, 0.26, 0.24, 0.24, 0xf7d65c], [0, 0.1, -0.31, 0.16, 0.07, 0.12, 0xe8692f], [0, -0.04, 0.28, 0.2, 0.12, 0.12, 0xf7d65c], [-0.135, 0.16, -0.18, 0.02, 0.06, 0.06, DARK], [0.135, 0.16, -0.18, 0.02, 0.06, 0.06, DARK]])
+  } else if (name.startsWith('foe_')) {
+    const s = name === 'foe_boss' ? 7 : name === 'foe_roller' || name === 'foe_nest' ? 2 : 0.9
+    add('body', [0, 0, 0], [[0, 0, 0, s * 0.8, s * 0.6, s, 0xf2c94a]], [])
+    add('head', [0, s * 0.6, -s * 0.3], [[0, s * 0.6, -s * 0.3, s * 0.4, s * 0.4, s * 0.4, 0xf2c94a]], [])
+  } else if (name.startsWith('hat_') || name === 'generator' || name === 'duck_cart' || name === 'mission_key' || name.endsWith('_shell')) {
+    const s = name === 'generator' || name === 'duck_cart' ? 1.6 : 0.4
+    add('body', [0, 0, 0], [[0, 0, 0, s, s, s, 0xe8603c]])
   } else if (name === 'party_bomb') {
     add('bomb', [0, 0, 0], [[0, -0.2, 0, 0.3, 0.4, 0.3, 0xe05a3f], [0, -0.14, 0, 0.4, 0.28, 0.4, 0xe05a3f], [0, -0.05, 0, 0.42, 0.1, 0.42, 0xf5ead2], [0, 0.2, 0, 0.1, 0.1, 0.1, DARK], [0.04, 0.29, 0, 0.04, 0.08, 0.04, 0xf3e3b8]])
   } else if (name === 'turret') {

@@ -1,7 +1,7 @@
 // Start screen, room lobby, class picker, loading screen, pause menu and tabbed settings.
 import './menu.css'
 import { renderSVG } from 'uqr'
-import { CLASSES, GAME_NAME, MAX_PLAYERS, MODES } from '../../shared/constants.ts'
+import { BUILD_MODES, CLASSES, GAME_NAME, MAX_PLAYERS, MODES } from '../../shared/constants.ts'
 import { MAPS, READY, type MapPick } from '../../shared/maps.ts'
 import { NAME_MAX } from '../../shared/protocol.ts'
 import type { BotSkill, ClassId, MapId, ModeId, Player, Rules } from '../../shared/types.ts'
@@ -223,10 +223,8 @@ function modeCardStrip(initial: ModeId, onPick: (m: ModeId) => void, compact = f
   }
 }
 
-/** Turn on when players can really build. */
-const BUILD_READY = false
 /** Shared rule switches: Bot level (easy/normal/hard) and Building allowed (off/on). */
-function rulesBar(initial: Rules, onChange: (r: Rules) => void, compact = false) {
+function rulesBar(initial: Rules, mode: ModeId, onChange: (r: Rules) => void, compact = false) {
   let rules: Rules = { ...initial }
   let locked = false
   const skillOpts: [BotSkill, string][] = [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]
@@ -248,9 +246,10 @@ function rulesBar(initial: Rules, onChange: (r: Rules) => void, compact = false)
     h('div', { class: 'm-rule-group' },
       h('span', { class: 'm-rule-lbl' }, 'Bots'),
       h('div', { class: 'm-mini-seg', role: 'group', 'aria-label': 'Bot level' }, ...skillBtns)),
-    BUILD_READY && h('div', { class: 'm-rule-group' },
+    h('div', { class: 'm-rule-group' },
       h('span', { class: 'm-rule-lbl' }, 'Building'),
       buildBtn))
+  const buildGroup = buildBtn.parentElement!
 
   const sync = () => {
     skillBtns.forEach((b, i) => {
@@ -258,6 +257,7 @@ function rulesBar(initial: Rules, onChange: (r: Rules) => void, compact = false)
       b.setAttribute('aria-pressed', String(on))
       b.disabled = locked
     })
+    buildGroup.hidden = !BUILD_MODES.includes(mode)
     buildBtn.setAttribute('aria-pressed', String(rules.build))
     buildBtn.classList.toggle('on', rules.build)
     buildBtn.disabled = locked
@@ -273,6 +273,7 @@ function rulesBar(initial: Rules, onChange: (r: Rules) => void, compact = false)
       rules = { ...next }
       sync()
     },
+    showMode(m: ModeId) { if (mode === m) return; mode = m; sync() },
     lock(next: boolean) { if (locked === next) return; locked = next; sync() },
     get value() { return rules },
   }
@@ -554,11 +555,12 @@ export function startScreen(o: StartOptions) {
 
   const modeStrip = modeCardStrip(mode, (m) => {
     mode = m
+    rulesControl.showMode(m)
     o.onModeChange?.(m)
   })
 
   // Solo rules popover (Options button on top bar)
-  const rulesControl = rulesBar(rules, (r) => {
+  const rulesControl = rulesBar(rules, mode, (r) => {
     rules = r
     o.onRulesChange?.(r)
   })
@@ -778,7 +780,7 @@ export function roomPanel(o: RoomOptions) {
 
   const maps = mapCardStrip(o.map, o.onMap, true)
   const modes = modeCardStrip(o.mode, o.onMode, true)
-  const rulesControl = rulesBar(o.rules ?? DEFAULT_RULES, (r) => o.onRules?.(r), true)
+  const rulesControl = rulesBar(o.rules ?? DEFAULT_RULES, o.mode, (r) => o.onRules?.(r), true)
 
   const whoGrid = h('ul', { class: 'm-who-grid', 'aria-label': 'Players in room' })
   const countEl = h('span', { class: 'm-room-count' }, `0 / ${MAX_PLAYERS}`)
@@ -818,6 +820,7 @@ export function roomPanel(o: RoomOptions) {
     update(mode: ModeId, map: MapPick, players: Player[], selfId: number, host: boolean, rules?: Rules) {
       maps.show(map)
       modes.show(mode)
+      rulesControl.showMode(mode)
       maps.lock(!host)
       modes.lock(!host)
       rulesControl.lock(!host)
@@ -922,7 +925,7 @@ const SETTING_ROWS: SettingRow[] = [
 
 const ACTION_GROUPS: { title: string; ids: ActionId[] }[] = [
   { title: 'Movement', ids: ['forward', 'back', 'left', 'right', 'jump', 'sprint', 'slide'] },
-  { title: 'Action', ids: ['fire', 'aim', 'reload', 'hook', 'ability', 'use'] },
+  { title: 'Action', ids: ['fire', 'aim', 'reload', 'hook', 'ability', 'use', 'build'] },
   { title: 'Guns & view', ids: ['gun1', 'gun2', 'gun3', 'camera', 'shoulder'] },
 ]
 
@@ -936,6 +939,7 @@ const TOUCH_LABELS: Record<TouchButton, string> = {
   reload: 'RLD',
   use: 'USE',
   weapon: 'GUN',
+  build: 'BUILD',
 }
 
 /** Real 844x390 phone layout diagram driven directly by input/logic.ts touchLayout(). */

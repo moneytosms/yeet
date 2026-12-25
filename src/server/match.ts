@@ -7,7 +7,7 @@ import { BATCH_MAX, CLOSE_ABUSE, CLOSE_LEAVE, MESSAGE_MAX, NAME_MAX, PROTOCOL, R
 import { ZERO_MOVE } from '../shared/movement.ts'
 import { snapshot, type Bot, type MovingPlayer, type World } from '../shared/sim.ts'
 import { Button, type ClassId, type GameEvent, type Input, type MapId, type ModeId, type Rules } from '../shared/types.ts'
-import { advance, applyRules, BOT_NAMES, botInput, chooseClass, cleanRules, DEFAULT_RULES, firstMap, idleInput, isClass, isMapPick, makeBot, pickMap, randomClass, type Sim } from './sim.ts'
+import { advance, applyRules, BOT_NAMES, botInput, chooseClass, cleanRules, crewOf, DEFAULT_RULES, firstMap, idleInput, isClass, isMapPick, makeBot, pickMap, randomClass, type Sim } from './sim.ts'
 
 export interface Conn {
   send(data: string | ArrayBuffer): void
@@ -55,6 +55,9 @@ const QUEUE_MAX = 8
 const DRIFT_MAX = 6
 /** A press must not be lost with a discarded input. */
 const PRESSES = Button.Fire | Button.Jump | Button.Reload | Button.Use | Button.Next | Button.Grapple | Button.Ability | Button.Build | Button.Slot1 | Button.Slot2 | Button.Slot3 | Button.Prev
+/** What a press of Build builds goes with it. */
+const BUILDS = Button.Build | Button.PieceA | Button.PieceB | Button.TurnA | Button.TurnB
+const ALL = Object.values(Button).reduce((all, b) => all | b, 0)
 const SILENT_TICKS = TICK_RATE / 2
 const BURST = 60
 const PER_SECOND = 40
@@ -75,7 +78,7 @@ function parseInput(v: unknown): Input | null {
   const clamp = (n: number, max: number) => Math.max(-max, Math.min(max, n))
   return {
     seq: i.seq, moveX: clamp(i.moveX, 1), moveZ: clamp(i.moveZ, 1), yaw: i.yaw % (Math.PI * 2),
-    pitch: clamp(i.pitch, Math.PI / 2), buttons: i.buttons & 131071, viewTick: Math.max(0, Math.floor(i.viewTick)),
+    pitch: clamp(i.pitch, Math.PI / 2), buttons: i.buttons & ALL, viewTick: Math.max(0, Math.floor(i.viewTick)),
   }
 }
 
@@ -161,8 +164,15 @@ export class Match {
     if (p && seat.score !== undefined) Object.assign(p, { kills: seat.kills, deaths: seat.deaths, score: seat.score })
   }
 
-  private fill() {
-    while (this.world.players.length < MAX_PLAYERS) {
+  /** Bots up to what the mode wants, and none beyond that. */
+  private fill(mode = this.world.mode) {
+    const crew = crewOf(mode)
+    for (const id of [...this.bots.keys()].reverse()) {
+      if (this.world.players.length <= crew) break
+      this.bots.delete(id)
+      this.sim.removePlayer(this.world, id)
+    }
+    while (this.world.players.length < crew) {
       const n = this.botCount++
       const id = this.sim.addPlayer(this.world, { name: BOT_NAMES[n % BOT_NAMES.length], bot: true })
       chooseClass(this.world, id, randomClass(this.dice), true)
@@ -209,6 +219,7 @@ export class Match {
       this.send(conn, { t: 'pong', at: m.at })
     } else if (m?.t === 'mode' && isMode(m.mode)) {
       if (seat !== this.host || m.mode === this.world.mode) return
+      this.fill(m.mode)
       this.sim.setMode(this.world, m.mode)
     } else if (m?.t === 'map' && isMapPick(m.map)) {
       if (seat !== this.host) return
@@ -228,7 +239,9 @@ export class Match {
   /** Drops the oldest queued input, keeping its presses. */
   private discard(seat: Seat) {
     const old = seat.queue.shift()!
-    seat.queue[0].buttons |= old.buttons & PRESSES
+    const next = seat.queue[0]
+    if (old.buttons & Button.Build) next.buttons = (next.buttons & ~BUILDS) | (old.buttons & BUILDS)
+    next.buttons |= old.buttons & PRESSES
     seat.applied = old.seq
     seat.drift = Math.max(-DRIFT_MAX, seat.drift - 1)
   }

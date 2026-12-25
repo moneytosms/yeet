@@ -2,16 +2,15 @@ import * as canyon from './canyon.ts'
 import * as city from './city.ts'
 import * as volcano from './volcano.ts'
 import type { Part } from '../glb.ts'
-import { houseA, houseB, tower, warehouse } from './buildings.ts'
-import { boat, bridge, dock } from './shore.ts'
-import { barrel, bush, container, crate, fence, lamp, palm, pine, ramp, rockA, rockB, sandbags, wall } from './props.ts'
+import { FURNITURE_MODELS } from './rooms.ts'
+import { ISLAND_MODELS } from './island.ts'
 import { soldier } from './soldier.ts'
 import { TOYS } from './toys.ts'
 import { buggy, flag, health } from './gear.ts'
 
 export const MODELS: Record<string, () => Part> = {
-  house_a: houseA, house_b: houseB, tower, warehouse, dock, boat, bridge, container, crate, barrel, wall, fence, sandbags,
-  palm, pine, bush, rock_a: rockA, rock_b: rockB, lamp, ramp,
+  ...Object.fromEntries(Object.entries(ISLAND_MODELS).map(([n, d]) => [n, d.full])),
+  ...Object.fromEntries(Object.entries(FURNITURE_MODELS).map(([n, d]) => [n, d.full])),
   soldier, ...TOYS, buggy, health, flag,
   ...volcano.MODELS, ...canyon.MODELS, ...city.MODELS,
 }
@@ -21,6 +20,6 @@ export const LOD = (name: string) => name !== 'health' && name !== 'flag' && nam
 /** How full a coarse cell must be to stay solid. Thin or leafy models need less. */
 export const COVER: Record<string, number> = {
   turret: 0.16, hook: 0.25, pad: 0.22, vent: 0.3, zip_post: 0.3, zip_handle: 0.2, shield: 0.3,
-  palm: 0.25, pine: 0.35, lamp: 0.25, dock: 0.25, bridge: 0.18, wall: 0.25, boat: 0.3, buggy: 0.2, sandbags: 0.25,
+  buggy: 0.2,
   ...volcano.COVER, ...canyon.COVER, ...city.COVER,
 }

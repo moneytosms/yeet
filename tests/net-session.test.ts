@@ -4,6 +4,7 @@ import { NetSession } from '../src/client/net/net.ts'
 import { Match, type Conn } from '../src/server/match.ts'
 import { SIM, type Sim } from '../src/server/sim.ts'
 import { CLASSES } from '../src/shared/constants.ts'
+import { buttonsFor } from '../src/shared/build.ts'
 import { MAP_IDS, mapAfter } from '../src/shared/maps.ts'
 import type { MovingPlayer, World } from '../src/shared/sim.ts'
 import { Button, type Input, type MapDef, type MapId } from '../src/shared/types.ts'
@@ -319,4 +320,30 @@ test('solo takes a class, gives bots theirs, and rotates maps', async () => {
   await play(s, 1)
   expect(s.view().mapId).toBe('city')
   expect(s.view().players.find((p) => p.id === s.selfId)!.cls).toBe('scout')
+})
+
+test('lag: what we build stands at once, is the same on the server, and does not jerk us about', async () => {
+  match.world.build = true
+  line = { delay: 50, jitter: 0, loss: 0 }
+  const s = await connect(), heard: string[] = []
+  s.onEvents((ev) => { for (const e of ev) if (e.t === 'built' && e.by === s.selfId) heard.push(e.t) })
+  field(match.world.players.find((p) => p.id === s.selfId)! as MovingPlayer)
+  await play(s, 30, { ...forward, moveZ: 0 })
+  s.sendInput({ ...forward, moveZ: 0, buttons: buttonsFor('wall') })
+  expect(s.view()!.pieces).toHaveLength(1)
+  expect(match.world.pieces).toHaveLength(0)
+  expect(heard).toHaveLength(1)
+  const mine = s.view()!.pieces[0].pos
+  await play(s, 15, { ...forward, moveZ: 0 }, () => expect(s.view()!.pieces).toHaveLength(1))
+  expect(match.world.pieces[0].pos).toEqual(mine)
+  expect(s.view()!.pieces[0].id).toBeGreaterThan(0)
+  expect(heard).toHaveLength(1)
+  s.close()
+})
+
+test('lag: corrections stay small while running and building', async () => {
+  match.world.build = true
+  const seen = await lag((t) => ({ ...circle(t), buttons: Button.Sprint | (t % 50 < 2 ? buttonsFor((['wall', 'ramp', 'floor'] as const)[Math.floor(t / 50) % 3]) : 0) }), field)
+  expect(match.world.pieces.length).toBeGreaterThan(2)
+  expect(seen.worst).toBeLessThan(0.5)
 })

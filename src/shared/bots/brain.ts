@@ -1,11 +1,15 @@
 // One bot: looks, remembers, decides where to go, moves, aims and shoots. It only ever returns an Input.
 import { BOLD, highBand, meeting, PLANS } from './plans.ts'
-import { BUGGY, CARRY, CLASSES, DT, ROCKET, SCOPE, TICK_RATE, WEAPONS } from '../constants.ts'
+import { peril } from '../boss.ts'
+import { BUGGY, CARRY, CLASSES, DT, FOES, ROCKET, SCOPE, TICK_RATE, WEAPONS } from '../constants.ts'
+import { keyOf } from '../foes.ts'
 import { pickupInReach } from '../guns.ts'
 import { INFECTED_TEAM, lag } from '../modes/infection.ts'
 import { random } from '../rng.ts'
+import { baseMap } from '../space.ts'
 import { aimDir, canSee, eyeOf, rayWorld, type Bot, type World } from '../sim.ts'
 import { Button, type Input, type Player, type Vec3, type Vehicle, type WeaponId } from '../types.ts'
+import { Builder } from './builder.ts'
 import { flat, Legs, still, wrap, yawTo, type Move } from './legs.ts'
 import { persona, SKILLS, type Difficulty, type Persona, type Skill } from './skill.ts'
 import { CALL, huddleFor, type Huddle, type Job } from './team.ts'
@@ -19,8 +23,9 @@ const DAMP = 11
 /** Flight of a thrown duck: speed, upward speed, gravity. */
 const LOB = { speed: 21, lift: 3, gravity: 18 }
 
-/** Something to shoot at: an enemy, or a decoy or turret of theirs, whose ids are negative. */
-interface Foe { id: number; pos: Vec3; vel: Vec3; low: boolean; ammo: number }
+/** Something to shoot at: an enemy, or a decoy or turret of theirs, whose ids are negative. Wind-up ducks have ids from DUCKS down, and `up` says how high to aim. */
+interface Foe { id: number; pos: Vec3; vel: Vec3; low: boolean; ammo: number; up?: number; worth?: number }
+const DUCKS = -1e6
 /** What the bot knows about one foe. */
 interface Memory {
   id: number
@@ -61,6 +66,7 @@ export class Brain implements Bot {
   private team!: Huddle
   private job!: Job
   private map: World['map'] | null = null
+  private readonly builder = new Builder(() => this.random())
   private seq = 0
   private alive = false
   private last: Vec3 = NOWHERE
@@ -149,8 +155,8 @@ export class Brain implements Bot {
     this.team = huddleFor(w)
     this.team.listen(w)
     this.team.join(id, this.me)
-    if (this.map !== w.map) {
-      this.map = w.map
+    if (this.map !== baseMap(w.map)) {
+      this.map = baseMap(w.map)
       this.legs = new Legs(w, { ways: this.me.ways, hook: 1, danger: new Map(), crowd: new Map(), salt: 0, drive: false, zone: null }, () => this.random())
       this.alive = false
     }
@@ -174,16 +180,22 @@ export class Brain implements Bot {
     if (turn === 2) { this.team.way(id, this.legs.lane); this.legs.taste.crowd = this.team.crowd(w, p) }
     if (turn === 0) this.look(w, p)
     this.target = this.pickTarget(w, p)
+    if (w.build) this.builder.sense(w, p, this.target && !this.target.visible && w.tick - this.target.tick < 2.5 * TICK_RATE ? this.target.pos : null)
     if (turn === 1) { this.decide(w, p); this.maybeDrive(w, p) }
 
     const move = still()
     this.holding = false
     if (p.vehicle !== null) this.drive(w, p, move, out)
     else this.walk(w, p, move)
+    if (w.build && p.vehicle === null && !this.legs.busy) this.builder.steer(w, p, move)
     this.aim(w, p, move)
     this.press(p, move, out)
     this.weapons(w, p, out)
     if (p.vehicle === null) this.ability(w, p, out)
+    if (w.build && !this.legs.busy) {
+      const built = this.builder.build(w, p, this.yaw, w.tick > this.alarm - TICK_RATE * 1.5, this.target?.pos ?? null, this.goal)
+      if (built) out.buttons = (out.buttons & ~Button.Fire) | built
+    }
     return out
   }
 
@@ -206,6 +218,7 @@ export class Brain implements Bot {
     this.goal = null
     this.cover = null
     this.legs.reset(w, p)
+    this.builder.reset()
     this.yaw = this.heading = p.yaw
     this.pitch = this.spin = this.tilt = 0
     this.hp = p.hp
@@ -248,13 +261,22 @@ export class Brain implements Bot {
       this.foes.push({ id: q.id, pos: q.pos, vel: q.vel, low: q.sliding, ammo: q.ammo[q.weapon] ?? 0 })
     for (const g of w.gadgets) if ((g.kind === 'decoy' || g.kind === 'turret') && g.owner !== p.id && (g.team === 0 || g.team !== p.team))
       this.foes.push({ id: -g.id, pos: g.pos, vel: NOWHERE, low: g.kind === 'turret', ammo: 0 })
+    if (w.foes.length) {
+      const near = w.foes.filter(f => f.kind === 'boss' || far(f.pos, p.pos) < 60).sort((a, b) => far(a.pos, p.pos) - far(b.pos, p.pos)).slice(0, 9)
+      for (const f of near) {
+        if (f.kind !== 'boss') { this.foes.push({ id: DUCKS - f.id, pos: f.pos, vel: f.vel, worth: f.kind === 'nest' ? 9 : 0, low: f.kind !== 'gunner' && f.kind !== 'roller', ammo: 0, up: FOES[f.kind].height * 0.6 }); continue }
+        // The key when it can be seen from here, else its big round belly.
+        const key = keyOf(f), behind = (p.pos.x - f.pos.x) * Math.sin(f.yaw) + (p.pos.z - f.pos.z) * Math.cos(f.yaw) > 2
+        this.foes.push({ id: DUCKS - f.id, pos: behind ? { ...key, y: key.y - 1.2 } : f.pos, vel: NOWHERE, low: false, ammo: 0, up: behind ? 1.2 : 3 })
+      }
+    }
     for (const q of this.foes) {
       const d = far(q.pos, p.pos), known = this.memory.get(q.id)
-      const range = q.id < 0 ? 35 : scoped ? this.skill.scope : this.skill.sight
+      const range = q.id <= DUCKS ? 70 : q.id < 0 ? 35 : scoped ? this.skill.scope : this.skill.sight
       const off = Math.abs(wrap(yawTo(q.pos.x - p.pos.x, q.pos.z - p.pos.z) - this.yaw))
       // In front, very close, already being watched, or looked for after getting hurt.
       const noticed = d < range && (off < this.skill.fov || d < 5 || known?.visible || w.tick < this.alarm)
-      const seen = noticed && (canSee(w.map, eye, { x: q.pos.x, y: q.pos.y + (q.low ? 0.7 : 1.1), z: q.pos.z }) || (!q.low && canSee(w.map, eye, eyeOf(q))))
+      const seen = noticed && (canSee(w.map, eye, { x: q.pos.x, y: q.pos.y + (q.up ?? (q.low ? 0.7 : 1.1)), z: q.pos.z }) || (!q.low && canSee(w.map, eye, eyeOf(q))))
       if (seen) {
         const fresh = !known || !known.visible
         // Someone only just lost is picked up again faster.
@@ -303,7 +325,8 @@ export class Brain implements Bot {
       if (ball && (far(p.pos, m.pos) > 12 || far(m.pos, ball.pos) >= myBallDist)) continue
       let score = (m.visible && w.tick >= m.ready ? 100 : 0) + (m.id === this.target?.id ? 12 : 0)
         - far(p.pos, m.pos) * 0.5 - (w.tick - m.tick) / TICK_RATE * 4
-      if (m.id < 0) score -= 15
+      if (m.id < 0 && m.id > DUCKS) score -= 15
+      if (m.id <= DUCKS) score += this.foe(m.id)?.worth ?? 0
       if (m.id === this.nemesis) score += 60
       // One each, before two on one. Nobody joins a crowd around a person.
       const others = this.team.on(w, m.id, p.id)
@@ -320,6 +343,13 @@ export class Brain implements Bot {
 
   /** Most bots that may shoot at one person: an easy room stays easy, whoever is in it. */
   private get gang() { return Math.min(this.skill.gang, SKILLS[this.w.skill].gang) }
+
+  /** What it shoots at and since when: an enemy it sees, else a piece in its way. */
+  private get prey(): { foe: Foe; since: number } | null {
+    const foe = this.engaged ? this.foe(this.target!.id) : undefined, { mark, breach } = this.builder
+    if (foe) return { foe, since: this.target!.since }
+    return !this.engaged && mark ? { foe: { id: 0, pos: mark, vel: NOWHERE, low: false, ammo: 0 }, since: breach!.since } : null
+  }
 
   /** Has someone to fight. On a flag run, only those who are close. */
   private get engaged() {
@@ -694,12 +724,15 @@ export class Brain implements Bot {
       if (move.dx || move.dz) this.heading = yawTo(move.dx, move.dz)
       return
     }
-    const bomb = this.bomb(w, p)
+    const danger = peril(w, p)
+    if (danger.jump && p.grounded && this.random() < 0.2 + this.skill.fov * 0.3) move.jump = true
+    const bomb = danger.from ?? this.bomb(w, p)
     if (bomb) {
       // Run, screaming if we could.
       const x = p.pos.x - bomb.x, z = p.pos.z - bomb.z, len = Math.hypot(x, z) || 1
       this.step(p, x / len, z / len, move)
-      move.sprint = move.jump = true
+      move.sprint = true
+      move.jump = !danger.from
       this.heading = yawTo(move.dx, move.dz)
       return
     }
@@ -774,7 +807,7 @@ export class Brain implements Bot {
     const own = nav.nodeAt(p.pos.x, p.pos.z, p.pos.y), edgy = own < 0 ? 99 : nav.weight[own]
     for (const turn of timid ? [0, Math.PI] : [0, 0.9, -0.9, 1.8, -1.8, Math.PI]) {
       const cos = Math.cos(turn), sin = Math.sin(turn), x = dx * cos - dz * sin, z = dx * sin + dz * cos
-      if (!nav.safe(p.pos.x + x * reach, p.pos.z + z * reach, p.pos.y, drop, edgy) || this.deadly(p, x * reach / 2, z * reach / 2)) continue
+      if ((!this.builder.raised && !nav.safe(p.pos.x + x * reach, p.pos.z + z * reach, p.pos.y, drop, edgy)) || this.deadly(p, x * reach / 2, z * reach / 2)) continue
       if (turn === Math.PI) this.strafe = -this.strafe
       move.dx = x; move.dz = z
       return
@@ -930,14 +963,14 @@ export class Brain implements Bot {
   private aim(w: World, p: Player, move: Move) {
     const t = this.target
     let yaw = this.heading, pitch = 0
-    const eye = eyeOf(p), q = this.engaged ? this.foe(t!.id) : undefined
+    const eye = eyeOf(p), prey = this.prey, q = prey?.foe
     const shotBall = this.duckShot(w, p)
     if (move.gaze) ({ yaw, pitch } = move.gaze)
     else if (shotBall) {
       yaw = yawTo(shotBall.x - eye.x, shotBall.z - eye.z)
       pitch = Math.atan2(shotBall.y - 0.5 - eye.y, Math.max(2, flat(eye, shotBall)))
     } else if (q) {
-      const at = { x: q.pos.x, y: q.pos.y + (q.low ? 0.7 : w.chaos?.kind === 'bigheads' ? 1.7 : 1.05), z: q.pos.z }
+      const at = { x: q.pos.x, y: q.pos.y + (q.up ?? (q.low ? 0.7 : w.chaos?.kind === 'bigheads' ? 1.7 : 1.05)), z: q.pos.z }
       const d = Math.hypot(at.x - eye.x, at.z - eye.z)
       if (p.weapon === 'rocket' || p.weapon === 'duck') {
         // Aim at the feet, a bit ahead of where they are going.
@@ -948,7 +981,7 @@ export class Brain implements Bot {
       yaw = yawTo(at.x - eye.x, at.z - eye.z)
       pitch = Math.atan2(at.y - eye.y, Math.hypot(at.x - eye.x, at.z - eye.z))
       if (w.tick >= this.errUntil) {
-        const tracked = (w.tick - t!.since) / TICK_RATE
+        const tracked = (w.tick - prey!.since) / TICK_RATE
         // Harder to hold on something crossing the view or while jumping about.
         const moving = 1 + Math.min(1, Math.hypot(q.vel.x, q.vel.z) / 12) + (p.grounded ? 0 : 0.6)
         // A scope steadies the hand, given time.
@@ -1023,7 +1056,7 @@ export class Brain implements Bot {
     if (lying && lying.kind !== 'health' && this.wants(w, p, lying.kind) && this.legs.tap(w)) { out.buttons |= Button.Use; return }
     if (left < this.rounds) this.shots++
     this.rounds = left
-    const d = t ? far(p.pos, t.pos) : 30
+    const mark = this.builder.mark, d = mark && !this.engaged ? far(p.pos, mark) : t ? far(p.pos, t.pos) : 30
     if (w.tick >= this.swapAt) {
       let want = p.weapon, top = -Infinity
       for (const k of Object.keys(p.ammo) as WeaponId[]) { const r = this.rate(w, p, k, d); if (r > top) { top = r; want = k } }
@@ -1034,7 +1067,7 @@ export class Brain implements Bot {
         return
       }
     }
-    const q = this.engaged ? this.foe(t!.id) : undefined
+    const prey = this.prey, q = prey?.foe
     if (!q) {
       if (!p.reloading && left < def.mag && (left === 0 || (!t?.visible && left < def.mag * 0.6)) && this.legs.tap(w)) out.buttons |= Button.Reload
       return
@@ -1043,13 +1076,13 @@ export class Brain implements Bot {
     if (!lob && d > (p.weapon === 'shotgun' ? 20 : p.weapon === 'sniper' ? 12 : 25)) out.buttons |= Button.Aim
     this.barred = false
     if (d > def.range) return
-    const eye = eyeOf(p), to = { x: q.pos.x - eye.x, y: q.pos.y + 1 - eye.y, z: q.pos.z - eye.z }, len = Math.hypot(to.x, to.y, to.z) || 1
+    const eye = eyeOf(p), to = { x: q.pos.x - eye.x, y: q.pos.y + (q.up ?? 1) - eye.y, z: q.pos.z - eye.z }, len = Math.hypot(to.x, to.y, to.z) || 1
     const dir = aimDir(this.yaw, this.pitch)
     const off = p.weapon === 'duck' ? Math.abs(wrap(yawTo(to.x, to.z) - this.yaw)) : Math.acos(clamp((dir.x * to.x + dir.y * to.y + dir.z * to.z) / len, -1, 1))
     // Pulls the trigger when it looks about right, not when it is exact.
     if (off > (p.weapon === 'claws' ? 0.65 : p.weapon === 'blower' ? 0.35 : p.weapon === 'sniper' ? Math.atan(0.7 / len) : Math.atan(1.1 / len) + this.skill.error * (lob ? 3 : 2))) return
     // Lining up a scope takes a moment, and the glint of it is the warning.
-    if (p.weapon === 'sniper' && w.tick - t!.since < (0.7 + this.skill.settle * 0.6) * TICK_RATE) return
+    if (p.weapon === 'sniper' && w.tick - prey!.since < (0.7 + this.skill.settle * 0.6) * TICK_RATE) return
     if (p.weapon === 'rocket' && rayWorld(w.map, eye, dir, ROCKET.radius + 1) <= (spam ? 2.5 : ROCKET.radius)) return
     const who = p.weapon === 'claws' ? undefined : w.players.find(o => o.id === q.id)
     if (who && !this.team.shoot(w, p.id, who, this.gang)) { this.barred = true; return }
@@ -1081,7 +1114,7 @@ export class Brain implements Bot {
   /** The class ability, when it makes sense. */
   private ability(w: World, p: Player, out: Input) {
     if (p.abilityWait > 0 || this.legs.busy || w.phase !== 'playing') return
-    const t = this.target, close = this.engaged && t!.id > 0, d = t ? far(p.pos, t.pos) : Infinity, hurt = w.tick < this.alarm
+    const t = this.target, close = this.engaged && (t!.id > 0 || t!.id <= DUCKS), d = t ? far(p.pos, t.pos) : Infinity, hurt = w.tick < this.alarm
     const facing = close && Math.abs(wrap(yawTo(t!.pos.x - p.pos.x, t!.pos.z - p.pos.z) - this.yaw)) < 0.3
     const goal = this.goal, chaos = w.chaos?.kind, { gadget } = this.me
     let use = false

@@ -24,8 +24,8 @@ const home = (p: Vec3) => {
 }
 
 test('stays inside its budgets', () => {
-  expect(props.length).toBeLessThanOrEqual(1100)
-  expect(boxes.length).toBeLessThanOrEqual(3000)
+  expect(props.length).toBeLessThanOrEqual(1900)
+  expect(boxes.length).toBeLessThanOrEqual(10000)
   expect(boxes).toEqual(props.flatMap(propBoxes))
   expect(CITY.radius).toBeGreaterThanOrEqual(150)
   expect(CITY.radius).toBeLessThanOrEqual(180)
@@ -155,7 +155,7 @@ test('buggies can lap the streets, take the underpass, climb the car park and ju
     expect.soft(k, `stopped at ${at(v.pos)}`).toBe(route.length)
     return v.pos.y
   }
-  drive(-66, 4, -44, 0, [[-66, 60], [-60, 66], [60, 66], [66, 60], [66, -60], [60, -66], [-60, -66], [-66, -60], [-66, -44]])
+  drive(-66, 4, -5, Math.PI, [[-66, 60], [-60, 66], [60, 66], [66, 60], [66, -60], [60, -66], [-60, -66], [-66, -60], [-66, -44]])
   drive(60, 4, 22, Math.PI / 2, [[47, 26], [38, 26], [20, 22], [0, 22], [-20, 22], [-38, 26], [-47, 26], [-60, 22]])
   const floor: [number, number][] = [[-48, 56.8], [-39, 56.8], [-35, 50], [-38, 41], [-48, 41], [-55, 48], [-56, 56]]
   expect(drive(-56, 4, 56.8, -Math.PI / 2, [...floor, ...floor, ...floor].slice(0, -1), 6)).toBeGreaterThan(15)

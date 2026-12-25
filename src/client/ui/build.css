@@ -1,0 +1,41 @@
+.build-bar { position: absolute; inset: 0; pointer-events: none; color: var(--plaster-light); font-weight: 800; }
+.build-bar[hidden], .build-bar [hidden] { display: none; }
+.build-bar kbd {
+  padding: 1px 6px; border-radius: 3px; background: rgb(246 238 221 / .92); color: var(--ink);
+  border: 1.5px solid var(--ink); font: 800 12px/1.15 'Shoulders', sans-serif; text-shadow: none;
+}
+.bb-offer {
+  position: absolute; right: var(--right); bottom: calc(var(--bottom) + 138px);
+  display: flex; align-items: center; gap: 6px; font-size: 14px; letter-spacing: .06em; text-transform: uppercase;
+  text-shadow: 0 2px 0 var(--ink), 1px 0 0 var(--ink), -1px 0 0 var(--ink);
+}
+.bb-bar {
+  position: absolute; left: 50%; bottom: var(--bottom); transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 7px;
+}
+.bb-row { display: flex; gap: 8px; }
+.bb-kind {
+  position: relative; width: 78px; padding: 7px 0 5px; display: flex; flex-direction: column; align-items: center; gap: 1px;
+  background: rgb(23 38 31 / .62); border: 2px solid var(--ink); border-radius: 5px; box-shadow: 0 3px 0 rgb(23 38 31 / .5);
+  font-size: 14px; text-transform: uppercase; letter-spacing: .05em; transition: transform .1s ease;
+}
+.bb-kind svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linejoin: round; stroke-linecap: round; }
+.bb-kind kbd { position: absolute; top: 4px; left: 4px; }
+/* Its own line says what the keys do now. */
+.hud:has(.bb-bar:not([hidden])) .key-strip { display: none; }
+.bb-kind.on { text-shadow: none; background: var(--plaster-light); color: var(--ink); transform: translateY(-6px); box-shadow: inset 0 -4px 0 var(--teal), 0 4px 0 rgb(23 38 31 / .5); }
+.bb-stock { display: flex; align-items: center; gap: 8px; }
+.bb-stock b { min-width: 18px; text-align: right; font-size: 24px; line-height: 1; text-shadow: 0 2px 0 var(--ink), 1px 0 0 var(--ink), -1px 0 0 var(--ink); }
+.bb-stock b.none { color: #ff7f50; }
+.bb-pips { display: flex; gap: 3px; }
+.bb-pips i {
+  width: 20px; height: 9px; border: 1.5px solid var(--ink); border-radius: 2px;
+  background: linear-gradient(90deg, #9ad1c9 calc(var(--fill, 0) * 100%), rgb(23 38 31 / .6) 0);
+}
+.bb-keys { white-space: pre; font-size: 13px; text-shadow: 0 1.5px 0 var(--ink), 1px 0 0 var(--ink), -1px 0 0 var(--ink); }
+.bb-why {
+  position: absolute; left: 50%; top: calc(50% + 34px); transform: translateX(-50%); padding: 3px 11px; white-space: nowrap;
+  background: #a8371f; color: var(--plaster-light); border: 2px solid var(--ink); border-radius: 3px; font-size: 16px;
+}
+.build-bar.is-touch .bb-bar { bottom: auto; top: calc(var(--top) + 74px); }
+@media (max-height: 480px) { .bb-kind { width: 64px; padding: 4px 0 3px; } .bb-kind svg { width: 26px; height: 26px; } }

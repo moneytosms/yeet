@@ -3,7 +3,7 @@
 // hopping; everything else (gap jumps, long drops, ziplines, pads, vents, grapple shots) is a "special" link. Nodes are
 // grouped into small regions, so a long trip is planned over a few hundred regions and only the next stretch in detail.
 import { HOOK, PLAYER, ZIP } from '../constants.ts'
-import { canSee, rayWorld } from '../space.ts'
+import { baseMap, canSee, rayWorld } from '../space.ts'
 import type { Box, MapDef, Vec3 } from '../types.ts'
 
 /** Highest ledge a jump gets onto. */
@@ -661,7 +661,8 @@ export class Nav {
 }
 
 const built = new WeakMap<MapDef, Nav>()
-export function navFor(map: MapDef): Nav {
+export function navFor(world: MapDef): Nav {
+  const map = baseMap(world)
   let nav = built.get(map)
   if (!nav) built.set(map, (nav = new Nav(map)))
   return nav

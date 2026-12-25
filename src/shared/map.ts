@@ -1,6 +1,7 @@
 import { boxes, props } from './map/layout.ts'
 import { BUGGIES, FLAGS, HILLS, PICKUPS, SPAWNS } from './map/spots.ts'
 import { heightAt, RADIUS, WATER_Y } from './map/terrain.ts'
+import { PLAYER } from './constants.ts'
 import type { MapDef, MapLook, Vec3 } from './types.ts'
 
 import { roadAt } from './map/roads.ts'
@@ -10,7 +11,8 @@ export { roadAt }
 /** Ground, or the top of whatever stands on it when the ground here is covered or under water. */
 function floorAt(x: number, z: number): Vec3 {
   const land = heightAt(x, z)
-  const top = land > WATER_Y ? land : Math.max(land, ...boxes.filter(b => x > b.min.x && x < b.max.x && z > b.min.z && z < b.max.z).map(b => b.max.y))
+  // Indoors there is a floor a little above the grass.
+  const top = Math.max(land, ...boxes.filter(b => x > b.min.x && x < b.max.x && z > b.min.z && z < b.max.z && (land <= WATER_Y || b.max.y < land + 0.5)).map(b => b.max.y))
   return { x, y: top, z }
 }
 const facing = ([x, z, tx, tz]: [number, number, number, number]) => ({ pos: floorAt(x, z), yaw: Math.atan2(x - tx, z - tz) })
@@ -27,8 +29,19 @@ const look: MapLook = {
   waterDeep: 0x1f6f86, waterShallow: 0x5cc7b8, tufts: 1, night: false, air: 'none',
 }
 
+/** Cables from the lookout deck to the roofs of the town, the yard and the farm. */
+const deck = heightAt(0, -14) + 10, HANG = 2.15
+const top = (x: number, z: number) => Math.max(...boxes.filter(b => x > b.min.x && x < b.max.x && z > b.min.z && z < b.max.z).map(b => b.max.y))
+const ZIPLINES: MapDef['ziplines'] = ([[-2.8, -14, -63, -8.5], [2.6, -11.9, 62, 1], [-0.8, -11.2, 8.5, 45.5]] as const)
+  .map(([x, z, i, j]) => ({ a: { x, y: deck + HANG, z }, b: { x: i, y: top(i, j) + HANG, z: j } }))
+/** Springs that throw you up Lookout Hill, one from each side. */
+const PADS: MapDef['pads'] = ([[-38, 4, -13, -9], [38, 4, 13, -9], [-4, -52, -5, -21], [-4, 50, -4, 3]] as const).map(([x, z, i, j]) => {
+  const from = { x, y: heightAt(x, z), z }, to = heightAt(i, j), apex = Math.max(from.y, to) + 7, g = PLAYER.gravity, up = Math.sqrt(2 * g * (apex - from.y)), time = up / g + Math.sqrt(2 * (apex - to) / g)
+  return { pos: from, radius: 1.3, vel: { x: (i - x) / time, y: up, z: (j - z) / time } }
+})
+
 export const ISLAND: MapDef = {
-  id: 'island', look, places, ziplines: [], pads: [], vents: [], lava: [],
+  id: 'island', look, places, ziplines: ZIPLINES, pads: PADS, vents: [], lava: [],
   radius: RADIUS, waterY: WATER_Y, heightAt, roadAt, props, boxes,
   spawns: SPAWNS.map(({ at, team }) => ({ ...facing(at), team })),
   vehicleSpawns: BUGGIES.map(facing),

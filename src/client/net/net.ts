@@ -1,12 +1,13 @@
 // Online play: batches inputs, predicts our own movement, draws everyone else slightly in the past.
 import { DEFAULT_RULES, SIM, type Sim } from '../../server/sim.ts'
 import { decodeSnap, type Self } from '../../shared/codec.ts'
+import { Layer, place } from '../../shared/build.ts'
 import { INPUT_RATE, INTERP_MS, TICK_RATE } from '../../shared/constants.ts'
 import type { MovingPlayer } from '../../shared/sim.ts'
 import { switched } from '../../shared/guns.ts'
 import { BATCH_MAX, CLOSE_ABUSE, CLOSE_LEAVE, PROTOCOL, type ClientMsg, type ServerMsg } from '../../shared/protocol.ts'
 import type { MapPick } from '../../shared/maps.ts'
-import type { ClassId, GameEvent, Input, ModeId, Player, Rules, Snapshot, Vec3, Vehicle } from '../../shared/types.ts'
+import type { ClassId, GameEvent, Input, ModeId, Piece, Player, Rules, Snapshot, Vec3, Vehicle } from '../../shared/types.ts'
 import type { Session } from '../session.ts'
 import { distance, lerpAngle, lerpSnapshot, lerpVec } from './interp.ts'
 
@@ -40,8 +41,8 @@ export async function createRoom(mode: ModeId, server: string = location.origin,
 /** Inputs from earlier messages sent again, so a lost message costs nothing. */
 const RESEND = 4
 
-/** Ourselves, and our buggy while we drive it. */
-interface State { player: MovingPlayer; buggy: Vehicle | null }
+/** Ourselves, our buggy while we drive it, and what we built that the server has not shown yet. */
+interface State { player: MovingPlayer; buggy: Vehicle | null; pieces: Piece[] }
 /** What moves when we press forward. */
 const body = (s: State): Player | Vehicle => s.buggy ?? s.player
 
@@ -64,6 +65,9 @@ export class NetSession implements Session {
   private snaps: Snapshot[] = []
   /** The last list the server sent. */
   private pieces: Snapshot['pieces'] = []
+  private layer = new Layer()
+  /** Predicted pieces that were heard already, by the input that placed them. */
+  private heardPieces = 0
   /** Server time minus our clock, ms. */
   private offset = 0
   private self: State | null = null
@@ -195,8 +199,9 @@ export class NetSession implements Session {
   }
 
   /** The map and event of the newest snapshot, which prediction runs under. */
-  private map() {
-    return this.sim.getMap(this.snaps.at(-1)!.mapId)
+  private map(own: Piece[]) {
+    const s = this.snaps.at(-1)!, map = this.sim.getMap(s.mapId)
+    return s.pieces.length || own.length ? this.layer.of(map, own.length ? [...s.pieces, ...own] : s.pieces) : map
   }
 
   /** We predict walking and driving. Riding and being dead are left to the server. */
@@ -207,17 +212,18 @@ export class NetSession implements Session {
   /** `held` is what was down in the input before. */
   private predict(state: State, input: Input, held: number): State {
     if (!this.predicted(state)) return state
-    const { player, buggy } = state
+    const { player, buggy, pieces } = state, last = this.snaps.at(-1)!, map = this.map(pieces)
     if (!buggy) {
       const next: MovingPlayer = { ...player, pos: { ...player.pos }, vel: { ...player.vel }, hook: player.hook && { ...player.hook }, move: player.move && { ...player.move } }
-      this.sim.movePlayer(next, input, this.map(), this.snaps.at(-1)!.chaos?.kind, this.snaps.at(-1)!)
+      this.sim.movePlayer(next, input, map, last.chaos?.kind, last)
       next.weapon = switched(next.guns, next.weapon, input.buttons & ~held)
       if (next.weapon !== player.weapon) next.reloading = false
-      return { player: next, buggy: null }
+      const built = last.build && place({ ...last, players: last.players.map((p) => (p.id === next.id ? next : p)), pieces: [...last.pieces, ...pieces], map }, next, input, -input.seq)
+      return { player: next, buggy: null, pieces: built ? [...pieces, built] : pieces }
     }
     const next = { ...buggy, pos: { ...buggy.pos }, vel: { ...buggy.vel } }
-    this.sim.driveBuggy(next, input, this.map(), this.snaps.at(-1)!.chaos?.kind)
-    return { player, buggy: next }
+    this.sim.driveBuggy(next, input, map, last.chaos?.kind)
+    return { player, buggy: next, pieces }
   }
 
   sendInput(partial: Omit<Input, 'seq' | 'viewTick'>) {
@@ -233,6 +239,11 @@ export class NetSession implements Session {
     this.previous = this.self
     this.self = this.predict(this.self, input, held)
     this.predictedAt = performance.now()
+    const built = this.self.pieces.at(-1)
+    if (built?.id === -input.seq) {
+      this.heardPieces++
+      this.tell([{ t: 'built', by: this.selfId, pos: built.pos }])
+    }
   }
 
   private snapshot({ s, ev, self, kept }: { s: Snapshot; ev: GameEvent[]; self?: Self; kept: boolean }) {
@@ -254,8 +265,11 @@ export class NetSession implements Session {
     this.snaps.push(s)
     if (this.snaps.length > 30) this.snaps.shift()
     if (self) this.reconcile(s, self)
-    if (ev.length) for (const cb of this.eventListeners) cb(ev)
+    // Our own pieces were heard when we placed them.
+    this.tell(ev.filter((e) => !(e.t === 'built' && e.by === this.selfId && this.heardPieces > 0 && this.heardPieces--)))
   }
+
+  private tell(ev: GameEvent[]) { if (ev.length) for (const cb of this.eventListeners) cb(ev) }
 
   /** Start again from where the server says we were, and replay the inputs it has not seen yet. */
   private reconcile(s: Snapshot, self: Self) {
@@ -267,7 +281,7 @@ export class NetSession implements Session {
     const mine = self.buggy && s.vehicles.find((v) => v.id === server.vehicle)
     let state: State = {
       player: { ...server, pos: self.pos, vel: self.vel, move: self.move, hook: self.hook, hookWait: self.hookWait, abilityWait: self.abilityWait },
-      buggy: mine ? { ...mine, ...self.buggy } : null,
+      buggy: mine ? { ...mine, ...self.buggy } : null, pieces: [],
     }
     let previous = state, held = this.acked
     for (const input of this.pending) {
@@ -312,13 +326,15 @@ export class NetSession implements Session {
     const out = lerpSnapshot(a, b, t)
     // Score, clock and phase are not worth delaying.
     Object.assign(out, { phase: last.phase, timeLeft: last.timeLeft, teamScores: last.teamScores, winner: last.winner })
+    // What stands is never drawn late: we already bump into it.
+    out.pieces = this.self?.pieces.length ? [...last.pieces, ...this.self.pieces] : last.pieces
     const server = last.players.find((p) => p.id === this.selfId)
     if (server && this.self) {
       const n = out.players.findIndex((p) => p.id === this.selfId)
       const { player, buggy } = this.self
       // The grapple and the gun in hand come from prediction too, so that they feel instant.
       const { pos, vel, grounded, sliding, hook, zip, hookWait, abilityWait, weapon, reloading } = player
-      const me: Player = { ...server, pos, vel, grounded, sliding, hook, zip, hookWait, abilityWait, weapon, reloading, ...this.look }
+      const me: MovingPlayer = { ...server, pos, vel, grounded, sliding, hook, zip, hookWait, abilityWait, weapon, reloading, move: player.move, ...this.look }
       if (buggy) {
         const from = this.previous?.buggy ?? buggy
         const car = { ...buggy, pos: this.selfPosition(), yaw: lerpAngle(from.yaw, buggy.yaw, this.progress()) }

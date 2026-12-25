@@ -606,6 +606,17 @@ export function createAudio() {
           const s = computeSpatial(e.pos, listener, 4, 0.1, 35)
           startVoice('bonk', { gain: 0.44, pitchVar: 0.08, spatial: s, priority: PRIO_WORLD })
         }
+      } else if (e.t === 'foehit') {
+        if (e.by === selfId) startVoice(e.head ? 'bonk' : 'hit', { gain: e.head ? 0.4 : 0.4, pitchVar: 0.05, priority: PRIO_SELF })
+      } else if (e.t === 'foedown') {
+        const big = e.kind === 'boss'
+        playDuckQuack(e.pos, false, listener, big ? 0.4 : e.kind === 'roller' ? 0.62 : 1.25 + Math.random() * 0.3, big ? 1.4 : 0.8)
+        playWorldOrSelf('decoy_pop', e.pos, false, 0.5, listener, 6, 0.07, 70, big ? 0.5 : 1.1, 0.08)
+        if (e.by === selfId) startVoice('kill', { gain: 0.4, priority: PRIO_SELF })
+      } else if (e.t === 'foeact') {
+        const big = e.kind === 'boss'
+        playDuckQuack(e.pos, false, listener, big ? 0.38 + Math.random() * 0.06 : e.kind === 'roller' ? 0.6 : 1.1 + Math.random() * 0.3, big ? 1.5 : 0.5)
+        if (big) playWorldOrSelf('shield_thud', e.pos, false, 0.9, listener, 14, 0.03, 150, 0.6, 0.05)
       } else if (e.t === 'kill') {
         if (e.by === selfId) {
           startVoice('kill', { gain: 0.52, priority: PRIO_SELF })
@@ -679,6 +690,11 @@ export function createAudio() {
         }
       } else if (e.t === 'chaos') {
         startVoice(CHAOS_STING[e.kind], { gain: 0.62, priority: PRIO_SELF, ignoreChaos: true })
+      } else if (e.t === 'built') {
+        playWorldOrSelf('turret_build', e.pos, e.by === selfId, 0.5, listener, 5, 0.08, 50, 1.25, 0.06)
+        playWorldOrSelf('pad_boing', e.pos, e.by === selfId, 0.2, listener, 4, 0.1, 35, 1.5, 0.08)
+      } else if (e.t === 'broke') {
+        playWorldOrSelf('shield_thud', e.pos, false, 0.6, listener, 5, 0.08, 55, 0.85, 0.08)
       } else if (e.t === 'bounce') {
         const power = Math.max(0.1, Math.min(1, e.power))
         const pitch = 0.72 + power * 0.68

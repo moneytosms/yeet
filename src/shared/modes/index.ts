@@ -41,6 +41,10 @@ export interface ModeRules {
   chaos?: boolean
   /** Asked when a player's wait is over. False keeps them out. Only for modes that respawn. */
   mayRespawn?(w: World, p: Player): boolean
+  /** Where to come back, for modes that keep a team together. */
+  spawnAt?(w: World, p: Player): { pos: Vec3; yaw: number; team: Team } | null
+  /** Bots only fill the room up to this many players. */
+  crew?: number
   /** Seconds before a killed player respawns. RESPAWN_SECONDS when missing. */
   respawnSeconds?: number
   /** Spawns to use instead of w.map.spawns. */

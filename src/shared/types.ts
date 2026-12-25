@@ -23,8 +23,8 @@ export type BotSkill = 'easy' | 'normal' | 'hard'
 /** What the host can switch besides mode and map. */
 export interface Rules { build: boolean; skill: BotSkill }
 
-/** Enemies of the missions mode: wind-up ducks. nipper: small, fast, bites. gunner: shoots. roller: big and slow, barrels through. flyer: drops things from above. boss: one per map. */
-export type FoeKind = 'nipper' | 'gunner' | 'roller' | 'flyer' | 'boss'
+/** Enemies of the missions mode: wind-up ducks. nipper: small, fast, bites. gunner: shoots. roller: big and slow, barrels through. flyer: drops things from above. boss: one per map. nest: stands still and hatches more. */
+export type FoeKind = 'nipper' | 'gunner' | 'roller' | 'flyer' | 'boss' | 'nest'
 export interface Foe {
   id: number
   kind: FoeKind
@@ -59,7 +59,9 @@ export const Button = { Fire: 1, Jump: 2, Sprint: 4, Slide: 8, Reload: 16, Use: 
   /** Places a piece, when the room allows building. PieceA and PieceB say which: neither is a wall, A a floor, B a ramp. */
   Build: 1024, PieceA: 2048, PieceB: 4096,
   /** Straight to a gun: the two of your class, then the one you picked up. Prev steps back where Next steps on. */
-  Slot1: 8192, Slot2: 16384, Slot3: 32768, Prev: 65536 } as const
+  Slot1: 8192, Slot2: 16384, Slot3: 32768, Prev: 65536,
+  /** Sent with Build: quarter turns away from the way you face, as two bits. */
+  TurnA: 131072, TurnB: 262144 } as const
 
 /** One simulation tick of intent. moveX/moveZ are -1..1 relative to yaw: moveZ 1 is forward, moveX 1 is right. */
 export interface Input {
@@ -125,7 +127,8 @@ export interface Vehicle {
   seats: [number | null, number | null]
 }
 
-export interface Projectile { id: number; kind: 'rocket' | 'duck' | 'bomb'; owner: number; pos: Vec3; vel: Vec3 }
+/** cork, egg, magma and taxi come from the ducks of the missions mode: owner 0, or the player who blew them back. */
+export interface Projectile { id: number; kind: 'rocket' | 'duck' | 'bomb' | 'cork' | 'egg' | 'magma' | 'taxi'; owner: number; pos: Vec3; vel: Vec3 }
 export interface Gadget {
   id: number
   kind: GadgetKind
@@ -168,7 +171,14 @@ export interface Mission {
   /** Respawns the team has left. */
   lives: number
   boss: { name: string; hp: number } | null
+  /** Winding keys to fetch, the generator to defend, the cart to walk home. `hp` is the share left; a carried key has its carrier. */
+  things?: MissionThing[]
+  /** Where something is about to hurt. */
+  warn?: Warning[]
 }
+export interface MissionThing { kind: 'key' | 'generator' | 'cart'; pos: Vec3; yaw: number; hp: number; carrier: number | null }
+/** spot: lands on this disc when `done` reaches 1. wave: a ring at `radius` right now, jump it. line: about to charge this far along yaw. */
+export interface Warning { kind: 'spot' | 'wave' | 'line'; pos: Vec3; radius: number; yaw: number; done: number }
 
 /** Everything a client needs to draw one moment. */
 export interface Snapshot {

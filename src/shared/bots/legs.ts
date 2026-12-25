@@ -173,7 +173,7 @@ export class Legs {
   /** Tries out the next ride of the path ahead of time, one a tick. */
   private vet(w: World) {
     const { nav } = this, next = this.path.find(s => s.via >= 0 && nav.specials[s.via].works === undefined && nav.specials[s.via].way !== 'hop' && nav.specials[s.via].way !== 'zip')
-    if (next && myTurn(w) && !works(nav, w.map, next.via)) {
+    if (next && myTurn(w) && !works(nav, nav.map, next.via)) {
       // Keep walking that way while thinking again.
       this.path.splice(this.path.indexOf(next))
       this.replanAt = w.tick
@@ -205,7 +205,8 @@ export class Legs {
     // Seconds of walking and still around here: the next steps do not work the way they look.
     if (w.tick - this.wentAt > 5 || Math.hypot(pos.x - this.from.x, pos.y - this.from.y, pos.z - this.from.z) > 6 || flat(pos, to) < 8) { this.from = { ...pos }; this.fromTick = w.tick }
     else if (w.tick - this.fromTick > 6 * TICK_RATE) {
-      for (const s of this.path.slice(0, 3)) if (this.plain(s)) nav.snag(s.node)
+      // Everyone learns from it, for good: not from things that will be shot down in a minute.
+      if (!w.pieces.length) for (const s of this.path.slice(0, 3)) if (this.plain(s)) nav.snag(s.node)
       this.path = []
       this.fromTick = w.tick
     }
@@ -504,7 +505,7 @@ export class Legs {
       }
       this.hopping = this.stuck % 2 === 1 || flat(p.pos, this.last) > 6
       if (!this.hopping) this.shoveYaw = Math.atan2(this.last.z - p.pos.z, this.last.x - p.pos.x)
-      if (this.path.length) this.nav.snag(this.path[0].node)
+      if (this.path.length && !w.pieces.length) this.nav.snag(this.path[0].node)
       this.path = []
       hopeless = this.stuck > 1
       if (this.stuck === 2 && this.yank(w, p)) return true

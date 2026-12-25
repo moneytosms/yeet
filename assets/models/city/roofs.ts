@@ -1,221 +1,89 @@
-// What hangs between and stands on the roofs: stairs, bridges, billboards, signs and the crane.
-import { blend, type Block } from '../../solids.ts'
-import type { Face, Mat } from '../../voxel.ts'
-import type { Part } from '../../glb.ts'
-import type { CityPropId } from '../../../src/shared/props/city.ts'
-import { B, c, D, Draft, down, far, side, solidBlocks, width, type City } from './kit.ts'
+// Roofs and what hangs between them: stairs, bridges, billboards, neon, washing, the crane.
+import { CITY_PROPS, type CityPropId } from '../../../src/shared/props/city.ts'
+import type { Part as Solid } from '../../../src/shared/props/def.ts'
+import { smooth, type Smooth } from '../../bevel.ts'
+import type { Mat } from '../../voxel.ts'
+import { rail } from '../rooms.ts'
+import { c, city, type CityModel } from './kit.ts'
 
-const AIR = { ground: false }
+/** A model in the space of its prop, with the solids at hand. */
+const draw = (id: CityPropId, f: (s: Smooth, solid: Solid[]) => void, ground = true): CityModel => smooth(id, CITY_PROPS[id].size[1], (s) => f(s, CITY_PROPS[id].solid as Solid[]), { ground })
+const air = (id: CityPropId, f: (s: Smooth, solid: Solid[]) => void) => draw(id, f, false)
+const bev = (s: Smooth, b = 0.04) => (s.level ? 0 : b)
 
-const escape = () => {
-  const m = new Draft('city_escape')
-  m.solids((p) => (p[1] === 3.6 ? c.steel : c.greyPale))
-  // Open steps: only the tread and its nosing stay, on two stringers.
-  for (let n = 0; n < 7; n++) {
-    const z = 4 - 0.9 * (n + 0.5)
-    m.box(null, 0, n * 0.5, z, 1.5, 0.3, 0.9).box(c.hazard, 0, n * 0.5 + 0.38, z + 0.4, 2, 0.12, 0.12)
-    for (const s of [-1, 1]) m.box(c.trim, s * 0.94, n * 0.5, z, 0.12, 0.5, 0.9)
-  }
-  // Rails.
-  for (const s of [-1, 1]) {
-    for (let n = 0; n < 8; n++) { const z = Math.max(-3.9, 4 - 0.9 * (n + 0.5)); m.box(c.trim, s * 0.94, n * 0.5 + 0.5, z, 0.12, 0.9, 0.12).box(c.coralFlat, s * 0.94, Math.min(4.8, n * 0.5 + 1.3), z, 0.12, 0.13, 1) }
-    m.box(c.trim, s * 0.94, 0, -3.85, 0.12, 5, 0.12)
-  }
-  return m.done()
-}
-const rail = (s: number, y: number, z: number): Block => [s * 0.94 - 0.06, y, z, 0.12, 0.6, 1.8, c.trim, 'yY']
-const escapeFar = (steps: number): Block[] => [
-  ...Array.from({ length: steps }, (_, n) => { const run = 6.3 / steps, up = 3.5 / steps; return B(c.greyPale, 0, (n + 1) * up - 0.25, 4 - run * (n + 0.5), 2, 0.25, run) }),
-  B(c.steel, 0, 3.6, -3.15, 2, 0.4, 1.7),
-  ...(steps > 6 ? [-1, 1].flatMap((s) => [...[1, 3, 5].map((n) => rail(s, n * 0.5 + 1.5, 4 - 0.9 * (n + 0.5))), B(c.coralFlat, s * 0.94, 4.85, -3.1, 0.12, 0.13, 1.8)]) : [B(c.trim, 0.94, 0, -3.85, 0.12, 5, 0.12)]),
-]
-
-const skybridge = () => {
-  const m = new Draft('city_skybridge')
-  m.solids((p) => (p[1] ? c.mintFlat : c.greyPale))
-  for (let z = -5.5; z < 6; z += 1) m.box(c.steel, 0, 0.38, z, 2.4, 0.12, 0.12)
-  // Glass sides with a rail, and a string of little lights.
-  for (const s of [-1, 1]) {
-    for (let z = -5; z <= 5; z += 2) m.box(null, s * 1.4, 0.7, z, 0.4, 0.6, 1.7)
-    for (let z = -5; z <= 5; z += 2) m.box(c.warm, s * 1.49, 0.2, z, 0.12, 0.13, 0.4)
-  }
-  return m.done(AIR)
-}
-const plank = () => { const m = new Draft('city_plank'); m.solids(() => c.woodPale); for (const x of [-1.4, 0.1, 1.5]) m.box(c.wood, x, 0, 0, 0.13, 0.3, 1.6); for (const x of [-2, 2]) m.box(c.hazard, x, 0.12, 0, 0.25, 0.2, 1.6); return m.done(AIR) }
-const deck = () => {
-  const m = new Draft('city_deck', 0.25)
-  m.solids(() => c.concrete)
-  m.box((x, _y, z) => (((x >> 3) + (z >> 3)) & 1 ? c.roof : c.roofB), 0, 0.25, 0, 13, 0.25, 14)
-  for (const z of [-4, 0, 4]) m.box(c.warm, 0, 0, z, 3, 0.2, 0.5)
-  return m.done(AIR)
-}
-
-const board = (name: CityPropId, paper: Mat, art: (m: Draft, front: Face) => void) => () => {
-  const m = new Draft(name), { v } = m
-  m.solids((p) => (p[3] === 14 && p[4] === 5.6 ? c.trim : c.steel))
-  // The poster, one voxel proud of its frame, seen by the face helper at depth -8.
-  m.box(paper, 0, 2.05, -0.2, 13.5, 4.7, 0.12)
-  for (let x = -6; x <= 6; x += 3) m.box(c.amber, x, 1.8, 0.95, 0.5, 0.13, 0.25)
-  for (let x = -6.8; x <= 6.9; x += 1.7) m.box(c.trim, x, 1.8, 1.13, 0.12, 0.5, 0.12)
-  m.box(c.trim, 0, 2.2, 1.13, 14, 0.12, 0.12)
-  const back = side(v, 'back')
-  for (let u = 4; u < 112; u += 13) back.box(u, 11, -2, 2, 45, 1, c.steel)
-  back.text((112 - width('BACK', 2)) >> 1, 28, -2, 'BACK', c.greyPale, 2)
-  art(m, side(v, 'front'))
-  return m.done({ ...AIR, tol: 0.3 })
-}
-const Z = -11, line = (f: Face, u: number, y: number, s: string, ink: Mat, scale: number) => f.text(u, y, Z, s, ink, scale)
-const boardA = board('city_board_a', c.creamFlat, (m, f) => {
-  // A bowl of noodles, one of them on its way out.
-  line(f, 44, 33, 'SLURP', c.red, 3); line(f, 45, 22, 'TWICE A DAY', c.trim, 1)
-  m.v.fill(6, 17, 8, 40, 34, 9, (x, y) => y < 32 && Math.hypot((x - 23) / 16, (y - 32) / 14) < 1, (_x, y) => (y > 28 && y < 31 ? c.paper : c.coralFlat))
-  for (let i = 0; i < 5; i++) f.box(12 + i * 4, 32, Z, 2, 3 + ((i * 3) % 5), 1, c.amber)
-  for (let j = 0; j < 12; j++) f.box(32 + (j >> 1), 32 + j, Z, 2, 1, 1, c.wood).box(28 + (j >> 1), 32 + j, Z, 2, 1, 1, c.wood)
+const board = (id: CityPropId, paper: Mat, art: (s: Smooth) => void) => air(id, (s, [face, walk, ...legs]) => {
+  s.box(c.trim, ...face!, bev(s)).box(paper, 0, 1.7, -0.17, 13.5, 5, 0.06, 0, { skip: 'z' }).box(c.steel, ...walk!)
+  for (const l of legs) s.box(c.steel, ...l, bev(s))
+  s.mid(() => { s.at(0, 0, -0.14, 0, () => art(s)); s.at(0, 0, -1, 180, () => s.text(c.greyPale, 'BACK', 0, 3, 0.02, 0.4)) })
+  s.near(() => { for (let x = -6; x <= 6; x += 3) s.box(c.amber, x, 1.8, 1, 0.5, 0.1, 0.25, 0, { skip: 'y' }) })
 })
-const boardB = board('city_board_b', c.mintFlat, (_m, f) => {
-  line(f, 8, 36, 'DUCK SOAP', c.paper, 2); line(f, 8, 22, 'SMELLS LIKE DUCK', c.trim, 1)
-  f.box(80, 20, Z, 22, 13, 1, c.duck).box(78, 26, Z, 4, 6, 1, c.duck).box(90, 32, Z, 13, 13, 1, c.duck).box(103, 36, Z, 5, 4, 1, c.bill).box(98, 39, Z, 2, 3, 1, c.dark).box(84, 25, Z, 11, 5, 1, c.duckShade)
-  for (const [u, y] of [[76, 46], [84, 49], [106, 47], [74, 38]] as const) f.box(u, y, Z, 3, 3, 1, c.paper)
+/** Flat round shape on a poster. */
+const disc = (s: Smooth, m: Mat, x: number, y: number, r: number, up = r) => { const n = s.level ? 8 : 18, p = Array.from({ length: n }, (_, i) => [x + Math.cos((i / n) * Math.PI * 2) * r, y + Math.sin((i / n) * Math.PI * 2) * up, 0.03] as [number, number, number]); s.face(m, p) }
+const neon = (id: CityPropId, word: string, ink: Mat, tube: Mat) => air(id, (s, [p]) => {
+  s.box(c.dark, ...p!, bev(s))
+  for (const side of [-90, 90]) s.at(side / 300, 0, 0, side, () => {
+    ;[...word].forEach((ch, i) => s.text(ink, ch, 0, 5.4 - i * 1.65, 0, 0.27, 0.04))
+    s.mid(() => { for (const x of [-1.15, 1.15]) s.box(tube, x, 0.15, 0.03, 0.09, 6.7, 0.05, 0, { skip: 'z' }); for (const y of [0.15, 6.76]) s.box(tube, 0, y, 0.03, 2.3, 0.09, 0.05, 0, { skip: 'z' }) })
+  })
 })
-const boardC = board('city_board_c', c.coralFlat, (_m, f) => {
-  // Nobody is running for mayor. Nobody keeps his promises.
-  line(f, 40, 37, 'VOTE', c.paper, 2); line(f, 40, 22, 'NOBODY', c.warm, 2)
-  f.box(10, 19, Z, 22, 5, 1, c.trim).box(13, 24, Z, 16, 3, 1, c.paper).box(12, 27, Z, 18, 17, 1, c.coralFlat).box(9, 44, Z, 24, 2, 1, c.trim).box(13, 46, Z, 16, 7, 1, c.trim).box(13, 33, Z, 6, 4, 1, c.trim).box(22, 33, Z, 6, 4, 1, c.trim).box(19, 35, Z, 3, 1, 1, c.trim)
+const edge = (id: CityPropId) => draw(id, (s, solid) => {
+  for (const [x, y, z, w, h, d] of solid) {
+    if (h > 1.2) { s.box(c.greyPale, x, y, z, w, h, d, bev(s, 0.08)); s.near(() => { for (const v of [0.3, 0.55, 0.8]) s.box(c.dark, x, v, z, w + 0.03, 0.1, d * 0.7).box(c.dark, x, v, z, w * 0.7, 0.1, d + 0.03) }) }
+    else s.box(c.cream, x, y, z, w, h - 0.12, d, 0, { skip: 'Y' }).box(c.coralFlat, x, h - 0.12, z, w + 0.06, 0.12, d + 0.06, bev(s, 0.03))
+  }
 })
-const boardFar = (paper: Mat, art: Block[]) => (n: number): Block[] => [B(paper, 0, 1.4, -0.6, 14, 5.6, 0.8), B(c.steel, 0, 1.4, 0.5, 14, 0.4, 1.4, 'z'), B(c.steel, -5, 0, -0.6, 0.6, 1.4, 0.8, 'Y'), B(c.steel, 5, 0, -0.6, 0.6, 1.4, 0.8, 'Y'), ...art.slice(0, n)]
-const P = (m: Mat, u: number, y: number, w: number, h: number) => D(m, 'Z', -0.18, u, y, w, h)
-const farBoardA = boardFar(c.creamFlat, [P(c.red, 1.9, 4.1, 7, 1.8), P(c.coralFlat, -4.1, 2.2, 3.6, 1.8), P(c.amber, -4.1, 4, 2.6, 0.5), P(c.trim, 1.6, 2.7, 5, 0.6)])
-const farBoardB = boardFar(c.mintFlat, [P(c.duck, 4.4, 2.5, 2.8, 1.7), P(c.duck, 5, 4, 1.7, 1.6), P(c.paper, -1.6, 4.5, 8.6, 1.2), P(c.bill, 6.2, 4.5, 0.6, 0.5), P(c.trim, -2, 2.7, 7.6, 0.6)])
-const farBoardC = boardFar(c.coralFlat, [P(c.warm, 0.9, 2.8, 5.7, 1.2), P(c.paper, -0.1, 4.6, 3.7, 1.2), P(c.trim, -4.4, 5.5, 2.5, 1), P(c.trim, -4.4, 2.4, 2.7, 0.6)])
+const cloth: [number, number, number, Mat, number][] = [[-3, 0.9, 1.3, c.coralFlat, -0.25], [-1.6, 1.2, 0.9, c.paper, -0.25], [-0.2, 0.7, 1.5, c.mintFlat, -0.25], [1.4, 1.5, 1.1, c.creamFlat, -0.25], [3, 0.8, 1.4, c.amberPaint, -0.25], [-2.3, 1, 1.4, c.mintFlat, 0.25], [0.8, 0.6, 0.7, c.coralFlat, 0.25], [2.3, 0.9, 1.2, c.paper, 0.25]]
 
-const pool = () => {
-  const m = new Draft('city_pool')
-  m.solids((p) => (p[4] === 0.25 ? c.water : c.paper))
-  m.box((x, _y, z) => ((x >> 4) + (z >> 4)) % 3 === 0 ? c.waterPale : c.water, 0, 0.12, 0, 12.4, 0.13, 12.4)
-  for (let i = -6; i <= 6; i += 2) for (const s of [-1, 1]) m.box(c.mintFlat, i, 0.38, s * 6.6, 1, 0.12, 0.8).box(c.mintFlat, s * 6.6, 0.38, i, 0.8, 0.12, 1)
-  return m.done()
-}
-const lane = () => {
-  const m = new Draft('city_lane')
-  m.solids(() => c.wood)
-  m.box((x) => ((x >> 2) & 1 ? c.woodPale : c.skin), 0, 0.12, 0, 3.8, 0.18, 20)
-  for (let i = 0; i < 4; i++) for (const s of [-1, 1]) m.box(c.coralFlat, s * (0.4 + i * 0.4), 0.18, 3 + i * 0.5, 0.25, 0.12, 0.6)
-  for (const s of [-1, 1]) m.box(c.trim, s * 2.2, 0.18, 0, 0.5, 0.12, 20)
-  m.box(c.trim, 0, 0.18, 7.5, 3.8, 0.12, 0.13)
-  return m.done()
-}
-const canopy = () => {
-  const m = new Draft('city_canopy')
-  m.solids(() => c.coralFlat)
-  m.box((x) => ((x >> 3) & 1 ? c.creamFlat : c.coralFlat), 0, 3.5, 0, 8, 0.4, 6).box(null, 0, 3.5, 0, 7.6, 0.2, 5.6)
-  // Scalloped hem, poles, and bulbs under the cloth.
-  for (const s of [-1, 1]) { for (let i = 0; i < 8; i++) { m.box(i & 1 ? c.creamFlat : c.coralFlat, i - 3.5, 3.25, s * 2.94, 1, 0.25, 0.12) } for (const z of [-1, 1]) m.box(c.trim, s * 3.8, 0, z * 2.8, 0.13, 3.5, 0.13) }
-  m.box(c.trim, 0, 3.62, 0, 7.6, 0.12, 0.13)
-  for (const x of [-3, -1, 1, 3]) m.box(c.warm, x, 3.2, 0, 0.3, 0.3, 0.3)
-  m.box(c.creamFlat, 0, 3.88, 0, 7, 0.12, 0.13)
-  return m.done(AIR)
-}
-const canopyFar = (n: number): Block[] => [...Array.from({ length: n }, (_, i) => B(i & 1 ? c.creamFlat : c.coralFlat, -4 + (8 / n) * (i + 0.5), 3.4, 0, 8 / n, 0.5, 6, i ? (i < n - 1 ? 'xX' : 'x') : 'X')), ...(n > 4 ? [-1, 1].flatMap((s) => [-1, 1].map((z) => B(c.trim, s * 3.8, 0, z * 2.8, 0.13, 3.4, 0.13, 'Y'))) : [-1, 1].map((s) => B(c.trim, s * 3.8, 0, s * 2.8, 0.13, 3.4, 0.13, 'YxX'))), ...(n > 4 ? [B(c.warm, 0, 3.2, 0, 6.3, 0.15, 0.3, 'YxX')] : [])]
-
-const neon = (name: CityPropId, word: string, ink: Mat, tube: Mat) => () => {
-  const m = new Draft(name, 0.12), { v } = m
-  m.solids(() => c.dark)
-  for (const s of ['left', 'right'] as const) {
-    const f = side(v, s)
-    down(f, 8, 53, 0, word, ink, 2)
-    f.box(1, 1, 0, 1, 55, 1, tube).box(f.w - 2, 1, 0, 1, 55, 1, tube).box(1, 1, 0, f.w - 2, 1, 1, tube).box(1, 55, 0, f.w - 2, 1, 1, tube)
-  }
-  return m.done(AIR)
-}
-const neonFar = (ink: Mat, tube: Mat, letters: number): Block[] => [B(c.dark, 0, 0, 0, 0.6, 7, 2.6), ...(['x', 'X'] as const).flatMap((s) => [...Array.from({ length: letters }, (_, i) => D(ink, s, 0.31, 0, (letters > 2 ? 5.5 : 4) - i * 1.5 * (4 / letters), 0.6, letters > 2 ? 1.1 : 2.4)), D(tube, s, 0.31, 1.1, 0.1, 0.13, 6.7), D(tube, s, 0.31, -1.1, 0.1, 0.13, 6.7)])]
-
-const lamp = () => {
-  const m = new Draft('city_lamp', 0.1)
-  m.box(c.trim, -0.9, 0, 0, 0.3, 6.2, 0.3).box(c.steel, -0.9, 0, 0, 0.5, 0.6, 0.5).box(c.mintFlat, -0.9, 3, 0, 0.4, 0.2, 0.4)
-  m.box(c.trim, 0, 6.2, 0, 2.1, 0.2, 0.2).box(c.trim, 0.7, 6.1, 0, 1, 0.2, 0.5).box(c.warm, 0.7, 5.9, 0, 0.9, 0.2, 0.4)
-  return m.done()
-}
-const tank = () => {
-  const m = new Draft('city_tank')
-  m.box(c.brick, 0, 0, 0, 2.2, 0.25, 2.2)
-  for (const x of [-1, 1]) for (const z of [-1, 1]) m.box(c.trim, x, 0, z, 0.25, 1.8, 0.25)
-  m.box(c.trim, 0, 0.9, 0, 2.2, 0.13, 0.13).box(c.trim, 0, 0.9, 0, 0.13, 0.13, 2.2).box(c.wood, 0, 1.7, 0, 3, 0.2, 3)
-  m.v.cyl(1, m.v.w / 2, 15, m.v.d / 2, 13, 25, (x) => (x % 5 ? c.wood : c.brick))
-  for (const y of [18, 28, 37]) m.v.cyl(1, m.v.w / 2, y, m.v.d / 2, 13.4, 1, c.trim)
-  for (let i = 0; i < 7; i++) m.v.cyl(1, m.v.w / 2, 40 + i, m.v.d / 2, 13.5 - i * 2, 1, c.mintFlat)
-  m.v.cyl(1, m.v.w / 2, 47, m.v.d / 2, 1.5, 1, c.trim)
-  return m.done()
-}
-const edges = (name: CityPropId) => () => {
-  const m = new Draft(name)
-  m.solids((p) => (p[4] === 1.4 ? c.greyPale : c.cream))
-  for (const p of m.solid) {
-    if (p[4] === 1.4) { m.box(c.trim, p[0], 1.1, p[2], p[3], 0.13, p[5]).box(c.dark, p[0], 0.4, p[2], p[3] + 0.1, 0.5, p[5] * 0.6); m.box(c.steel, p[0], 1.38, p[2], p[3] * 0.6, 0.12, p[5] * 0.6) }
-    else m.box(c.coralFlat, p[0], 0.88, p[2], p[3], 0.13, p[5])
-  }
-  return m.done()
-}
-const cloth: [number, number, number, Mat, number][] = [[-3, 0.9, 1.3, c.coralFlat, -0.25], [-1.6, 1.2, 0.9, c.paper, -0.25], [-0.2, 0.7, 1.5, c.mintFlat, -0.25], [1.4, 1.5, 1.1, c.creamFlat, -0.25], [3, 0.8, 1.4, c.amber, -0.25], [-2.3, 1, 1.4, c.mintFlat, 0.25], [0.8, 0.6, 0.7, c.coralFlat, 0.25], [2.3, 0.9, 1.2, c.paper, 0.25]]
-const laundry = () => {
-  const m = new Draft('city_laundry')
-  for (const s of [-1, 1]) m.box(c.trim, s * 3.9, 0, 0, 0.2, 2.8, 0.2).box(c.trim, s * 3.8, 2.6, 0, 0.13, 0.13, 0.6)
-  for (const z of [-0.25, 0.25]) m.box(c.paper, 0, 2.62, z, 7.8, 0.12, 0.12)
-  for (const [x, w, h, col, z] of cloth) m.box(col, x, 2.62 - h, z, w, h, 0.12)
-  // Heart pants, third from the left.
-  m.box(c.paper, -0.2, 1.1, -0.25, 0.25, 0.4, 0.12)
-  return m.done()
-}
-const laundryFar = (n: number): Block[] => [...[-1, 1].map((s) => B(c.trim, s * 3.9, 0, 0, 0.2, 2.8, 0.6, 'Yy')), ...cloth.slice(0, n).map(([x, w, h, col, z]) => B(col, x, 2.62 - h, z, w, h, 0.05, 'xXyY'))]
-const mast = () => {
-  const m = new Draft('city_mast', 0.2), { v } = m, h = v.h
-  for (const x of [0, v.w - 1]) for (const z of [0, v.d - 1]) v.box(x, 0, z, 1, h, 1, c.amberPaint)
-  for (let y = 0; y < h; y += 9) for (const s of ['front', 'right', 'back', 'left'] as const) {
-    const f = side(v, s)
-    f.box(0, y, -1, f.w, 1, 1, c.amberPaint)
-    for (let i = 1; i < 9; i++) f.box(y % 18 ? i : 9 - i, y + i, -1, 1, 1, 1, c.amberPaint)
-  }
-  // A cab door that opens on nothing, and rungs.
-  for (let y = 2; y < h; y += 3) v.box(4, y, v.d - 1, 2, 1, 1, c.trim)
-  return m.done(AIR)
-}
-const jib = () => {
-  const m = new Draft('city_jib', 0.25), { v } = m
-  m.solids((_p, i) => (i === 1 ? c.concrete : c.amberPaint))
-  // Lattice sides below a solid walkway.
-  for (let x = 0; x < v.w; x += 5) { m.v.box(x + 1, 1, 0, 3, 2, v.d, (_x, _y, z) => (z >= 1 && z < v.d - 1 ? null : undefined)) }
-  m.box((x) => ((x >> 3) & 1 ? c.grey : c.greyPale), 0, 0.75, 0, 58, 0.25, 1.4)
-  // Cab with a light on, tower head, and red lamps at both ends.
-  m.box(null, -15, 1, 0, 2, 5, 1.8).box(c.amberPaint, -15, 1, 0, 0.5, 6, 0.5).box(c.trim, -15, 1, 0, 2, 2.4, 1.8).box(c.warm, -14.2, 1.8, 0, 0.5, 1.2, 1.9).box(c.warm, -15, 1.8, 0, 1.2, 1.2, 2)
-  m.box(c.coralFlat, -15, 3.4, 0, 2.2, 0.25, 2).box(c.red, -15, 6.75, 0, 0.5, 0.25, 0.5).box(c.red, 28.8, 1, 0, 0.3, 0.3, 0.3).box(c.red, -28.8, 1, 0, 0.3, 0.3, 0.3)
-  for (const [to, n] of [[20, 70], [-26, 26]] as const) for (let i = 0; i <= n; i++) m.box(c.trim, -15 + (to + 15) * (i / n), 6.5 - (i / n) * (to > 0 ? 5.5 : 4), 0, 0.5, 0.25, 0.25)
-  return m.done(AIR)
-}
-
-const solidsFar = (n: CityPropId, full: () => Part, paint: Parameters<typeof solidBlocks>[1], one: Block[] = [], two: Block[] = one) => ({ [n]: { lod1: far(n, full, [...solidBlocks(n, paint), ...one]), lod2: far(n, full, [...solidBlocks(n, paint), ...two]) } })
-const pair = (n: CityPropId, full: () => Part, a: Block[], b: Block[]) => ({ [n]: { lod1: far(n, full, a), lod2: far(n, full, b) } })
-const deckMix = blend([c.roof, c.roofB]), poolMix = blend([c.water, c.waterPale], [2, 1])
-const MODELS = {
-  city_escape: escape, city_skybridge: skybridge, city_plank: plank, city_deck: deck, city_board_a: boardA, city_board_b: boardB, city_board_c: boardC, city_pool: pool, city_lane: lane, city_canopy: canopy,
+export const ROOFS = city({
+  city_escape: draw('city_escape', (s, solid) => { for (const [x, y, z, w, h, d] of solid) s.box(c.steel, x, y + h - 0.12, z, w, 0.12, d, bev(s, 0.02)).box(c.trim, x, y, z, w, h - 0.12, d, 0, { skip: 'Y' }) }),
+  city_skybridge: air('city_skybridge', (s, [floor, ...sides]) => {
+    s.box({ all: c.trim, Y: c.greyPale }, ...floor!, bev(s))
+    for (const p of sides) rail(s, p, c.mintFlat)
+    s.near(() => { for (let z = -5; z <= 5; z += 2) for (const x of [-1.52, 1.52]) s.box(c.warm, x, 0.2, z, 0.05, 0.12, 0.4) })
+  }),
+  city_plank: air('city_plank', (s, [p]) => { s.box(c.woodPale, ...p!, bev(s, 0.03)).mid(() => { for (const x of [-2, 2]) s.box(c.hazard, x, 0.02, 0, 0.25, 0.3, 1.62) }) }),
+  city_deck: air('city_deck', (s, [p]) => { s.box({ all: c.concrete, Y: c.roofB }, ...p!, bev(s)).mid(() => { for (const z of [-4, 0, 4]) s.box(c.warm, 0, -0.06, z, 3, 0.08, 0.5) }) }),
+  city_board_a: board('city_board_a', c.creamFlat, (s) => {
+    s.text(c.red, 'SLURP', 2, 4.2, 0, 0.36).text(c.trim, 'TWICE A DAY', 2, 2.7, 0, 0.16)
+    disc(s, c.coralFlat, -4.4, 3.1, 1.6, 1.1); disc(s, c.amber, -4.4, 3.8, 1.3, 0.4)
+    s.near(() => { for (const x of [-3.9, -3.5]) s.tube(c.wood, [[x, 3.8, 0.04], [x + 1.1, 6, 0.04]], 0.05) })
+  }),
+  city_board_b: board('city_board_b', c.mintFlat, (s) => {
+    s.text(c.paper, 'DUCK SOAP', -1.6, 4.6, 0, 0.24).text(c.trim, 'SMELLS LIKE DUCK', -1.8, 2.8, 0, 0.125)
+    disc(s, c.duck, 4.6, 3.2, 1.5, 1); s.at(0, 0, 0.02, 0, () => { disc(s, c.duck, 5.2, 4.9, 0.9); disc(s, c.bill, 6.1, 4.8, 0.45, 0.2) }); s.at(0, 0, 0.04, 0, () => disc(s, c.dark, 5.4, 5.2, 0.13))
+  }),
+  city_board_c: board('city_board_c', c.coralFlat, (s) => {
+    s.text(c.paper, 'VOTE', 1.4, 4.7, 0, 0.3).text(c.warm, 'NOBODY', 1.4, 2.6, 0, 0.3)
+    disc(s, c.trim, -4.6, 2.5, 1.5, 0.7); disc(s, c.skin, -4.6, 4.2, 1, 1.3); s.box(c.trim, -4.6, 5.2, 0.02, 2.6, 0.2, 0.04).box(c.trim, -4.6, 5.3, 0.02, 1.7, 1, 0.04).box(c.trim, -4.6, 4.2, 0.04, 1.6, 0.3, 0.04)
+  }),
+  city_pool: draw('city_pool', (s, [water, ...rim]) => { s.box(c.water, ...water!); for (const p of rim) s.box(c.paper, ...p, bev(s, 0.08)); s.near(() => { for (let n = 0; n < 9; n++) s.face(c.waterPale, ((x, z) => [[x - 0.7, 0.26, z + 0.1], [x + 0.7, 0.26, z + 0.1], [x + 0.5, 0.26, z - 0.1], [x - 0.5, 0.26, z - 0.1]] as [number, number, number][])(-4 + ((n * 5) % 9), -4.8 + n * 1.15)) }) }),
+  city_lane: draw('city_lane', (s, [p]) => { s.box(c.woodPale, ...p!, bev(s, 0.03)).mid(() => { for (const x of [-2.1, 2.1]) s.box(c.trim, x, 0.3, 0, 0.5, 0.02, 20, 0, { skip: 'y' }); s.box(c.coralFlat, 0, 0.3, 6.5, 3.7, 0.02, 0.15, 0, { skip: 'y' }) }) }),
+  city_canopy: draw('city_canopy', (s, [roof, ...poles]) => {
+    const n = s.level === 2 ? 4 : 8, w = 8 / n
+    for (let i = 0; i < n; i++) s.box(i % 2 ? c.creamFlat : c.coralFlat, -4 + w * (i + 0.5), roof![1], 0, w, 0.4, 6, bev(s, 0.05))
+    for (const p of poles) s.box(c.trim, ...p)
+    s.near(() => { for (const x of [-3, -1, 1, 3]) s.ball(c.warm, x, 3.42, 0, 0.13, 0.13, 6) })
+  }),
   city_neon_a: neon('city_neon_a', 'BATH', c.warm, c.red), city_neon_b: neon('city_neon_b', 'SOUP', c.red, c.warm), city_neon_c: neon('city_neon_c', 'NOPE', c.amber, c.mintGlow),
-  city_lamp: lamp, city_tank: tank, city_edge_a: edges('city_edge_a'), city_edge_b: edges('city_edge_b'), city_laundry: laundry, city_mast: mast, city_jib: jib,
-}
-const lampFar = [B(c.trim, -0.9, 0, 0, 0.3, 6.2, 0.3), B(c.trim, 0, 6.15, 0, 2.1, 0.2, 0.4), B(c.warm, 0.7, 5.9, 0, 0.9, 0.25, 0.4, 'Y')]
-export const ROOFS: City = {
-  MODELS,
-  FAR: {
-    ...pair('city_escape', escape, escapeFar(7), escapeFar(3)),
-    ...solidsFar('city_skybridge', skybridge, (p) => (p[1] ? c.mintFlat : c.greyPale)),
-    ...solidsFar('city_plank', plank, () => c.woodPale), ...solidsFar('city_deck', deck, () => deckMix, [B(c.warm, 0, -0.02, 0, 3, 0.03, 8, 'YxXzZ')]),
-    ...pair('city_board_a', boardA, farBoardA(4), farBoardA(2)), ...pair('city_board_b', boardB, farBoardB(5), farBoardB(3)), ...pair('city_board_c', boardC, farBoardC(4), farBoardC(3)),
-    ...solidsFar('city_pool', pool, (p) => (p[4] === 0.25 ? poolMix : c.paper)), ...solidsFar('city_lane', lane, () => c.woodPale),
-    ...pair('city_canopy', canopy, canopyFar(6), canopyFar(3)),
-    ...pair('city_neon_a', MODELS.city_neon_a, neonFar(c.warm, c.red, 4), neonFar(c.warm, c.red, 2)), ...pair('city_neon_b', MODELS.city_neon_b, neonFar(c.red, c.warm, 4), neonFar(c.red, c.warm, 2)), ...pair('city_neon_c', MODELS.city_neon_c, neonFar(c.amber, c.mintGlow, 4), neonFar(c.amber, c.mintGlow, 2)),
-    ...pair('city_lamp', lamp, lampFar, lampFar),
-    ...pair('city_laundry', laundry, laundryFar(8), laundryFar(5)),
-    ...pair('city_tank', tank, [B(c.trim, 0, 0, 0, 2.2, 1.8, 2.2, 'Y'), B(c.wood, 0, 1.75, 0, 3.2, 3.2, 2.2), B(c.wood, 0, 1.75, 0, 2.2, 3.2, 3.2), B(c.wood, 0, 1.75, 0, 2.8, 3.2, 2.8), B(c.mintFlat, 0, 4.95, 0, 2.8, 0.35, 2.8, 'y'), B(c.mintFlat, 0, 5.3, 0, 1.6, 0.6, 1.6, 'y')], [B(c.trim, 0, 0, 0, 2, 1.8, 2, 'Y'), B(c.wood, 0, 1.75, 0, 3.2, 3.2, 3.2), B(c.mintFlat, 0, 4.95, 0, 2, 0.95, 2, 'y')]),
-    ...pair('city_edge_a', MODELS.city_edge_a, solidBlocks('city_edge_a', () => c.cream), solidBlocks('city_edge_a', () => c.cream)),
-    ...pair('city_edge_b', MODELS.city_edge_b, solidBlocks('city_edge_b', (p) => (p[4] === 1.4 ? c.greyPale : c.cream)), solidBlocks('city_edge_b', (p) => (p[4] === 1.4 ? c.greyPale : c.cream))),
-    ...pair('city_jib', jib, [B(c.amberPaint, 0, 0, 0, 58, 1, 1.8), B(c.concrete, -26, 0, 0, 4, 2.6, 2.4), B(c.trim, -15, 1, 0, 2, 2.4, 1.8), B(c.amberPaint, -15, 3.4, 0, 0.6, 3.5, 0.6), D(c.warm, 'Z', 0.92, -15, 1.8, 1.4, 1.2)], [B(c.amberPaint, 0, 0, 0, 58, 1, 1.8), B(c.concrete, -26, 0, 0, 4, 2.6, 2.4), B(c.trim, -15, 1, 0, 1.4, 5.8, 1.4)]),
-    ...pair('city_mast', mast, [...[-0.9, 0.9].flatMap((x) => [-0.9, 0.9].map((z) => B(c.amberPaint, x, 0, z, 0.2, 9, 0.2, 'Yy'))), ...[0, 1.8, 3.6, 5.4, 7.2, 8.8].map((y) => B(c.amberPaint, 0, y, 0, 1.7, 0.2, 1.7))], [-0.9, 0.9].flatMap((x) => [-0.9, 0.9].map((z) => B(c.amberPaint, x, 0, z, 0.2, 9, 0.2, 'Yy')))),
-  },
-}
+  city_lamp: draw('city_lamp', (s) => { s.can(c.trim, -0.9, 0, 0, 0.13, 6.2, 8, 0.09).box(c.trim, 0, 6.18, 0, 2.05, 0.14, 0.14).box(c.trim, 0.7, 6.1, 0, 1, 0.16, 0.44, bev(s, 0.05)).box(c.warm, 0.7, 6.04, 0, 0.85, 0.07, 0.34); s.near(() => s.can(c.steel, -0.9, 0, 0, 0.25, 0.5, 8, 0.18)) }),
+  city_tank: draw('city_tank', (s, solid) => {
+    for (const p of solid.slice(3)) s.box(c.trim, ...p)
+    s.lathe((i, a) => i > 1 ? c.mintFlat : Math.floor(a * 12) % 2 ? c.wood : c.brick, 0, 1.8, 0, [[0, 0], [1.6, 0], [1.6, 3.2], [1.72, 3.2], [0, 4.2]], 12)
+    s.near(() => { for (const y of [2.2, 3.4, 4.6]) s.lathe(c.trim, 0, y, 0, [[1.6, 0], [1.66, 0], [1.66, 0.09], [1.6, 0.09]], 12) })
+  }),
+  city_edge_a: edge('city_edge_a'), city_edge_b: edge('city_edge_b'),
+  city_laundry: draw('city_laundry', (s, solid) => { for (const p of solid) s.box(c.trim, ...p); s.mid(() => { for (const z of [-0.25, 0.25]) s.tube(c.paper, [[-3.9, 2.64, z], [3.9, 2.64, z]], 0.02, 3); for (const x of [-3.9, 3.9]) s.box(c.trim, x, 2.58, 0, 0.12, 0.12, 0.6) }); for (const [x, w, h, m, z] of cloth) s.sheet(m, [[x - w / 2, 2.63 - h, z + 0.06], [x + w / 2, 2.63 - h, z - 0.05], [x + w / 2, 2.63, z], [x - w / 2, 2.63, z]]) }),
+  city_mast: air('city_mast', (s) => {
+    s.box(c.trim, 0, 0, 0, 1.76, 9, 1.76, 0, { skip: 'y' })
+    for (const x of [-0.9, 0.9]) for (const z of [-0.9, 0.9]) s.box(c.amberPaint, x, 0, z, 0.2, 9, 0.2)
+    s.mid(() => { for (let n = 0; n < 4; n++) for (let q = 0; q < 4; q++) s.at(0, n * 2.25, 0, q * 90, () => { s.box(c.amberPaint, 0, 0, 0.94, 1.7, 0.14, 0.1, 0, { skip: 'z' }); s.at(0, 1.2, 0.93, 0, () => s.box(c.amberPaint, 0, -0.06, 0, 2.7, 0.12, 0.08, 0, { skip: 'z' }), 0, n % 2 ? 50 : -50) }) })
+  }),
+  city_jib: air('city_jib', (s, [arm, weight, cab]) => {
+    s.box({ all: c.trim, Y: c.greyPale }, 0, 0, 0, arm![3], 1, 1.64).box(c.concrete, ...weight!, bev(s, 0.08))
+    for (const z of [-0.83, 0.83]) for (const y of [0, 0.86]) s.box(c.amberPaint, 0, y, z, 58, 0.14, 0.14)
+    s.mid(() => { for (let n = 0; n < 24; n += s.level + 1) for (const z of [-0.84, 0.84]) s.at(-27.6 + n * 2.4, 0.5, z, 0, () => s.box(c.amberPaint, 0, -0.05, 0, 1.4, 0.1, 0.08), 0, n % 2 ? 38 : -38) })
+    const [x, , , , h] = cab!
+    s.box(c.amberPaint, x, 1, 0, 2, h, 1.8, bev(s, 0.08)).box(c.warm, x, 2.1, 0, 1.5, 1, 1.86).box(c.trim, x, 6, 0, 0.5, 0.8, 0.5).box(c.red, x, 6.8, 0, 0.3, 0.2, 0.3)
+    s.mid(() => { for (const z of [-0.5, 0.5]) s.tube(c.steel, [[20, 1, z], [x, 6.6, 0], [-26, 2.6, z]], 0.05, 4) })
+  }),
+})

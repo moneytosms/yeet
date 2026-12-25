@@ -2,6 +2,7 @@
 // scope, chaos banner, feed + shouts, speed streaks, death screen with portraits, scoreboard and results.
 import { CHAOS, CHAOS_NAMES, CLASSES, HOOK, RESPAWN_SECONDS, WEAPONS, MODES } from '../../shared/constants.ts'
 import { getMap } from '../../shared/maps.ts'
+import { RULES } from '../../shared/modes/index.ts'
 import { FINAL_STEP, GUN_ORDER } from '../../shared/modes/gungame.ts'
 import { INFECTED_TEAM, SURVIVOR_TEAM } from '../../shared/modes/infection.ts'
 import type { ClassId, GameEvent, PickupKind, Player, Snapshot, WeaponId } from '../../shared/types.ts'
@@ -14,6 +15,7 @@ import { pickupInReach } from '../../shared/guns.ts'
 import { createScope } from './scope.ts'
 import { CHAOS_SLAM_MS, CLASS_IDS, GADGET_NAMES, WEAPON_NAMES, bearing, buggyHint, clock, crosshairGap, markers, pickHint, ranked, speedStreakIntensity, teamName, verdict } from './logic.ts'
 import { createMinimap } from './minimap.ts'
+import { createMission } from './mission.ts'
 
 const FEED_MS = 5500
 const SHOUT_MS = 4000
@@ -126,7 +128,8 @@ export interface HudOptions {
 }
 
 function table(s: Snapshot, selfId: number) {
-  const teams = MODES[s.mode].teams
+  // Ducks keep no score.
+  const teams = MODES[s.mode].teams && s.mode !== 'missions'
   const rows = (players: Player[]) => ranked(players).map((p) => h('tr', { class: p.id === selfId ? 'me' : '' },
     h('th', { scope: 'row' }, p.name, p.bot && h('small', {}, ' bot')),
     h('td', {}, String(p.score)), h('td', {}, String(p.kills)), h('td', {}, String(p.deaths))))
@@ -135,7 +138,7 @@ function table(s: Snapshot, selfId: number) {
     h('tbody', {}, ...rows(players)))
   return h('div', { class: 'tables' }, ...(teams
     ? ([1, 2] as const).map((t) => one(`${teamName(t)} ${s.teamScores[t]}`, s.players.filter((p) => p.team === t), `team${t}`))
-    : [one('Player', s.players, '')]))
+    : [one(s.mode === 'missions' ? 'Friends' : 'Player', s.players, s.mode === 'missions' ? 'team1' : '')]))
 }
 
 function cdSlot(keycap: string, label: string, cls: string) {
@@ -275,7 +278,8 @@ export function createHud(o: HudOptions) {
     div('chaos-bar', chaosSlamFill))
 
   const topRow = div('top-row', timer, chaosDock)
-  const top = div('top', topRow, score)
+  const mission = createMission()
+  const top = div('top', topRow, score, mission.el)
 
   // Duck ball: crisp off-screen directional arrow hugging the screen rim towards the giant duck.
   const duckArrowDist = h('b', {}, '0 m')
@@ -562,6 +566,9 @@ export function createHud(o: HudOptions) {
       } else if (e.t === 'ability' && e.by === self) {
         markUsed('ability')
         bumpKey('ability')
+      } else if (e.t === 'foehit' && e.by === self) {
+        if (e.head || t - hitAt > 90 || !hitHead) { hitHead = e.head; hitmark.classList.toggle('head', e.head) }
+        hitAt = t
       } else if (e.t === 'pickup' && e.by === self) {
         bumpKey('use')
       } else if (e.t === 'chaos') {
@@ -647,6 +654,9 @@ export function createHud(o: HudOptions) {
     el.classList.toggle('is-infection', s.mode === 'infection')
     el.classList.toggle('is-gungame', s.mode === 'gungame')
 
+    mission.update(s)
+    el.classList.toggle('is-mission', s.mode === 'missions')
+    el.classList.toggle('has-boss', !!s.objective.mission?.boss)
     text(timer, clock(s.timeLeft))
     const { teams, target, name: modeName } = MODES[s.mode]
     if (s.mode === 'gungame') {
@@ -950,10 +960,10 @@ export function createHud(o: HudOptions) {
       diedAt = null
     } else {
       diedAt ??= t
-      const leftSec = Math.max(0, RESPAWN_SECONDS - (t - diedAt) / 1000)
-      text(downText, s.mode === 'zone' ? 'Out until next match' : `Back in ${Math.max(1, Math.ceil(leftSec))}`)
-      show(downBar, s.mode !== 'zone')
-      downFill.style.width = `${Math.max(0, Math.min(1, leftSec / RESPAWN_SECONDS)) * 100}%`
+      const wait = RULES[s.mode].respawnSeconds ?? RESPAWN_SECONDS, leftSec = Math.max(0, wait - (t - diedAt) / 1000), noLives = s.mode === 'missions' && s.objective.mission?.lives === 0
+      text(downText, s.mode === 'zone' ? 'Out until next match' : noLives ? 'No lives left. Win the stage and you are back' : `Back in ${Math.max(1, Math.ceil(leftSec))}`)
+      show(downBar, s.mode !== 'zone' && !noLives)
+      downFill.style.width = `${Math.max(0, Math.min(1, leftSec / wait)) * 100}%`
 
       show(downWho, !!lastDeath)
       if (lastDeath) {

@@ -1,5 +1,6 @@
 // Shared by the city models: night colours, a grid addressed in the same metres as the props file, and distant versions built from the solids.
 import type { Part } from '../../glb.ts'
+import type { Drawn } from '../../bevel.ts'
 import { match, measure } from '../../lod.ts'
 import { blend, type Block } from '../../solids.ts'
 import { CITY_PROPS, type CityPropId } from '../../../src/shared/props/city.ts'
@@ -7,7 +8,7 @@ import type { Part as Solid } from '../../../src/shared/props/def.ts'
 import { flat, hash, mat, patches, plain, Vox, Face, type Mat, type MeshOpts, type Paint, type Side } from '../../voxel.ts'
 import { ember, redGlass, warmGlass } from '../../palette.ts'
 
-const one = (c: string) => mat(c, { pattern: flat, steps: [0] })
+export const one = (c: string) => mat(c, { pattern: flat, steps: [0] })
 const wall = (c: string, seed: number) => mat(c, { steps: [-0.07, 0, 0, 0.04], pattern: patches(16, seed, 1.6) })
 export const c = {
   coral: wall('#b98873', 301), mint: wall('#93a99a', 302), cream: wall('#d5c6aa', 303), clay: wall('#8d6c5e', 304), concrete: wall('#959789', 305), slate: wall('#5f6b63', 306),
@@ -92,4 +93,7 @@ export function far(name: CityPropId, full: () => Part, blocks: Block[]): () => 
 /** The solids of a prop as blocks. `keep` picks them by index. */
 export const solidBlocks = (name: CityPropId, paint: (p: Solid, i: number) => Mat | null): Block[] =>
   (CITY_PROPS[name].solid as Solid[]).flatMap((p, i) => { const m = paint(p, i); return m ? [B(m, ...p)] : [] })
+/** A smooth model with its distant versions. */
+export type CityModel = Drawn
+export const city = (m: Record<string, CityModel>): City => ({ MODELS: Object.fromEntries(Object.entries(m).map(([n, d]) => [n, d.full])), FAR: Object.fromEntries(Object.entries(m).map(([n, d]) => [n, d.far])) })
 export type City = { MODELS: Record<string, () => Part>; FAR: Record<string, { lod1?: () => Part; lod2?: () => Part }> }

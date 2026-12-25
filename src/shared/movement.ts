@@ -45,6 +45,8 @@ export const ZERO_MOVE = {
   padWait: 0,
   /** Ticks this dash lasts, the speed kept after it, ticks left to use the second one, ticks until both are back. */
   dash: 0, dashKeep: 0, dashOpen: 0, dashWait: 0,
+  /** Building: ticks until everything used up can be carried again, and until the next piece can be placed. */
+  spent: 0, buildWait: 0,
 }
 export type MoveState = { -readonly [K in keyof typeof ZERO_MOVE]: number }
 export interface Mover {
@@ -512,6 +514,8 @@ export function movePlayer(p: { pos: Vec3 }, raw: Input, map: MapDef, chaos: Cha
   s.zipWait = Math.max(0, s.zipWait - 1)
   s.padWait = Math.max(0, s.padWait - 1)
   s.wallLeft = Math.max(0, s.wallLeft - 1)
+  s.spent = Math.max(0, s.spent - 1)
+  s.buildWait = Math.max(0, s.buildWait - 1)
   if (m.grounded) { s.leapt = s.vault = s.wallLeft = 0; s.climb = WALL.ticks }
   if (!has(Button.Grapple)) s.hookAge = m.hook ? s.hookAge : 0
 

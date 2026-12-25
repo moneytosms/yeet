@@ -78,14 +78,16 @@ export const MODES: Record<ModeId, { name: string; teams: boolean; target: numbe
   missions: { name: 'Missions', teams: true, target: 1, seconds: 900 },
 }
 /** Modes fit to play, in menu order. Add one when it is merged. */
-export const OPEN_MODES: ModeId[] = ['ffa', 'tdm', 'koth', 'ctf', 'zone', 'gungame', 'infection', 'duckball']
+export const OPEN_MODES: ModeId[] = ['ffa', 'tdm', 'koth', 'ctf', 'zone', 'gungame', 'infection', 'duckball', 'missions']
 /** Health of each foe, and its size as a standing cylinder. The boss gets more health per player. */
 export const FOES: Record<FoeKind, { hp: number; radius: number; height: number }> = {
   nipper: { hp: 40, radius: 0.45, height: 1.1 }, gunner: { hp: 90, radius: 0.5, height: 1.7 }, roller: { hp: 320, radius: 1.2, height: 2.4 },
-  flyer: { hp: 55, radius: 0.6, height: 0.9 }, boss: { hp: 1800, radius: 3.5, height: 8 },
+  flyer: { hp: 55, radius: 0.6, height: 0.9 }, boss: { hp: 1800, radius: 3.5, height: 8 }, nest: { hp: 420, radius: 1.7, height: 2 },
 }
 /** Building. `most` pieces stand per player and `total` per room; `hold` is what a player can carry, one more every `every` seconds. */
-export const BUILD = { grid: 3, reach: 7, hp: 150, most: 12, total: 72, hold: 8, every: 2.5 }
+/** Where a room may allow building. Elsewhere it hid people from the zone or the infected, or got in the way. */
+export const BUILD_MODES: ModeId[] = ['ffa', 'tdm', 'koth', 'ctf', 'gungame']
+export const BUILD = { grid: 3, reach: 7, hp: 150, most: 12, total: 72, hold: 8, every: 4 }
 export const PIECE_NAMES: Record<PieceKind, string> = { wall: 'Wall', floor: 'Floor', ramp: 'Ramp' }
 
 export interface ClassDef { name: string; line: string; guns: [WeaponId, WeaponId]; ability: string; abilityLine: string; hp: number; speed: number; cooldown: number }

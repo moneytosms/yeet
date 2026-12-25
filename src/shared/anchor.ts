@@ -1,7 +1,7 @@
 // What the grapple hook would grab. Pure, so the simulation, prediction and the HUD marker all agree.
-import { HOOK, PLAYER } from './constants.ts'
+import { FOES, HOOK, PLAYER } from './constants.ts'
 import { boxesNear, rayBox, rayWorld } from './space.ts'
-import type { MapDef, Pickup, Player, Vec3 } from './types.ts'
+import type { Foe, MapDef, Pickup, Player, Vec3 } from './types.ts'
 
 /** Highest edge above an anchor that still counts as being at it. */
 export const LEDGE = 2.5
@@ -16,8 +16,8 @@ const TRIES = 6
 const TURNS = [0, 0.22, -0.22, 0.45, -0.45, 0.7, -0.7, 0.95, -0.95]
 
 export interface Aimer { pos: Vec3; vel: Vec3; yaw: number; pitch: number; grounded: boolean; id?: number; team?: number }
-/** What can be pulled over: found guns, first aid and enemies. */
-export interface Loot { players: Pick<Player, 'id' | 'team' | 'pos' | 'alive' | 'vehicle'>[]; pickups: Pick<Pickup, 'id' | 'pos' | 'available'>[] }
+/** What can be pulled over: found guns, first aid and enemies. A mission's boss is big enough to swing from. */
+export interface Loot { players: Pick<Player, 'id' | 'team' | 'pos' | 'alive' | 'vehicle'>[]; pickups: Pick<Pickup, 'id' | 'pos' | 'available'>[]; foes?: Pick<Foe, 'kind' | 'pos'>[] }
 /** `swing`: held, you hang from it. `zip`: straight there. `tug`: it comes to you, `id` is the pickup, or minus the player. */
 export interface Target { kind: 'swing' | 'zip' | 'tug'; pos: Vec3; id: number }
 
@@ -140,6 +140,12 @@ export function hookTarget(map: MapDef, p: Aimer, loot?: Loot): Target | null {
   const aim = { x: -Math.sin(p.yaw) * flat, y: Math.sin(p.pitch), z: -Math.cos(p.yaw) * flat }
   const catchable = loot && tug(map, p, eye, aim, loot)
   if (catchable) return catchable
+  for (const f of loot?.foes ?? []) {
+    if (f.kind !== 'boss') continue
+    // The rope goes over its head, so a swing carries you round to the key on its back.
+    const { radius, height } = FOES.boss, d = rayBox(eye, aim, f.pos.x - radius, f.pos.y, f.pos.z - radius, f.pos.x + radius, f.pos.y + height + 1, f.pos.z + radius)
+    if (d < HOOK.range && d > 1 && rayWorld(map, eye, aim, d) >= d - 0.01) return { kind: 'swing', pos: { x: f.pos.x, y: f.pos.y + height + 4, z: f.pos.z }, id: 0 }
+  }
   const t = rayWorld(map, eye, aim, HOOK.range), at = { x: eye.x + aim.x * t, y: eye.y + aim.y * t, z: eye.z + aim.z * t }
   // Too close to pull, out of range, or on the sea floor.
   const hit = t >= 2 && t < HOOK.range && at.y > map.waterY - 0.3

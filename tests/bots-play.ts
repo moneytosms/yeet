@@ -18,24 +18,26 @@ export interface Report {
   drive: number; ride: number; high: number
   /** Milliseconds a tick for all bots together. */
   mean: number; worst: number; p99: number
+  /** The simulation without the bots, on average and for all but one tick in a hundred. */
+  step: number; step99: number
 }
 
 const TEAM: ClassId[] = ['trooper', 'scout', 'sniper', 'heavy', 'engineer', 'medic', 'trooper', 'scout']
 
 export function play(o: {
-  mode: ModeId; seed: number; map: MapDef; seconds?: number; skills?: Difficulty[]; classes?: ClassId[]
+  mode: ModeId; seed: number; map: MapDef; seconds?: number; build?: boolean; skills?: Difficulty[]; classes?: ClassId[]
   /** Setting of the room, and how many of the first joined count as people. */
   skill?: BotSkill; people?: number
   each?(w: World, ev: GameEvent[], bots: { p: Player; bot: Brain }[]): void
 }): Report {
-  const w = createWorld({ mode: o.mode, seed: o.seed, map: o.map, skill: o.skill }), skills = o.skills ?? soloDifficulties()
+  const w = createWorld({ mode: o.mode, seed: o.seed, map: o.map, skill: o.skill, build: o.build }), skills = o.skills ?? soloDifficulties()
   const bots = skills.map((d, n) => {
     const id = addPlayer(w, { name: `B${n}`, bot: n >= (o.people ?? 0) })
     setClass(w, id, (o.classes ?? TEAM)[n % 8], true)
     return { p: w.players.find(p => p.id === id)!, bot: new Brain(o.seed * 100 + n, d) }
   })
-  const r: Report = { w, kills: 0, killsBy: skills.map(() => 0), deathsBy: {}, shots: 0, landed: 0, still: 0, held: 0, where: '', hooks: 0, zips: 0, pads: 0, jumps: 0, abilities: {}, pickups: {}, drive: 0, ride: 0, high: 0, mean: 0, worst: 0, p99: 0 }
-  const spot = new Map<Player, { pos: Vec3; tick: number; free: number }>(), times: number[] = []
+  const r: Report = { w, kills: 0, killsBy: skills.map(() => 0), deathsBy: {}, shots: 0, landed: 0, still: 0, held: 0, where: '', hooks: 0, zips: 0, pads: 0, jumps: 0, abilities: {}, pickups: {}, drive: 0, ride: 0, high: 0, mean: 0, worst: 0, p99: 0, step: 0, step99: 0 }
+  const spot = new Map<Player, { pos: Vec3; tick: number; free: number }>(), times: number[] = [], steps: number[] = []
   const count = (into: Record<string, number>, k: string) => { into[k] = (into[k] ?? 0) + 1 }
   let alive = 0
   for (let n = 0; n < (o.seconds ?? MATCH_SECONDS) * TICK_RATE && w.phase === 'playing'; n++) {
@@ -43,7 +45,8 @@ export function play(o: {
     // The first seconds measure the compiler more than the bots.
     // On a busy machine the clock also counts the wait for a processor.
     if (n > 150) { const c = process.cpuUsage(c0); times.push(Math.min(performance.now() - t0, (c.user + c.system) / 1000)) }
-    const ev = step(w, inputs)
+    const t1 = performance.now(), ev = step(w, inputs)
+    if (n > 150) steps.push(performance.now() - t1)
     let shooter = 0
     for (const e of ev) {
       if (e.t === 'shot') { shooter = e.weapon === 'rocket' || e.weapon === 'duck' || e.weapon === 'blower' ? 0 : e.by; if (shooter) r.shots++ }
@@ -73,6 +76,8 @@ export function play(o: {
   }
   times.sort((a, b) => a - b)
   r.mean = times.reduce((a, b) => a + b, 0) / times.length; r.worst = times[times.length - 1]; r.p99 = times[Math.floor(times.length * 0.99)]
+  steps.sort((a, b) => a - b)
+  r.step = steps.reduce((a, b) => a + b, 0) / steps.length; r.step99 = steps[Math.floor(steps.length * 0.99)]
   r.drive /= alive; r.ride /= alive; r.high /= alive
   return r
 }

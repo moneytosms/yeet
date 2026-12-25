@@ -1,7 +1,9 @@
 // ?demo=1 : a staged scene for looking at and for screenshots.
 // map=island|volcano|canyon|city|test  x= z= (y=)  yaw= pitch= : where you stand on a real map
-// scene=match|classes|guns|gadgets|routes|swing|event|fall|bodies|menu : what happens in front of you
+// scene=match|classes|guns|gadgets|routes|swing|event|fall|bodies|build|menu : what happens in front of you
+// scene=build: all 72 pieces standing, the front ones cracked; kind=wall|floor|ramp turn=0..3 shows the next one.
 // cls=<class> weapon=<gun> aim=1 cam=third|first|top drive=1 touch=1 time=<s> chaos=<event>
+// scene=mission: a real mission; see mission-demo.ts for its switches.
 // look=<map>: another map's light on this one. night=1 air=ash|dust|rain quality=low|medium|high calm=1 still=1 (time stands)
 // scene=swing: the hook held down with the real movement, heading go=, seen from the side with side=<m>. time= is when.
 // swap=<map>: change to that map once drawn, to check that worlds swap cleanly.
@@ -11,7 +13,7 @@ import { getMap, MAP_IDS } from '../shared/maps.ts'
 import { Moved, movePlayer } from '../shared/movement.ts'
 import { BALL_RADIUS, getPitch } from '../shared/pitches.ts'
 import { propBoxes } from '../shared/props.ts'
-import { Button, type ChaosKind, type ClassId, type GadgetKind, type GameEvent, type MapDef, type MapId, type MapLook, type Player, type PropId, type Snapshot, type Vec3, type WeaponId } from '../shared/types.ts'
+import { Button, type ChaosKind, type ClassId, type GadgetKind, type GameEvent, type MapDef, type MapId, type MapLook, type PieceKind, type Player, type PropId, type Snapshot, type Vec3, type WeaponId } from '../shared/types.ts'
 import { createControls } from './input/index.ts'
 import type { CameraMode } from './render/api.ts'
 import { createRenderer } from './render/index.ts'
@@ -73,6 +75,7 @@ function makePlayer(i: number): Player {
 }
 
 export async function run(canvas: HTMLCanvasElement, ui: HTMLElement, query: URLSearchParams) {
+  if (query.get('scene') === 'mission') return (await import('./mission-demo.ts')).run(canvas, ui, query)
   const num = (key: string, or: number) => (query.has(key) ? Number(query.get(key)) : or)
   const has = (key: string) => query.get(key) === '1'
   const named = query.get('map') as MapId | 'test' | null, scene = query.get('scene') ?? 'match'
@@ -266,6 +269,20 @@ export async function run(canvas: HTMLCanvasElement, ui: HTMLElement, query: URL
     bodies(t, dt) {
       players.slice(1).forEach((p, i) => { stand(p, 7 + (i % 2) * 2, (i - 3) * 2.2); dying(p, t, dt, self, (['shotgun', 'sniper', 'rifle', 'bomb', 'lava', 'shotgun', 'smg'] as const)[i], has('together') ? 0 : i * 0.6) })
     },
+    build(t) {
+      view.build = true
+      const c = { x: Math.round(spot(9, 0).x / 3) * 3, z: Math.round(spot(9, 0).z / 3) * 3 }, y = Math.round(floor(c.x, c.z) * 10) / 10
+      const put = (kind: PieceKind, x: number, up: number, z: number, rot = 0) => {
+        const id = view.pieces.length + 1, broken = id % 7
+        if (id <= 72) view.pieces.push({ id, kind, pos: { x: c.x + x, y: y + up, z: c.z + z }, rot: rot as 0, owner: 1 + (id >> 3) % 8, team: TEAMS[(id >> 3) % 8], hp: broken > 3 ? 1 - (broken - 3) * 0.25 : 1 })
+      }
+      if (!view.pieces.length && t > until - 0.5) {
+        for (let i = -1; i <= 1; i++) { put('wall', i * 3, 0, 0, 0); put('ramp', i * 6, 0, 7.5, 0); put('floor', i * 3, 2.8, -1.5); put('wall', i * 3, 3, 0) }
+        for (let r = 0; view.pieces.length < 72; r++) for (let i = -3; i <= 3; i++) { put('wall', i * 3, 0, -6 - r * 3, 0); put((['floor', 'ramp'] as const)[(i + r) & 1], i * 3, (i + r) & 1 ? 0 : 2.8, -7.5 - r * 3, r & 3) }
+      }
+      if (query.has('kind')) controls.camera.build ??= { kind: query.get('kind') as PieceKind, turn: num('turn', 0), plan: null }
+      for (const p of players.slice(1)) gone(p)
+    },
     duckball(t, dt) {
       view.mode = 'duckball'
       view.teamScores = [0, 3, 2]
@@ -302,7 +319,7 @@ export async function run(canvas: HTMLCanvasElement, ui: HTMLElement, query: URL
   act(time, 0)
 
   const loop = (now: number) => {
-    const real = Math.min(0.05, (now - last) / 1000), dt = still ? Math.min(real, Math.max(0, until - time)) : real
+    const real = Math.max(0, Math.min(0.05, (now - last) / 1000)), dt = still ? Math.min(real, Math.max(0, until - time)) : real
     last = now
     time += dt
     view.tick = Math.floor(time * 30)
@@ -347,7 +364,7 @@ export async function run(canvas: HTMLCanvasElement, ui: HTMLElement, query: URL
     requestAnimationFrame(loop)
   }
   // For measuring scripts, which stand in many places in turn.
-  Object.assign(window, { __demo: { self, cam: controls.camera, radius: map.radius, floor: (x: number, z: number) => floorBelow(map, x, 500, z) } })
+  Object.assign(window, { __demo: { view, self, cam: controls.camera, radius: map.radius, floor: (x: number, z: number) => floorBelow(map, x, 500, z) } })
   requestAnimationFrame(loop)
 }
 

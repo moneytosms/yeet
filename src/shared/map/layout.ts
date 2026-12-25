@@ -1,5 +1,7 @@
 // Every prop on the island. Named places are laid out by hand; road cover and planting follow rules around them.
 import { propBoxes, PROPS } from '../props.ts'
+import { ISLAND_PLANS } from '../props/island-plans.ts'
+import { furnish } from '../props/plan.ts'
 import { random } from '../rng.ts'
 import type { Box, Prop, PropId } from '../types.ts'
 import { along, lineDistance, roadDistance, ROADS } from './roads.ts'
@@ -31,6 +33,7 @@ function add(model: PropId, x: number, y: number, z: number, rot: Rot) {
   const p: Prop = { model, pos: { x, y, z }, rot }
   props.push(p)
   boxes.push(...propBoxes(p))
+  if (model in ISLAND_PLANS) for (const [m, i, j, k, r] of furnish(ISLAND_PLANS[model as keyof typeof ISLAND_PLANS], x, y, z, rot)) add(m, i, j, k, r as Rot)
 }
 /** Puts a prop on the lowest ground under it, or on the solid part whose top is nearest to `lift` metres up. */
 function put(model: PropId, x: number, z: number, rot: Rot = 0, lift = 0) {
@@ -57,14 +60,14 @@ const afloat = (x: number, z: number, rot: Rot) => add('boat', x, WATER_Y - 0.4,
 
 // Harbour Town: tight streets round a square, a gate for buggies on the east side, and a roof route on each side of the square.
 group(-63, 8, [
-  ['house_a', -10, -15], ['house_b', 0, -15], ['house_a', 10, -15],
-  ['house_b', -12, -2], ['house_a', 11, -1, 3],
-  ['house_a', -10, 14, 2], ['house_b', 0, 15], ['house_a', 10, 14, 2],
-  ['ramp', -16.6, -9], ['container', -15.9, -15], ['crate', -15.9, -17, 0, 2.6], ['crate', -6.4, -15, 0, 4.5],
-  ['ramp', 12, 20.2, 1], ['container', 6, 20.2, 1], ['crate', 8, 19.4, 0, 2.6], ['crate', 6.4, 14, 0, 4.5],
-  ['crate', -1, -14, 0, 6.5], ['crate', 1, 14, 0, 6.5], ['barrel', 11, -13, 0, 4.5],
-  ['wall', -1, -5, 0], ['sandbags', 1.5, 4, 0], ['crate', -7, 5], ['crate', -7, 6.5], ['barrel', 5.5, -4], ['lamp', -7, -7], ['lamp', 5.8, 6.5],
-  ['container', -18.2, 4], ['crate', -17.5, -2.2], ['barrel', -18.7, -3], ['crate', -15.5, 9],
+  ['house_a', -10, -15], ['villa', 0, -15], ['house_c', 10, -15],
+  ['house_c', -10.4, -2, 1], ['house_a', 11, -1, 3],
+  ['house_c', -10, 14, 2], ['villa', 0, 15, 2], ['house_a', 10, 14, 2],
+  ['ramp', -16.6, -9], ['container', -15.9, -15], ['crate', -15.9, -17, 0, 2.6],
+  ['ramp', 12, 20.2, 1], ['container', 6, 20.2, 1], ['crate', 8, 19.4, 0, 2.6],
+  ['barrel', 11, -13, 0, 4.5],
+  ['fountain', 2.8, 0], ['crate', -7, 5], ['crate', -7, 6.5], ['barrel', 5.5, -4], ['lamp', -7, -7], ['lamp', 5.8, 6.5],
+  ['container', -18.2, 4], ['barrel', -18.7, -3], ['crate', -15.5, 9],
   ['wall', -12.5, 24], ['wall', 1, 24, 1], ['wall', -8, 24, 1], ['crate', -13, 22], ['wall', -5, -23, 1], ['wall', 5, -24, 1], ['barrel', -13, -22],
 ])
 dock(4, 3); dock(20, 3)
@@ -73,7 +76,7 @@ afloat(-96, 9, 1); afloat(-96, 25, 1)
 // Container Yard: the island loop runs straight through the warehouse; stacks west of it lead to the roof.
 group(60, 8, [
   ['warehouse', 0, 0],
-  ['crate', -4.6, -4], ['crate', -4.6, -2.6], ['crate', -4.6, -4, 0, 1.4], ['container', 4, -3], ['crate', 4.6, 6], ['barrel', -4.8, 5], ['barrel', -4.8, 6],
+  ['crate', -4.6, -4], ['crate', -4.6, -2.6], ['crate', -4.6, -4, 0, 1.4], ['container', 4, -4.6], ['crate', 4.6, 6], ['barrel', -4.8, 5], ['barrel', -4.8, 6],
   ['ramp', -8.1, 7.2], ['container', -7.5, 1.2], ['crate', -7.5, -1, 0, 2.6], ['container', -7.5, -5], ['container', -7.5, -5, 0, 2.6],
   ['sandbags', 0, -3, 0, 6.1], ['sandbags', 1, 4, 0, 6.1], ['crate', 4, 0, 0, 6.1],
   ['container', 13.5, -8, 1], ['container', 13.5, -8, 1, 2.6], ['container', 18.5, -4], ['container', 13.5, 8, 1], ['container', 18.5, 6, 0],
@@ -91,7 +94,7 @@ group(0, -10, [
   ['tower', 0, -4], ['wall', -8.5, -2, 1], ['wall', 8.5, -2, 1], ['sandbags', -4, 4], ['sandbags', 4.5, 3], ['crate', 4, -5], ['crate', 4, -5, 0, 1.4],
   ['barrel', -4, -3], ['rock_a', -5, -10], ['rock_a', 5, -11, 1], ['rock_b', 0, 7],
   ['rock_a', -9, -25, 1], ['rock_a', 3, -19], ['rock_a', 12, -15], ['rock_a', -3, -26], ['rock_b', 9, -24],
-  ['rock_a', -18, -1], ['rock_a', 19, 2, 1], ['rock_a', 11, 19], ['rock_a', -10, 18, 1], ['rock_b', 7, 26], ['sandbags', -13, 15.5, 1], ['sandbags', 6, 24],
+  ['rock_a', -18.8, -1], ['rock_a', 19, 2, 1], ['rock_a', 11, 19], ['rock_a', -10, 18, 1], ['rock_b', 7, 26], ['sandbags', -13, 15.5, 1], ['sandbags', 6, 24],
 ])
 
 // North Pass: old walls round the road, with a house at the back.
@@ -102,9 +105,9 @@ group(0, -64, [
 
 // Crossroads: a small farm where the hill, low and beach roads meet.
 group(0, 36, [
-  ['house_a', -9, -7.5], ['ramp', -15.6, -14.4, 2], ['container', -14.9, -8.4], ['crate', -14.9, -7, 0, 2.6],
-  ['house_b', 7.5, 8], ['crate', 12, 5.5], ['wall', 8, -5], ['sandbags', 4.5, -9, 1], ['crate', 12.5, -6], ['crate', -4.5, 5], ['crate', -4.5, 6.5],
-  ['wall', -10, 6], ['wall', -16, 9, 1], ['fence', -9, 14], ['fence', -13, 14], ['barrel', -3.8, -5], ['lamp', 4, 4],
+  ['house_c', -9, -7.5], ['ramp', -15.6, -14.4, 2], ['container', -14.9, -8.4], ['crate', -14.9, -7, 0, 2.6],
+  ['villa', 8.5, 8, 2], ['windmill', 10, -10], ['crate', -4.5, 5], ['crate', -4.5, 6.5],
+  ['wall', -10, 6], ['wall', -16, 9, 1], ['fence', -9, 14], ['fence', -13, 14], ['barrel', -3.8, -5], ['lamp', 3.4, 3.4],
 ])
 
 // Boat Beach: hulls, a shed and two docks. The boat behind the west dune is there to be jumped.
