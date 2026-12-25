@@ -259,7 +259,8 @@ export class Actors {
   /** Level, shadow and outline, then the figure itself. */
   private dress(p: Player, P: Pose, a: Actor, f: Frame, yaw: number, enemy: boolean) {
     const { focus, detail: d, pool } = f, x = this.m.root.elements[12], y = this.m.root.elements[13], z = this.m.root.elements[14]
-    a.level = levelOf(a.level, f.camera.position.distanceTo(v.set(x, y + 1, z)) - 1, d)
+    // A crowd close by is the dearest picture there is, so phones go to the plainer figure at half the distance.
+    a.level = levelOf(a.level, (f.camera.position.distanceTo(v.set(x, y + 1, z)) - 1) * (d.budget < 100_000 ? 2 : 1), d)
     const casts = Math.hypot(x - focus.x, z - focus.z) < d.shadows
     if (p.vehicle === null && p.grounded) pool.blob(x, y, z, casts ? 0.42 : 0.65)
     const infected = f.view.mode === 'infection' && p.team === 1

@@ -12,21 +12,43 @@ const NEAR = 0.5, MID = 1, FAR = 3
 const KEEP = 48
 export const extentOf = (map: MapDef) => Math.ceil((map.radius + 14) / BIG) * BIG
 
-const indices = new Map<number, THREE.BufferAttribute>()
-/** Two triangles per cell, then a skirt round the rim that hides seams between detail levels. */
-function indexOf(n: number): THREE.BufferAttribute {
-  let out = indices.get(n)
-  if (out) return out
-  const idx: number[] = [], row = n + 1, rim = row * row
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const a = j * row + i, b = a + 1, c = a + row, d = c + 1
-    // Turned every other cell, so slopes show no grain.
-    if ((i + j) & 1) idx.push(a, c, b, b, c, d); else idx.push(a, c, d, a, d, b)
+/** Largest square, in cells, that flat land is drawn with. */
+const WIDEST = 8
+/**
+ * Big squares where the land is even, single cells where it is not, then a skirt round the rim that hides seams between
+ * detail levels. A square takes in every corner its neighbours put on its sides, so there are no cracks.
+ */
+function indexOf(n: number, cell: number, pos: Float32Array, nor: Int8Array, col: Uint8Array): THREE.BufferAttribute {
+  const idx: number[] = [], row = n + 1, rim = row * row, used = new Uint8Array(rim), squares: [number, number, number][] = []
+  const slack = Math.max(0.008, cell * cell * 0.015)
+  const even = (i: number, j: number, s: number) => {
+    const a = j * row + i, b = a + s, c = a + s * row, d = c + s
+    for (let v = 0; v <= s; v++) for (let u = 0; u <= s; u++) {
+      const k = a + v * row + u, p = u / s, q = v / s
+      const off = (list: ArrayLike<number>, size: number, at: number) => Math.abs((list[a * size + at] * (1 - p) + list[b * size + at] * p) * (1 - q) + (list[c * size + at] * (1 - p) + list[d * size + at] * p) * q - list[k * size + at])
+      if (off(pos, 3, 1) > slack || off(nor, 4, 0) > 7 || off(nor, 4, 2) > 7 || off(col, 4, 0) > 8 || off(col, 4, 1) > 12) return false
+    }
+    return true
   }
-  const edge = rimOf(n)
-  edge.forEach((v, k) => { const w = edge[(k + 1) % edge.length], a = rim + k, b = rim + ((k + 1) % edge.length); idx.push(v, w, a, w, b, a) })
-  indices.set(n, (out = new THREE.BufferAttribute(new Uint32Array(idx), 1)))
-  return out
+  const cut = (i: number, j: number, s: number) => {
+    if (s > 1 && !even(i, j, s)) { const h = s / 2; cut(i, j, h); cut(i + h, j, h); cut(i, j + h, h); cut(i + h, j + h, h); return }
+    squares.push([i, j, s])
+    for (const k of [j * row + i, j * row + i + s, (j + s) * row + i, (j + s) * row + i + s]) used[k] = 1
+  }
+  for (let j = 0; j < n; j += WIDEST) for (let i = 0; i < n; i += WIDEST) cut(i, j, WIDEST)
+  for (const [i, j, s] of squares) {
+    const a = j * row + i, b = a + s, c = a + s * row, d = c + s, round: number[] = []
+    for (let k = 0; k < s; k++) if (used[a + k * row]) round.push(a + k * row)
+    for (let k = 0; k < s; k++) if (used[c + k]) round.push(c + k)
+    for (let k = 0; k < s; k++) if (used[d - k * row]) round.push(d - k * row)
+    for (let k = 0; k < s; k++) if (used[b - k]) round.push(b - k)
+    // Turned every other cell, so slopes show no grain.
+    if (round.length === 4) { if ((i / s + j / s) & 1) idx.push(a, c, b, b, c, d); else idx.push(a, c, d, a, d, b) }
+    else { const mid = a + (s / 2) * row + s / 2; round.forEach((v, k) => idx.push(mid, v, round[(k + 1) % round.length])) }
+  }
+  const edge = rimOf(n), seen = [...edge.keys()].filter((k) => used[edge[k]])
+  seen.forEach((k, at) => { const next = seen[(at + 1) % seen.length]; idx.push(edge[k], edge[next], rim + k, edge[next], rim + next, rim + k) })
+  return new THREE.BufferAttribute(new Uint32Array(idx), 1)
 }
 /** The corners along the rim, in order round it. */
 function rimOf(n: number): number[] {
@@ -63,7 +85,7 @@ function tileGeometry(map: MapDef, x0: number, z0: number, size: number, cell: n
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
   g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true))
   g.setAttribute('color', new THREE.BufferAttribute(col, 4, true))
-  g.setIndex(indexOf(n))
+  g.setIndex(indexOf(n, cell, pos, nor, col))
   g.computeBoundingSphere()
   return g
 }
