@@ -22,9 +22,9 @@ const vine = (b: Smooth, x: number, top: number, z: number, l: number, seed: num
   for (let i = 0; i < steps; i++) {
     const t = i / steps, y = top - i * (l / steps), sway = Math.sin(i * 1.15 + seed) * 0.14
     const nextY = top - (i + 1) * (l / steps), nextSway = Math.sin((i + 1) * 1.15 + seed) * 0.14
-    b.rod(p.frondDark, [x + sway, y, z + 0.02], [x + nextSway, nextY, z + 0.02], 0.02, { n: 4, upto: 0, thin: true })
+    b.rod(p.frondDark, [x + sway, y, z + 0.005], [x + nextSway, nextY, z + 0.005], 0.018, { n: 4, upto: 0, thin: true })
     const side = i % 2 ? 1 : -1
-    b.ball(i % 3 ? p.leaf : p.leafPale, x + sway + side * 0.08, y - 0.04, z + 0.055, 0.13 - t * 0.04, 0.095, 0.065, { n: 1, upto: 0, thin: true })
+    b.ball(i % 3 ? p.leaf : p.leafPale, x + sway + side * 0.075, y - 0.04, z + 0.015, 0.12 - t * 0.035, 0.09, 0.038, { n: 1, upto: 0, thin: true })
   }
 }
 

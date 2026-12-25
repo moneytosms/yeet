@@ -186,7 +186,7 @@ export const ISLAND_MODELS: Record<string, Drawn> = {
   }),
   windmill: draw('windmill', (s) => {
     s.lathe((i) => (i === 0 ? m.stone : i === 2 || i === 3 || i === 4 ? m.woodPale : i > 5 ? m.tile : m.cream), 0, 0, 0, [[2.65, 0], [2.5, 0.8], [2.4, 4], [3.4, 4.05], [3.4, 4.4], [2.2, 4.4], [2.05, 8.5], [2.25, 8.5], [1.8, 9.7], [0, 10.8]], 12)
-    s.at(0, 0, 2.52, 0, () => boards(s, 0, 0.1, 1.2, 2.2, 3))
+    s.at(0, 0, 2.46, 0, () => boards(s, 0, 0.1, 1.2, 2.2, 3))
     s.box(m.woodDark, 0, 8.55, 2.3, 0.45, 0.45, 1.4, 0)
     for (const a of [12, 102, 192, 282]) sail(s, a)
     // Align upper windows cleanly on the outside face of the tapered wall (radius ~2.16 at y=5.6, ~2.10 at y=7.2).

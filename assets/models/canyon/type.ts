@@ -104,10 +104,10 @@ export function signText(
           if (l < 1e-4) continue
           const nu = (-dv / l) * r, nv = (du / l) * r
           const q: V3[] = [
-            toWorld(u0 - nu, v0 - nv, 0.042),
-            toWorld(u1 - nu, v1 - nv, 0.042),
-            toWorld(u1 + nu, v1 + nv, 0.042),
-            toWorld(u0 + nu, v0 + nv, 0.042),
+            toWorld(u0 - nu, v0 - nv, 0.018),
+            toWorld(u1 - nu, v1 - nv, 0.018),
+            toWorld(u1 + nu, v1 + nv, 0.018),
+            toWorld(u0 + nu, v0 + nv, 0.018),
           ]
           if (batch) {
             const fixed = fixWinding(q)
@@ -162,7 +162,7 @@ function pushDisc(b: Smooth, m: Mat, u: number, v: number, r: number, toWorld: (
   const n = 6
   const pts: V3[] = Array.from({ length: n }, (_, i) => {
     const a = (i / n) * PI * 2
-    return toWorld(u + Math.cos(a) * r, v + Math.sin(a) * r, 0.042)
+    return toWorld(u + Math.cos(a) * r, v + Math.sin(a) * r, 0.018)
   })
   pushFace(b, m, pts, nor, o)
 }

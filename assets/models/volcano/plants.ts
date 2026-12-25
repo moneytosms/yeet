@@ -10,10 +10,10 @@ const tree = (b: Smooth) => {
   b.rod(p.bark, [0, 0, 0], [0.1, 3.6, 0.05], 0.38, { n: 10, keep: true })
   b.ball(p.bark, 0.1, 3.55, 0.05, 0.37, 0.37, 0.37, { n: 1, upto: 1 })
   b.rod(p.bark, [0.1, 3.5, 0.05], [-0.04, 6.9, -0.05], 0.34, { n: 10, keep: true })
-  // Flared organic buttress roots hugging the ground
+  // Flared organic buttress roots hugging the trunk solid
   for (let i = 0; i < 5; i++) {
     const a = i * 1.257 + 0.3
-    b.rod(p.barkDark, [Math.cos(a) * 0.78, 0.02, Math.sin(a) * 0.78], [Math.cos(a) * 0.22, 1.85, Math.sin(a) * 0.22], 0.16, { n: 6, upto: 0 })
+    b.rod(p.barkDark, [Math.cos(a) * 0.56, 0.02, Math.sin(a) * 0.56], [Math.cos(a) * 0.22, 1.65, Math.sin(a) * 0.22], 0.14, { n: 6, upto: 0 })
   }
   // Curved branch forks connecting trunk to sub-crowns
   const forks: [V3, V3, number][] = [
@@ -29,8 +29,8 @@ const tree = (b: Smooth) => {
     b.ball(m, x, y, z, rx, ry, rz, { n, keep, thin: true, ...(upto !== undefined && { upto }) })
   // Central lush domed canopy (offset sunlit domes avoid sharp sphere-slice lines)
   puff(0, 7.35, 0, 2.38, 1.38, 2.28, p.leafDark, 2, true, 1)
-  puff(0.45, 8.0, -0.35, 1.92, 1.22, 1.85, p.leaf, 2, true, 1)
-  puff(-0.75, 8.15, 0.55, 1.52, 1.02, 1.48, p.leafPale, 2, false, 1)
+  puff(0.45, 8.05, -0.35, 1.92, 1.28, 1.85, p.leaf, 2, true, 1)
+  puff(-0.65, 8.95, 0.45, 1.52, 1.05, 1.48, p.leafPale, 2, false, 1)
   // Secondary spreading crowns
   puff(1.75, 6.9, 0.95, 1.58, 0.96, 1.5, p.leafDark, 2, true, 1)
   puff(1.88, 7.38, 0.85, 1.15, 0.72, 1.1, p.leafPale, 1, false, 0)
@@ -73,11 +73,11 @@ const fern = (b: Smooth) => {
     }
     return at
   }
-  // Outer sweeping mature fronds
+  // Outer sweeping mature fronds (fits within prop footprint)
   for (let i = 0; i < 7; i++) {
     const a = (i / 7) * Math.PI * 2 + hash(i, 1) * 0.25
     const m = i % 2 ? p.frond : p.frondDark
-    const at = drawFrond(a, 1.05 + hash(i, 2) * 0.22, 0.62 + hash(i, 3) * 0.2, 0.22, m, 3, 1)
+    const at = drawFrond(a, 0.88 + hash(i, 2) * 0.16, 0.62 + hash(i, 3) * 0.2, 0.21, m, 3, 1)
     b.sheet(m, [at(0, 0), at(0.5, -1), at(1, 0), at(0.5, 1)], { far: true, keep: i < 5 })
   }
   // Inner younger upright pale shoots
@@ -91,28 +91,28 @@ const fern = (b: Smooth) => {
 const deadTree = (b: Smooth) => {
   const seg = (a: V3, c: V3, r: number, n = 6, upto?: 0 | 1) =>
     b.rod(char, a, c, r, { n, keep: true, ...(upto !== undefined && { upto }) })
-  // Leaning twisted trunk with smooth rounded knee joints (no radius steps!)
-  seg([0, 0, 0], [0.16, 1.9, -0.08], 0.26, 8)
-  b.ball(char, 0.16, 1.86, -0.08, 0.255, 0.255, 0.255, { n: 1, upto: 1 })
-  seg([0.16, 1.82, -0.08], [-0.08, 3.65, 0.12], 0.22, 7)
-  b.ball(char, -0.08, 3.6, 0.12, 0.215, 0.215, 0.215, { n: 1, upto: 1 })
-  seg([-0.08, 3.55, 0.12], [0.18, 5.15, 0.22], 0.16, 6)
-  // Sweeping gnarled dead roots
+  // Leaning twisted trunk with smooth rounded knee joints matching solid bounds
+  seg([0, 0, 0], [0.06, 1.9, -0.04], 0.27, 8)
+  b.ball(char, 0.06, 1.86, -0.04, 0.265, 0.265, 0.265, { n: 1, upto: 1 })
+  seg([0.06, 1.82, -0.04], [-0.04, 3.65, 0.06], 0.22, 7)
+  b.ball(char, -0.04, 3.6, 0.06, 0.215, 0.215, 0.215, { n: 1, upto: 1 })
+  seg([-0.04, 3.55, 0.06], [0.05, 5.2, 0.06], 0.16, 6)
+  // Sweeping gnarled dead roots hugging the base inside collision bounds
   for (let i = 0; i < 5; i++) {
     const a = i * 1.25 + 0.2
-    b.rod(char, [Math.cos(a) * 0.85, 0.0, Math.sin(a) * 0.85], [Math.cos(a) * 0.2, 0.65, Math.sin(a) * 0.2], 0.12 - (i % 2) * 0.02, { n: 5, upto: 0 })
+    b.rod(char, [Math.cos(a) * 0.46, 0.0, Math.sin(a) * 0.46], [Math.cos(a) * 0.18, 0.26, Math.sin(a) * 0.18], 0.09, { n: 5, upto: 0 })
   }
-  // Characterful bent reaching limbs + broken secondary twigs
-  seg([0.05, 2.75, 0.02], [1.05, 3.35, -0.25], 0.13, 6)
-  seg([1.0, 3.32, -0.24], [1.58, 4.45, 0.12], 0.085, 5, 1)
-  seg([1.02, 3.35, -0.24], [1.65, 3.65, -0.68], 0.055, 4, 0)
+  // Characterful bent reaching limbs + broken secondary twigs matching original solid envelopes
+  seg([0, 3.0, 0], [1.25, 3.72, 0], 0.13, 6)
+  seg([1.2, 3.68, 0], [1.55, 4.95, 0.18], 0.085, 5, 1)
+  seg([1.2, 3.68, 0], [1.55, 4.05, -0.35], 0.05, 4, 0)
 
-  seg([-0.04, 3.6, 0.1], [-1.05, 4.25, -0.18], 0.12, 6)
-  seg([-1.0, 4.22, -0.17], [-1.42, 5.28, -0.52], 0.075, 5, 1)
-  seg([-1.0, 4.22, -0.17], [-1.52, 4.55, 0.35], 0.055, 4, 0)
+  seg([0, 3.88, 0], [-1.18, 4.48, 0], 0.12, 6)
+  seg([-1.14, 4.44, 0], [-1.4, 5.48, -0.28], 0.075, 5, 1)
+  seg([-1.14, 4.44, 0], [-1.4, 4.82, 0.24], 0.05, 4, 0)
 
-  seg([0.1, 4.5, 0.18], [0.62, 5.75, 0.72], 0.08, 5, 1)
-  seg([0.12, 4.95, 0.2], [-0.28, 5.85, -0.65], 0.068, 5, 0)
+  seg([0.04, 4.85, 0.04], [0.42, 5.9, 0.58], 0.08, 5, 1)
+  seg([0.02, 4.6, 0], [-0.28, 5.5, -0.82], 0.068, 5, 0)
   // Subtle recessed ember flecks nestled flush inside the charred bark
   b.ball(p.ember, 0.26, 0.95, 0.15, 0.045, 0.14, 0.045, { n: 1, upto: 0 })
   b.ball(p.ember, -0.16, 1.9, 0.08, 0.04, 0.11, 0.04, { n: 1, upto: 0 })

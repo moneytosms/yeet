@@ -137,7 +137,7 @@ export const ROOFS = city({
     roundedText(s, c.trim, 'TWICE A DAY', 2.1, 2.65, 0.01, 0.62, 0.025, 0.16)
     disc(s, c.coralFlat, -4.4, 3.1, 1.6, 1.1)
     disc(s, c.amber, -4.4, 3.85, 1.32, 0.42, 0.045)
-    s.near(() => { for (const x of [-3.9, -3.5]) s.tube(c.wood, [[x, 3.8, 0.05], [x + 1.1, 6, 0.05]], 0.055, 8) })
+    s.near(() => { for (const x of [-3.9, -3.5]) s.tube(c.wood, [[x, 3.8, 0.02], [x + 1.1, 6, 0.02]], 0.045, 8) })
   }),
   city_board_b: board('city_board_b', c.mintFlat, 'NOPE', (s) => {
     roundedText(s, c.paper, 'DUCK SOAP', -1.8, 4.5, 0.01, 1.0, 0.04, 0.17)

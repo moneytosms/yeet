@@ -50,13 +50,13 @@ const mast = (b: Smooth) => {
     b.rod(p.iron, [side * 0.18, 1.3 + i * 0.8, 0], [side * 0.42, 1.3 + i * 0.8, 0], 0.022, { n: 5, upto: 0 })
   }
   b.cyl(p.iron, 'y', 0, 6.2, 0, 0.26, 0.12, { n: 12, r: 0.015, upto: 0 })
-  // Hoop-mounted sagging curved striped windsock
-  b.rod(p.iron, [0.12, 8.92, 0], [0.46, 8.92, 0], 0.028, { n: 5, upto: 1 })
+  // Hoop-mounted sagging curved striped windsock (fits inside prop footprint)
+  b.rod(p.iron, [0.12, 8.92, 0], [0.34, 8.92, 0], 0.026, { n: 5, upto: 1 })
   const sock: [number, number, number, number, number][] = [
-    [0.42, 8.92, 0.26, 0.22, 0.28],
-    [0.7, 8.84, 0.22, 0.18, 0.28],
-    [0.98, 8.72, 0.18, 0.14, 0.28],
-    [1.26, 8.58, 0.14, 0.10, 0.26],
+    [0.32, 8.92, 0.25, 0.21, 0.22],
+    [0.54, 8.85, 0.21, 0.17, 0.22],
+    [0.76, 8.75, 0.17, 0.13, 0.22],
+    [0.98, 8.63, 0.13, 0.09, 0.2],
   ]
   sock.forEach(([x, y, r0, r1, len], i) => {
     b.cyl(i % 2 ? p.linen : cloth, 'x', x, y, 0, r0, len, { n: 12, r2: r1, r: 0, thin: true, upto: 1 })
