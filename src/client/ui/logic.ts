@@ -180,7 +180,7 @@ export function explain(reason: string): string {
   return reason
 }
 
-export const DEFAULT_SETTINGS: Settings = { sensitivity: 1, volume: 0.8, quality: 'auto', camera: 'third', leftHanded: false, ...CONTROL_DEFAULTS }
+export const DEFAULT_SETTINGS: Settings = { sensitivity: 1, volume: 0.8, quality: 'auto', camera: 'first', leftHanded: false, ...CONTROL_DEFAULTS }
 
 export function parseSettings(raw: string | null): Settings {
   let v: Partial<Settings> = {}
