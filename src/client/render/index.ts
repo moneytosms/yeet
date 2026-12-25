@@ -298,6 +298,17 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
         else if (e.t === 'ability') fx.ability(e.cls, e.pos)
         else if (e.t === 'gone') e.kind === 'bomb' ? fx.confetti({ x: e.pos.x, y: e.pos.y + 0.5, z: e.pos.z }) : fx.poof(e.pos, e.kind === 'decoy' ? 0xf7e9c8 : undefined, e.kind === 'decoy' ? 30 : 16)
         else if (e.t === 'shove') { fx.gust(e.pos, e.dir); if (wallops()) fx.wallop(e.pos, 1.2) }
+        else if (e.t === 'bounce') {
+          place?.items.duck.bounce(e.power)
+          if (e.power > 0.6) {
+            const d = rig.camera.position.distanceTo(new THREE.Vector3(e.pos.x, e.pos.y, e.pos.z))
+            rig.shake = Math.max(rig.shake, Math.max(0, (1 - d / 26) * e.power * 0.45))
+          }
+        } else if (e.t === 'goal') {
+          place?.items.duck.goal(e.team)
+          fx.confetti({ x: e.pos.x, y: e.pos.y + 1.5, z: e.pos.z }, 220)
+          rig.shake = Math.max(rig.shake, 0.7)
+        }
         else if (e.t === 'kill') topple(e)
         if (e.t === 'kill' && e.to === selfId) killer = e.by === selfId ? null : e.by
         if (e.t === 'boom') {
