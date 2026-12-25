@@ -9,7 +9,7 @@ import type { GameDeps } from './deps.ts'
 
 const STEP = 1000 / TICK_RATE
 /** Development only: `?auto=1` lets a bot play for you, and every picture's camera is written down for tools/film.mjs. */
-const AUTO = import.meta.env.DEV && new URLSearchParams(location.search).get('auto') === '1'
+const AUTO = import.meta.env.DEV && typeof location !== 'undefined' && new URLSearchParams(location.search).get('auto') === '1'
 /** After a stall, do not send a burst of old intent. */
 const CATCH_UP = 5
 
