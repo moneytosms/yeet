@@ -9,6 +9,6 @@ export function yeetLogo(compact = false): HTMLElement {
   img.width = 1400
   img.height = 740
   img.draggable = false
-  wrap.append(img)
+  wrap.appendChild(img)
   return wrap
 }
