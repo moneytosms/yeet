@@ -16,7 +16,7 @@ export const INFECTED_HP = 90
  * its members come back with `hp` more health, for each one ahead with less, within `least` and `most`, and its bots `wait` seconds
  * longer, up to `long`.
  */
-export const PACE = { hp: 220, least: 40, most: 240, wait: 30, long: 30 }
+export const PACE = { hp: 320, least: 30, most: 300, wait: 40, long: 30 }
 export const LAST_STAND_BONUS_HP = 90
 export const INFECT_POINTS = 5
 export const SURVIVE_POINTS = 1
