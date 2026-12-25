@@ -97,7 +97,7 @@ describe('aim slowdown', () => {
 })
 
 describe('touch layout', () => {
-  test.each([[667, 375], [844, 390], [932, 430]])('at %ix%i nothing overlaps, is small or leaves its half', (w, h) => {
+  test.each([[667, 375], [740, 360], [844, 390], [932, 430]])('at %ix%i nothing overlaps, is small or leaves its half', (w, h) => {
     for (const size of [0.85, 1, 1.3]) {
       const list = Object.values(touchLayout(h, size).buttons)
       // The camera button, 62 px down from the top corner.
