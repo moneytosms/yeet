@@ -1,9 +1,10 @@
 // The mine, its runaway train, the bridges and everything with a rope on it.
 import * as p from '../../palette.ts'
+import type { Smooth } from '../../smooth.ts'
 import { CANYON_PROPS } from '../../../src/shared/props/canyon.ts'
-import { block, sign } from '../../plan.ts'
-import { smooth, type Smooth } from '../../smooth.ts'
-import { bone, clay, dark, enamel, hash, iron, lampGlow, letters, ore, plankDry, plankPale, rust, sheetPale, soot, tealDeep, tealFaded, textWidth, timber, timberPale, type Mat } from './lib.ts'
+import { block } from '../../plan.ts'
+import { bone, cappedSmooth, clay, dark, enamel, hash, iron, lampGlow, ore, plankDry, plankPale, rust, sheetPale, soot, tealDeep, tealFaded, timber, timberPale, type Mat } from './lib.ts'
+import { signText } from './type.ts'
 
 const PLANKS = [plankDry, plankPale, timberPale]
 const lantern = (b: Smooth, x: number, y: number, z: number, s = 1) => { b.box(iron, x, y, z, 0.24 * s, 0.05 * s, 0.24 * s, { r: 0.01, upto: 1 }).box(lampGlow, x, y + 0.05 * s, z, 0.17 * s, 0.26 * s, 0.17 * s, { r: 0.02, upto: 1 }).cyl(iron, 'y', x, y + 0.31 * s, z, 0.17 * s, 0.12 * s, { n: 6, r2: 0.03, upto: 0 }) }
@@ -17,7 +18,7 @@ const rail = (b: Smooth) => {
   for (let i = 0; i < 10; i++) b.box(i % 3 ? timber : timberPale, (hash(i) - 0.5) * 0.08, -0.04, -3.6 + i * 0.8, 1.86, 0.12, 0.3, { r: 0.02, upto: i % 2 ? 1 : 2, turn: [0, (hash(i, 2) - 0.5) * 0.06, 0] })
   for (const x of [-0.6, 0.6]) b.box(rust, x, 0.08, 0, 0.08, 0.12, 8, { r: 0.015, keep: true })
 }
-const wheel = (b: Smooth, x: number, y: number, z: number, r: number) => { const s = Math.sign(x) * 0.1; b.cyl(iron, 'x', x - 0.06, y, z, r, 0.12, { n: 14, r: 0.02 }).cyl(rust, 'x', x + s - 0.05, y, z, r * 0.3, 0.1, { n: 8, upto: 0 }) }
+const wheel = (b: Smooth, x: number, y: number, z: number, r: number) => { const s = Math.sign(x) * 0.1; b.cyl(iron, 'x', x - 0.06, y, z, r, 0.12, { n: 20, r: 0.02 }).cyl(rust, 'x', x + s - 0.05, y, z, r * 0.32, 0.1, { n: 12, upto: 0 }) }
 /** An iron tub that widens upwards, with rims. */
 const tub = (b: Smooth, m: Mat) => {
   for (const s of [-1, 1]) { b.box(m, s * 0.7, 0.4, 0, 0.08, 1, 2.3, { r: 0.02, boards: ['x', 0.4] }).box(m, 0, 0.4, s * 1.11, 1.4, 1, 0.08, { r: 0.02 }).box(iron, s * 0.74, 1.36, 0, 0.12, 0.1, 2.42, { r: 0.03, upto: 1 }).box(iron, 0, 1.36, s * 1.15, 1.6, 0.1, 0.12, { r: 0.03, upto: 1 }); for (const z of [-1.06, 0, 1.06]) b.box(iron, s * 0.76, 0.4, z, 0.07, 1, 0.12, { r: 0.02, upto: 0 }) }
@@ -96,8 +97,19 @@ const pile = (b: Smooth) => {
   bag(p.redPaint, -1.2, 1.2, 0.5, 1.9, 1.2, 1.6); bag(tealFaded, 0.6, 1.2, 0.2, 1.8, 1.1, 1.9); bag(timberPale, -0.7, 1.2, -1.2, 2.6, 1.1, 1.1); bag(bone, -0.3, 2.4, -0.2, 1.8, 1.15, 1.7)
   b.cyl(p.brassy, 'z', 1, 2.95, 1.05, 0.62, 0.24, { n: 18 }).cyl(enamel, 'z', 1, 2.95, 1.28, 0.54, 0.03, { n: 18, upto: 1 }).box(dark, 1, 2.94, 1.33, 0.05, 0.4, 0.02, { r: 0, upto: 0 }).box(dark, 1.12, 2.94, 1.33, 0.26, 0.05, 0.02, { r: 0, upto: 0 }).box(p.redPaint, 1, 2.2, 1.1, 0.6, 0.3, 0.4, { r: 0.05, upto: 0 })
   b.cyl(timber, 'y', -0.2, 3.5, -0.2, 0.1, 4.6, { n: 8, keep: true })
-  for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2, c = ((i + 1) / 12) * Math.PI * 2, m = i % 2 ? enamel : p.redPaint, at = (q: number, r: number, y: number): [number, number, number] => [-0.2 + Math.cos(q) * r, y, -0.2 + Math.sin(q) * r]; b.sheet(m, [at(a, 1.6, 7.9), at(c, 1.6, 7.9), [-0.2, 8.5, -0.2]], { keep: true }).sheet(m, [at(a, 2.8, 6.6), at(c, 2.8, 6.6), at(c, 1.6, 7.9), at(a, 1.6, 7.9)], { keep: true }) }
+  for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2, c = ((i + 1) / 16) * Math.PI * 2, m = i % 2 ? enamel : p.redPaint, at = (q: number, r: number, y: number): [number, number, number] => [-0.2 + Math.cos(q) * r, y, -0.2 + Math.sin(q) * r]; b.sheet(m, [at(a, 1.6, 7.9), at(c, 1.6, 7.9), [-0.2, 8.5, -0.2]], { keep: true }).sheet(m, [at(a, 2.8, 6.6), at(c, 2.8, 6.6), at(c, 1.6, 7.9), at(a, 1.6, 7.9)], { keep: true }) }
   b.cyl(p.brassy, 'y', -0.2, 8.4, -0.2, 0.08, 0.5, { n: 6, r2: 0.02, upto: 1 })
-  b.box(enamel, 0, 1.3, 2.5, 3.6, 0.8, 0.08, { r: 0.02, upto: 1 }); sign(b, soot, letters('FINDERS'), textWidth('FINDERS'), 0, 1.9, 2.56, 0.07); sign(b, soot, letters('KEEPERS'), textWidth('KEEPERS'), 0, 1.5, 2.56, 0.07)
+  b.box(enamel, 0, 1.3, 2.5, 3.6, 0.8, 0.08, { r: 0.03, upto: 1 }); signText(b, soot, 'FINDERS', 0, 1.88, 2.56, 0.34, 'Z', { upto: 1 }); signText(b, soot, 'KEEPERS', 0, 1.48, 2.56, 0.34, 'Z', { upto: 1 })
 }
-export const MINE = { mine_frame: smooth('mine_frame', frame), rail: smooth('rail', rail), cart: smooth('cart', cart), cart_spill: smooth('cart_spill', spill), loco: smooth('loco', loco), rail_bridge: smooth('rail_bridge', trestle), rope_half: smooth('rope_half', rope, { ground: false, tol: 0.2 }), crane: smooth('crane', crane), gantry: smooth('gantry', gantry), lost_pile: smooth('lost_pile', pile) }
+export const MINE = {
+  mine_frame: cappedSmooth('mine_frame', frame),
+  rail: cappedSmooth('rail', rail),
+  cart: cappedSmooth('cart', cart),
+  cart_spill: cappedSmooth('cart_spill', spill),
+  loco: cappedSmooth('loco', loco),
+  rail_bridge: cappedSmooth('rail_bridge', trestle),
+  rope_half: cappedSmooth('rope_half', rope, { ground: false, tol: 0.2 }),
+  crane: cappedSmooth('crane', crane),
+  gantry: cappedSmooth('gantry', gantry),
+  lost_pile: cappedSmooth('lost_pile', pile),
+}
