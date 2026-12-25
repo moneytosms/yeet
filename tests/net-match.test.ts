@@ -231,3 +231,21 @@ test('a room is created with a checked map pick', async () => {
   const rules = { build: false, skill: 'normal' }
   expect(made).toEqual([['ffa', 'shuffle', rules], ['tdm', 'city', rules]])
 })
+
+test('missions keep bots to a team of four and give way to people', async () => {
+  const { match } = room()
+  const a = client()
+  match.join(a, 'Ana')
+  send(match, a, { t: 'mode', mode: 'missions' })
+  await vi.advanceTimersByTimeAsync(300)
+  expect(a.last.players.length).toBe(4)
+  expect(a.last.objective.mission!.lives).toBe(12)
+  for (let n = 0; n < 5; n++) match.join(client(), 'B')
+  await vi.advanceTimersByTimeAsync(300)
+  expect(a.last.players.length).toBe(6)
+  expect(a.last.players.some((p) => p.bot)).toBe(false)
+  send(match, a, { t: 'mode', mode: 'ffa' })
+  await vi.advanceTimersByTimeAsync(300)
+  expect(a.last.players.length).toBe(8)
+  match.stop()
+})
