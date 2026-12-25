@@ -497,18 +497,18 @@
 /* Minimal numbered class pips (zero portrait images fetched on Home) */
 .y-class-pips { display: flex; gap: 6px; padding-bottom: 4px; }
 #ui .y-class-pip {
-  min-width: 48px;
-  min-height: 48px;
+  width: 56px;
+  height: 56px;
   padding: 0;
   border: 2px solid rgb(246 238 221 / .7);
   border-radius: 999px;
   background: rgb(23 38 31 / .76);
-  color: var(--plaster-light);
-  font-family: var(--font-display);
-  font-size: 15px;
+  overflow: hidden;
   box-shadow: 0 2px 0 rgb(23 38 31 / .5);
   transition: transform 110ms var(--ease-stamp), background 110ms ease, border-color 110ms ease;
 }
+/* Just the face. */
+.y-class-pip img { display: block; width: 78px; height: 89px; margin: -4px 0 0 -13px; object-fit: contain; pointer-events: none; }
 #ui .y-class-pip:hover { background: var(--green); border-color: var(--plaster-light); transform: translateY(-2px); }
 #ui .y-class-pip.active {
   background: var(--coral);
