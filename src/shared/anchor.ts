@@ -47,7 +47,7 @@ function swings(map: MapDef, p: Aimer, eye: Vec3, at: Vec3): boolean {
   const x = at.x - eye.x, z = at.z - eye.z, d = Math.hypot(x, z)
   if (at.y - eye.y < HIGH || d < 5) return false
   const speed = Math.hypot(p.vel.x, p.vel.z), going = speed > 6 ? (p.vel.x * x + p.vel.z * z) / speed : -Math.sin(p.yaw) * x - Math.cos(p.yaw) * z
-  return going < d * 0.92 || rayWorld(map, eye, { x: x / d, y: 0, z: z / d }, d + 1) > d
+  return going < d * 0.92 || rayWorld(map, eye, { x: x / d, y: 0, z: z / d }, d + 1) > d + 0.3
 }
 
 /** The best thing near where you look and move: high edges ahead to swing from, else any edge to get onto. */

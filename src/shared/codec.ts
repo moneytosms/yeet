@@ -203,7 +203,9 @@ export function addSelf(snap: ArrayBuffer, self: Self): ArrayBuffer {
   const exact = (v: Vec3) => { w.f32(v.x); w.f32(v.y); w.f32(v.z) }
   const built = BUILD_KEYS.some((k) => self.move[k] > 0)
   w.u8((self.buggy ? 1 : 0) | (self.hook ? 2 : 0) | (built ? 4 : 0))
-  for (const k of MOVE_KEYS) w.f32(self.move[k])
+  // Most are zero most of the time: a bit for each that is not, then those.
+  w.u32(MOVE_KEYS.reduce((bits, k, n) => bits + (self.move[k] ? 2 ** n : 0), 0))
+  for (const k of MOVE_KEYS) if (self.move[k]) w.f32(self.move[k])
   if (built) for (const k of BUILD_KEYS) w.u16(self.move[k])
   exact(self.pos); exact(self.vel)
   w.f32(self.hookWait); w.f32(self.abilityWait)
@@ -317,7 +319,8 @@ export function decodeSnap(buf: ArrayBuffer): { s: Snapshot; ev: GameEvent[]; ke
   if (!r.more()) return { s, ev, kept }
   const exact = (): Vec3 => ({ x: r.f32(), y: r.f32(), z: r.f32() })
   const flags = r.u8()
-  const self: Self = { move: { ...ZERO_MOVE, ...Object.fromEntries(MOVE_KEYS.map((k) => [k, r.f32()])), ...(flags & 4 && Object.fromEntries(BUILD_KEYS.map((k) => [k, r.u16()]))) }, pos: exact(), vel: exact(), hookWait: r.f32(), abilityWait: r.f32(), hook: flags & 2 ? exact() : null }
+  const bits = r.u32(), held = MOVE_KEYS.filter((_, n) => bits & (1 << n))
+  const self: Self = { move: { ...ZERO_MOVE, ...Object.fromEntries(held.map((k) => [k, r.f32()])), ...(flags & 4 && Object.fromEntries(BUILD_KEYS.map((k) => [k, r.u16()]))) }, pos: exact(), vel: exact(), hookWait: r.f32(), abilityWait: r.f32(), hook: flags & 2 ? exact() : null }
   if (flags & 1) self.buggy = { pos: exact(), vel: exact(), yaw: r.f32() }
   return { s, ev, kept, self }
 }

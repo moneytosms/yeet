@@ -17,7 +17,9 @@ export const PICKUP_SECONDS = 20
 
 export const PLAYER = {
   radius: 0.4, height: 1.8, eye: 1.6, hp: 100, headFrom: 1.45,
-  walk: 6.5, sprint: 9, slide: 12, aim: 4, accel: 70, airAccel: 22, jump: 9, gravity: 23, step: 0.55,
+  walk: 6.5, sprint: 9, slide: 12, aim: 4, accel: 80, stop: 95, airAccel: 30, jump: 9.1, gravity: 23, step: 0.55,
+  /** Gravity on the way down, as a share of that on the way up. */
+  fall: 1.15,
   /** Share of normal gravity while the chaos event runs, for buggies too. */
   moon: 0.28,
   /** Running speed while the chaos event runs. */

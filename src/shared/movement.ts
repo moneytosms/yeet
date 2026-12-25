@@ -17,7 +17,7 @@
 //   raise their own 'pad' event in stepVehicles.
 import { brow, hookTarget, type Loot } from './anchor.ts'
 import { CLASSES, DT, HOOK, PLAYER, TICK_RATE, WEAPONS, ZIP } from './constants.ts'
-import { boxesNear } from './space.ts'
+import { boxesNear, rayWorld } from './space.ts'
 import { Button, type Box, type ChaosKind, type ClassId, type Input, type MapDef, type Vec3, type WeaponId } from './types.ts'
 
 /**
@@ -34,7 +34,7 @@ export const ZERO_MOVE = {
   hookWant: 0, hookLeft: 0, hookWait: 0, vault: 0,
   /** What the hook does (`Mode`), rope length, or what was caught (see `Target.id`), ticks since it bit, 1 once a tap has set it going by itself. */
   hookMode: 0, hookLen: 0, hookAge: 0, hookAuto: 0,
-  /** Ticks the hook has been getting nowhere. */
+  /** Ticks the hook has been getting nowhere, or ticks on this cable. */
   stall: 0,
   /** Side a wall was touched in the air (1 +x, 2 -x, 3 +z, 4 -z), ticks it still counts, ticks of running up it left. */
   wall: 0, wallLeft: 0, climb: 0,
@@ -47,6 +47,10 @@ export const ZERO_MOVE = {
   dash: 0, dashKeep: 0, dashOpen: 0, dashWait: 0,
   /** Building: ticks until everything used up can be carried again, and until the next piece can be placed. */
   spent: 0, buildWait: 0,
+  /** Ticks a press of Slide still counts as timed to the landing. */
+  hop: 0,
+  /** Metres a stair or kerb just lifted the feet, fading out: whoever draws the body takes it off its height. */
+  rise: 0,
 }
 export type MoveState = { -readonly [K in keyof typeof ZERO_MOVE]: number }
 export interface Mover {
@@ -69,6 +73,8 @@ const SLIDE_WAIT_TICKS = 12
 const SLIDE_FROM = 7
 const SLIDE_END = 5.5
 const SLIDE_FRICTION = 8
+/** A slide pressed within `ticks` before landing gains `gain`, up to `most`. */
+const HOP = { ticks: 6, gain: 1.4, most: 15 }
 const MAX_FALL = 40
 /** Terrain steeper than this (rise over run) cannot be stood on. */
 const MAX_SLOPE = 1.2
@@ -82,13 +88,13 @@ const VAULT_SPEED = 14
 /** Let go within this many ticks and it was a tap: the hook takes you all the way by itself. */
 const TAP_TICKS = 8
 /** `take`: hardest the rope slows a fall, so that it bites over a few ticks. `reel`: metres a second it gets shorter, `quick` to clear the ground. */
-const SWING = { take: 170, reel: 2.5, quick: 13, steer: 20, turn: 36, fast: 15, pump: 11, launch: 9, hop: 7, clear: 1.3, least: 6, ticks: 180, stall: 7 }
+const SWING = { take: 130, reel: 2.5, quick: 13, steer: 20, turn: 36, fast: 15, pump: 11, launch: 9, hop: 7, clear: 1.3, least: 6, ticks: 180, stall: 7 }
 /** Running up a wall, and jumping off it. */
 const WALL = { ticks: 9, speed: 6.5, off: 8.5, up: 8.5, grace: 5 }
 const ZIP_WAIT_TICKS = 12
 const PAD_WAIT_TICKS = 8
 const VENT_SPEED = 15
-const DASH = { speed: 28, ticks: 6, after: 13, open: 2.5 }
+const DASH = { speed: 28, ticks: 5, after: 13, open: 2.5 }
 /** How far past the land edge anyone can get. */
 export const SEA_MARGIN = 12
 
@@ -108,9 +114,11 @@ export function cleanInput(i: Input): Input {
   }
 }
 
-const overColumn = (b: Box, x: number, z: number) =>
-  x + PLAYER.radius > b.min.x + EPS && x - PLAYER.radius < b.max.x - EPS &&
-  z + PLAYER.radius > b.min.z + EPS && z - PLAYER.radius < b.max.z - EPS
+/** The body is round, seen from above. */
+const overColumn = (b: Box, x: number, z: number) => {
+  const dx = x - clamp(x, b.min.x, b.max.x), dz = z - clamp(z, b.min.z, b.max.z)
+  return dx * dx + dz * dz < (PLAYER.radius - EPS) ** 2
+}
 const touches = (b: Box, x: number, y: number, z: number) =>
   y + PLAYER.height > b.min.y + EPS && y < b.max.y - EPS && overColumn(b, x, z)
 
@@ -132,33 +140,102 @@ export function keepInside(o: { pos: Vec3; vel: Vec3 }, map: MapDef) {
   o.vel.x -= nx * out; o.vel.z -= nz * out
 }
 
-/** Moves along one axis. Anything up to `step` higher than the feet is climbed, 0 for nothing. */
-function moveFlat(m: Mover, map: MapDef, axis: 'x' | 'z', d: number, step: number) {
-  if (!d) return
-  const { pos } = m, old = pos[axis], next = old + d
-  const x = axis === 'x' ? next : pos.x, z = axis === 'z' ? next : pos.z
-  let to = next, top = -Infinity
-  for (const n of boxesNear(map, x, z)) {
-    const b = map.boxes[n]
-    // A box we already overlap never blocks, so nobody can get stuck inside one.
-    if (!touches(b, x, pos.y, z) || touches(b, pos.x, pos.y, pos.z)) continue
-    if (step && b.max.y - pos.y <= step + EPS) top = Math.max(top, b.max.y)
-    else to = d > 0 ? Math.min(to, b.min[axis] - PLAYER.radius) : Math.max(to, b.max[axis] + PLAYER.radius)
+/** What a move ran into: the direction away from it, 0 0 for nothing. */
+interface Hit { nx: number; nz: number }
+/** Takes away whatever part of v points into a wall. */
+function along(v: { x: number; z: number }, nx: number, nz: number) {
+  const into = v.x * nx + v.z * nz
+  if (into < 0) { v.x -= nx * into; v.z -= nz * into }
+}
+
+/**
+ * Moves over the ground by less than the radius, sliding round corners and along walls: `d` and the speed lose what
+ * points into them. Anything up to `step` higher than the feet is climbed, 0 for nothing.
+ */
+function moveFlat(m: Mover, map: MapDef, d: { x: number; z: number }, step: number, hit: Hit) {
+  if (!d.x && !d.z) return
+  const { pos } = m, ox = pos.x, oz = pos.z, { y } = pos, near = boxesNear(map, ox + d.x, oz + d.z), far = Math.hypot(d.x, d.z)
+  // A box we already overlap never blocks, so nobody can get stuck inside one.
+  const solid = near.map(n => map.boxes[n]).filter(b => y + PLAYER.height > b.min.y + EPS && !touches(b, ox, y, oz))
+  const stop = (nx: number, nz: number) => { hit.nx = nx; hit.nz = nz; along(d, nx, nz); along(m.vel, nx, nz) }
+  let x = ox + d.x, z = oz + d.z
+  /** Pushes out of everything higher than `low`, the deepest first. False when there is no room. */
+  const push = (low: number) => {
+    for (let n = 0; n < 6; n++) {
+      let deep = EPS, nx = 0, nz = 0
+      for (const b of solid) {
+        if (b.max.y <= low + EPS) continue
+        const dx = x - clamp(x, b.min.x, b.max.x), dz = z - clamp(z, b.min.z, b.max.z), gap = Math.hypot(dx, dz)
+        if (PLAYER.radius - gap > deep && gap > 0) { deep = PLAYER.radius - gap; nx = dx / gap; nz = dz / gap }
+      }
+      if (!nx && !nz) return !solid.some(b => b.max.y > low + EPS && overColumn(b, x, z))
+      x += nx * deep; z += nz * deep
+      stop(nx, nz)
+    }
+    return false
   }
-  if (top > -Infinity) {
-    if (to === next && !blocked(map, x, top, z)) pos.y = top
-    else to = old
-  }
-  if (to === next) {
-    const land = map.heightAt(x, z), rise = land - pos.y
-    // A cliff is a wall, and rising ground must not lift anyone into a ceiling.
-    if (rise > Math.abs(d) * CLIFF + EPS) to = old
-    else if (rise > 0) for (const n of boxesNear(map, x, z)) {
-      if (touches(map.boxes[n], x, land, z) && !touches(map.boxes[n], pos.x, pos.y, pos.z)) { to = old; break }
+  let ok = push(y + step)
+  if (ok && step) {
+    let top = -Infinity
+    for (const b of solid) if (b.max.y > y + EPS && overColumn(b, x, z)) top = Math.max(top, b.max.y)
+    if (top > -Infinity) {
+      if (!near.some(n => touches(map.boxes[n], x, top, z))) { m.move!.rise += top - y; pos.y = top }
+      else ok = push(y)
     }
   }
-  if (to !== next) m.vel[axis] = 0
-  pos[axis] = to
+  /** A cliff is a wall, and rising ground must not lift anyone into a ceiling. */
+  const land = (x: number, z: number) => {
+    const at = map.heightAt(x, z), rise = at - pos.y
+    return rise <= EPS || (rise <= far * CLIFF && !near.some(n => touches(map.boxes[n], x, at, z) && !touches(map.boxes[n], ox, pos.y, oz)))
+  }
+  if (ok && !land(x, z)) {
+    // Along the foot of it.
+    const [gx, gz] = gradient(map, x, z), steep = Math.max(EPS, Math.hypot(gx, gz)), nx = -gx / steep, nz = -gz / steep
+    const go = { x: x - ox, z: z - oz }
+    along(go, nx, nz)
+    ok = false
+    for (const [tx, tz] of [[go.x, go.z], [x - ox, 0], [0, z - oz]]) {
+      if ((!tx && !tz) || !land(ox + tx, oz + tz) || solid.some(b => touches(b, ox + tx, pos.y, oz + tz))) continue
+      if (tx === go.x && tz === go.z) stop(nx, nz)
+      else { if (!tx) d.x = m.vel.x = 0; else d.z = m.vel.z = 0; hit.nx = nx; hit.nz = nz }
+      x = ox + tx; z = oz + tz
+      ok = true
+      break
+    }
+  }
+  if (ok) { pos.x = x; pos.z = z; return }
+  // Wedged.
+  pos.y = y
+  hit.nx = -d.x / far || hit.nx; hit.nz = -d.z / far || hit.nz
+  d.x = d.z = m.vel.x = m.vel.z = 0
+}
+
+/** Metres a corner may be in the way for the feet to go round it by themselves, and the fastest they step aside. */
+const ROUND = { most: 0.36, speed: 4.5 }
+/** How far to step aside this tick for a corner or door post just ahead that would only be clipped. */
+function sidestep(m: Mover, map: MapDef, step: number): { x: number; z: number } | null {
+  const { pos, vel } = m, speed = Math.hypot(vel.x, vel.z)
+  if (speed < 3) return null
+  const fx = vel.x / speed, fz = vel.z / speed, y = pos.y + step
+  for (let far = 0.35; far <= Math.max(0.7, speed * 0.16); far += 0.35) {
+    const x = pos.x + fx * far, z = pos.z + fz * far
+    let left = 0, right = 0
+    for (const n of boxesNear(map, x, z)) {
+      const b = map.boxes[n]
+      if (b.max.y <= y + EPS || !touches(b, x, pos.y, z) || touches(b, pos.x, pos.y, pos.z)) continue
+      // How wide it is across our way.
+      for (const cx of [b.min.x, b.max.x]) for (const cz of [b.min.z, b.max.z]) {
+        const side = (cx - pos.x) * -fz + (cz - pos.z) * fx
+        right = Math.max(right, side + PLAYER.radius); left = Math.min(left, side - PLAYER.radius)
+      }
+    }
+    if (!left && !right) continue
+    const go = right < -left ? right : left, sx = -fz * go, sz = fx * go
+    if (Math.abs(go) > ROUND.most || blocked(map, x + sx, y, z + sz)) return null
+    const part = Math.min(1, ROUND.speed * DT / Math.abs(go), speed * DT / Math.max(EPS, far - 0.2))
+    return { x: sx * part, z: sz * part }
+  }
+  return null
 }
 
 /** Returns what the feet landed on. */
@@ -188,18 +265,72 @@ export function letGo(p: { hook?: Vec3 | null; zip?: number | null }): void {
   p.hook = null; p.zip = null
 }
 
-/** Moves by a vector in parts short enough that nothing is skipped. Returns what the feet landed on. */
+/** Moves by a vector in parts short enough that nothing is skipped. `on` is what the feet landed on. */
 function sweep(m: Mover, map: MapDef, dx: number, dy: number, dz: number, step: number) {
-  const parts = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dz)) / 0.35))
-  let on: 'box' | 'land' | null = null
+  const parts = Math.max(1, Math.ceil(Math.max(Math.hypot(dx, dz), Math.abs(dy)) / 0.35)), d = { x: dx / parts, z: dz / parts }
+  const out = { on: null as 'box' | 'land' | null, nx: 0, nz: 0 }
   for (let n = 0; n < parts; n++) {
-    // A wall takes the speed, and with it the rest of the way.
-    if (n === 0 || m.vel.x) moveFlat(m, map, 'x', dx / parts, step)
-    if (n === 0 || m.vel.z) moveFlat(m, map, 'z', dz / parts, step)
+    moveFlat(m, map, d, step, out)
     const got = moveUp(m, map, dy / parts)
-    if (got) { on = got; m.vel.y = Math.max(0, m.vel.y); dy = Math.max(0, dy) }
+    if (got) { out.on = got; m.vel.y = Math.max(0, m.vel.y); dy = Math.max(0, dy) }
   }
-  return on
+  return out
+}
+
+/** Highest edge above the feet that hands reach, and how fast they pull up. */
+const MANTLE = { high: 1.35, speed: 8 }
+/** Pulls up onto an edge in front, when there is one in reach with room on it. */
+function mantle(m: Mover, s: MoveState, map: MapDef, nx: number, nz: number, far = 0) {
+  const { pos } = m, reach = PLAYER.radius + far + 0.02
+  const top = brow(map, { x: pos.x - nx * reach, y: pos.y + 0.3, z: pos.z - nz * reach }, -nx, -nz)
+  if (top === null || top <= pos.y + 0.31 && !blocked(map, pos.x - nx * (far + 0.3), pos.y, pos.z - nz * (far + 0.3)) || top - pos.y > MANTLE.high) return
+  if (blocked(map, pos.x, top + 0.01, pos.z) || blocked(map, pos.x - nx * (far + 0.35), top + 0.01, pos.z - nz * (far + 0.35))) return
+  s.vault = VAULT_TICKS
+  s.hookX = -nx; s.hookZ = -nz; s.hookY = top
+}
+
+/** Metres to whatever stops us that way, up to 2. */
+function roomTo(map: MapDef, { x, y, z }: Vec3, dx: number, dz: number) {
+  let far = 0
+  while (far < 2 && !blocked(map, x + dx * (far + 0.1), y, z + dz * (far + 0.1))) far += 0.1
+  return far
+}
+
+/** Holds the change since `was` to what a body can take in one tick. */
+function gently(v: Vec3, was: Vec3, most = 5.5) {
+  const x = v.x - was.x, y = v.y - was.y, z = v.z - was.z, k = most / Math.max(most, Math.hypot(x, y, z))
+  v.x = was.x + x * k; v.y = was.y + y * k; v.z = was.z + z * k
+}
+
+/** In fast flight towards a wall: turns the speed along it, or up it when met head on, before it is reached. */
+function skirt(m: Mover, map: MapDef, roped: boolean) {
+  const { pos, vel } = m, flat = Math.hypot(vel.x, vel.z)
+  if (flat < 7) return
+  const fx = vel.x / flat, fz = vel.z / flat, far = flat * 0.4 + 1
+  // Hanging on a rope the height will change; in free flight only what lies on the way counts.
+  const rise = roped ? 0 : vel.y / flat, k = 1 / Math.hypot(1, rise)
+  const look = (side: number) => {
+    const o = { x: pos.x - fz * side, y: pos.y + 0.5, z: pos.z + fx * side }, t = rayWorld(map, o, { x: fx * k, y: rise * k, z: fz * k }, far) * k
+    if (t >= far * k - EPS) return null
+    const x = o.x + fx * t, z = o.z + fz * t
+    // Coming down on a floor is no wall.
+    return roped || rayWorld(map, { x: x - fx * 0.5, y: o.y + rise * t + 0.6, z: z - fz * 0.5 }, { x: fx, y: 0, z: fz }, 0.8) < 0.8 ? { x, z, t } : null
+  }
+  const l = look(-0.35), r = look(0.35)
+  if (!l && !r) return
+  // The way out of the wall: square to the line between both hits, or sideways from the one.
+  let nx = -fx, nz = -fz
+  if (l && r) {
+    const x = r.x - l.x, z = r.z - l.z, d = Math.max(EPS, Math.hypot(x, z))
+    nx = z / d; nz = -x / d
+    if (nx * fx + nz * fz > 0) { nx = -nx; nz = -nz }
+  } else { const away = l ? 1 : -1; nx = -fx * 0.5 - fz * away; nz = -fz * 0.5 + fx * away; const d = Math.hypot(nx, nz); nx /= d; nz /= d }
+  const into = -(vel.x * nx + vel.z * nz), room = Math.max(0, Math.min(l?.t ?? Infinity, r?.t ?? Infinity) * Math.max(0.2, -(nx * fx + nz * fz)) - PLAYER.radius)
+  const may = room * 6
+  if (into <= may) return
+  const speed = Math.hypot(flat, vel.y), tx = vel.x + nx * into, tz = vel.z + nz * into, ty = Math.max(vel.y, 0) + into * 0.35, side = Math.max(EPS, Math.hypot(tx, ty, tz))
+  const go = Math.sqrt(Math.max(0, speed * speed - may * may)) * 0.96 / side
+  vel.x = tx * go - nx * may; vel.y = ty * go; vel.z = tz * go - nz * may
 }
 
 /** The top of what we are hooked to, when it is close above the anchor and there is room to get up there. */
@@ -226,13 +357,21 @@ function zipOn(s: MoveState) {
   s.stall = 0
 }
 
+/** Where a zip pulls the chest to: just over the edge it is hooked to, when there is one with room on it, else the anchor. */
+function zipEnd(m: Mover, s: MoveState, map: MapDef): { x: number; y: number; z: number; top: number | null; left: number } {
+  const { pos } = m, x = s.hookX - pos.x, z = s.hookZ - pos.z, d = Math.hypot(x, z)
+  let top = d > 0.05 ? brow(map, { x: s.hookX, y: s.hookY, z: s.hookZ }, x / d, z / d) : null
+  if (top !== null && blocked(map, s.hookX + x / d * 0.5, top + 0.01, s.hookZ + z / d * 0.5)) top = null
+  const y = (top === null ? s.hookY : top + CHEST + 0.3) - pos.y - CHEST
+  return { x, y, z, top, left: Math.max(EPS, Math.hypot(x, y, z)) }
+}
+
 /** Lets go of a zip if it is time to: released, jumped off, pulled long enough, or there. */
 function checkZip(m: Mover, s: MoveState, map: MapDef, holding: boolean, jump: boolean): number {
-  const { pos, vel } = m, left = Math.hypot(s.hookX - pos.x, s.hookY - pos.y - CHEST, s.hookZ - pos.z)
-  const top = left < 4 ? ledge(m, s, map) : null
+  const { pos, vel } = m, { left, top: crest } = zipEnd(m, s, map), top = left < 4 ? ledge(m, s, map) : null
   if (++s.hookAge <= TAP_TICKS && !holding) s.hookAuto = 1
   // Without an edge to climb, stay hanging there, but not for long unless held.
-  const there = left < ARRIVE && (top !== null || pos.y > s.hookY - 0.6)
+  const there = left < ARRIVE && (top !== null || crest !== null || pos.y > s.hookY - 0.6)
   if (s.hookAuto && left < ARRIVE + 0.3) s.hookLeft = Math.min(s.hookLeft, 8)
   s.hookLeft--
   if (left < s.hookLen - 0.05) { s.hookLen = left; s.stall = 0 } else s.stall++
@@ -246,6 +385,7 @@ function checkZip(m: Mover, s: MoveState, map: MapDef, holding: boolean, jump: b
   }
   if ((holding || s.hookAuto) && !jump && !there && s.hookLeft > 0) return 0
   unhook(m, s)
+  if (there && crest !== null) vel.y = Math.min(vel.y, Math.max(4, vel.y - 5))
   if (top !== null && pos.y < top) {
     const d = Math.hypot(s.hookX - pos.x, s.hookZ - pos.z)
     // Arriving lands you on it. Letting go early instead keeps all the speed.
@@ -253,7 +393,7 @@ function checkZip(m: Mover, s: MoveState, map: MapDef, holding: boolean, jump: b
     s.hookX = (s.hookX - pos.x) / d; s.hookZ = (s.hookZ - pos.z) / d; s.hookY = top
     s.vault = VAULT_TICKS
     m.grounded = false
-  } else if (there) {
+  } else if (there && crest === null) {
     const keep = Math.min(1, 12 / Math.max(EPS, Math.hypot(vel.x, vel.y, vel.z)))
     vel.x *= keep; vel.y *= keep; vel.z *= keep
   }
@@ -279,7 +419,8 @@ function checkSwing(m: Mover, s: MoveState, holding: boolean, jump: boolean): nu
   if (good && !m.grounded) {
     const flat = Math.hypot(vel.x, vel.z), more = flat > 1 ? 1 + 2.5 / flat : 1
     vel.x *= more; vel.z *= more
-    vel.y += jump ? 7.5 : vel.y > -4 ? 3.5 : 0
+    // On the way up it lifts, on the way down it only lets go.
+    vel.y += jump ? 7.5 : clamp(3.4 + vel.y * 0.2, 0, 5) * clamp(1 + vel.y / 4, 0, 1)
     limit(vel, HOOK.top)
   } else if (jump && !m.grounded) vel.y += 5
   if (!jump || m.grounded) return 0
@@ -341,11 +482,10 @@ function holdTug(m: Mover, s: MoveState, loot: Loot | undefined) {
 }
 
 /** The rope of a zip: a spring along it, a pendulum across it. */
-function pullHook(m: Mover, s: MoveState, wx: number, wz: number) {
-  const { pos, vel } = m, dx = s.hookX - pos.x, dy = s.hookY - pos.y - CHEST, dz = s.hookZ - pos.z
-  const left = Math.max(EPS, Math.hypot(dx, dy, dz)), x = dx / left, y = dy / left, z = dz / left
+function pullHook(m: Mover, s: MoveState, map: MapDef, wx: number, wz: number) {
+  const { vel } = m, { left, top, ...to } = zipEnd(m, s, map), x = to.x / left, y = to.y / left, z = to.z / left
   vel.x += wx * PLAYER.airAccel * DT; vel.z += wz * PLAYER.airAccel * DT
-  const along = vel.x * x + vel.y * y + vel.z * z, want = Math.min(HOOK.speed, Math.max(0, left - 0.8) * 9)
+  const along = vel.x * x + vel.y * y + vel.z * z, want = Math.min(HOOK.speed, top === null ? Math.max(0, left - 0.8) * 6 : 8 + left * 4)
   const pull = along < want ? Math.min(HOOK.pull * DT, want - along) : left < 6 ? want - along : 0
   const swing = 1 - 1.8 * DT
   vel.x = (vel.x - x * along) * swing + x * (along + pull)
@@ -398,9 +538,12 @@ function swingHook(m: Mover, s: MoveState, map: MapDef, wx: number, wz: number, 
     vel.x *= k; vel.y *= k; vel.z *= k
   }
   limit(vel, HOOK.top)
-  // Skims over the ground rather than hitting it.
-  const over = pos.y - floorUnder(map, pos.x + vel.x * DT * 2, pos.y, pos.z + vel.z * DT * 2)
-  if (over < 1.2 && vel.y < 0 && flat > 4) vel.y = Math.max(vel.y, -over * 4)
+  // Skims over the ground rather than hitting it: what falling loses goes forwards.
+  const over = Math.max(0, pos.y - floorUnder(map, pos.x + vel.x * DT * 2, pos.y, pos.z + vel.z * DT * 2)), sink = -over * 6
+  if (vel.y < sink && flat > 4) {
+    const go = Math.hypot(vel.x, vel.z), more = Math.sqrt(go * go + (vel.y * vel.y - sink * sink) * 0.7) / go
+    vel.x *= more; vel.z *= more; vel.y = sink
+  }
 }
 
 const cable = (map: MapDef, n: number) => {
@@ -425,8 +568,11 @@ function grabZip(m: Mover, s: MoveState, map: MapDef, aim: Vec3): boolean {
   // Standing at an end, there is only one way to go.
   if (at < 2) s.zipDir = 1
   else if (len - at < 2) s.zipDir = -1
-  const speed = clamp((vel.x * x + vel.y * y + vel.z * z) * s.zipDir, 4, ZIP.speed) * s.zipDir
-  vel.x = x * speed; vel.y = y * speed; vel.z = z * speed
+  // What does not go along the cable is swung out over the first ticks.
+  const go = vel.x * x + vel.y * y + vel.z * z, speed = clamp(go * s.zipDir, 4, ZIP.speed) * s.zipDir
+  vel.x += x * (speed - go); vel.y += y * (speed - go); vel.z += z * (speed - go)
+  limit(vel, ZIP.speed)
+  s.stall = 0
   m.zip = found
   m.grounded = false; m.sliding = false
   s.leapt = 0; s.vault = 0; s.coyote = 0; s.buffer = 0
@@ -442,22 +588,22 @@ function offZip(m: Mover, s: MoveState) {
 function rideZip(m: Mover, s: MoveState, map: MapDef) {
   const { pos, vel } = m, { a, len, x, y, z } = cable(map, m.zip!), along = vel.x * x + vel.y * y + vel.z * z
   // A blast or an air cannon knocks riders off.
-  if (Math.hypot(vel.x - x * along, vel.y - y * along, vel.z - z * along) > 5) return offZip(m, s)
+  const ease = Math.min(0.25, 0.05 * ++s.stall), young = s.stall < 8, swing = young ? 0.7 : 0
+  const px = (vel.x - x * along) * swing, py = (vel.y - y * along) * swing, pz = (vel.z - z * along) * swing
+  if (!young && Math.hypot(vel.x - x * along, vel.y - y * along, vel.z - z * along) > 5) return offZip(m, s)
   const speed = Math.min(ZIP.speed, Math.max(0, along * s.zipDir) + ZIP.accel * DT) * s.zipDir
   const at = clamp(s.zipAt + speed * DT, 0, len), step = at - s.zipAt
   // Swing in under the cable over the first few ticks.
-  const ox = (a.x + x * s.zipAt - pos.x) * 0.25, oy = (a.y + y * s.zipAt - ZIP.hang - pos.y) * 0.25, oz = (a.z + z * s.zipAt - pos.z) * 0.25
+  const ox = (a.x + x * s.zipAt - pos.x) * ease + px * DT, oy = (a.y + y * s.zipAt - ZIP.hang - pos.y) * ease + py * DT, oz = (a.z + z * s.zipAt - pos.z) * ease + pz * DT
   const tx = pos.x + x * step + ox, tz = pos.z + z * step + oz
   s.zipAt = at
-  // Any speed will do here: sweep only looks at whether a wall took it.
-  vel.x = vel.z = 1
   // Legs up over the lip of a platform.
   sweep(m, map, x * step + ox, y * step + oy, z * step + oz, 1.3)
   if (Math.hypot(pos.x - tx, pos.z - tz) > 0.05) {
     vel.x = vel.y = vel.z = 0
     return offZip(m, s)
   }
-  vel.x = x * speed; vel.y = y * speed; vel.z = z * speed
+  vel.x = x * speed + px; vel.y = y * speed + py; vel.z = z * speed + pz
   if (at > 0 && at < len) return
   // The end: step off running.
   const keep = Math.min(1, PLAYER.sprint / Math.max(EPS, Math.hypot(vel.x, vel.z)))
@@ -495,6 +641,7 @@ export function movePlayer(p: { pos: Vec3 }, raw: Input, map: MapDef, chaos: Cha
   const pressed = i.buttons & ~s.held
   s.held = i.buttons
   m.yaw = i.yaw; m.pitch = i.pitch
+  const landed = m.grounded && s.leapt === 1
   let did = 0
 
   const gravity = PLAYER.gravity * (chaos === 'moon' ? PLAYER.moon : 1)
@@ -516,6 +663,8 @@ export function movePlayer(p: { pos: Vec3 }, raw: Input, map: MapDef, chaos: Cha
   s.wallLeft = Math.max(0, s.wallLeft - 1)
   s.spent = Math.max(0, s.spent - 1)
   s.buildWait = Math.max(0, s.buildWait - 1)
+  s.hop = pressed & Button.Slide ? HOP.ticks : Math.max(0, s.hop - 1)
+  s.rise = Math.abs(s.rise) < 0.002 ? 0 : s.rise * 0.62
   if (m.grounded) { s.leapt = s.vault = s.wallLeft = 0; s.climb = WALL.ticks }
   if (!has(Button.Grapple)) s.hookAge = m.hook ? s.hookAge : 0
 
@@ -554,16 +703,25 @@ export function movePlayer(p: { pos: Vec3 }, raw: Input, map: MapDef, chaos: Cha
   }
 
   let speed = Math.hypot(vel.x, vel.z)
-  if (s.dash > 0 && --s.dash === 0 && speed > s.dashKeep) { vel.x *= s.dashKeep / speed; vel.z *= s.dashKeep / speed; speed = s.dashKeep }
+  if (s.dash > 0) s.dash--
+  else if (s.dashKeep > 0) {
+    // The rest of a dash runs out over a few ticks.
+    const to = Math.max(s.dashKeep, speed - 5.5)
+    if (speed > to && !roped) { vel.x *= to / speed; vel.z *= to / speed; speed = to }
+    if (speed <= s.dashKeep || roped) s.dashKeep = 0
+  }
   const vent = roped ? undefined : map.vents.find(v => pos.y > v.pos.y - 1 && pos.y < v.top + 1 && Math.hypot(pos.x - v.pos.x, pos.z - v.pos.z) < v.radius)
 
   if (m.grounded && !m.sliding && !wading && !roped && s.dash === 0 && has(Button.Slide) && s.slideWait === 0 && speed >= SLIDE_FROM) {
-    const boost = Math.max(speed, PLAYER.slide * run) / speed
+    // Pressed just before touching down, a slide out of a jump gains a little every time.
+    const most = HOP.most * run, gain = landed && s.hop > 0 && speed < most ? Math.min(most, speed + HOP.gain) : speed
+    const boost = Math.max(gain, PLAYER.slide * run) / speed
     vel.x *= boost; vel.z *= boost; speed *= boost
     m.sliding = true; s.slideWait = SLIDE_WAIT_TICKS
   }
-  if (roped && s.hookMode === Mode.Swing) swingHook(m, s, map, wx, wz, gravity)
-  else if (roped) pullHook(m, s, wx, wz)
+  const was = { ...vel }
+  if (roped && s.hookMode === Mode.Swing) { swingHook(m, s, map, wx, wz, gravity); skirt(m, map, true); gently(vel, was) }
+  else if (roped) { pullHook(m, s, map, wx, wz); if (speed > 7) skirt(m, map, true); gently(vel, was) }
   else if (s.dash > 0) { /* Straight on. */ }
   else if (m.sliding) {
     // Steer without gaining speed, lose speed to friction, gain it downhill.
@@ -576,20 +734,25 @@ export function movePlayer(p: { pos: Vec3 }, raw: Input, map: MapDef, chaos: Cha
     if (Math.hypot(vel.x, vel.z) < SLIDE_END || wading) m.sliding = false
   } else if (m.grounded) {
     // Speed above the running limit (from a slide or a blast) bleeds off gently.
-    const bleeding = speed > top + 0.5 && (wx !== 0 || wz !== 0)
-    approach(vel, wx * top, wz * top, (bleeding ? PLAYER.accel * 0.4 : PLAYER.accel) * run * DT)
+    const bleeding = speed > top + 0.5, idle = wx === 0 && wz === 0
+    approach(vel, wx * top, wz * top, (bleeding ? PLAYER.accel * (idle ? 0.8 : 0.35) : idle ? PLAYER.stop : PLAYER.accel) * run * DT)
   } else if (s.vault > 0 && wx * s.hookX + wz * s.hookZ > -0.1) {
     s.vault--
-    approach(vel, s.hookX * 7, s.hookZ * 7, 90 * DT)
-    const rise = s.hookY + 0.1 - pos.y
+    const rise = s.hookY + 0.1 - pos.y, go = Math.min(clamp(wx * s.hookX + wz * s.hookZ, 0, 1) * (Math.max(top, speed) - 7) + 7, rise > 0 ? roomTo(map, pos, s.hookX, s.hookZ) / (rise / MANTLE.speed + DT) : Infinity)
+    approach(vel, s.hookX * go, s.hookZ * go, 120 * DT)
     // Slows down to just clear the edge, unless thrown past it at full speed.
-    if (rise > 0 && vel.y <= VAULT_SPEED) vel.y = Math.min(VAULT_SPEED, rise * 10 + 2) + gravity * DT
+    if (rise > 0 && vel.y <= VAULT_SPEED) vel.y = Math.min(vel.y + 4, Math.max(Math.min(vel.y, VAULT_SPEED), MANTLE.speed), rise * 10 + 2) + gravity * DT
     // Over the edge and moving: the rest is falling.
     if (pos.y >= s.hookY && speed > 5) s.vault = 0
   } else if (wx !== 0 || wz !== 0) {
     const reach = Math.max(top, speed)
     approach(vel, wx * reach, wz * reach, PLAYER.airAccel * run * (vent ? 2 : 1) * DT)
+    // Turning in the air costs no speed.
+    const now = Math.hypot(vel.x, vel.z)
+    if (now < speed && now > 1 && wx * vel.x + wz * vel.z > 0.5 * now) { vel.x *= speed / now; vel.z *= speed / now }
   }
+
+  if (!roped && !m.grounded && !vent && s.vault === 0 && s.dash === 0 && speed > 11 && (wx !== 0 || wz !== 0)) { skirt(m, map, false); gently(vel, was) }
 
   let walking = m.grounded && !roped
   if (s.buffer > 0 && s.coyote > 0 && !roped && s.dash === 0) {
@@ -610,7 +773,7 @@ export function movePlayer(p: { pos: Vec3 }, raw: Input, map: MapDef, chaos: Cha
     if ((s.wall & 1 ? push : -push) > 0.6) { s.climb--; vel.y = Math.max(vel.y, WALL.speed + gravity * DT) }
   }
   // The rope of a zip carries half the weight; a swing has seen to its own.
-  const weight = roped && s.hookMode === Mode.Swing ? 0 : gravity * (roped ? 0.5 : 1) * DT
+  const weight = roped && s.hookMode === Mode.Swing ? 0 : gravity * (roped ? 0.5 : vel.y < 0 && s.leapt === 1 ? PLAYER.fall : 1) * DT
   if (vent) {
     // Rises fast, then hovers just above the top so any ledge up there can be stepped onto.
     const lift = Math.min(VENT_SPEED, (vent.top + 0.5 - pos.y) * 4)
@@ -619,12 +782,23 @@ export function movePlayer(p: { pos: Vec3 }, raw: Input, map: MapDef, chaos: Cha
   else vel.y = Math.max(-MAX_FALL, vel.y - weight)
   if (vel.y > 0) walking = false
 
-  const fx = vel.x, fz = vel.z, before = Math.hypot(fx, vel.y, fz)
-  let on = sweep(m, map, vel.x * DT, vel.y * DT, vel.z * DT, roped ? 1.1 : walking ? PLAYER.step : 0)
-  // A wall takes all the speed on its axis.
-  if (!m.grounded && s.dash === 0) {
-    const side = fx !== 0 && vel.x === 0 ? (fx > 0 ? 1 : 2) : fz !== 0 && vel.z === 0 ? (fz > 0 ? 3 : 4) : 0
-    if (side) { s.wall = side; s.wallLeft = WALL.grace }
+  const before = Math.hypot(vel.x, vel.y, vel.z), step = roped ? 1.1 : walking ? PLAYER.step : 0
+  const aside = roped || wx * vel.x + wz * vel.z <= 0.6 * speed ? null : sidestep(m, map, step)
+  const { nx, nz, ...feet } = sweep(m, map, vel.x * DT + (aside?.x ?? 0), vel.y * DT, vel.z * DT + (aside?.z ?? 0), step)
+  let { on } = feet
+  if (!m.grounded && s.dash === 0 && (nx || nz)) {
+    s.wall = Math.abs(nx) > Math.abs(nz) ? (nx < 0 ? 1 : 2) : nz < 0 ? 3 : 4
+    s.wallLeft = WALL.grace
+    if (!roped && !vent && s.vault === 0 && on === null && vel.y > -12 && wx * nx + wz * nz < -0.5) mantle(m, s, map, nx, nz)
+  }
+  // Seen coming, the edge is climbed without bumping into it first.
+  else if (!m.grounded && on === null && !roped && !vent && s.vault === 0 && s.dash === 0 && speed > 4 && vel.y > -6 && wx * vel.x + wz * vel.z > 0.7 * speed) {
+    const go = Math.hypot(vel.x, vel.z), dx = vel.x / go, dz = vel.z / go, far = roomTo(map, pos, dx, dz)
+    if (go > 4 && far < go * 0.14) {
+      // Edges run along x or z: up it squarely.
+      const flat = Math.abs(dx) > Math.abs(dz)
+      if (Math.max(Math.abs(dx), Math.abs(dz)) > 0.8) mantle(m, s, map, flat ? -Math.sign(dx) : 0, flat ? 0 : -Math.sign(dz), far)
+    }
   }
   keepInside(m, map)
   if (roped && s.hookMode === Mode.Swing) {
@@ -640,7 +814,7 @@ export function movePlayer(p: { pos: Vec3 }, raw: Input, map: MapDef, chaos: Cha
       const b = map.boxes[n]
       if (b.max.y <= pos.y + EPS && overColumn(b, pos.x, pos.z)) floor = Math.max(floor, b.max.y)
     }
-    if (pos.y - floor <= PLAYER.step) { pos.y = floor; vel.y = 0; on = 'box' }
+    if (pos.y - floor <= PLAYER.step) { if (floor > map.heightAt(pos.x, pos.z) + EPS || pos.y - floor > 0.2) s.rise += floor - pos.y; pos.y = floor; vel.y = 0; on = 'box' }
   }
   if (on === 'land' && !roped) {
     const [gx, gz] = gradient(map, pos.x, pos.z), slope = Math.hypot(gx, gz)
