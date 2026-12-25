@@ -142,9 +142,10 @@ const SIGN: PropDef = { size: [8, 5.6, 0.5], stand: true, solid: [box(-4, 4, 1.6
 
 export const CANYON_PROPS = {
   // Lids over the mines. Their tops are the streets of the town.
-  mine_cap: { size: [7, 5.4, 8], stand: true, solid: [box(-3.5, 3.5, 0, 5.4, -4, 4)] },
-  mine_cap_short: { size: [7, 5.4, 4], stand: true, solid: [box(-3.5, 3.5, 0, 5.4, -2, 2)] },
-  mine_cap_hole: { size: [7, 5.4, 8], stand: true, solid: [box(-3.5, 3.5, 0, 5.4, -4, -1), box(-3.5, 3.5, 0, 5.4, 1, 4), box(-3.5, -1, 0, 5.4, -1, 1), box(1, 3.5, 0, 5.4, -1, 1)] },
+  // Down to the timbers under them.
+  mine_cap: { size: [7, 5.4, 8], stand: true, solid: [box(-3.5, 3.5, -0.1, 5.4, -4, 4)] },
+  mine_cap_short: { size: [7, 5.4, 4], stand: true, solid: [box(-3.5, 3.5, -0.1, 5.4, -2, 2)] },
+  mine_cap_hole: { size: [7, 5.4, 8], stand: true, solid: [box(-3.5, 3.5, -0.1, 5.4, -4, -1), box(-3.5, 3.5, -0.1, 5.4, 1, 4), box(-3.5, -1, -0.1, 5.4, -1, 1), box(1, 3.5, -0.1, 5.4, -1, 1)] },
   // Braces in its corners.
   mine_frame: { size: [5.4, 4.6, 0.6], stand: false, solid: [box(-2.6, -2.2, 0, 4.2, -0.2, 0.2), box(2.2, 2.6, 0, 4.2, -0.2, 0.2), box(-2.7, 2.7, 4.2, 4.6, -0.25, 0.25), box(-2.2, -1.8, 3.8, 4.2, -0.1, 0.1), box(1.8, 2.2, 3.8, 4.2, -0.1, 0.1)], soft: [lamp(0.4, 4.4, 0)] },
   rail: { size: [2, 0.2, 8], stand: true, solid: [], soft: [box(-1, 1, 0, 0.2, -4, 4)] },
