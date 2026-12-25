@@ -1,20 +1,21 @@
-// Soldiers, their guns and name tags, buggies, and the first-person view model.
+// Soldiers, their guns and name tags, and buggies.
 import * as THREE from 'three'
 import { MODES, PLAYER, ZIP } from '../../shared/constants.ts'
-import type { ClassId, Gadget, MapDef, MapLook, Player, Snapshot, Vec3, Vehicle, WeaponId } from '../../shared/types.ts'
+import type { ClassId, Gadget, MapDef, Player, Snapshot, Vec3, Vehicle, WeaponId } from '../../shared/types.ts'
 import type { CameraState } from './api.ts'
 import { Body, MIDDLE } from './bodies.ts'
-import { FLASH_SECONDS, starFlash, type Effects } from './effects.ts'
+import type { Effects } from './effects.ts'
 import { casterOf, levelOf, type Detail } from './items.ts'
 import type { Level } from './lod.ts'
 import { CLASS_IDS, flat, GUNS, joint, type Model, type Models } from './models.ts'
 import { floorBelow, type Near } from './near.ts'
-import { paintMaterial, type Pool } from './pool.ts'
+import type { Pool } from './pool.ts'
 import { cadence, pose, THROWN, type Angles, type Motion, type Pose } from './pose.ts'
 import { Ropes } from './rope.ts'
-import { bounce, sunTint } from './world.ts'
 
 export const TEAM_COLOURS = [new THREE.Color(0xe9e4d6), new THREE.Color(0xd4503c), new THREE.Color(0x1f97a2)]
+/** Distinct moss-lime tint so infected stand out at a distance on every map. */
+const INFECTED_COLOUR = new THREE.Color(0x7fb02e)
 const LONERS = [0xc85a3a, 0x3d8f86, 0x7d8f3f, 0xb4607a, 0xe3d7bd, 0x5c7182, 0x8c4a3c, 0x4e9a64].map((c) => new THREE.Color(c))
 export const colourOf = (p: { id: number; team: number }) => (p.team ? TEAM_COLOURS[p.team] : LONERS[p.id % LONERS.length])
 
@@ -110,7 +111,7 @@ export class Actors {
   private actors = new Map<number, Actor>()
   private decoys = new Map<number, { a: Actor; at: THREE.Vector3; speed: number }>()
   private cars = new Map<number, { yaw: number; spin: number; steer: number; roll: number; pitch: number; speed: number; dust: number; matrix: THREE.Matrix4; level?: Level }>()
-  private m = { root: new THREE.Matrix4(), body: new THREE.Matrix4(), head: new THREE.Matrix4(), arm_l: new THREE.Matrix4(), arm_r: new THREE.Matrix4(), hand: new THREE.Matrix4(), leg_l: new THREE.Matrix4(), leg_r: new THREE.Matrix4(), shin_l: new THREE.Matrix4(), shin_r: new THREE.Matrix4(), gun: new THREE.Matrix4() }
+  private m = { root: new THREE.Matrix4(), body: new THREE.Matrix4(), head: new THREE.Matrix4(), arm_l: new THREE.Matrix4(), arm_r: new THREE.Matrix4(), hand: new THREE.Matrix4(), leg_l: new THREE.Matrix4(), leg_r: new THREE.Matrix4(), shin_l: new THREE.Matrix4(), shin_r: new THREE.Matrix4(), gun: new THREE.Matrix4(), spare: new THREE.Matrix4() }
   private soldiers = new Map<ClassId, Model>()
   private buggy!: Model
   private muzzles = new Map<WeaponId, THREE.Vector3>()
@@ -192,7 +193,7 @@ export class Actors {
   }
 
   /** Adds one posed soldier to the pool. m.root must be set; returns nothing, but leaves the hand and muzzle in `a`. */
-  private figure(cls: ClassId, P: Pose, a: Actor, weapon: WeaponId, gunYaw: number, gunRoll: number, draw: Parameters<Pool['add']>[3], pool: Pool) {
+  private figure(cls: ClassId, P: Pose, a: Actor, weapon: WeaponId, guns: WeaponId[], gunYaw: number, gunRoll: number, draw: Parameters<Pool['add']>[3], pool: Pool) {
     const { m } = this, soldier = this.soldiers.get(cls)!
     const place = (name: Part, parent: 'root' | 'body' | 'arm_r' | 'leg_l' | 'leg_r', angles: Angles, scale = 1) => {
       const o = joint(soldier, name).pivot.clone()
@@ -214,6 +215,9 @@ export class Actors {
     v.setFromMatrixPosition(m.hand)
     m.gun.compose(v, q.setFromEuler(e.set(P.gunPitch, gunYaw + P.gunYaw, gunRoll, 'YXZ')), one)
     pool.add(weapon, a.level!, m.gun, { faded: draw?.faded })
+    // The next gun hangs across the back.
+    const spare = guns.find((g) => g !== weapon && g !== 'pistol' && g !== 'claws')
+    if (spare) pool.add(spare, a.level!, child(this.m.spare, m.body, 0.1, 0.42, 0.42, [Math.PI / 2 - 0.35, Math.PI / 2, 0], 'YXZ'), { faded: draw?.faded })
     a.muzzle.copy(this.muzzles.get(weapon)!).applyMatrix4(m.gun)
   }
 
@@ -257,8 +261,9 @@ export class Actors {
     const { focus, detail: d, pool } = f, x = this.m.root.elements[12], y = this.m.root.elements[13], z = this.m.root.elements[14]
     a.level = levelOf(a.level, f.camera.position.distanceTo(v.set(x, y + 1, z)) - 1, d)
     const casts = Math.hypot(x - focus.x, z - focus.z) < d.shadows
-    if (p.vehicle === null && p.grounded) pool.blob(p.pos.x, p.pos.y, p.pos.z, casts ? 0.42 : 0.65)
-    this.figure(p.cls, P, a, p.weapon, yaw, p.reloading ? 0.5 : 0, { colour: colourOf(p), shadow: casts ? casterOf(a.level) : 0, outline: enemy, faded: p.id === f.selfId && !enemy && f.pool.shown.value < 0.98 }, pool)
+    if (p.vehicle === null && p.grounded) pool.blob(x, y, z, casts ? 0.42 : 0.65)
+    const infected = f.view.mode === 'infection' && p.team === 1
+    this.figure(p.cls, P, a, p.weapon, p.guns, yaw, p.reloading ? 0.5 : 0, { colour: infected ? INFECTED_COLOUR : colourOf(p), shadow: casts ? casterOf(a.level) : 0, outline: enemy || (infected && p.id !== f.selfId), faded: p.id === f.selfId && !enemy && f.pool.shown.value < 0.98 }, pool)
   }
 
   update(f: Frame) {
@@ -287,10 +292,11 @@ export class Actors {
       // Your own stays small enough to see past.
       this.swell(a, view.chaos?.kind !== 'bigheads' || !p.alive ? 1 : self ? 1.5 : BIG_HEAD, dt, f.calm)
       const tagged = !self && p.alive && me !== undefined && MODES[view.mode].teams && me.team !== 0 && p.team === me.team
-      const tagKey = `${p.name}:${p.team}`
+      const isInfected = view.mode === 'infection' && p.team === 1
+      const tagKey = `${p.name}:${p.team}:${isInfected ? 1 : 0}`
       if (tagged && a.tagKey !== tagKey) {
         this.dropTag(a)
-        this.scene.add((a.tag = nameTag(p.name, colourOf(p))))
+        this.scene.add((a.tag = nameTag(p.name, isInfected ? INFECTED_COLOUR : colourOf(p))))
         a.tagKey = tagKey
       }
       if (a.tag) { a.tag.visible = tagged; a.tag.position.set(p.pos.x, p.pos.y + 1.5 + a.head * 1.15, p.pos.z) }
@@ -391,145 +397,5 @@ export class Actors {
     a.tag.material.map?.dispose()
     a.tag.material.dispose()
     a.tag = undefined
-  }
-}
-
-/** The arm with its sleeve drawn out, so that it leaves the picture instead of ending in it. */
-function forearm(arm: THREE.BufferGeometry): THREE.BufferGeometry {
-  const g = arm.clone(), P = g.attributes.position
-  for (let i = 0; i < P.count; i++) if (P.getY(i) > -0.36) P.setY(i, -0.36 + (P.getY(i) + 0.36) * 2.6)
-  return g
-}
-
-/** Gun and arms drawn over the world in first person. */
-export class ViewModel {
-  readonly scene = new THREE.Scene()
-  readonly camera = new THREE.PerspectiveCamera(58, 16 / 9, 0.05, 10)
-  private hold = new THREE.Group()
-  private guns = new Map<WeaponId, THREE.Mesh>()
-  private kickback = 0
-  private bob = 0
-  private reload = 0
-  private ads = 0
-  private flash: THREE.Mesh
-  private spill = new THREE.PointLight(0xffb060, 0, 2.2, 2)
-  private flashLeft = 0
-  private lights = { sun: new THREE.DirectionalLight(), fill: new THREE.DirectionalLight(), sky: new THREE.HemisphereLight() }
-  /** Sleeves and gloves per class: right, left. */
-  private arms = new Map<ClassId, [THREE.Mesh, THREE.Mesh]>()
-  /** 1 while the left hand is up at a rope or a zipline. */
-  private reach = 0
-  private muzzles = new Map<WeaponId, THREE.Vector3>()
-  private weapon: WeaponId = 'rifle'
-
-  private rig = new THREE.Group()
-  private team = { value: new THREE.Color() }
-  private material = paintMaterial(this.team)
-
-  constructor() {
-    const { sun, fill, sky } = this.lights
-    fill.position.set(-0.5, 0.2, 0.7)
-    sun.position.set(0.6, 0.8, 0.4)
-    this.scene.add(fill, sun, sky, this.hold)
-    const star = starFlash()
-    this.flash = new THREE.Mesh(star.geo, star.mat)
-    this.flash.visible = false
-    this.hold.add(this.rig, this.flash, this.spill)
-  }
-
-  setLook(look: MapLook) {
-    const { sun, fill, sky } = this.lights
-    sun.color.copy(sunTint(look))
-    sun.intensity = look.sunPower * 0.92
-    fill.color.set(look.ambientSky)
-    fill.intensity = look.ambientPower * 0.66
-    sky.color.set(look.ambientSky)
-    sky.groundColor.copy(bounce(look))
-    sky.intensity = look.ambientPower * 2.15
-  }
-
-  load(models: Models) {
-    this.rig.clear()
-    for (const id of GUNS) {
-      const g = new THREE.Mesh(flat(models[id][0])!, this.material)
-      g.scale.setScalar(0.9)
-      this.guns.set(id, g)
-      this.rig.add(g)
-      this.muzzles.set(id, joint(models[id][0], 'muzzle').pivot.clone().multiplyScalar(0.9))
-    }
-    for (const c of CLASS_IDS) {
-      this.arms.get(c)?.forEach((m) => m.geometry.dispose())
-      const pair = (['arm_r', 'arm_l'] as const).map((name) => {
-        const arm = new THREE.Mesh(forearm(joint(models[`soldier_${c}`][0], name).geo!), this.material)
-        // Slimmer than in the world: this close, the chunky arm would hide the gun.
-        arm.scale.set(0.52, 1, 0.52)
-        this.rig.add(arm)
-        return arm
-      }) as unknown as [THREE.Mesh, THREE.Mesh]
-      this.arms.set(c, pair)
-      this.hang(pair[0], [0.02, -0.06, 0.03], [-0.34, 0.56, -0.75])
-    }
-  }
-
-  /** Puts a glove at a point, with the forearm running up to it along a direction. */
-  private hang(arm: THREE.Mesh, at: Angles, along: Angles) {
-    const dir = new THREE.Vector3(...along).normalize()
-    arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir)
-    // The glove sits about 0.6 below the shoulder pivot.
-    arm.position.set(...at).addScaledVector(dir, -0.6)
-  }
-
-  kick() {
-    this.kickback = 1
-    this.flashLeft = FLASH_SECONDS
-    this.flash.rotation.z = Math.random() * Math.PI * 2
-  }
-
-  /** Where the drawn muzzle appears in the world, for tracers. */
-  muzzle(main: THREE.PerspectiveCamera): THREE.Vector3 {
-    this.hold.updateMatrix()
-    const p = this.muzzles.get(this.weapon)!.clone().applyMatrix4(this.hold.matrix)
-    // The gun is drawn with a narrower lens than the world.
-    const k = Math.tan(THREE.MathUtils.degToRad(main.fov / 2)) / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))
-    p.x *= k
-    p.y *= k
-    return p.applyMatrix4(main.matrixWorld)
-  }
-
-  update(p: Player, cam: CameraState, dt: number) {
-    for (const [id, g] of this.guns) g.visible = id === p.weapon
-    for (const [id, pair] of this.arms) for (const m of pair) m.visible = id === p.cls
-    this.weapon = p.weapon
-    this.reach += ((p.hook || p.zip !== null ? 1 : 0) - this.reach) * (1 - Math.exp(-20 * dt))
-    // From under the barrel to out in front and up, where the rope or the bar is.
-    const k = this.reach, near = p.weapon === 'pistol' ? 0.29 : 0, mix = (a: number, b: number) => a + (b - a) * k, up = p.zip === null ? 0 : 0.35
-    this.hang(this.arms.get(p.cls)![1], [mix(-0.045, -0.5), mix(0, 0.12 + up), mix(-0.36 + near, -0.42)], [mix(0.74, 0.12), mix(0.5, 0.62 + up), mix(-0.45, -0.75)])
-    const muzzle = this.muzzles.get(p.weapon)!
-    // Just ahead of the barrel, so the burst is not cut in half by it.
-    this.flash.position.set(muzzle.x, muzzle.y, muzzle.z - 0.04)
-    this.flash.scale.setScalar(p.weapon === 'rifle' ? 0.22 : 0.3)
-    this.spill.position.set(muzzle.x, muzzle.y + 0.1, muzzle.z + 0.05)
-    this.flash.visible = this.flashLeft > 0
-    this.spill.intensity = this.flashLeft > 0 ? 2.5 : 0
-    this.flashLeft -= dt
-    this.team.value.copy(colourOf(p))
-    const speed = p.grounded && !p.sliding ? Math.hypot(p.vel.x, p.vel.z) : 0
-    this.bob += dt * speed * 1.5
-    this.kickback *= Math.exp(-13 * dt)
-    this.reload += ((p.reloading ? 1 : 0) - this.reload) * (1 - Math.exp(-9 * dt))
-    this.ads += ((cam.aiming ? 1 : 0) - this.ads) * (1 - Math.exp(-16 * dt))
-    const sway = Math.min(1, speed / PLAYER.walk) * (1 - this.ads * 0.85)
-    this.hold.position.set(
-      0.3 * (1 - this.ads) + Math.cos(this.bob) * 0.012 * sway,
-      -0.33 + this.ads * 0.06 + Math.abs(Math.sin(this.bob)) * 0.016 * sway - this.reload * 0.16,
-      -0.74 + this.kickback * 0.09,
-    )
-    this.hold.rotation.set(this.kickback * 0.1 - this.reload * 0.6, 0.07 * (1 - this.ads) + this.reload * 0.3, this.reload * 0.5)
-  }
-
-  /** Narrow screens need the gun pulled towards the middle. */
-  resize(aspect: number) {
-    this.camera.aspect = aspect
-    this.camera.updateProjectionMatrix()
   }
 }

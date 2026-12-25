@@ -75,7 +75,7 @@ test('Next cycles owned weapons, and pickups give and return', () => {
   expect(a.weapon).toBe('shotgun')
   expect(w.pickups[0].available).toBe(false)
   run(w, 1, [[a, { buttons: Button.Next }]])
-  expect(a.weapon).toBe('pistol')
+  expect(a.weapon).toBe('rifle')
   put(a, -60, 0, 10)
   run(w, 1)
   expect(w.pickups[1].available).toBe(true)

@@ -1,7 +1,7 @@
 // Third-person, first-person, top-down and driving views, with a short blend between them.
 import * as THREE from 'three'
 import { rayWorld, direction } from '../input/logic.ts'
-import { PLAYER, WEAPONS } from '../../shared/constants.ts'
+import { PLAYER, SCOPE, WEAPONS } from '../../shared/constants.ts'
 import type { MapDef, Player, Snapshot, Vec3 } from '../../shared/types.ts'
 import type { CameraState } from './api.ts'
 import { Near } from './near.ts'
@@ -59,6 +59,8 @@ export class CameraRig {
   /** How much nearer things look than through the plain lens. */
   zoom = 1
   private time = 0
+  /** Seconds the gun has been coming up. */
+  private raised = 0
 
   /** Only what is near the player can be in the camera's way. */
   private near!: Near
@@ -139,8 +141,12 @@ export class CameraRig {
     if (self.alive && self.vehicle === null) feet.y += this.stair.left
     this.map = this.near.follow(feet.x, feet.z)
     this.time += dt
-    const sight = WEAPONS[self.weapon].zoom
-    this.scoped = self.alive && !car && cam.mode !== 'top' && cam.aiming && sight !== undefined
+    const sight = cam.zoom ?? WEAPONS[self.weapon].zoom ?? 1.3
+    // In first person the scope is brought up to the eye first.
+    this.raised = cam.aiming && !self.reloading ? this.raised + dt : 0
+    this.scoped = self.alive && !car && cam.mode !== 'top' && cam.aiming && !self.reloading && sight >= SCOPE && (cam.mode !== 'first' || this.raised > 0.15)
+    cam.scoped = this.scoped
+    const through = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(BASE) / sight))
     const key = this.scoped ? 'scope' : self.alive ? cam.mode + (car ? 'car' : '') : at ? 'dead' : 'dead alone'
     const c = this.camera
     const fresh = key !== this.key || dt > 0.25
@@ -206,9 +212,9 @@ export class CameraRig {
     } else if (cam.mode === 'first' || this.scoped) {
       pos.set(feet.x, feet.y + (self.sliding ? 1.0 : 1.6), feet.z)
       look()
-      fov = cam.aiming ? 52 : 74
+      fov = cam.aiming ? Math.max(45, through) : 74
       if (this.scoped) {
-        fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(BASE) / sight!))
+        fov = through
         if (!this.reduceMotion) {
           // Breathing: the picture drifts and tilts, but its middle stays where shots go.
           const t = this.time, side = Math.sin(t * 0.9) * 0.014 + Math.sin(t * 2.3) * 0.004
@@ -268,7 +274,7 @@ export class CameraRig {
       this.tight = pos.distanceTo(new THREE.Vector3(head.x, head.y, head.z)) < (wasTight ? 1.15 : 0.95)
       anchor = head
       look()
-      fov = cam.aiming ? 50 : self.sliding && !this.reduceMotion ? 72 : 65
+      fov = cam.aiming ? Math.max(43, through) : self.sliding && !this.reduceMotion ? 72 : 65
     }
 
     const onFoot = self.alive && !car && cam.mode !== 'top'

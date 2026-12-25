@@ -178,6 +178,23 @@ class Scatter {
   }
 }
 
+/** One small colour grade: a touch more contrast and colour, warm lights over cool shade. It rides on the tone curve, so it costs no extra pass. */
+THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }', `
+vec3 CustomToneMapping( vec3 color ) {
+  vec3 c = sqrt(clamp(NeutralToneMapping(color), 0.0, 1.0));
+  c = mix(c, c * c * (3.0 - 2.0 * c), 0.22);
+  float l = dot(c, vec3(0.21, 0.72, 0.07));
+  c = mix(vec3(l), c, 1.07) + mix(vec3(-0.012, 0.004, 0.008), vec3(0.014, 0.004, -0.012), smoothstep(0.1, 0.8, l));
+  c = max(c, 0.0);
+  return c * c;
+}`)
+/** How each map is exposed and how strong its sun stands against the sky. */
+const GRADES: Partial<Record<MapDef['id'], { exposure: number; sun: number; sky: number }>> = {
+  island: { exposure: 1.05, sun: 1.1, sky: 1 }, volcano: { exposure: 1.06, sun: 1.12, sky: 1 },
+  canyon: { exposure: 0.99, sun: 1.1, sky: 0.94 }, city: { exposure: 1.12, sun: 1, sky: 1.05 },
+}
+export const grade = (map: MapDef) => GRADES[map.id] ?? { exposure: 1.02, sun: 1, sky: 1 }
+
 /** Looks are written against plain light sums; these bring them to what the tone curve needs. */
 const SUN_GAIN = 1.05, AMBIENT_GAIN = 1.8, NIGHT_GAIN = 2.5
 
@@ -238,9 +255,9 @@ export class World {
     const { look } = map
     this.fog = new THREE.Fog(look.haze, look.hazeFrom, look.hazeTo)
     this.sunDir = sunDirection(look)
-    const eye = adapt(look)
-    this.sun = new THREE.DirectionalLight(sunTint(look), look.sunPower * SUN_GAIN * eye)
-    const hemi = new THREE.HemisphereLight(look.ambientSky, bounce(look), look.ambientPower * eye * (look.night ? NIGHT_GAIN : AMBIENT_GAIN))
+    const eye = adapt(look), g = grade(map)
+    this.sun = new THREE.DirectionalLight(sunTint(look), look.sunPower * SUN_GAIN * eye * g.sun)
+    const hemi = new THREE.HemisphereLight(look.ambientSky, bounce(look), look.ambientPower * eye * g.sky * (look.night ? NIGHT_GAIN : AMBIENT_GAIN))
     // Cool bounce light from the far side, so shaded faces keep their colour.
     const fill = new THREE.DirectionalLight(look.ambientSky, look.ambientPower * eye * 0.55)
     fill.position.set(-this.sunDir.x, 0.35, -this.sunDir.z)
@@ -249,7 +266,7 @@ export class World {
     s.camera.far = 190
     s.bias = -0.0005
     s.normalBias = 0.07
-    s.radius = 3
+    s.radius = 4
     this.sky = sky(look)
     this.lava = lava(map)
     this.air = air(look)

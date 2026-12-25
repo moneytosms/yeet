@@ -82,7 +82,7 @@ export function createControls(canvas: HTMLCanvasElement, ui: HTMLElement, map: 
     camera.yaw += yaw
     camera.pitch = Math.max(-PITCH, Math.min(PITCH, camera.pitch + pitch))
   }
-  const speed = () => sensitivity * (camera.aiming ? 0.55 * config.aimSensitivity : 1)
+  const speed = () => sensitivity * (camera.aiming ? 0.55 * config.aimSensitivity / (camera.scoped ? Math.max(1, (camera.zoom ?? 2) / 2) : 1) : 1)
   const look = (dx: number, dy: number, scale: number) => turn(-dx * scale * speed(), -dy * scale * speed())
   const nextCamera = () => {
     camera.mode = CAMERAS[(CAMERAS.indexOf(camera.mode) + 1) % CAMERAS.length]

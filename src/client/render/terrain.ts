@@ -166,7 +166,7 @@ function groundMaterial(map: MapDef, mask: THREE.Texture, extent: number, time: 
         vec3 eye = normalize(cameraPosition - vW), wn = normalize(vec3((vnoise(q * 3.0 + vec2(uTime * 0.7, uTime * 0.3)) - 0.5) * 0.16, 1.0, (vnoise(q * 3.0 - vec2(uTime * 0.4, uTime * 0.8)) - 0.5) * 0.16));
         float shine = pow(1.0 - max(dot(eye, wn), 0.0), 4.0);
         totalEmissiveRadiance += gWet * (uSky * shine * 0.6 + uGlint * pow(max(dot(reflect(-uSun, wn), eye), 0.0), 70.0) * 0.5);
-        ${map.look.night ? 'totalEmissiveRadiance += road * mask.r * (0.12 + gWet * (0.3 + shine * 0.6));' : ''}
+        ${map.look.night ? 'totalEmissiveRadiance += road * mask.r * (0.12 + gWet * (0.3 + shine * 0.6));\n        // Signs and windows, smeared in the wet.\n        float smear = vnoise(vW.xz * 0.16 + wn.xz * 2.0);\n        totalEmissiveRadiance += gWet * (0.02 + shine) * mix(vec3(0.05, 0.3, 0.24), vec3(0.62, 0.24, 0.12), smoothstep(0.35, 0.65, smear)) * 0.55;' : ''}
       }`)
   }
   return m

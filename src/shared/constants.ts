@@ -35,32 +35,40 @@ export interface WeaponDef {
   mag: number; reload: number; range: number; auto: boolean
   /** Rounds fired per trigger pull, a tenth of a second apart or less. 1 when missing. */
   burst?: number
-  /** Scope magnification while aiming. No scope when missing. */
+  /** Magnification while aiming: iron sights, a red dot, or from SCOPE up a scope that fills the screen. None when missing. */
   zoom?: number
   /** Speed given to whoever is hit, away from the shooter. */
   shove?: number
   /** Swung, not fired: uses no rounds and never reloads. Whoever holds it runs 15 percent faster. */
   melee?: boolean
 }
+/** Sights this strong are looked through; weaker ones are looked along. */
+export const SCOPE = 2
+/** Steps of the sniper's scope. The first shown is its `zoom`. */
+export const SNIPER_ZOOMS = [3, 5, 8]
+/** Guns carried at once: two of the class and one found. */
+export const CARRY = 3
+/** Guns dropped by the fallen: seconds they lie there, and how many at most. */
+export const DROP = { seconds: 15, most: 8 }
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
-  rifle: { damage: 12, headMul: 1.6, pellets: 1, spread: 0.02, aimSpread: 0.006, interval: 0.11, mag: 30, reload: 1.6, range: 120, auto: true },
-  shotgun: { damage: 11, headMul: 1.25, pellets: 9, spread: 0.075, aimSpread: 0.055, interval: 0.75, mag: 6, reload: 2.1, range: 32, auto: false, shove: 7 },
+  rifle: { damage: 12, headMul: 1.6, pellets: 1, spread: 0.02, aimSpread: 0.006, interval: 0.11, mag: 30, reload: 1.6, range: 120, auto: true, zoom: 1.5 },
+  shotgun: { damage: 11, headMul: 1.25, pellets: 9, spread: 0.075, aimSpread: 0.055, interval: 0.75, mag: 6, reload: 2.1, range: 32, auto: false, zoom: 1.25, shove: 7 },
   sniper: { damage: 80, headMul: 2, pellets: 1, spread: 0.09, aimSpread: 0.0005, interval: 1.25, mag: 5, reload: 2.4, range: 320, auto: false, zoom: 5, shove: 8 },
-  smg: { damage: 8, headMul: 1.4, pellets: 1, spread: 0.032, aimSpread: 0.018, interval: 0.066, mag: 36, reload: 1.4, range: 60, auto: true },
-  lmg: { damage: 10, headMul: 1.4, pellets: 1, spread: 0.034, aimSpread: 0.013, interval: 0.09, mag: 80, reload: 3.2, range: 110, auto: true },
+  smg: { damage: 8, headMul: 1.4, pellets: 1, spread: 0.032, aimSpread: 0.018, interval: 0.066, mag: 36, reload: 1.4, range: 60, auto: true, zoom: 1.3 },
+  lmg: { damage: 10, headMul: 1.4, pellets: 1, spread: 0.034, aimSpread: 0.013, interval: 0.09, mag: 80, reload: 3.2, range: 110, auto: true, zoom: 1.5 },
   burst: { damage: 14, headMul: 1.6, pellets: 1, spread: 0.014, aimSpread: 0.003, interval: 0.42, mag: 27, reload: 1.7, range: 140, auto: true, burst: 3, zoom: 2 },
-  pistol: { damage: 22, headMul: 1.8, pellets: 1, spread: 0.016, aimSpread: 0.006, interval: 0.2, mag: 12, reload: 1.1, range: 70, auto: false },
-  duck: { damage: 70, headMul: 1, pellets: 1, spread: 0.02, aimSpread: 0.01, interval: 0.5, mag: 5, reload: 2.4, range: 200, auto: false },
+  pistol: { damage: 22, headMul: 1.8, pellets: 1, spread: 0.016, aimSpread: 0.006, interval: 0.2, mag: 12, reload: 1.1, range: 70, auto: false, zoom: 1.3 },
+  duck: { damage: 70, headMul: 1, pellets: 1, spread: 0.02, aimSpread: 0.01, interval: 0.5, mag: 5, reload: 2.4, range: 200, auto: false, zoom: 1.25 },
   blower: { damage: 0, headMul: 1, pellets: 1, spread: 0, aimSpread: 0, interval: 0.7, mag: 8, reload: 1.8, range: 14, auto: true, shove: 22 },
   claws: { damage: 55, headMul: 1, pellets: 1, spread: 0, aimSpread: 0, interval: 0.45, mag: 1, reload: 0, range: 2.8, auto: true, shove: 6, melee: true },
-  rocket: { damage: 95, headMul: 1, pellets: 1, spread: 0.01, aimSpread: 0.004, interval: 1, mag: 2, reload: 2.6, range: 200, auto: false },
+  rocket: { damage: 95, headMul: 1, pellets: 1, spread: 0.01, aimSpread: 0.004, interval: 1, mag: 2, reload: 2.6, range: 200, auto: false, zoom: 1.4 },
 }
 export const ROCKET = { speed: 34, radius: 5, selfMul: 0.35, push: 20 }
 
 /** `seconds` is the length of a match, MATCH_SECONDS when missing. */
 export const MODES: Record<ModeId, { name: string; teams: boolean; target: number; seconds?: number }> = {
   ffa: { name: 'Free-for-all', teams: false, target: 25 },
-  tdm: { name: 'Team deathmatch', teams: true, target: 40 },
+  tdm: { name: 'Team deathmatch', teams: true, target: 30 },
   koth: { name: 'King of the hill', teams: true, target: 120 },
   ctf: { name: 'Capture the flag', teams: true, target: 3 },
   zone: { name: 'Shrinking zone', teams: false, target: 1 },
@@ -70,7 +78,7 @@ export const MODES: Record<ModeId, { name: string; teams: boolean; target: numbe
   missions: { name: 'Missions', teams: true, target: 1, seconds: 900 },
 }
 /** Modes fit to play, in menu order. Add one when it is merged. */
-export const OPEN_MODES: ModeId[] = ['ffa', 'tdm', 'koth', 'ctf', 'zone']
+export const OPEN_MODES: ModeId[] = ['ffa', 'tdm', 'koth', 'ctf', 'zone', 'gungame', 'infection']
 /** Health of each foe, and its size as a standing cylinder. The boss gets more health per player. */
 export const FOES: Record<FoeKind, { hp: number; radius: number; height: number }> = {
   nipper: { hp: 40, radius: 0.45, height: 1.1 }, gunner: { hp: 90, radius: 0.5, height: 1.7 }, roller: { hp: 320, radius: 1.2, height: 2.4 },

@@ -85,6 +85,10 @@ export class Effects {
   /** Round, see-through dust and smoke. */
   private puff: Cubes
   private glow: Cubes
+  private brass: Cubes
+  /** Scorched dots where bullets went in, oldest first to go. */
+  private marks: THREE.InstancedMesh
+  private marked = 0
   private tracerMesh: THREE.InstancedMesh
   private tracers: Tracer[] = Array.from({ length: 64 }, () => ({ life: 0, from: new THREE.Vector3(), dir: new THREE.Vector3(), len: 0 }))
   private nextTracer = 0
@@ -108,6 +112,11 @@ export class Effects {
     this.puff = new Cubes(scene, 260, new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.5, depthWrite: false }), new THREE.IcosahedronGeometry(0.62, 1))
     this.puff.mesh.renderOrder = 2
     this.glow = new Cubes(scene, 200, additive(), new THREE.OctahedronGeometry(0.7, 1))
+    this.brass = new Cubes(scene, 60, new THREE.MeshLambertMaterial(), new THREE.CylinderGeometry(0.5, 0.5, 2.4, 8))
+    this.marks = new THREE.InstancedMesh(new THREE.CircleGeometry(0.5, 7), new THREE.MeshBasicMaterial({ color: 0x1c1712, transparent: true, opacity: 0.62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), 120)
+    this.marks.frustumCulled = false
+    this.marks.count = 0
+    scene.add(this.marks)
     const mat = additive()
     mat.color.set(0xffc27a)
     this.tracerMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat, this.tracers.length)
@@ -120,14 +129,14 @@ export class Effects {
     scene.add(this.tracerMesh, this.flashMesh, this.light)
   }
 
-  muzzle(p: Vec3, big: boolean) {
+  muzzle(p: Vec3, size: number) {
     const f = this.flashes[this.nextFlash = (this.nextFlash + 1) % this.flashes.length]
     f.at.set(p.x, p.y, p.z)
-    f.size = big ? 0.34 : 0.25
+    f.size = size
     f.roll = Math.random() * Math.PI * 2
     f.life = FLASH_SECONDS
     this.light.position.copy(f.at)
-    this.light.intensity = big ? 9 : 5
+    this.light.intensity = 4 + size * 8
     this.light.distance = 5
     this.fade = 45
   }
@@ -139,7 +148,19 @@ export class Effects {
     t.dir.normalize()
     t.life = 1
   }
-  impact(p: Vec3) {
+  /** `normal` is the way the surface looks, if it can keep a mark. */
+  impact(p: Vec3, normal?: Vec3 | null, size = 0.07) {
+    if (normal) {
+      tmp.position.set(p.x + normal.x * 0.015, p.y + normal.y * 0.015, p.z + normal.z * 0.015)
+      tmp.lookAt(tmp.position.x + normal.x, tmp.position.y + normal.y, tmp.position.z + normal.z)
+      tmp.rotateZ(Math.random() * 6)
+      tmp.scale.setScalar(size)
+      tmp.updateMatrix()
+      const max = this.marks.instanceMatrix.count
+      this.marks.setMatrixAt(this.marked++ % max, tmp.matrix)
+      this.marks.count = Math.min(max, this.marked)
+      this.marks.instanceMatrix.needsUpdate = true
+    }
     this.glow.emit(p, 0xffd9a0, 0.16, 0.07, 0, 0, 0)
     this.puff.emit(p, 0xcdbd9f, 0.12, 0.28, 0.5, 0.7, 0, 1.6, 3)
     for (let i = 0; i < 4; i++) this.solid.emit(p, i % 2 ? 0xa98e6a : 0x8d877c, 0.045, 0.4, 4, 2, 14)
@@ -172,8 +193,10 @@ export class Effects {
   sparkle(p: Vec3, color: number) {
     for (let i = 0; i < 18; i++) this.glow.emit(p, color, 0.13, 0.6, 3, 2.2, 3)
   }
-  casing(p: Vec3, side: THREE.Vector3, shell: boolean) {
-    const b = this.solid.emit(p, shell ? 0xb8402f : 0xd9a548, shell ? 0.045 : 0.03, 0.55, 0.7, 1.7, 12)
+  casing(p: Vec3, side: THREE.Vector3, shell: boolean, size: number) {
+    const b = this.brass.emit(p, shell ? 0xb8402f : 0xd9a548, 1, 0.6, 0.5, 1.9, 12)
+    b.size = size
+    b.spin = 22
     b.vel.addScaledVector(side, 1.8)
   }
   dust(p: Vec3, amount: number) {
@@ -248,6 +271,9 @@ export class Effects {
     this.glow.emit(p, 0xff9a3d, 0.22, 0.08, 0, 0, 0)
   }
 
+  /** A new map has clean walls. */
+  wipe() { this.marks.count = this.marked = 0 }
+
   update(dt: number, camera: THREE.Camera) {
     let stars = 0
     for (const f of this.flashes) {
@@ -285,6 +311,7 @@ export class Effects {
     this.solid.update(dt)
     this.puff.update(dt)
     this.glow.update(dt)
+    this.brass.update(dt)
     this.shows = this.shows.filter((s) => (s.life -= dt) > 0)
     for (const s of this.shows) {
       const t = 1 - s.life / s.max, out = 1 - (1 - t) ** 3

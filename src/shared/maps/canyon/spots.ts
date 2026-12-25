@@ -20,7 +20,7 @@ export const BUGGIES: [x: number, z: number, y: number, tx: number, tz: number][
 
 export const PICKUPS: [PickupKind, number, number, number][] = [
   ['health', -50, 8, M], ['health', -30, -14, S], ['health', -9, 36, L], ['health', -56, 22, S], ['health', -99, 5, M], ['health', -58, -90, M],
-  ['shotgun', -36.5, -8, M], ['shotgun', -52, 44, S],
+  ['shotgun', -36.5, -8, M], ['burst', -52, 44, S], ['lmg', -61, -87, M],
   ['sniper', -73, -18, 33],
   // Out at the end of the boom, over a very long drop.
   ['blower', -5, -6.2, 30],

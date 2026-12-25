@@ -2,12 +2,16 @@
 // scope, chaos banner, feed + shouts, speed streaks, death screen with portraits, scoreboard and results.
 import { CHAOS, CHAOS_NAMES, CLASSES, HOOK, RESPAWN_SECONDS, WEAPONS, MODES } from '../../shared/constants.ts'
 import { getMap } from '../../shared/maps.ts'
+import { FINAL_STEP, GUN_ORDER } from '../../shared/modes/gungame.ts'
+import { INFECTED_TEAM, SURVIVOR_TEAM } from '../../shared/modes/infection.ts'
 import type { ClassId, GameEvent, PickupKind, Player, Snapshot, WeaponId } from '../../shared/types.ts'
 import { boundKey, keyLabel, type Keys } from '../input/keys.ts'
 import type { CameraMode, CameraState } from '../render/api.ts'
 import { createAwardTracker, type Award } from './awards.ts'
 import { createKillTracker, type KillWeapon } from './banter.ts'
 import { add, h, text } from './dom.ts'
+import { pickupInReach } from '../../shared/guns.ts'
+import { createScope } from './scope.ts'
 import { CHAOS_SLAM_MS, CLASS_IDS, GADGET_NAMES, WEAPON_NAMES, bearing, buggyHint, clock, crosshairGap, markers, pickHint, ranked, speedStreakIntensity, teamName, verdict } from './logic.ts'
 import { createMinimap } from './minimap.ts'
 
@@ -25,14 +29,7 @@ const USE_PICKUP_REACH = 4.6
 type KeyId = 'aim' | 'hook' | 'ability' | 'use' | 'camera' | 'map'
 const KEY_IDS: KeyId[] = ['aim', 'hook', 'ability', 'use', 'camera', 'map']
 
-const PICKUP_NAMES: Record<PickupKind, string> = {
-  health: 'Health',
-  shotgun: 'Shotgun',
-  sniper: 'Sniper',
-  rocket: 'Rocket launcher',
-  duck: 'Duck launcher',
-  blower: 'Air cannon',
-}
+const PICKUP_NAMES: Record<PickupKind, string> = { health: 'Health', ...WEAPON_NAMES }
 
 const CAUSE_LABELS: Record<KillWeapon, string> = {
   rifle: 'Rifle', shotgun: 'Shotgun', sniper: 'Sniper', rocket: 'Rocket launcher',
@@ -95,33 +92,6 @@ function setGunSvg(s: SVGSVGElement, id: WeaponId) {
   if (s.dataset.gun === id) return
   s.dataset.gun = id
   s.innerHTML = GUN_PATHS[id]
-}
-
-/** Derives ordered weapon slots [1, 2, 3] from Player; prefers an explicit `slots` field if added by the weapons worker. */
-function deriveSlots(me: Player): WeaponId[] {
-  const ext = (me as { slots?: readonly (WeaponId | null | undefined)[] }).slots
-  if (Array.isArray(ext) && ext.length) {
-    return ext.filter((w): w is WeaponId => !!w && w in WEAPONS).slice(0, 3)
-  }
-  const [g1, g2] = CLASSES[me.cls].guns
-  const owned = Object.keys(me.ammo) as WeaponId[]
-  // Special single-weapon modes (e.g. infection claws).
-  if (owned.length === 1 && owned[0] === 'claws') return ['claws']
-  const list: WeaponId[] = []
-  if (owned.includes(g1)) list.push(g1)
-  if (owned.includes(g2) && g2 !== g1) list.push(g2)
-  const extra = owned.find((w) => !list.includes(w) && w !== me.weapon)
-  if (owned.includes(me.weapon) && !list.includes(me.weapon)) {
-    if (list.length >= 3) list[2] = me.weapon
-    else list.push(me.weapon)
-  } else if (extra && list.length < 3) {
-    list.push(extra)
-  }
-  if (!list.includes(me.weapon)) {
-    if (list.length >= 3) list[2] = me.weapon
-    else list.push(me.weapon)
-  }
-  return list.slice(0, 3)
 }
 
 function readKeyUses(): Record<KeyId, number> {
@@ -307,16 +277,8 @@ export function createHud(o: HudOptions) {
   const topRow = div('top-row', timer, chaosDock)
   const top = div('top', topRow, score)
 
-  // Scope overlay for guns with zoom.
-  const scopeDist = h('b'), scopeZoom = h('em')
-  const scope = div('scope',
-    div('scope-ring',
-      div('scope-cross-h'),
-      div('scope-cross-v'),
-      div('scope-mil-h', h('i'), h('i'), h('i'), h('i')),
-      div('scope-mil-v', h('i'), h('i'), h('i'), h('i')),
-      div('scope-dot'),
-      div('scope-readout', scopeZoom, scopeDist)))
+  // The view through a scope
+  const scope = createScope()
 
   // Crosshair + hit marker + subtle lower-right ammo arc.
   const chAmmo = buildCrosshairAmmoArc()
@@ -428,7 +390,7 @@ export function createHud(o: HudOptions) {
     h('button', { type: 'button', class: 'btn', onclick: o.onPause }, 'Menu'))
 
   const el = h('section', { class: 'hud' },
-    speedLines, scope, hurt, minimap.el, ping, top, marks, chaosSlam, banner, feedWrap,
+    speedLines, scope.el, hurt, minimap.el, ping, top, marks, chaosSlam, banner, feedWrap,
     crosshair, hitmark, hookTarget, reload, hint, cooldowns, gadgets, vitals, ammoWrap, keyStrip,
     down, tools, board, results)
 
@@ -475,7 +437,7 @@ export function createHud(o: HudOptions) {
   const lines: { el: HTMLElement; at: number }[] = []
   const name = (id: number) => id === selfId ? 'You' : view?.players.find((p) => p.id === id)?.name ?? 'Someone'
   const show = (e: HTMLElement, on: boolean) => { if (e.hidden === on) e.hidden = !on }
-  for (const e of [board, results, down, reload, hint, chaosSlam, chaosDock, scope, shout, gadgets, rBadge, ammoReloadBar]) e.hidden = true
+  for (const e of [board, results, down, reload, hint, chaosSlam, chaosDock, shout, gadgets, rBadge, ammoReloadBar]) e.hidden = true
 
   function bumpKey(id: KeyId) {
     if (keyUses[id] >= KEY_FADE_USES) return
@@ -676,10 +638,45 @@ export function createHud(o: HudOptions) {
     const playing = s.phase === 'playing'
     el.classList.toggle('over', !playing)
     el.classList.toggle('paused-keys', paused)
+    el.classList.toggle('is-infection', s.mode === 'infection')
+    el.classList.toggle('is-gungame', s.mode === 'gungame')
 
     text(timer, clock(s.timeLeft))
     const { teams, target, name: modeName } = MODES[s.mode]
-    if (teams) {
+    if (s.mode === 'gungame') {
+      const myStep = me?.score ?? 0
+      const shown = Math.min(GUN_ORDER.length, myStep + 1)
+      const nextGun = myStep < FINAL_STEP ? GUN_ORDER[myStep + 1] : null
+      const leader = [...s.players].sort((a, b) => b.score - a.score || b.kills - a.kills || a.id - b.id)[0]
+      const leadStep = leader ? Math.min(GUN_ORDER.length, leader.score + 1) : 1
+      const leadName = !leader ? '' : leader.id === self ? 'You lead' : `${leader.name} ${leadStep}`
+      const key = `gg|${myStep}|${nextGun ?? 'final'}|${leadName}|${leadStep}`
+      if (score.dataset.key !== key) {
+        score.dataset.key = key
+        const nextEl = nextGun
+          ? h('span', { class: 'gg-next' }, h('small', {}, 'NEXT'), gunSvg(nextGun, 'gg-ico'))
+          : h('span', { class: 'gg-next final' }, 'FINAL: SHOVE OR CLAWS')
+        score.replaceChildren(
+          h('span', { class: 'gg-step' }, `STEP ${shown}/${GUN_ORDER.length}`),
+          nextEl,
+          ...(leadName ? [h('span', { class: 'gg-lead' }, leadName)] : []),
+        )
+      }
+    } else if (s.mode === 'infection') {
+      const survLeft = s.teamScores[SURVIVOR_TEAM]
+      const isInf = me?.team === INFECTED_TEAM
+      const headStart = s.teamScores[INFECTED_TEAM] === 0 && s.timeLeft > (MODES.infection.seconds ?? 180) - 11
+      const sideLabel = headStart ? 'HIDE' : isInf ? 'INFECTED' : 'SURVIVOR'
+      const survText = survLeft === 1 ? '1 LAST SURVIVOR' : `${survLeft} LEFT`
+      const key = `inf|${sideLabel}|${survLeft}|${headStart ? 1 : 0}`
+      if (score.dataset.key !== key) {
+        score.dataset.key = key
+        score.replaceChildren(
+          h('span', { class: isInf ? 'inf-side infected' : 'inf-side survivor' }, sideLabel),
+          h('span', { class: survLeft === 1 ? 'inf-left last' : 'inf-left' }, survText),
+        )
+      }
+    } else if (teams) {
       const key = `${s.teamScores[1]}|${s.teamScores[2]}|${me?.team}`
       if (score.dataset.key !== key) {
         score.dataset.key = key
@@ -760,13 +757,11 @@ export function createHud(o: HudOptions) {
 
     const alive = !!me?.alive && playing
     const wDef = me ? WEAPONS[me.weapon] : null
-    const scoped = alive && cam.mode !== 'top' && cam.aiming && !!(wDef?.zoom) && !(me!.vehicle !== null && me!.seat === 0)
-    show(scope, scoped)
+    scope.update(alive ? me!.weapon : null, cam, scopeDistance)
+    const scoped = alive && !!cam.scoped
+    // First person looks along the gun's own sights
+    const sighted = alive && cam.mode === 'first' && cam.aiming && !!wDef?.zoom && !me!.reloading && me!.vehicle === null
     el.classList.toggle('scoped', scoped)
-    if (scoped && wDef?.zoom) {
-      text(scopeZoom, `${wDef.zoom}x`)
-      text(scopeDist, scopeDistance !== null ? (scopeDistance >= 319 ? '>320 m' : `${Math.round(scopeDistance)} m`) : '-- m')
-    }
 
     // Speed streaks around the screen edges (off under reduced motion).
     const wantSpeed = !alive || scoped || reducedMotion ? 0 : (forcedSpeed !== null ? forcedSpeed : speedStreakIntensity(me))
@@ -778,7 +773,7 @@ export function createHud(o: HudOptions) {
     show(vitals, !!me?.alive)
     show(ammoWrap, !!me?.alive)
     show(cooldowns, alive && !o.touch)
-    const showCh = alive && !scoped && cam.mode !== 'top' && !(me!.vehicle !== null && me!.seat === 0)
+    const showCh = alive && !scoped && !sighted && cam.mode !== 'top' && !(me!.vehicle !== null && me!.seat === 0)
     show(crosshair, showCh)
 
     // Hook target marker (where the hook will bite).
@@ -827,7 +822,7 @@ export function createHud(o: HudOptions) {
       chAmmo.update(reloadAt !== null ? rFrac : left / Math.max(1, def.mag), low, reloadAt !== null)
 
       // Update slots 1, 2, 3.
-      const slots = deriveSlots(me)
+      const slots = me.guns
       const nextSlotKey = `${slots.join(',')}|${me.weapon}`
       if (nextSlotKey !== slotKey) {
         slotKey = nextSlotKey
@@ -914,8 +909,10 @@ export function createHud(o: HudOptions) {
 
     // Keep single center hint strictly for click-to-aim (desktop) or buggy on touch.
     const click = unlocked && playing && !!me?.alive && cam.mode !== 'top'
+    const swap = me && playing ? pickupInReach(view, me) : null
     const hintText = me && playing && !scoped
       ? pickHint({ click, buggy: o.touch ? buggy : null, teach: null, cls: me.cls, touch: o.touch })
+        ?? (swap && swap.kind !== 'health' ? `${o.touch ? 'Tap Use' : 'Press F'} to swap for the ${WEAPON_NAMES[swap.kind].toLowerCase()}` : null)
       : null
     show(hint, hintText !== null)
     if (hintText !== null) text(hint, hintText)
@@ -959,8 +956,11 @@ export function createHud(o: HudOptions) {
             h('strong', {}, a.playerName),
             h('em', {}, a.stat),
             h('small', {}, a.line))))
+        const headline = s.mode === 'infection'
+          ? (s.winner?.team === SURVIVOR_TEAM ? 'Survivors win' : s.winner?.team === INFECTED_TEAM ? 'Infected win' : 'Draw')
+          : verdict(s, self)
         results.replaceChildren(
-          h('h2', {}, verdict(s, self)),
+          h('h2', {}, headline),
           awardCards,
           table(s, self),
           h('p', { class: 'next-match' }, `Next match in ${Math.max(0, Math.ceil(s.timeLeft))}`))

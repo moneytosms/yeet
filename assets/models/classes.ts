@@ -114,7 +114,7 @@ function shin(g: Forge, s: Side, o: { cloth: Skin; boot: Skin; sole?: Skin; lace
   g.plate(g.d === 2 ? soften(upper, 2.6, 1) : upper, w, o.boot, { x, bevel: 3.4 })
   if (o.toe) g.plate(g.d === 2 ? soften([[9, 2.8], [17, 2.8], [18.6, 6.4], [15.4, 10.6], [9, 12.6]], 2, 1) : [[9, 3], [18, 3], [15, 11], [9, 12]], w + 0.8, o.toe, { x, bevel: 3 })
   pad(g, -11, 18, 0, 3.8, w + 1.6, o.sole ?? rubber, { x, bevel: 1.4 })
-  if (g.d === 2) for (let i = 0; i < 2; i++) tube(g, [[x - 4 * k, 12.6 + i * 2.6 - 0.8, 9.2 - i * 3], [x + 4 * k, 12.6 + i * 2.6 - 0.8, 9.2 - i * 3]], [1, 1], o.lace ?? linen, { n: 5 })
+  if (g.d === 2) for (let i = 1; i < 2; i++) tube(g, [[x - 4 * k, 12.6 + i * 2.6 - 0.8, 9.2 - i * 3], [x + 4 * k, 12.6 + i * 2.6 - 0.8, 9.2 - i * 3]], [1, 1], o.lace ?? linen, { n: 5 })
 }
 const kneePad = (g: Forge, s: Side, m: Skin) => { if (g.d) g.ball(at(s, LEG, KNEE + 1, 8), 7, 7.6, 4.4, m) }
 const pocket = (g: Forge, x: number, y: number, f: number, m: Skin, flap: Skin = m) => { pad(g, f - 1, f + 4, y, y + 9, 8.6, m, { x, bevel: 1.2 }); if (g.d === 2) pad(g, f, f + 4.8, y + 6, y + 10, 9.2, flap, { x, bevel: 0.8 }) }
@@ -148,13 +148,12 @@ const trooper: Figure = {
   body(g) {
     torso(g, team, { belt: strap, low: khaki })
     if (g.d) tube(g, [[0, HIP + 12, 1.4], [0, HIP + 24, 1.8], [0, HIP + 33, 1]], [16.4, 17.8, 16.6], vest, { n: 18, wide: [1.44, 1.46, 1.36], blunt: true })
-    if (g.d === 2) for (const x of [-14, 0, 14]) pocket(g, x, HIP + 11, x ? 14 : 17, pouch, olive)
+    if (g.d === 2) for (const x of [-14, 14]) pocket(g, x, HIP + 11, 14, pouch, olive)
     // Bandolier of party poppers
     if (g.d === 2) {
       tube(g, [[-21, HIP + 39, 11], [-8, HIP + 32, 18.6], [6, HIP + 27, 19.4], [20, HIP + 21, 13]], [1.8, 1.8, 1.8, 1.8], strap, { n: 6 })
       ;[red, lemon, linen].forEach((m, i) => { const x = -11 + i * 9, y = HIP + 34 - i * 3.6, f = 18.2 + (i === 1 || i === 2 ? 1.8 : 0); tube(g, [[x, y - 5, f], [x, y + 3, f]], [2.6, 1.7], m, { n: 8, blunt: true }); tube(g, [[x, y + 3, f], [x + 0.6, y + 6, f + 0.6]], [0.5, 0.5], linen, { n: 4 }) })
       tube(g, [[-13, NECK - 3, 3], [0, NECK - 6, 11], [13, NECK - 3, 3]], [4, 4.6, 4], teamDark)
-      tube(g, [[-13, NECK - 3, 0], [0, NECK - 2, -10], [13, NECK - 3, 0]], [4, 4.4, 4], teamDark)
     }
     // The field pack is gift wrapped, ribbon and all
     pad(g, -39, -16, HIP + 2, HIP + 42, 44, S('#ead9b4', 1.06), { bevel: 3 })
@@ -173,7 +172,7 @@ const trooper: Figure = {
     if (g.d) { spun(g, [0, brim - 2.6, -0.4], [[0, 24.4], [3.4, 24.8]], olive, 18); if (g.d === 2) spun(g, [0, brim + 2.6, -1], [[0, 22.9], [4, 22.6]], teamDark, 18) }
     // The duck has seen things. It still came dressed for the occasion
     const D = brim + 24
-    g.sweep([[0, D + 1, -14], [0, D, -4], [0, D + 1, 5]], [5, 10.4, 7.6], lemon, { n: g.d === 2 ? 14 : g.d ? 6 : 4, steps: 2, wide: [1, 1.02, 1], blunt: !g.d })
+    g.sweep([[0, D + 1, -14], [0, D, -4], [0, D + 1, 5], [0, D + 2, 10]], [5, 10.4, 8.4, 3], lemon, { n: g.d === 2 ? 14 : g.d ? 6 : 4, steps: 2, wide: [1, 1.02, 1], blunt: !g.d })
     if (g.d) {
       tube(g, [[0, D + 3, -14], [0, D + 9, -19]], [4, 1.4], lemon, { n: 8 })
       g.ball([0, D + 12, 4], 7.6, 7.4, 7.6, lemon)
@@ -222,8 +221,8 @@ const scout: Figure = {
   head(g) {
     face(g, { skin: skinB, brow: hair, mouth: 'none' })
     // Swim cap, tight, with a stripe
-    g.sweep([[0, HY + 4, -2.4], [0, HY + 13, -1.6], [0, HY + 20, -1.4]], [20.6, 18.8, 10], team, { n: g.d === 2 ? 14 : g.d ? 6 : 4, steps: 2, blunt: !g.d })
-    if (g.d) tube(g, [[0, HY + 8, 17.4], [0, HY + 19, 8], [0, HY + 22.6, -3], [0, HY + 18, -15], [0, HY + 6, -22]], [1.2, 1.2, 1.2, 1.2, 1.2], linen, { wide: [2.6], n: 7, up: [1, 0, 0] })
+    g.sweep([[0, HY + 4, -2.4], [0, HY + 14, -1.6], [0, HY + 22, -1.4]], [20.8, 20, 13.5], team, { n: g.d === 2 ? 14 : g.d ? 6 : 4, steps: 2, blunt: !g.d })
+    if (g.d) tube(g, [[0, HY + 8, 18.4], [0, HY + 21, 10], [0, HY + 25, -3], [0, HY + 20, -16], [0, HY + 6, -22]], [1.2, 1.2, 1.2, 1.2, 1.2], linen, { wide: [2.6], n: 7, up: [1, 0, 0] })
     // Goggles, one size too large
     const lens = S('#79c4b8', 1.1)
     if (g.d) {
@@ -259,23 +258,23 @@ const sniper: Figure = {
     spun(g, [0, HIP - 14, 0], g.d ? [[0, 24], [3, 26], [26, 33]] : [[0, 25], [26, 33]], clay, 20)
     spun(g, [0, HIP + 10, 0], g.d ? [[0, 34], [1.6, 36.4], [8, 36.8], [9.6, 35]] : [[0, 36], [9.6, 36]], clay, 20)
     if (g.d) spun(g, [0, HIP + 19, 0], [[0, 33], [0.8, 32]], soil, 16)
-    for (let i = 0; i < (g.d === 2 ? 9 : g.d ? 3 : 0); i++) { const a = i * (g.d === 2 ? 0.698 : 2.09) + 0.2, c = Math.cos(a), q = Math.sin(a); leaf(g, [c * 29, HIP + 19, q * 29], [c * 43, HIP + 27 + (i % 3) * 4, q * 43], 13, [leafA, leafB, leafC][i % 3]!) }
+    for (let i = 0; i < (g.d === 2 ? 8 : 0); i++) { const a = i * 0.785 + 0.2, c = Math.cos(a), q = Math.sin(a); leaf(g, [c * 29, HIP + 19, q * 29], [c * 43, HIP + 27 + (i % 3) * 4, q * 43], 13, [leafA, leafB, leafC][i % 3]!) }
     // Garden centre price tag, still on
     if (g.d) { pad(g, 37, 38.6, HIP - 10, HIP + 8, 15, linen, { x: 10, bevel: 0.5, round: 2 }); if (g.d === 2) { tube(g, [[10, HIP + 6, 38], [8, HIP + 16, 37.4]], [0.6, 0.6], strap, { n: 4 }); for (const y of [-6, -1]) tube(g, [[5.4, HIP + y, 39], [14, HIP + y, 39]], [1, 1], red, { n: 5 }) } }
     // Leaves down the back, tied with a ribbon
-    if (g.d) for (let i = 0; i < (g.d === 2 ? 9 : 3); i++) { const x = (i % 3 - 1) * 14, y = HIP + 44 - Math.floor(i / 3) * 9; leaf(g, [x * 0.6, y, -14], [x * 1.4, y - 9, -31 + Math.abs(x) * 0.3], 17, [leafB, leafA, leafC][(i * 2) % 3]!) }
+    if (g.d) for (let i = 0; i < (g.d === 2 ? 5 : 3); i++) { const x = (i % 3 - 1) * 14, y = HIP + 44 - Math.floor(i / 3) * 9; leaf(g, [x * 0.6, y, -14], [x * 1.4, y - 9, -31 + Math.abs(x) * 0.3], 17, [leafB, leafA, leafC][(i * 2) % 3]!) }
     if (g.d === 2) for (const s of [-1, 1] as const) { tube(g, [[0, HIP + 32, -30], at(s, 9, HIP + 37, -30), at(s, 13, HIP + 31, -30), [0, HIP + 32, -30]], [1.6, 3, 3, 1.6], team, { n: 6 }); tube(g, [[0, HIP + 32, -30], at(s, 6, HIP + 18, -31)], [1.8, 2.2], teamDark, { n: 6 }) }
   },
   head(g) {
     face(g, { skin: skinC, brow: leafC, mouth: 'flat' })
     // A clipped bush with a letterbox to see through
     const puffs: [number, number, number, number][] = [[0, 26, -4, 24], [-19, 17, 0, 17], [19, 18, 0, 17], [-13, 4, -15, 18], [14, 4, -15, 18], [-22, -3, 0, 13], [22, -3, 0, 13], [0, 20, 14, 16], [-13, 17, 13, 12], [14, 18, 12, 12], [0, 34, -2, 15], [0, -6, -16, 15]]
-    const some = g.d === 2 ? puffs : g.d === 1 ? puffs.slice(0, 6) : puffs.slice(0, 3)
+    const some = g.d === 2 ? puffs.slice(0, -3) : g.d === 1 ? puffs.slice(0, 6) : puffs.slice(0, 3)
     some.forEach(([x, y, f, r], i) => { const m = [leafB, leafA, leafA, leafC, leafC, leafA, leafB][i % 7]!; if (g.d === 2) g.sweep([[x, HY + y - r * 0.5, f], [x, HY + y, f], [x, HY + y + r * 0.5, f]], [r * 0.8, r, r * 0.74], m, { n: 8, steps: 1 }); else if (g.d) g.ball([x, HY + y, f], r, r * 0.95, r, m); else g.box(f - r, f + r, HY + y - r * 0.8, HY + y + r * 0.8, r * 2, m, { x }) })
     if (g.d === 2) {
       // Sprigs break the outline, blossoms dot it, one branch nobody clipped
-      for (let i = 0; i < 14; i++) { const a = i * 2.4, h = -0.3 + (i / 14) * 1.2, c = Math.cos(a) * Math.cos(h), q = Math.sin(a) * Math.cos(h), k = 31; if (q > 0.55 && h < 0.45) continue; leaf(g, [c * k * 0.9, HY + 13 + Math.sin(h) * 24, q * k * 0.8 - 2], [c * (k + 9), HY + 18 + Math.sin(h) * 34, q * (k + 7) - 2], 10, i % 3 ? leafB : leafA) }
-      for (const [x, y, f] of [[-26, 24, 9], [24, 27, 8], [6, 21, 29], [-29, 4, -7], [16, 8, -31], [-14, 34, -20], [28, 6, -6]] as V3[]) g.ball([x, HY + y, f], 3, 3, 3, red)
+      for (let i = 0; i < 5; i++) { const a = i * 2.4, h = -0.3 + (i / 5) * 1.2, c = Math.cos(a) * Math.cos(h), q = Math.sin(a) * Math.cos(h), k = 31; if (q > 0.55 && h < 0.45) continue; leaf(g, [c * k * 0.9, HY + 13 + Math.sin(h) * 24, q * k * 0.8 - 2], [c * (k + 9), HY + 18 + Math.sin(h) * 34, q * (k + 7) - 2], 10, i % 3 ? leafB : leafA) }
+      for (const [x, y, f] of [[-26, 24, 9], [24, 27, 8], [6, 21, 29], [-29, 4, -7], [16, 8, -31]] as V3[]) g.ball([x, HY + y, f], 3, 3, 3, red)
     }
     tube(g, [[26, HY + 14, 0], [40, HY + 19, 2], [52, HY + 17, 3]], [2, 1.6, 1], S('#8d745a', 1.2), { n: 6 }); if (g.d) for (const [x, y] of [[52, 23], [47, 10], [56, 15]] as const) leaf(g, [44, HY + 18, 2], [x, HY + y, 6], 12, leafB)
     // A robin who has not noticed
@@ -341,7 +340,7 @@ const heavy: Figure = {
 const canvas = S('#97794f', 1.2), canvasDark = S('#76603f', 1.2), pink = S('#ea9c8a', 1.1), grey = S('#b5ac9d', 1.12), boxGreen = S('#5f7d5b', 1.25), wood = S('#a06d47', 1.2)
 const engineer: Figure = {
   thigh(g, s) { thigh(g, s, canvas); if (g.d === 2) { if (s > 0) { tube(g, [at(s, LEG + 13, HIP - 26, 1), at(s, LEG + 13, HIP - 6, 1)], [1.5, 1.5], wood, { n: 6 }); pad(g, -6, 7, HIP - 5, HIP, 5, steel, { x: LEG + 13, bevel: 1 }) } else pocket(g, -LEG - 11, HIP - 23, -4, canvasDark) } },
-  shin(g, s) { shin(g, s, { cloth: canvas, boot: S('#84704f', 1.25), toe: steel, lace: strap }); kneePad(g, s, rubber) },
+  shin(g, s) { shin(g, s, { cloth: canvas, boot: S('#84704f', 1.25), toe: steel, lace: strap }); if (g.d === 2) kneePad(g, s, rubber) },
   arm(g, s) {
     limb(g, s, { cloth: team, cuff: teamDark, bare: skinD, hand: pink, to: 0.44 })
     // Washing-up gloves to the elbow, with a rolled cuff
@@ -353,20 +352,18 @@ const engineer: Figure = {
       tube(g, [[0, HIP, 0.4], [0, HIP + 10, 0.6], [0, HIP + 16, 1]], [15, 15.8, 15.6], canvas, { n: 18, wide: [1.53], blunt: true })
       // Bib, braces, pocket with a folding rule
       pad(g, 12, 18.6, HIP + 12, HIP + 35, 31, canvas, { bevel: 1.8 }); pad(g, 17, 20.4, HIP + 18, HIP + 28, 17, canvasDark, { bevel: 1.2 })
-      for (const s of [-1, 1] as const) { tube(g, [at(s, 12, HIP + 33, 17.6), at(s, 13.4, HIP + 44, 10), at(s, 12.4, HIP + 46, -4), at(s, 9, HIP + 36, -15)], [1.4, 1.4, 1.4, 1.4], canvas, { wide: [2.6], n: 6 }); if (g.d === 2) g.ball(at(s, 12, HIP + 33, 18.8), 2.6, 2.6, 1.4, chrome) }
-      if (g.d === 2) { pad(g, 18.8, 20.4, HIP + 24, HIP + 35, 3, lemon, { x: -4, bevel: 0.5 }); tube(g, [[2, HIP + 24, 20], [2.6, HIP + 34, 20]], [1.1, 1.1], red, { n: 6 }) }
+      for (const s of [-1, 1] as const) { tube(g, [at(s, 12, HIP + 33, 17.6), at(s, 13.4, HIP + 44, 10), at(s, 12.4, HIP + 46, -4), at(s, 9, HIP + 36, -15)], [1.4, 1.4, 1.4, 1.4], canvas, { wide: [2.6], n: 5 }); if (g.d === 2) g.ball(at(s, 12, HIP + 33, 18.8), 2.6, 2.6, 1.4, chrome) }
       // Tool belt
-      tube(g, [[0, HIP + 5, 0.6], [0, HIP + 11, 0.6]], [17, 17], leather, { n: 18, wide: [1.5], blunt: true }); pad(g, 16.4, 19.6, HIP + 3.4, HIP + 12.4, 11, chrome, { bevel: 0.9 })
-      if (g.d === 2) for (const s of [-1, 1] as const) pad(g, 9, 17, HIP - 3, HIP + 6, 9, leather, { x: s * 17, bevel: 1.2 })
-      if (g.d === 2) { tube(g, [[-19, HIP + 4, 14], [-20, HIP + 15, 14.6]], [1.5, 1.7], red, { n: 6 }); tube(g, [[17, HIP + 4, 14], [18, HIP + 14, 14.4]], [1.2, 1.2], chrome, { n: 6 }) }
+      tube(g, [[0, HIP + 5, 0.6], [0, HIP + 11, 0.6]], [17, 17], leather, { n: 18, wide: [1.5], blunt: true }); pad(g, 16.4, 19.6, HIP + 3.4, HIP + 12.4, 11, chrome, { bevel: 0 })
+      if (g.d === 2) pad(g, 9, 17, HIP - 3, HIP + 6, 9, leather, { x: 17, bevel: 1.2 })
     }
     // The toolbox: far too wide, corners in steel
     pad(g, -48, -17, HIP, HIP + 40, 74, boxGreen, { bevel: 2.6 })
     if (g.d) {
       pad(g, -48.8, -16.4, HIP + 28, HIP + 31, 75, rubber, { bevel: 0.6 })
-      if (g.d === 2) { for (const s of [-1, 1]) for (const y of [0, 32]) for (const f of [-49]) pad(g, f, f + 9, HIP + y - 0.8, HIP + y + 8.8, 9, chrome, { x: s * 33.4, bevel: 1.6 }); for (const x of [-15, 15]) pad(g, -51, -47, HIP + 23, HIP + 35, 8, chrome, { x, bevel: 1.2 }); pad(g, -49.6, -47, HIP + 8, HIP + 19, 20, linen, { bevel: 0.6 }); tube(g, [[-6, HIP + 13.4, -50], [6, HIP + 13.4, -50]], [1.6, 1.6], red, { n: 5 }) }
-      if (g.d === 2) tube(g, [[-20, HIP + 39, -32], [-19, HIP + 49, -32], [19, HIP + 49, -32], [20, HIP + 39, -32]], [2, 2.6, 2.6, 2], wood, { n: 8 })
-      tube(g, [[-28, HIP + 38, -30], [-30, HIP + 66, -30]], [2.2, 2.2], chrome, { n: 7 }); if (g.d === 2) tube(g, [[-30, HIP + 66, -30], [-35, HIP + 70, -30], [-36, HIP + 77, -30]], [2.6, 2.2, 1.8], chrome, { n: 7 }); if (g.d === 2) tube(g, [[-30, HIP + 66, -30], [-26, HIP + 71, -30], [-27, HIP + 78, -30]], [2.6, 2.2, 1.8], chrome, { n: 7 })
+      if (g.d === 2) { for (const s of [-1, 1]) for (const y of [32]) for (const f of [-49]) pad(g, f, f + 9, HIP + y - 0.8, HIP + y + 8.8, 9, chrome, { x: s * 33.4, bevel: 1.6 }); for (const x of [-15, 15]) pad(g, -51, -47, HIP + 23, HIP + 35, 8, chrome, { x, bevel: 1.2 }); pad(g, -49.6, -47, HIP + 8, HIP + 19, 20, linen, { bevel: 0.6 }); tube(g, [[-6, HIP + 13.4, -50], [6, HIP + 13.4, -50]], [1.6, 1.6], red, { n: 5 }) }
+      if (g.d === 2) tube(g, [[-20, HIP + 39, -32], [-19, HIP + 49, -32], [19, HIP + 49, -32], [20, HIP + 39, -32]], [2, 2.6, 2.6, 2], wood, { n: 5 })
+      tube(g, [[-28, HIP + 38, -30], [-30, HIP + 66, -30]], [2.2, 2.2], chrome, { n: 5 }); if (g.d === 2) tube(g, [[-30, HIP + 66, -30], [-35, HIP + 70, -30], [-36, HIP + 77, -30]], [2.6, 2.2, 1.8], chrome, { n: 5 }); if (g.d === 2) tube(g, [[-30, HIP + 66, -30], [-26, HIP + 71, -30], [-27, HIP + 78, -30]], [2.6, 2.2, 1.8], chrome, { n: 7 })
     }
     tube(g, [[28, HIP + 38, -30], [30, HIP + 86, -30]], [2, 2], wood, { n: 7 })
     spun(g, [30, HIP + 85, -30], g.d ? [[0, 3], [3, 8.6], [8, 11], [13, 12]] : [[0, 9], [13, 9]], red, 14)
@@ -385,9 +382,8 @@ const engineer: Figure = {
     const B = HY + 8.6
     spun(g, [0, B, 1], g.d ? [[0, 24.4], [1.6, 27], [3.2, 25.4]] : [[0, 24], [3, 24]], team, 20)
     g.sweep([[0, B + 2, 0], [0, B + 10, -0.4], [0, B + 17, -0.6]], [21.6, 20, 11], team, { n: g.d === 2 ? 14 : g.d ? 6 : 4, steps: 2, blunt: !g.d })
-    if (g.d) for (const x of [0]) tube(g, [[x, B + 5, 20.6], [x, B + 17, 12], [x, B + 22, -1], [x, B + 17, -13], [x, B + 5, -21.6]], [1.5, 1.7, 1.8, 1.7, 1.5], teamDark, { wide: [2.4], n: 6 })
+    if (g.d === 2) tube(g, [[0, B + 9, 18.6], [0, B + 21, -1], [0, B + 9, -19.6]], [1.5, 1.8, 1.5], teamDark, { wide: [2.4], n: 6 })
     if (g.d) { g.turn([[18, 5.6], [25, 6.2], [25.6, 4.6]], B + 8, iron); g.turn([[25, 4.8], [26.6, 3.4], [26.8, 0.1]], B + 8, skin('glow', '#ffd9a0', 0.4)) }
-    if (g.d === 2) { tube(g, [[21, HY + 6, -8], [22.6, HY + 4, 8]], [1.2, 1.2], orange, { n: 6, blunt: true }); tube(g, [[22.6, HY + 4, 8], [22.9, HY + 3.6, 11]], [1.2, 0.2], linen, { n: 6 }) }
   },
 }
 

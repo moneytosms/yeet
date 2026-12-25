@@ -2,7 +2,7 @@
 import { chromium } from 'playwright'
 import { mkdirSync } from 'node:fs'
 const url = process.argv[2] ?? 'http://localhost:8787'
-const names = ['Team deathmatch', 'King of the hill', 'Capture the flag', 'Shrinking zone']
+const names = ['Team deathmatch', 'King of the hill', 'Capture the flag', 'Shrinking zone', 'Gun game', 'Infection']
 mkdirSync('shots', { recursive: true })
 const browser = await chromium.launch({ channel: 'chromium', args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] })
 let errors = 0
