@@ -101,8 +101,8 @@ export class Ropes {
       at((i + 1) / parts, b)
       o.position.copy(a).lerp(b, 0.5)
       o.lookAt(b)
-      // Never thinner than a pixel or two, however far away.
-      const thick = Math.max(0.05, camera.position.distanceTo(o.position) * 0.0024)
+      // Slim beside the eye, and never thinner than a pixel or two, however far away.
+      const away = camera.position.distanceTo(o.position), thick = Math.max(Math.min(0.05, 0.01 + away * 0.014), away * 0.0024)
       o.scale.set(thick, thick, a.distanceTo(b) * 1.03)
       o.updateMatrix()
       this.mesh.setMatrixAt(this.n++, o.matrix)
