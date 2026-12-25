@@ -21,7 +21,7 @@ function run(id: MapId, mode: 'first' | 'third', n: number, seconds = 15) {
   rig.setMap(map)
   rig.camera.aspect = 2.1
   const was = { ...p.pos }, view = { vehicles: [] } as unknown as Snapshot, corner = new THREE.Vector3(), seen: ({ cam: THREE.Vector3; body: THREE.Vector3 } | null)[] = []
-  let buttons = 0, moveX = 0, moveZ = 1, turn = 0, aim = 0, inside = '', close = 0
+  let buttons = 0, moveX = 0, moveZ = 1, turn = 0, aim = 0, inside = '', close = 0, cut = 0, longest = 0
   for (let t = 0; t < seconds * 30; t++) {
     if (t % 20 === 0) {
       aim = (roll() - 0.5) * 3; moveX = roll() < 0.3 ? roll() * 2 - 1 : 0; moveZ = roll() < 0.12 ? -1 : 1
@@ -39,7 +39,10 @@ function run(id: MapId, mode: 'first' | 'third', n: number, seconds = 15) {
       cam.pitch += (Math.sin(t / 25) * 0.5 - cam.pitch) * 0.05
       const at = { x: was.x + (p.pos.x - was.x) * k, y: was.y + (p.pos.y - was.y) * k, z: was.z + (p.pos.z - was.z) * k }
       rig.update(view, { ...p, pos: at }, cam, DT / 2)
-      for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]]) {
+      // On its way in past a corner, with the wall between cut open.
+      cut = rig.cut ? cut + 1 : 0
+      longest = Math.max(longest, cut)
+      if (!rig.cut) for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]]) {
         corner.set(x, y, -1).unproject(rig.camera)
         for (const i of boxesNear(map, corner.x, corner.z)) {
           const b = map.boxes[i]
@@ -58,14 +61,15 @@ function run(id: MapId, mode: 'first' | 'third', n: number, seconds = 15) {
     if (c.cam.clone().add(a.cam).addScaledVector(b.cam, -2).length() * 60 > 6) jolts++
     if (Math.abs(c.cam.distanceTo(c.body) - b.cam.distanceTo(b.body)) * 60 > 12) pumps++
   }
-  return { jolts, pumps, inside, close: close / seen.length }
+  return { jolts, pumps, inside, longest: longest / 60, close: close / seen.length }
 }
 
 test.each(READY.flatMap((id) => (['first', 'third'] as const).map((mode) => [id, mode] as const)))('on %s in %s person the camera is calm and never inside anything', (id, mode) => {
   const runs = [...Array(12).keys()].map((n) => run(id, mode, n)), mean = (k: 'jolts' | 'pumps' | 'close') => runs.reduce((s, r) => s + r[k], 0) / runs.length
   if (process.env.SHOW) console.log(id, mode, 'jolts', runs.map((r) => r.jolts).join(' '), 'pumps', runs.map((r) => r.pumps).join(' '), 'hidden', mean('close').toFixed(3))
   expect(runs.map((r) => r.inside).filter(Boolean)).toEqual([])
+  expect(Math.max(...runs.map((r) => r.longest))).toBeLessThan(0.5)
   // Somebody running blindly into every wall there is: a real match has far fewer.
-  expect(mean('jolts')).toBeLessThan(mode === 'first' ? 17 : 28)
-  if (mode === 'third') expect(mean('pumps')).toBeLessThan(13)
+  expect(mean('jolts')).toBeLessThan(15)
+  if (mode === 'third') expect(mean('pumps')).toBeLessThan(9)
 })

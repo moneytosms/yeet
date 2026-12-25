@@ -12,7 +12,7 @@ const BASE = (65 * Math.PI) / 360
 /** How close to the eye things are still drawn. The corners of the picture reach under 0.2 m, less than a head keeps from any ceiling. */
 const NEAR = 0.07
 /** Room the camera must keep on every side when it is not in your head, and the room it likes: that is given up smoothly. */
-const BALL = 0.16, WIDE = 0.35
+const CUT = 1.1, BALL = 0.16, WIDE = 0.35
 /** Metres behind you in the open, under a roof and while aiming. */
 const OPEN = 3.4, ROOM = 2.1, AIM = 2, SHOULDER = 0.62
 /** Places to watch a fall from: turned off the line from the killer, and height. */
@@ -65,6 +65,27 @@ class Arm {
   }
 }
 
+/** Hardest push on the camera, m/s², and its top speed, m/s, on the way in when a wall comes between. */
+const PUSH = 330, PACE = 11
+/** The same length with some weight: it sets off and stops softly, however suddenly the room is gone. */
+class Boom {
+  now = 0
+  private speed = 0
+  private wait = 0
+  set(to: number) { this.now = to; this.speed = this.wait = 0 }
+  /** No further than this, and not back out for a moment. */
+  stop(at: number) { if (at < this.now) { this.now = at; this.speed = Math.min(0, this.speed); this.wait = 0.45 } }
+  reach(to: number, dt: number): number {
+    const inward = to < this.now - 0.02
+    if (inward) this.wait = 0.45
+    else if (to > this.now + 0.02 && (this.wait -= dt) > 0) to = this.now
+    // As fast as it can still stop in time.
+    const gap = to - this.now, top = inward ? PACE : 5, want = Math.sign(gap) * Math.min(top, Math.abs(gap) * (inward ? 14 : 3.5))
+    this.speed += THREE.MathUtils.clamp(want - this.speed, -PUSH * dt, PUSH * dt)
+    return (this.now = Math.max(0, this.now + this.speed * dt))
+  }
+}
+
 export class CameraRig {
   readonly camera = new THREE.PerspectiveCamera(65, 16 / 9, NEAR, 700)
   /** What shadows and detail follow. */
@@ -89,7 +110,13 @@ export class CameraRig {
   private rise = 0
   /** Behind you, and out to the side. */
   private back = new Arm()
-  private side = new Arm()
+  private boom = new Boom()
+  private side = new Boom()
+  /** A wall has come between, and the camera is on its way in through it. */
+  private passing = false
+  private last = new THREE.Vector3()
+  /** While a wall is between: how much is cut out of it round the line to your head, in metres, to be drawn without it. */
+  cut = 0
   private up = new Arm()
   private way = 1
   private dist = OPEN
@@ -176,6 +203,7 @@ export class CameraRig {
     this.shake *= Math.exp(-6 * dt)
     const pos = new THREE.Vector3(), quat = new THREE.Quaternion()
     this.shown = 1
+    this.cut = 0
     let fov = 65, lean = 0
     const look = () => quat.setFromEuler(new THREE.Euler(cam.pitch + (calm ? 0 : this.recoil), cam.yaw, 0, 'YXZ'))
     /** A point the camera has a clear line to, whatever it is doing. */
@@ -256,21 +284,35 @@ export class CameraRig {
       } else {
         // One boom: up to the top of the head, out over the shoulder, and back.
         const top = this.go(head, { x: head.x, y: head.y + 0.2, z: head.z })
-        const way = cam.shoulder ?? 1
-        if (way !== this.way) { this.way = way; this.side.now = -this.side.now }
         // Under a roof, or about to be, the camera rests closer and stays there.
         const soon = this.go(top, { x: top.x + vx * 0.3, y: top.y, z: top.z + vz * 0.3 })
         this.roofed = this.roofOver(top.x, top.y, top.z) || this.roofOver(soon.x, soon.y, soon.z) ? 0.8 : this.roofed - dt
         const long = cam.aiming ? AIM : this.roofed > 0 ? ROOM : OPEN
         this.dist = fresh ? long : this.dist + (long - this.dist) * (1 - Math.exp(-(cam.aiming ? 12 : 3.5) * dt))
-        const edge = { x: top.x + right.x * way * SHOULDER, y: top.y, z: top.z + right.z * way * SHOULDER }, beside = sweep(this.map, top, edge, BALL) * SHOULDER
-        if (fresh) this.side.set(beside)
-        const out = this.side.reach(SHOULDER, sweep(this.map, top, edge, WIDE) * SHOULDER, beside, dt) * way, pivot = { x: top.x + right.x * out, y: top.y, z: top.z + right.z * out }
         // Looking up, the camera sinks only a little: it would end up on the ground behind your heels.
-        const fwd = direction(cam.yaw, cam.pitch > 0.15 ? 0.15 + (cam.pitch - 0.15) * 0.3 : cam.pitch), far = { x: pivot.x - fwd.x * OPEN, y: pivot.y - fwd.y * OPEN, z: pivot.z - fwd.z * OPEN }
-        const room = sweep(this.map, pivot, far, BALL) * OPEN
-        if (fresh) this.back.set(Math.min(room, this.dist))
-        pos.copy(pivot as THREE.Vector3).lerp(far as THREE.Vector3, this.back.reach(this.dist, sweep(this.map, pivot, far, WIDE) * OPEN, room, dt) / OPEN)
+        const fwd = direction(cam.yaw, cam.pitch > 0.15 ? 0.15 + (cam.pitch - 0.15) * 0.3 : cam.pitch)
+        // To the other shoulder it goes by way of the middle.
+        const side = cam.shoulder ?? 1
+        if (fresh || (side !== this.way && this.side.now < 0.03)) { this.way = side; this.side.set(0) }
+        const way = this.way
+        const beside = (o: Vec3, r: number) => sweep(this.map, o, { x: o.x + right.x * way * SHOULDER, y: o.y, z: o.z + right.z * way * SHOULDER }, r) * SHOULDER
+        const seat = (o: Vec3, out: number, long: number) => new THREE.Vector3(o.x + right.x * way * out - fwd.x * long, o.y - fwd.y * long, o.z + right.z * way * out - fwd.z * long)
+        const behind = (o: Vec3, out: number, r: number) => sweep(this.map, seat(o, out, 0), seat(o, out, OPEN), r) * OPEN
+        // Where the body will be in a moment counts already, so a door is left with the camera on its way in.
+        const next = this.go(top, { x: top.x + vx * 0.15, y: top.y, z: top.z + vz * 0.15 })
+        const hard = beside(top, BALL), soft = Math.min(hard, beside(next, BALL), beside(top, WIDE))
+        if (fresh) { this.side.set(soft); this.boom.set(Math.min(this.dist, behind(top, soft, BALL))) }
+        this.side.reach(side !== way ? 0 : this.passing ? soft - 0.05 : soft, dt)
+        const clear = Math.min(this.side.now, hard), room = behind(top, clear, BALL)
+        this.boom.reach(Math.min(this.dist, this.passing ? room - 0.15 : room, behind(next, Math.min(this.side.now, beside(next, BALL)), BALL), behind(top, clear, WIDE)), dt)
+        pos.copy(seat(top, this.side.now, this.boom.now))
+        const blocked = clear < this.side.now || room < this.boom.now
+        // Through a wall that came between, but never into one the camera itself was turned or carried against.
+        if (!blocked) this.passing = false
+        else if (!this.passing) this.passing = !fresh && this.blend === 1 && sweep(this.map, this.last, pos, 0.1) === 1
+        if (blocked && !this.passing) { this.side.stop(clear); this.boom.stop(room); pos.copy(seat(top, clear, this.boom.now)) }
+        if (this.passing) this.cut = CUT
+        this.last.copy(pos)
         // With a wall right behind, up and over the head instead of into the neck.
         const over = this.up.reach(0.6, 0.6 * (1 - Math.min(1, pos.distanceTo(top) / 1.5)), 9, dt)
         if (over > 0.01) pos.copy(this.go(pos, { x: pos.x, y: pos.y + over, z: pos.z }))

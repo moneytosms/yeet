@@ -56,7 +56,7 @@ try {
   for (let i = 2; i < film.length; i++) {
     const [a, b, c] = [film[i - 2], film[i - 1], film[i]], d1 = (b[0] - a[0]) / 1000, d2 = (c[0] - b[0]) / 1000
     gaps.push(d2 * 1000)
-    if (d1 < 0.004 || d2 < 0.004 || d1 > 0.05 || d2 > 0.05 || !a[10] || !c[10]) continue
+    if (d1 < 0.004 || d2 < 0.004 || d1 > 0.05 || d2 > 0.05 || !a[10] || !c[10] || a[11] !== c[11]) continue
     if (Math.hypot(c[7] - b[7], c[8] - b[8], c[9] - b[9]) > 3) continue
     const back = (f) => Math.hypot(f[1] - f[7], f[2] - f[8] - 1.6, f[3] - f[9]), at = ((c[0] - film[0][0]) / 1000).toFixed(2)
     // Camera speed changing by this many metres a second within one picture is felt as a jolt.
