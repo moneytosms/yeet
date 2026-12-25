@@ -528,9 +528,6 @@ export class Nav {
     const { from, to, cost } = this.specials[s], p = this.mid[this.region[from]], q = this.mid[this.region[to]]
     return cost + (Math.hypot(this.x(from) - p.x, this.z(from) - p.z) + Math.hypot(this.x(to) - q.x, this.z(to) - q.z)) * 0.7
   }
-  /** Extra metres for steps that bots got stuck at, shared by all of them. */
-  readonly snags = new Map<number, number>()
-  snag(a: number) { this.snags.set(a, Math.min(60, (this.snags.get(a) ?? 0) + 12)) }
   /** A special that does not work after all: only for those with no other way. */
   spoil(s: number) {
     const { specials, region } = this, bad = specials[s], ra = region[bad.from], rb = region[bad.to]

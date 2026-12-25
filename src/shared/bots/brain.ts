@@ -804,10 +804,11 @@ export class Brain implements Bot {
   /** Two seconds on one spot without meaning to, whatever the reason: drop everything and leave, the second time by hook. */
   private getAway(w: World, p: Player, move: Move) {
     const { pin, legs } = this, gone = Math.hypot(p.pos.x - pin.at.x, (p.pos.y - pin.at.y) * 0.4, p.pos.z - pin.at.z)
-    if (gone > 1.5 || this.holding) {
+    // On a post it may take its time, but a ledge too small to pace about on is no place to stay.
+    if (gone > (this.holding ? 0.5 : 1.5)) {
       this.pin = { at: { ...p.pos }, tick: w.tick, tries: gone > 6 || this.holding ? 0 : pin.tries }
       if (this.holding) this.out = null
-    } else if (w.tick - pin.tick > 2 * TICK_RATE) {
+    } else if (w.tick - pin.tick > (this.holding ? 2.7 : 2) * TICK_RATE) {
       pin.tick = w.tick
       pin.tries++
       if (this.goal?.why === 'gun' || this.goal?.why === 'health') this.spurn(w)
@@ -824,6 +825,8 @@ export class Brain implements Bot {
     }
     if (!this.out) return
     if (w.tick >= this.out.until) { this.out = null; return }
+    // Wedged: only a hook gets it out.
+    if (this.out.until - w.tick < TICK_RATE / 2 && Math.hypot(p.vel.x, p.vel.z) < 0.5 && legs.yank(w, p)) { this.out = null; return }
     move.dx = -Math.sin(this.out.yaw); move.dz = -Math.cos(this.out.yaw)
     move.jump = this.out.until - w.tick > TICK_RATE / 2
     move.sprint = true

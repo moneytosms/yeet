@@ -15,6 +15,8 @@ export interface Taste {
   danger: Map<number, number>
   /** How many mates go through each region: better to come from two sides. */
   crowd?: Map<number, number>
+  /** Extra metres for steps that bots got stuck at in this match, shared by all of them. */
+  snags?: Map<number, number>
   /** Changes with every trip, so that nobody takes the same way each time. */
   salt: number
   /** In a buggy: wide level ground only. */
@@ -154,7 +156,7 @@ export function stretch(nav: Nav, a: number, b: number, route: number[], taste: 
       const hop = nav.hops[c] >> d & 1, fall = nav.floor[c] - nav.floor[e]
       let cost = (d === 1 || d === 3 || d === 4 || d === 6 ? 1 : 1.414) * nav.weight[e] + (hop ? 1.5 : 0) + (fall > 2 ? 2 : 0)
       if (taste.drive) cost = nav.wide(e) ? nav.road(e) ? cost * 0.6 : cost : cost * 6 + (hop || fall > 1 ? 30 : 0)
-      cost += nav.snags.get(e) ?? 0
+      cost += taste.snags?.get(e) ?? 0
       visit(e, c, g[c] + cost, hop ? -2 : -1)
     }
     if (!taste.drive) for (let k = nav.ways(c); k >= 0; k = nav.specials[k].next) {

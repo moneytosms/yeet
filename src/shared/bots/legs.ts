@@ -28,6 +28,9 @@ export const lookAt = (p: Player, at: Vec3) => {
   return { yaw: yawTo(x, z), pitch: Math.atan2(y, Math.hypot(x, z)) }
 }
 
+/** Where bots got stuck, per room and map: the grid itself is shared by all rooms and outlives them. */
+const snags = new WeakMap<World, { nav: Nav; nodes: Map<number, number> }>()
+
 /** One bot plans per tick in each world, so that costs never pile up. */
 const turns = new WeakMap<World, number>()
 function myTurn(w: World): boolean {
@@ -101,7 +104,13 @@ export class Legs {
   /** Tick it trusts the hook again after a miss. */
   private noHook = 0
 
-  constructor(w: World, readonly taste: Taste, private readonly random: () => number) { this.nav = navFor(w.map) }
+  constructor(w: World, readonly taste: Taste, private readonly random: () => number) {
+    this.nav = navFor(w.map)
+    let known = snags.get(w)
+    if (known?.nav !== this.nav) snags.set(w, known = { nav: this.nav, nodes: new Map() })
+    taste.snags = known.nodes
+  }
+  private snag(node: number) { const known = this.taste.snags!; known.set(node, Math.min(60, (known.get(node) ?? 0) + 12)) }
 
   reset(w: World, p: Player) {
     this.forget()
@@ -206,7 +215,7 @@ export class Legs {
     if (w.tick - this.wentAt > 5 || Math.hypot(pos.x - this.from.x, pos.y - this.from.y, pos.z - this.from.z) > 6 || flat(pos, to) < 8) { this.from = { ...pos }; this.fromTick = w.tick }
     else if (w.tick - this.fromTick > 6 * TICK_RATE) {
       // Everyone learns from it, for good: not from things that will be shot down in a minute.
-      if (!w.pieces.length) for (const s of this.path.slice(0, 3)) if (this.plain(s)) nav.snag(s.node)
+      if (!w.pieces.length) for (const s of this.path.slice(0, 3)) if (this.plain(s)) this.snag(s.node)
       this.path = []
       this.fromTick = w.tick
     }
@@ -457,7 +466,7 @@ export class Legs {
   /** Nothing worked: this ride, this path and these steps are no good. */
   giveUp() {
     if (this.ride) this.avoid.add(-this.ride.index - 1)
-    for (const s of this.path.slice(0, 2)) this.nav.snag(s.node)
+    for (const s of this.path.slice(0, 2)) this.snag(s.node)
     this.forget()
   }
 
@@ -512,7 +521,7 @@ export class Legs {
       }
       this.hopping = this.stuck % 2 === 1 || flat(p.pos, this.last) > 6
       if (!this.hopping) this.shoveYaw = Math.atan2(this.last.z - p.pos.z, this.last.x - p.pos.x)
-      if (this.path.length && !w.pieces.length) this.nav.snag(this.path[0].node)
+      if (this.path.length && !w.pieces.length) this.snag(this.path[0].node)
       this.path = []
       hopeless = this.stuck > 1
       if (this.stuck === 2 && this.yank(w, p)) return true
