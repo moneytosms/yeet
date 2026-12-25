@@ -225,6 +225,8 @@ function startMatch(w: World) {
   w.chaos = null
   w.chaosAt = w.tick + CHAOS.first * TICK_RATE
   w.objective = {}
+  const vSpawns = RULES[w.mode].vehicleSpawns?.(w) ?? w.map.vehicleSpawns
+  w.vehicles = vSpawns.map((s, n) => ({ id: n + 1, pos: { ...s.pos }, yaw: s.yaw, vel: { x: 0, y: 0, z: 0 }, hp: BUGGY.hp, alive: true, seats: [null, null] }))
   w.vehicles.forEach(v => resetVehicle(w, v))
   for (const k of w.pickups) k.available = k.kind === 'health' || RULES[w.mode].gunPickups !== false
   for (const p of w.players) { p.kills = p.deaths = p.score = 0; p.alive = false }
@@ -240,8 +242,9 @@ export type MovingPlayer = Player & { move?: MoveState }
 /** How far from the closest enemy people best come back: out of sight, but not out of the match. */
 const SPAWN_NEAR = 38
 function spawn(w: World, ev: GameEvent[], p: Player) {
-  let best = w.map.spawns[0], top = -Infinity
-  for (const s of w.map.spawns) {
+  const spawns = RULES[w.mode].spawns?.(w) ?? w.map.spawns
+  let best = spawns[0], top = -Infinity
+  for (const s of spawns) {
     let foe = 200, crowd = 0
     for (const q of w.players) {
       if (!q.alive || q === p) continue

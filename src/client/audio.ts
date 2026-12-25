@@ -673,6 +673,15 @@ export function createAudio() {
         }
       } else if (e.t === 'chaos') {
         startVoice(CHAOS_STING[e.kind], { gain: 0.62, priority: PRIO_SELF, ignoreChaos: true })
+      } else if (e.t === 'bounce') {
+        const power = Math.max(0.1, Math.min(1, e.power))
+        const pitch = 0.72 + power * 0.68
+        playDuckQuack(e.pos, false, listener, pitch, 0.25 + power * 0.62)
+      } else if (e.t === 'goal') {
+        // Slow deep celebratory rubber-duck honk!
+        startVoice('duck_2', { gain: 0.92, rate: 0.48, priority: PRIO_SELF, ignoreChaos: true })
+        startVoice('duck_1', { gain: 0.68, rate: 0.62, priority: PRIO_SELF, ignoreChaos: true })
+        startVoice('match_end', { gain: 0.45, rate: 1.05, priority: PRIO_SELF, ignoreChaos: true })
       } else if (e.t === 'objective') {
         startVoice('match_start', { gain: 0.38, rate: 1.15, priority: PRIO_SELF, ignoreChaos: true })
       } else if (e.t === 'phase' && e.phase !== lastPhase) {
