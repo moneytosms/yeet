@@ -116,16 +116,18 @@ const arch = (b: Smooth) => {
     const z0 = (i / n) * 22 - 11, z1 = ((i + 1) / n) * 22 - 11
     const a = archAt(i / n), c = archAt((i + 1) / n), mid = archAt((i + 0.5) / n)
     const wob = (k: number) => (noise(i / 4.5, k, 2, 41) - 0.5) * 0.14
-    b.prism(rock, 'x', -mid.half + 0.12 + wob(1), mid.half - 0.12 + wob(4), [[z0, a.low], [z1, c.low], [z1, c.top - 0.1], [z0, a.top - 0.1]], { keep: i % 5 === 0 })
-    b.prism(rockTop, 'x', -mid.half + 0.28, mid.half - 0.28, [[z0, a.top - 0.14], [z1, c.top - 0.14], [z1, c.top], [z0, a.top]], { upto: 1 })
+    b.prism(rock, 'x', -mid.half + 0.12 + wob(1), mid.half - 0.12 + wob(4), [[z0, a.low], [z1, c.low], [z1, c.top - 0.1], [z0, a.top - 0.1]], { upto: 0 })
+    b.prism(rockTop, 'x', -mid.half + 0.28, mid.half - 0.28, [[z0, a.top - 0.14], [z1, c.top - 0.14], [z1, c.top], [z0, a.top]], { upto: 0 })
     for (const s of [-1, 1]) for (let k = 0; k < 2; k++) {
       const h = mid.top - mid.low, y = mid.low + h * (0.16 + k * 0.44)
       if (hash(i, k, s) > 0.35) b.box(rock, s * (mid.half - 0.16), y, (z0 + z1) / 2, 0.4, h * 0.22, 0.72, { r: 0.07, upto: 0, tone: hash(k, 7) })
     }
   }
-  for (let i = 0; i < 4; i++) {
-    const a = archAt(i / 4 + 0.02), c = archAt((i + 1) / 4), z0 = i * 5.5 - 11, z1 = z0 + 5.5
-    b.prism(rock, 'x', -a.half, a.half, [[z0, a.low], [z1, c.low], [z1, c.top], [z0, a.top]], { far: true })
+  // From afar fewer, longer slices: as many as the triangle count allows, so that none is left out and the two halves still meet.
+  for (const [n, lid, o] of [[18, 0.1, { from: 1, upto: 1, keep: true }], [12, 0, { far: true }]] as const) for (let i = 0; i < n; i++) {
+    const z0 = (i / n) * 22 - 11, z1 = ((i + 1) / n) * 22 - 11, a = archAt(i / n), c = archAt((i + 1) / n), half = archAt((i + 0.5) / n).half
+    b.prism(rock, 'x', -half, half, [[z0, a.low], [z1, c.low], [z1, c.top - lid], [z0, a.top - lid]], o)
+    if (lid) b.prism(rockTop, 'x', -half + 0.16, half - 0.16, [[z0, a.top - 0.14], [z1, c.top - 0.14], [z1, c.top], [z0, a.top]], o)
   }
 }
 
