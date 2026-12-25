@@ -1,4 +1,4 @@
-// Minimap: single-canvas heading-up radar (152 px laptop / 96 px phone) that expands to a half-screen north-up map on M or tap.
+// Minimap: single-canvas heading-up circular radar (132 px laptop / 92 px phone) that expands to a half-screen north-up map on M or tap.
 // Redraws at 15 Hz with pre-cached map imagery and zero per-frame DOM allocations.
 import { CLASSES, goalOf, MODES } from '../../shared/constants.ts'
 import { getMap, MAPS } from '../../shared/maps.ts'
@@ -7,7 +7,7 @@ import { h, text } from './dom.ts'
 
 const DRAW_MS = 1000 / 15
 const KILLER_MS = 6500
-const SMALL_RANGE_M = 86 // radius of world shown on compact minimap (~172 m diameter)
+const SMALL_RANGE_M = 84 // radius of world shown on compact minimap
 const PHONE_RANGE_M = 74
 
 const C_INK = '#17261f'
@@ -216,7 +216,7 @@ export function createMinimap(o: MinimapOptions): Minimap {
   function sizeCanvas() {
     const cssSize = large
       ? Math.round(Math.min(innerHeight * 0.62, innerWidth * 0.52, o.touch ? 248 : 440))
-      : (o.touch ? 96 : 152)
+      : (o.touch ? 90 : 132)
     const dpr = Math.min(2, devicePixelRatio || 1)
     if (cssSize !== lastCssW || cssSize !== lastCssH || dpr !== lastDpr) {
       lastCssW = cssSize
@@ -230,21 +230,31 @@ export function createMinimap(o: MinimapOptions): Minimap {
     return { w: cssSize, h: cssSize, dpr }
   }
 
-  /** Draws an outward arrow pinned to the inner rim of a rounded-square canvas. */
+  /** Draws an outward arrow pinned to the inner rim (circle when compact, rounded square when large). */
   function edgeArrow(x: number, y: number, w: number, h: number, color: string, ring = false) {
     const cx = w * 0.5
     const cy = h * 0.5
     const pad = large ? 12 : 9
     const dx = x - cx
     const dy = y - cy
-    const limX = cx - pad
-    const limY = cy - pad
-    if (Math.abs(dx) <= limX && Math.abs(dy) <= limY) return false
-    const k = Math.min(limX / (Math.abs(dx) || 1e-6), limY / (Math.abs(dy) || 1e-6))
-    const ex = cx + dx * k
-    const ey = cy + dy * k
+    let ex: number
+    let ey: number
+    if (!large) {
+      const r = cx - pad
+      const dist = Math.hypot(dx, dy)
+      if (dist <= r) return false
+      ex = cx + (dx / dist) * r
+      ey = cy + (dy / dist) * r
+    } else {
+      const limX = cx - pad
+      const limY = cy - pad
+      if (Math.abs(dx) <= limX && Math.abs(dy) <= limY) return false
+      const k = Math.min(limX / (Math.abs(dx) || 1e-6), limY / (Math.abs(dy) || 1e-6))
+      ex = cx + dx * k
+      ey = cy + dy * k
+    }
     const ang = Math.atan2(dy, dx)
-    const s = large ? 6 : 4.5
+    const s = large ? 5.5 : 4.2
     ctx.save()
     ctx.translate(ex, ey)
     ctx.rotate(ang)
@@ -256,7 +266,7 @@ export function createMinimap(o: MinimapOptions): Minimap {
     ctx.closePath()
     ctx.fillStyle = color
     ctx.fill()
-    ctx.lineWidth = ring ? 1.8 : 1.3
+    ctx.lineWidth = ring ? 1.5 : 1.1
     ctx.strokeStyle = C_INK
     ctx.stroke()
     ctx.restore()
@@ -302,6 +312,13 @@ export function createMinimap(o: MinimapOptions): Minimap {
       sx >= pad && sx <= w - pad && sy >= pad && sy <= ch - pad
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    ctx.clearRect(0, 0, w, ch)
+    ctx.save()
+    if (!large) {
+      ctx.beginPath()
+      ctx.arc(cx, cy, cx - 0.5, 0, Math.PI * 2)
+      ctx.clip()
+    }
     // Water backdrop matches map palette so edges never show black/white gaps.
     ctx.fillStyle = `#${map.look.waterDeep.toString(16).padStart(6, '0')}`
     ctx.fillRect(0, 0, w, ch)
@@ -321,11 +338,13 @@ export function createMinimap(o: MinimapOptions): Minimap {
       ctx.restore()
     }
 
-    // Subtle darkening vignette on edges of compact radar for contrast against compass & arrows.
+    // Subtle soft edge darkening inside the compact circular radar for calm contrast.
     if (!large) {
-      ctx.strokeStyle = 'rgb(23 38 31 / .35)'
-      ctx.lineWidth = 4
-      ctx.strokeRect(1, 1, w - 2, ch - 2)
+      const grad = ctx.createRadialGradient(cx, cy, cx * 0.58, cx, cy, cx)
+      grad.addColorStop(0, 'rgb(23 38 31 / 0)')
+      grad.addColorStop(1, 'rgb(15 24 20 / .36)')
+      ctx.fillStyle = grad
+      ctx.fillRect(0, 0, w, ch)
     }
 
     const compactPhone = !large && o.touch
@@ -708,39 +727,41 @@ export function createMinimap(o: MinimapOptions): Minimap {
       ctx.restore()
     }
 
-    // 10. Compass letters along the rim (compact phone shows N only).
+    // 10. Compass letters along the rim (compact mode shows N only for a calmer radar).
     ctx.save()
-    const compFont = o.touch && !large ? 12 : (large ? 14 : 12)
+    const compFont = !large ? 11 : 14
     ctx.font = `800 ${compFont}px 'Shoulders', sans-serif`
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    const cPad = large ? 12 : 9
+    const cPad = large ? 13 : 10
     const cR = w * 0.5 - cPad
-    const dirs: [string, number, number][] = compactPhone
+    const dirs: [string, number, number][] = !large
       ? [['N', 0, -1]]
       : [['N', 0, -1], ['E', 1, 0], ['S', 0, 1], ['W', -1, 0]]
     for (const [ltr, dx, dz] of dirs) {
       const rx = large ? dx : dx * cosR - dz * sinR
       const ry = large ? dz : dx * sinR + dz * cosR
-      // Pin to rounded-square edge nicely.
-      const k = 1 / Math.max(Math.abs(rx), Math.abs(ry), 1)
+      const k = large ? 1 / Math.max(Math.abs(rx), Math.abs(ry), 1) : 1 / Math.max(Math.hypot(rx, ry), 1)
       const lx = cx + rx * k * cR
       const ly = cy + ry * k * cR
       if (ltr === 'N') {
         ctx.fillStyle = C_TERRA
-        ctx.fillRect(lx - 7, ly - 7, 14, 14)
-        ctx.strokeStyle = C_INK
+        ctx.beginPath()
+        ctx.arc(lx, ly, large ? 8 : 6.5, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.strokeStyle = 'rgb(23 38 31 / .65)'
         ctx.lineWidth = 1.2
-        ctx.strokeRect(lx - 7, ly - 7, 14, 14)
+        ctx.stroke()
         ctx.fillStyle = C_CREAM
       } else {
-        ctx.strokeStyle = 'rgb(23 38 31 / .85)'
-        ctx.lineWidth = 2.8
+        ctx.strokeStyle = 'rgb(23 38 31 / .8)'
+        ctx.lineWidth = 2.6
         ctx.strokeText(ltr, lx, ly)
         ctx.fillStyle = 'rgb(246 238 221 / .92)'
       }
       ctx.fillText(ltr, lx, ly + 0.5)
     }
+    ctx.restore()
     ctx.restore()
 
     lastDrawMs = performance.now() - t0
