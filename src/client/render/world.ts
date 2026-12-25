@@ -183,7 +183,7 @@ vec3 CustomToneMapping( vec3 color ) {
 }`)
 /** The hour and the weather of each map, over its own look: morning by the sea, embers at dusk, dry noon, neon after rain. */
 const MOODS: Partial<Record<MapDef['id'], Partial<MapLook>>> = {
-  city: { skyTop: 0x0c2b30, skyLow: 0x2d6460, haze: 0x1c4442, sunColour: 0xcfe9dc, ambientSky: 0xa6cfc8, ambientGround: 0x7d7a68, ambientPower: 1.25, sunPower: 1.3 },
+  city: { skyTop: 0x0c2b30, skyLow: 0x2d6460, haze: 0x1c4442, sunColour: 0xcfe9dc, ambientSky: 0xa6cfc8, ambientGround: 0x8f8a74, ambientPower: 1.6, sunPower: 1.5, ground: [0x646a66, 0x6e726a, 0x565c58], cliff: [0x7d8078, 0x8f8e82] },
   // Ash grey and moss under a cool sky, so that the low sun and the lava are what is warm.
   volcano: { ambientSky: 0xcbd4cf, ambientGround: 0x9a7f6c, ground: [0x55803f, 0x7a9448, 0x3f6b45], road: 0x94877a, cliff: [0xa08f84, 0x7d756f], shore: 0x5a5452 },
 }
@@ -192,7 +192,7 @@ export const moodOf = (map: MapDef): MapLook => ({ ...map.look, ...MOODS[map.id]
 /** How each map is exposed and how strong its sun stands against the sky. */
 const GRADES: Partial<Record<MapDef['id'], { exposure: number; sun: number; sky: number }>> = {
   island: { exposure: 1.05, sun: 1.1, sky: 1 }, volcano: { exposure: 1.06, sun: 1.12, sky: 1.4 },
-  canyon: { exposure: 0.99, sun: 1.1, sky: 0.94 }, city: { exposure: 1.12, sun: 1, sky: 1.05 },
+  canyon: { exposure: 0.99, sun: 1.1, sky: 0.94 }, city: { exposure: 1.2, sun: 1, sky: 1.05 },
 }
 export const grade = (map: MapDef) => GRADES[map.id] ?? { exposure: 1.02, sun: 1, sky: 1 }
 

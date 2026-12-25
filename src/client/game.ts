@@ -454,10 +454,12 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
   }
 
   function leave() {
+    const hosting = !!currentHost()
+    const code = match?.session.code && !hosting ? match.session.code : null
     close()
-    write(tab, 'seat', null)
+    if (!code) write(tab, 'seat', null)
     setUrl(null)
-    showMenu()
+    showMenu('', code)
   }
 
   addEventListener('keydown', (e) => {

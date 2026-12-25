@@ -51,13 +51,13 @@ One type, a two-seat buggy: one drives, one shoots.
 
 ## Camera and fairness
 
-- Each player can switch between third-person, first-person and top-down at any time.
+- First person is the default. Each player can switch to third-person or top-down at any time (V, or the camera button).
 - The server decides hits from position and aim direction, so the camera never changes damage or range.
-- Touch gets aim assist: a gentle pull towards a visible target near the crosshair. Mouse gets none.
+- Everyone gets quiet aim help near a visible target: clear on touch, faint on a mouse. A setting turns it down or off. The server still decides every hit.
 
 ## Look
 
-Fine-grained voxel, not big blocks. Characters are about 32 voxels tall. Models have baked ambient occlusion, layered colour variation, and strong silhouettes. Warm low sun, soft shadows, haze over the sea, animated water. It must read as a finished game, not a toy demo. No default-looking UI, no emoji, no gold, navy, indigo or purple-gradient palettes.
+Smooth, bevelled low-poly. Models have baked ambient occlusion, layered colour variation, and strong silhouettes. Warm low sun, soft shadows, haze over the sea, animated water. It must read as a finished game, not a toy demo. No default-looking UI, no emoji, no gold, navy, indigo or purple-gradient palettes.
 
 ## Architecture
 
@@ -94,3 +94,14 @@ Target: a mid-range Android phone from 3 to 4 years ago at 60 fps, with 30 accep
 - **Fair sides:** teams change ends every match.
 - **Where rooms run:** online in a Durable Object, or on a player's own device for one Wi-Fi or hotspot. Same `Match`, see `docs/apps.md`.
 - **Phone budget:** medium quality at about 100k triangles and 40 draw calls; first match downloads under 5 MB.
+
+## Release 1.1 (25 Dec 2026)
+
+No new modes: the same game, made to feel right.
+
+- **Movement:** bodies slide round corners, climb low ledges and swing on a rope without jerks.
+- **Camera:** one boom that eases past walls and cuts them open meanwhile. Once out in a one-life mode you follow a living player.
+- **Shooting:** shots show on the frame of the click, with recoil, hit flash and a crosshair that shows spread.
+- **Look:** baked lamp and sky light, soft smoke and fire, grass, rigged smooth characters, remodelled props on all maps.
+- **How it is checked:** `npm run film` (a bot plays your side and films it; counts camera jolts), `npm run touch` (phone buttons never overlap), `npm run solid` (what looks solid is solid).
+- **Budgets measured:** first match 4.5 to 5.5 MB, medium quality 55k to 80k triangles in 20 to 30 draw calls.

@@ -102,7 +102,7 @@ function columns(map: MapDef): THREE.InstancedMesh<THREE.CylinderGeometry, THREE
 export class Routes {
   private group = new THREE.Group()
   private columns
-  private still: { kind: 'pad' | 'vent' | 'zip_post'; matrix: THREE.Matrix4; at: THREE.Vector3 }[] = []
+  private still: { kind: 'pad' | 'vent' | 'zip_post'; matrix: THREE.Matrix4; at: THREE.Vector3; solid: number }[] = []
 
   /** Height of a vent's fan. */
   private blades = 0
@@ -117,7 +117,7 @@ export class Routes {
     scene.add(this.group)
     const place = (kind: 'pad' | 'vent' | 'zip_post', p: Vec3, turn: number, scale: THREE.Vector3) => {
       const at = vec(p)
-      this.still.push({ kind, at, matrix: new THREE.Matrix4().compose(at, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn), scale) })
+      this.still.push({ kind, at, solid: 1, matrix: new THREE.Matrix4().compose(at, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn), scale) })
     }
     for (const p of map.pads) place('pad', p.pos, Math.atan2(-p.vel.x, -p.vel.z), new THREE.Vector3(1, 1, 1).setScalar(p.radius).setY(1))
     for (const p of map.vents) place('vent', p.pos, 0, new THREE.Vector3(1, 1, 1).setScalar(p.radius).setY(1))
@@ -130,13 +130,20 @@ export class Routes {
     }
   }
 
-  update({ camera, frustum, detail, pool, time, fx, calm }: Frame) {
+  update({ camera, frustum, detail, pool, time, fx, calm, subject, dt }: Frame) {
+    const eye = camera.position, dx = subject.x - eye.x, dz = subject.z - eye.z, long = dx * dx + dz * dz
     if (this.columns) this.columns.material.uniforms.uTime.value = calm ? time * 0.4 : time
     for (const s of this.still) {
       if (!frustum.intersectsSphere(new THREE.Sphere(s.at, 4))) continue
       const away = s.at.distanceTo(camera.position)
       const level = levelOf(undefined, away - 1, detail)
-      if (s.kind !== 'vent') { pool.add(s.kind, level, s.matrix); continue }
+      if (s.kind === 'zip_post') {
+        // A post between the camera and you is seen through.
+        const t = Math.min(1, ((s.at.x - eye.x) * dx + (s.at.z - eye.z) * dz) / (long || 1)), before = long > 0.1 && t > 0 && Math.hypot(eye.x + dx * t - s.at.x, eye.z + dz * t - s.at.z) < 0.6
+        s.solid += ((before ? 0.25 : 1) - s.solid) * (1 - Math.exp(-(before ? 16 : 7) * dt))
+        if (s.solid > 0.985) s.solid = 1
+      }
+      if (s.kind !== 'vent') { pool.add(s.kind, level, s.matrix, { solid: s.solid }); continue }
       pool.add('vent:base', level, s.matrix)
       pool.add('vent:blades', level, new THREE.Matrix4().makeRotationY(time * 9).setPosition(0, this.blades, 0).premultiply(s.matrix))
     }

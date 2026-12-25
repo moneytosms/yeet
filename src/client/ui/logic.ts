@@ -265,14 +265,6 @@ export function markers(s: Snapshot, me: Player): Marker[] {
     const m = mark(outside > 0 ? 'Get back inside' : 'Zone centre', { x: zone.x, y: me.pos.y, z: zone.z })
     out.push(outside > 0 ? { ...m, distance: Math.ceil(outside) } : m)
   }
-  // Surface at most 2 teammates who are notably above or below you (|dy| >= 3 m).
-  if (me.team !== 0) {
-    const mates = s.players
-      .filter((p) => p.id !== me.id && p.alive && p.team === me.team && Math.abs(p.pos.y - me.pos.y) >= 3)
-      .sort((a, b) => Math.hypot(a.pos.x - me.pos.x, a.pos.z - me.pos.z) - Math.hypot(b.pos.x - me.pos.x, b.pos.z - me.pos.z))
-      .slice(0, 2)
-    for (const p of mates) out.push(mark(p.name, p.pos, p.team))
-  }
   return out
 }
 

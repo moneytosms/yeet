@@ -115,10 +115,10 @@ export class LobbyStage {
       this.gl = new THREE.WebGLRenderer({
         canvas: this.canvas,
         alpha: true,
-        antialias: !phone,
+        antialias: true,
         powerPreference: phone ? 'low-power' : 'default',
       })
-      this.gl.setPixelRatio(Math.min(devicePixelRatio || 1, phone ? 1.25 : 1.75))
+      this.gl.setPixelRatio(Math.min(devicePixelRatio || 1, 2))
       this.gl.toneMapping = THREE.ACESFilmicToneMapping
       this.gl.toneMappingExposure = 1.05
       this.gl.outputColorSpace = THREE.SRGBColorSpace

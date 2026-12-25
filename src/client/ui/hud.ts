@@ -290,7 +290,7 @@ export function createHud(o: HudOptions) {
   const mission = createMission()
   const top = div('top', topRow, score, mission.el)
 
-  // Duck ball: crisp off-screen directional arrow hugging the screen rim towards the giant duck.
+  // Duck ball: arrow towards the giant duck.
   const duckArrowDist = h('b', {}, '0 m')
   const duckArrow = div('duck-arrow', h('i', { class: 'da-ico' }), h('span', {}, 'Duck'), duckArrowDist)
   duckArrow.hidden = true
@@ -776,14 +776,14 @@ export function createHud(o: HudOptions) {
       }
     }
 
-    // Objective + off-height teammate markers with verticality arrow.
+    // Objective markers only; show a small up/down arrow when height differs by more than 5 m.
     const list = me?.alive && playing ? markers(s, me.yaw === cam.yaw ? me : { ...me, yaw: cam.yaw }) : []
-    const key = list.map((m) => `${m.label}|${m.team}|${m.dy >= 3 ? 'is-up' : m.dy <= -3 ? 'is-down' : ''}`).join(',')
+    const key = list.map((m) => `${m.label}|${m.team}|${m.dy > 5 ? 'is-up' : m.dy < -5 ? 'is-down' : ''}`).join(',')
     if (key !== markKey) {
       markKey = key
       marks.replaceChildren(...list.map((m) => {
-        const elev = m.dy >= 3 ? 'is-up' : m.dy <= -3 ? 'is-down' : ''
-        return div(`mark team${m.team}`, h('i', { class: 'dir' }), h('span', {}, m.label), h('b'), h('em', { class: `elev ${elev}` }))
+        const elev = m.dy > 5 ? 'is-up' : m.dy < -5 ? 'is-down' : ''
+        return div(`mark team${m.team}`, h('i', { class: 'dir' }), h('span', {}, m.label), h('b'), h('em', { class: `elev ${elev}`, 'aria-hidden': 'true' }))
       }))
     }
     list.forEach((m, i) => {
@@ -791,16 +791,16 @@ export function createHud(o: HudOptions) {
       row.style.setProperty('--angle', `${m.angle}rad`)
       text(row.children[2]!, `${m.distance} m`)
       const elev = row.children[3] as HTMLElement
-      if (Math.abs(m.dy) >= 3) {
+      if (Math.abs(m.dy) > 5) {
         elev.hidden = false
         elev.className = `elev ${m.dy > 0 ? 'is-up' : 'is-down'}`
-        text(elev, `${m.dy > 0 ? '+' : ''}${m.dy} m`)
+        elev.title = `${m.dy > 0 ? 'Above' : 'Below'} you`
       } else {
         elev.hidden = true
       }
     })
 
-    // Duck ball off-screen arrow hugging the rim when the giant duck is outside the forward view cone.
+    // Duck ball arrow on a ring round the crosshair, clear of the map and every button, while the giant duck is outside the forward view cone.
     const ball = s.objective.ball
     if (playing && me?.alive && ball && cam.mode !== 'top') {
       const ang = bearing(me.pos, cam.yaw, ball.pos)
@@ -809,10 +809,8 @@ export function createHud(o: HudOptions) {
       if (offScreen) {
         const dist = Math.round(Math.hypot(ball.pos.x - me.pos.x, ball.pos.z - me.pos.z))
         const sx = Math.sin(ang), cy = -Math.cos(ang)
-        const limX = 0.42, limY = 0.36
-        const k = Math.min(limX / Math.max(1e-4, Math.abs(sx)), limY / Math.max(1e-4, Math.abs(cy)))
-        duckArrow.style.setProperty('--dx', `${(50 + sx * k * 100).toFixed(1)}%`)
-        duckArrow.style.setProperty('--dy', `${(50 + cy * k * 100).toFixed(1)}%`)
+        duckArrow.style.setProperty('--dx', sx.toFixed(3))
+        duckArrow.style.setProperty('--dy', cy.toFixed(3))
         duckArrow.style.setProperty('--angle', `${ang.toFixed(3)}rad`)
         text(duckArrowDist, `${dist} m`)
       }
