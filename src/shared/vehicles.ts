@@ -2,7 +2,8 @@ import { BUGGY, DT, PLAYER } from './constants.ts'
 import { damage, damageVehicle, friends, unseat } from './combat.ts'
 import { blocked, cleanInput, keepInside, letGo } from './movement.ts'
 import type { World } from './sim.ts'
-import { boxesNear } from './space.ts'
+import { ramPieces } from './build.ts'
+import { baseMap, boxesNear } from './space.ts'
 import type { ChaosKind, GameEvent, Input, MapDef, Player, Vehicle } from './types.ts'
 
 const REVERSE = 9
@@ -29,14 +30,15 @@ function stance(v: Vehicle, map: MapDef) {
 }
 
 function hitWalls(v: Vehicle, map: MapDef) {
-  const { pos, vel } = v, r = BUGGY.radius
+  const { pos, vel } = v, r = BUGGY.radius, own = baseMap(map).boxes.length
   let near = boxesNear(map, pos.x, pos.z)
   for (let k = 0; k < near.length; k++) {
     const n = near[k], b = map.boxes[n]
     if (b.max.y <= pos.y + CLIMB || b.min.y >= pos.y + BUGGY.height) continue
     let nx = pos.x - Math.min(b.max.x, Math.max(b.min.x, pos.x)), nz = pos.z - Math.min(b.max.z, Math.max(b.min.z, pos.z))
     let d = Math.hypot(nx, nz)
-    if (d >= r) continue
+    // The steps of a built ramp are a slope to a buggy.
+    if (d >= r || (n >= own && b.max.y <= pos.y + CLIMB + d)) continue
     if (d > 1e-6) { nx /= d; nz /= d } else {
       // Centre inside the box: leave through the closest side.
       const sides: [number, number, number][] = [[pos.x - b.min.x, -1, 0], [b.max.x - pos.x, 1, 0], [pos.z - b.min.z, 0, -1], [b.max.z - pos.z, 0, 1]]
@@ -175,7 +177,9 @@ export function stepVehicles(w: World, ev: GameEvent[]) {
   for (const v of w.vehicles) {
     if (!v.alive) { if (w.tick >= (w.vehicleBack.get(v.id) ?? 0)) resetVehicle(w, v); continue }
     const driver = driverOf(v)
+    const before = Math.hypot(v.vel.x, v.vel.z)
     if (driveBuggy(v, driver && w.secrets.get(driver.id)!.input, w.map, w.chaos?.kind) && driver) ev.push({ t: 'pad', by: driver.id, pos: { ...v.pos } })
+    if (w.pieces.length) ramPieces(w, ev, v, driver, before)
     if (w.map.waterY - v.pos.y > 1 && w.tick % 10 === 0) damageVehicle(w, ev, v, null, 25, 'fall')
   }
   // Buggy against buggy: push apart and trade speed along the line between them.
