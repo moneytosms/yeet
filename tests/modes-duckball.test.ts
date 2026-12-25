@@ -25,8 +25,8 @@ describe('Duck ball pitches', () => {
         const out = pitchForward(g.yaw)
         const dot = out.x * (pitch.center.x - g.pos.x) + out.z * (pitch.center.z - g.pos.z)
         expect(dot).toBeGreaterThan(0)
-        expect(g.width).toBe(12)
-        expect(g.height).toBe(6)
+        expect(g.width).toBe(14)
+        expect(g.height).toBe(7)
       }
       console.log(
         `pitch ${id}: center (${pitch.center.x.toFixed(1)}, ${pitch.center.z.toFixed(1)}) yaw=${Math.round(pitch.yaw * 180 / Math.PI)}° `
@@ -49,11 +49,13 @@ describe('Duck ball pitches', () => {
 })
 
 describe('Duck ball rules & physics', () => {
-  test('everyone spawns with air cannon as second gun and respawns in 2 s', () => {
+  test('everyone spawns with air cannon as second gun, no ground guns, 4-min match, and respawns in 2 s', () => {
     const { w, p: [a] } = world('duckball', [1, 2])
     expect(a.ammo.blower).toBeDefined()
     expect(Object.keys(a.ammo)).toHaveLength(2)
     expect(w.vehicles).toHaveLength(4)
+    expect(MODES.duckball.seconds).toBe(240)
+    expect(w.pickups.every(k => k.kind === 'health' || !k.available)).toBe(true)
     damage(w, [], a, null, 1000, 'fall')
     expect(a.alive).toBe(false)
     run(w, 2 * TICK_RATE - 1)
@@ -125,10 +127,11 @@ describe('Duck ball rules & physics', () => {
     const sloped = { ...flatMap(), heightAt: (x: number) => -x * 0.25 }
     const w2 = world('duckball', [1, 2], { map: sloped }).w
     const s2 = w2.modeState.duckball!
-    s2.pos = { x: 0, y: BALL_RADIUS, z: 0 }
+    const p2 = getPitch(sloped)
+    s2.pos = { x: p2.center.x, y: p2.center.y + BALL_RADIUS, z: p2.center.z }
     s2.vel = { x: 0, y: 0, z: 0 }
     run(w2, 30)
-    expect(s2.pos.x).toBeGreaterThan(1)
+    expect(s2.pos.x).toBeGreaterThan(p2.center.x + 1)
     expect(s2.vel.x).toBeGreaterThan(0.5)
 
     // Water floating
@@ -141,28 +144,30 @@ describe('Duck ball rules & physics', () => {
     expect(s3.pos.y).toBeGreaterThan(sea.waterY)
   })
 
-  test('returns to center by parachute after 6 s out of play or stuck in a corner', () => {
+  test('closed inflatable barrier keeps ball in play and bounces it back off rounded corners', () => {
     const { w } = world('duckball', [1, 2])
     const s = w.modeState.duckball!
     const pitch = getPitch(w.map)
-    // Out of play
-    s.pos = { x: pitch.center.x + 200, y: BALL_RADIUS, z: pitch.center.z + 200 }
-    s.vel = { x: 0, y: 0, z: 0 }
-    run(w, 6 * TICK_RATE - 2)
-    expect(s.parachute).toBe(false)
-    run(w, 4)
-    expect(s.parachute).toBe(true)
-    expect(s.pos.y).toBeGreaterThan(pitch.center.y + 10)
-    expect(Math.hypot(s.pos.x - pitch.center.x, s.pos.z - pitch.center.z)).toBeLessThan(1)
+    const f = pitchForward(pitch.yaw)
+    const r = { x: Math.cos(pitch.yaw), z: -Math.sin(pitch.yaw) }
+    // Shoot hard into the side barrier: bounces back inward instead of leaving play.
+    s.pos = { x: pitch.center.x + r.x * (pitch.width / 2 - BALL_RADIUS - 0.5), y: BALL_RADIUS, z: pitch.center.z + r.z * (pitch.width / 2 - BALL_RADIUS - 0.5) }
+    s.vel = { x: r.x * 20, y: 0, z: r.z * 20 }
+    const ev = run(w, 5)
+    expect(s.vel.x * r.x + s.vel.z * r.z).toBeLessThan(0)
+    expect(only(ev, 'bounce').length).toBeGreaterThan(0)
 
-    // Still in a corner
+    // Still in a corner returns to center by parachute.
     s.parachute = false
     s.touched = true
-    const f = pitchForward(pitch.yaw)
-    s.pos = { x: pitch.center.x + f.x * (pitch.length * 0.44), y: BALL_RADIUS, z: pitch.center.z + f.z * (pitch.length * 0.44) }
+    s.pos = { x: pitch.center.x + f.x * (pitch.length * 0.42), y: BALL_RADIUS, z: pitch.center.z + f.z * (pitch.length * 0.42) }
     s.vel = { x: 0, y: 0, z: 0 }
-    run(w, 6 * TICK_RATE + 5)
+    s.stillPos = { ...s.pos }
+    s.stuckTicks = 0
+    s.lastTouchTick = w.tick
+    run(w, Math.round(4 * TICK_RATE))
     expect(s.parachute).toBe(true)
+    expect(Math.hypot(s.pos.x - pitch.center.x, s.pos.z - pitch.center.z)).toBeLessThan(1)
   })
 
   test('goal scores, emits goal event, resets for kick-off, and first to 5 ends match', () => {
@@ -211,12 +216,13 @@ describe('Duck ball rules & physics', () => {
 })
 
 describe('Duck ball bot matches across all four maps', () => {
-  test('full 5-minute bot matches score goals without stuck balls', () => {
+  test('full 4-minute bot matches hit 4-9 goals avg on every map with both teams scoring and <8 s no-touch', () => {
     const results: string[] = []
     for (const id of READY) {
       const map = getMap(id)
       const mapGoals: number[] = []
-      for (const seed of [1, 2, 3]) {
+      let t1 = 0, t2 = 0, maxGap = 0
+      for (const seed of [1, 2, 3, 4, 5]) {
         let goals = 0, maxBallStill = 0, ballStillTicks = 0
         let lastBall = { x: 0, y: 0, z: 0 }
         const r = play({
@@ -226,6 +232,8 @@ describe('Duck ball bot matches across all four maps', () => {
           seconds: MODES.duckball.seconds,
           each(w, ev) {
             goals += ev.filter(e => e.t === 'goal').length
+            const s = w.modeState.duckball
+            if (s && s.resetAt === 0) maxGap = Math.max(maxGap, (w.tick - s.lastTouchTick) / TICK_RATE)
             const b = w.objective.ball
             if (!b) return
             if (Math.hypot(b.pos.x - lastBall.x, b.pos.y - lastBall.y, b.pos.z - lastBall.z) < 0.08) {
@@ -238,9 +246,17 @@ describe('Duck ball bot matches across all four maps', () => {
           },
         })
         mapGoals.push(goals)
+        t1 += r.w.teamScores[1]
+        t2 += r.w.teamScores[2]
         results.push(`${id} s=${seed}: goals=${goals} (${r.w.teamScores[1]}:${r.w.teamScores[2]}) ballStill=${maxBallStill.toFixed(1)}s botStill=${r.still.toFixed(1)}s mean=${r.mean.toFixed(2)}ms`)
       }
-      console.log(`=== ${id} avg=${(mapGoals.reduce((a, b) => a + b, 0) / mapGoals.length).toFixed(1)} ===`)
+      const avg = mapGoals.reduce((a, b) => a + b, 0) / mapGoals.length
+      console.log(`=== ${id} avg=${avg.toFixed(1)} T1:T2=${t1}:${t2} maxNoTouch=${maxGap.toFixed(1)}s ===`)
+      expect(avg).toBeGreaterThanOrEqual(4)
+      expect(avg).toBeLessThanOrEqual(9)
+      expect(t1).toBeGreaterThan(0)
+      expect(t2).toBeGreaterThan(0)
+      expect(maxGap).toBeLessThan(8)
     }
     for (const line of results) console.log(' ', line)
   }, 180_000)

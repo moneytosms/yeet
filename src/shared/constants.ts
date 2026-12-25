@@ -74,7 +74,7 @@ export const MODES: Record<ModeId, { name: string; teams: boolean; target: numbe
   zone: { name: 'Shrinking zone', teams: false, target: 1 },
   gungame: { name: 'Gun game', teams: false, target: 10 },
   infection: { name: 'Infection', teams: true, target: 1, seconds: 180 },
-  duckball: { name: 'Duck ball', teams: true, target: 5, seconds: 300 },
+  duckball: { name: 'Duck ball', teams: true, target: 5, seconds: 240 },
   missions: { name: 'Missions', teams: true, target: 1, seconds: 900 },
 }
 /** Modes fit to play, in menu order. Add one when it is merged. */

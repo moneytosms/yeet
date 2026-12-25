@@ -269,9 +269,13 @@ export class Brain implements Bot {
 
   /** The foe that matters most: seen beats remembered, near beats far, and it sticks with the current one. */
   private pickTarget(w: World, p: Player): Memory | null {
+    const ball = w.objective.ball
+    const myBallDist = ball ? far(p.pos, ball.pos) : Infinity
     let best: Memory | null = null, top = -Infinity
     for (const m of this.memory.values()) {
       if (m.id > 0 && !w.players.some(q => q.id === m.id && q.alive)) continue
+      // Duck ball: only shoot enemies within 12 m AND nearer the ball than we are.
+      if (ball && (far(p.pos, m.pos) > 12 || far(m.pos, ball.pos) >= myBallDist)) continue
       let score = (m.visible && w.tick >= m.ready ? 100 : 0) + (m.id === this.target?.id ? 12 : 0)
         - far(p.pos, m.pos) * 0.5 - (w.tick - m.tick) / TICK_RATE * 4
       if (m.id < 0) score -= 15
@@ -329,6 +333,8 @@ export class Brain implements Bot {
       }
     }
     if (trip(this.goal)) return
+    // Duck ball: think of the ball first; nobody roams for guns, health or revenge.
+    if (w.objective.ball && p.team !== 0) { this.objective(w, p); return }
     // So near and yet so far: forget about a pickup it cannot get to.
     if (g && (g.why === 'gun' || g.why === 'health') && flat(p.pos, g) < 12) {
       if (!this.chase || far(this.chase.at, g) > 1) this.chase = { at: { x: g.x, y: g.y, z: g.z }, since: w.tick }

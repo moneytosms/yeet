@@ -2,35 +2,60 @@
 // Everything pushes the duck: running into it a little, shots a little, explosions & air cannon a lot, buggies hardest.
 import { BUGGY, CLASSES, DT, MODES, PLAYER, TICK_RATE } from '../constants.ts'
 import { damage, launch } from '../combat.ts'
-import { BALL_RADIUS, getPitch, GOAL_DEPTH, pitchForward, pitchRight, type Pitch } from '../pitches.ts'
+import { BALL_RADIUS, CORNER_RADIUS, getPitch, GOAL_DEPTH, pitchForward, pitchRight, type Pitch } from '../pitches.ts'
 import type { MovingPlayer, World } from '../sim.ts'
 import { boxesNear, canSee } from '../space.ts'
-import type { GameEvent, Goal, Team, Vec3 } from '../types.ts'
+import type { GameEvent, Goal, Player, Team, Vec3 } from '../types.ts'
 import { resetVehicle } from '../vehicles.ts'
 import type { ModeRules } from './index.ts'
 
 const GRAVITY = 18
 const BOUNCE_KEEP = 0.68
 const WALL_KEEP = 0.78
-const AIR_DRAG = 0.16
-const GROUND_DRAG = 0.34
-const WATER_DRAG = 1.5
+const AIR_DRAG = 0.18
+const GROUND_DRAG = 0.44
+const WATER_DRAG = 1.6
 const MAX_SPEED = 42
 const SUBSTEPS = 2
 
-const STUCK_TICKS = 6 * TICK_RATE
+const STUCK_TICKS = Math.round(3.5 * TICK_RATE)
 const RESET_PAUSE_TICKS = Math.round(2.5 * TICK_RATE)
 const PARACHUTE_HEIGHT = 18
-const PARACHUTE_FALL = 6
+const PARACHUTE_FALL = 9
 const SQUEAK_GAP_TICKS = 4
-const TOUCH_GAP_TICKS = 6
+const TOUCH_GAP_TICKS = 4
 const BLOW_CONE = Math.cos(0.42)
+const BEND_MAX = (15 * Math.PI) / 180
+
+/** Gently bends horizontal velocity up to 15 degrees towards the goal the pusher attacks (never bends clears backwards). */
+function bendTowardsGoal(s: DuckballState, by: Player | undefined | null, pitch: Pitch) {
+  if (!by || by.team === 0) return
+  const target = pitch.goals[by.team - 1].pos
+  const sp = Math.hypot(s.vel.x, s.vel.z)
+  if (sp < 2) return
+  const tx = target.x - s.pos.x, tz = target.z - s.pos.z
+  const tl = Math.hypot(tx, tz)
+  if (tl < 1) return
+  const vx = s.vel.x / sp, vz = s.vel.z / sp
+  const gx = tx / tl, gz = tz / tl
+  // Only bend shots/dribbles already aimed generally forward toward the attacking goal.
+  if (vx * gx + vz * gz < 0.35) return
+  const cur = Math.atan2(vz, vx)
+  const want = Math.atan2(gz, gx)
+  let diff = Math.atan2(Math.sin(want - cur), Math.cos(want - cur))
+  diff = Math.max(-BEND_MAX, Math.min(BEND_MAX, diff))
+  const next = cur + diff
+  s.vel.x = Math.cos(next) * sp
+  s.vel.z = Math.sin(next) * sp
+}
 
 export interface DuckballState {
   pos: Vec3
   vel: Vec3
   /** Last player who pushed the duck, for goal credit. */
   lastBy: number | null
+  /** Tick the ball was last touched by a player, vehicle, shot or explosion. */
+  lastTouchTick: number
   /** True once someone has touched the duck since the last kick-off. */
   touched: boolean
   /** True while floating down to the middle on a parachute. */
@@ -67,7 +92,7 @@ function squeak(w: World, ev: GameEvent[], s: DuckballState, impact: number) {
 }
 
 /** Drop the duck to the middle on a parachute (or softly for kick-off). */
-function dropCenter(s: DuckballState, pitch: Pitch, high: boolean) {
+function dropCenter(w: World, s: DuckballState, pitch: Pitch, high: boolean) {
   const dropY = pitch.center.y + (high ? PARACHUTE_HEIGHT : BALL_RADIUS + 0.4)
   s.pos = { x: pitch.center.x, y: dropY, z: pitch.center.z }
   s.vel = { x: 0, y: high ? -PARACHUTE_FALL : 0, z: 0 }
@@ -76,6 +101,7 @@ function dropCenter(s: DuckballState, pitch: Pitch, high: boolean) {
   s.stuckTicks = 0
   s.stillPos = { ...s.pos }
   s.lastBy = null
+  s.lastTouchTick = w.tick
 }
 
 /** Reset players and buggies to their pitch kick-off spots after a goal. */
@@ -255,14 +281,69 @@ function collideBoxes(w: World, ev: GameEvent[], s: DuckballState) {
   }
 }
 
-/** True when ball is outside the pitch boundary, lost off the map, or near lava. */
-function isOutOfPlay(w: World, s: DuckballState, pitch: Pitch): boolean {
+/** Bounce the ball cleanly off the closed inflatable rounded-rectangle perimeter (open at goal mouths). */
+function containInPitch(w: World, ev: GameEvent[], s: DuckballState, pitch: Pitch) {
+  const R = BALL_RADIUS
   const f = pitchForward(pitch.yaw), r = pitchRight(pitch.yaw)
+  const hx = pitch.length / 2, hz = pitch.width / 2
+  const cr = Math.min(CORNER_RADIUS, hx * 0.4, hz * 0.4)
   const dx = s.pos.x - pitch.center.x, dz = s.pos.z - pitch.center.z
   const u = dx * f.x + dz * f.z
   const v = dx * r.x + dz * r.z
-  if (Math.abs(u) > pitch.length / 2 + 16 || Math.abs(v) > pitch.width / 2 + 14) return true
-  if (s.pos.y > pitch.center.y + 45 || s.pos.y < w.map.waterY - 6) return true
+
+  // Inside the goal opening (across & height): let the ball pass through into the net.
+  const gH = pitch.goals[0].height, halfGW = pitch.goals[0].width / 2
+  const goalY = u >= 0 ? pitch.goals[0].pos.y : pitch.goals[1].pos.y
+  const inMouth = Math.abs(v) < halfGW - R * 0.2 && s.pos.y - goalY < gH - R * 0.1
+
+  // Rounded-rect interior bounds (center of ball must stay within hx - R, hz - R unless in goal mouth).
+  const innerX = hx - cr, innerZ = hz - cr
+  const maxCorner = cr - R
+  const au = Math.abs(u), av = Math.abs(v)
+  let nu = 0, nv = 0, pen = 0
+
+  if (au > innerX && av > innerZ) {
+    // Rounded corner quarter-circle: pull ball inside arc so corners funnel smoothly toward goal!
+    const cu = au - innerX, cv = av - innerZ
+    const d = Math.hypot(cu, cv)
+    if (d > maxCorner) {
+      nu = -(Math.sign(u) * cu) / d
+      nv = -(Math.sign(v) * cv) / d
+      pen = d - maxCorner
+    }
+  } else if (av > hz - R) {
+    // Side wall
+    nv = -Math.sign(v)
+    pen = av - (hz - R)
+  } else if (!inMouth && au > hx - R && au < hx + R) {
+    // End wall beside the goalposts (keeps misses bouncing back in front of the goal!).
+    nu = -Math.sign(u)
+    pen = au - (hx - R)
+  } else if (au > hx + GOAL_DEPTH + 1) {
+    // Failsafe back boundary if somehow behind the net.
+    nu = -Math.sign(u)
+    pen = au - (hx + GOAL_DEPTH + 1)
+  }
+
+  if (pen <= 0) return
+  const nx = f.x * nu + r.x * nv
+  const nz = f.z * nu + r.z * nv
+  s.pos.x += nx * pen
+  s.pos.z += nz * pen
+  const vn = s.vel.x * nx + s.vel.z * nz
+  if (vn < 0) {
+    const rest = 0.78
+    s.vel.x -= nx * vn * (1 + rest)
+    s.vel.z -= nz * vn * (1 + rest)
+    // Gentle inward pop off corners/end walls to keep play moving fast.
+    if (nu !== 0 || (au > innerX && av > innerZ)) s.vel.y = Math.max(s.vel.y, 1.5)
+    squeak(w, ev, s, -vn)
+  }
+}
+
+/** True when ball is lost way above the arena or in lava. */
+function isOutOfPlay(w: World, s: DuckballState, pitch: Pitch): boolean {
+  if (s.pos.y > pitch.center.y + 42 || s.pos.y < w.map.waterY - 6) return true
   if (w.map.lava.some(l => Math.hypot(s.pos.x - l.pos.x, s.pos.z - l.pos.z) < l.radius + BALL_RADIUS)) return true
   return false
 }
@@ -279,7 +360,7 @@ function isStuckInCorner(w: World, s: DuckballState, _pitch: Pitch): boolean {
 }
 
 /** Player-vs-ball and buggy-vs-ball interactions. */
-function interactEntities(w: World, ev: GameEvent[], s: DuckballState) {
+function interactEntities(w: World, ev: GameEvent[], s: DuckballState, pitch: Pitch) {
   const R = BALL_RADIUS
   const ballSp = speedOf(s.vel)
 
@@ -306,11 +387,13 @@ function interactEntities(w: World, ev: GameEvent[], s: DuckballState) {
     s.pos.x = v.pos.x + nx * (minD + 0.15)
     s.pos.z = v.pos.z + nz * (minD + 0.15)
     s.touched = true
+    s.lastTouchTick = w.tick
     s.parachute = false
     const driver = w.players.find(p => p.id === v.seats[0])
     if (driver) s.lastBy = driver.id
+    bendTowardsGoal(s, driver, pitch)
     v.vel.x *= 0.62; v.vel.z *= 0.62
-    s.ramCool[v.id] = w.tick + TOUCH_GAP_TICKS
+    s.ramCool[v.id] = w.tick + 6
     squeak(w, ev, s, power)
   }
 
@@ -339,20 +422,25 @@ function interactEntities(w: World, ev: GameEvent[], s: DuckballState) {
     }
 
     const pSp = Math.hypot(p.vel.x, p.vel.z)
-    const kick = Math.max(12, pSp * 1.55 + 8.0)
+    const sprinting = pSp > 7.4
+    // Steady dribble push when walking, punchier when sprinting, big kick when sliding!
+    const kick = p.sliding ? Math.max(18, pSp * 1.45 + 6) : sprinting ? Math.max(12.5, pSp * 1.2 + 3.5) : Math.max(7.2, pSp * 1.05 + 2.8)
     const rx = pSp > 0.8 ? p.vel.x / pSp : nx, rz = pSp > 0.8 ? p.vel.z / pSp : nz
     const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw)
-    let kx = nx * 0.35 + rx * 0.32 + fx * 0.33, kz = nz * 0.35 + rz * 0.32 + fz * 0.33
+    let kx = nx * 0.28 + rx * 0.52 + fx * 0.2, kz = nz * 0.28 + rz * 0.52 + fz * 0.2
     const kLen = Math.hypot(kx, kz) || 1
     kx /= kLen; kz /= kLen
-    s.vel.x += kx * kick - s.vel.x * 0.35
-    s.vel.z += kz * kick - s.vel.z * 0.35
-    s.vel.y = Math.max(s.vel.y, Math.min(4.2, 1.5 + pSp * 0.14))
+    const keep = p.sliding ? 0.2 : 0.45
+    s.vel.x = s.vel.x * keep + kx * kick * (1 - keep * 0.35)
+    s.vel.z = s.vel.z * keep + kz * kick * (1 - keep * 0.35)
+    s.vel.y = Math.max(s.vel.y, p.sliding ? 4.4 : sprinting ? 2.6 : 1.4)
+    bendTowardsGoal(s, p, pitch)
     clampSpeed(s.vel)
     s.touched = true
+    s.lastTouchTick = w.tick
     s.parachute = false
     s.lastBy = p.id
-    s.touchCool[p.id] = w.tick + TOUCH_GAP_TICKS
+    s.touchCool[p.id] = w.tick + (p.sliding ? 8 : TOUCH_GAP_TICKS)
     squeak(w, ev, s, kick)
   }
 }
@@ -360,6 +448,7 @@ function interactEntities(w: World, ev: GameEvent[], s: DuckballState) {
 export const duckball: ModeRules = {
   respawns: true,
   respawnSeconds: 2,
+  gunPickups: false,
   guns: (_w, p) => [CLASSES[p.cls].guns[0], 'blower'],
   spawns: w => getPitch(w.map).spawns,
   vehicleSpawns: w => getPitch(w.map).vehicleSpawns,
@@ -370,6 +459,7 @@ export const duckball: ModeRules = {
       pos: { x: pitch.center.x, y: pitch.center.y + BALL_RADIUS + 0.2, z: pitch.center.z },
       vel: { x: 0, y: 0, z: 0 },
       lastBy: null,
+      lastTouchTick: w.tick,
       touched: false,
       parachute: false,
       stuckTicks: 0,
@@ -386,27 +476,29 @@ export const duckball: ModeRules = {
   push(w, ev, by, from, dir, reach, power) {
     const s = w.modeState.duckball
     if (!s || w.phase !== 'playing') return
+    const pitch = getPitch(w.map)
     const R = BALL_RADIUS
 
-    // Explosion: dir === null (rocket, duck bomb, party bomb). Huge launch!
+    // Explosion: dir === null (rocket, duck bomb, party bomb). Sends the duck half the pitch!
     if (dir === null) {
       const dx = s.pos.x - from.x, dy = s.pos.y - from.y, dz = s.pos.z - from.z
       const d = Math.hypot(dx, dy, dz)
       const near = 1 - Math.max(0, d - R) / Math.max(0.1, reach)
       if (near <= 0 || !canSee(w.map, from, s.pos)) return
       const len = d || 1
-      const impulse = power * 1.15 * (0.45 + 0.55 * near)
+      const impulse = Math.max(16, power * 1.1) * (0.45 + 0.55 * near)
       s.vel.x += (dx / len) * impulse
-      s.vel.y += Math.max(0.45, dy / len) * impulse
+      s.vel.y += Math.max(0.32, Math.min(0.6, dy / len)) * impulse
       s.vel.z += (dz / len) * impulse
+      bendTowardsGoal(s, by, pitch)
       clampSpeed(s.vel)
-      s.touched = true; s.parachute = false
+      s.touched = true; s.lastTouchTick = w.tick; s.parachute = false
       if (by) s.lastBy = by.id
       squeak(w, ev, s, impulse)
       return
     }
 
-    // Air cannon cone shove: huge push!
+    // Air cannon cone shove: sends the duck half the pitch with gentle goal bend!
     if (by?.weapon === 'blower') {
       const dx = s.pos.x - from.x, dy = s.pos.y - from.y, dz = s.pos.z - from.z
       const d = Math.hypot(dx, dy, dz)
@@ -415,13 +507,14 @@ export const duckball: ModeRules = {
       const len = d || 1
       if (surf > 2.0 && (dx * dir.x + dy * dir.y + dz * dir.z) / len < BLOW_CONE) return
       if (!canSee(w.map, from, s.pos)) return
-      const falloff = 1 - 0.5 * (surf / reach)
-      const impulse = power * 1.25 * falloff
-      s.vel.x += dir.x * impulse
-      s.vel.y += Math.max(0.14, Math.min(0.45, dir.y + 0.12)) * impulse
-      s.vel.z += dir.z * impulse
+      const falloff = 1 - 0.45 * (surf / reach)
+      const impulse = power * 1.05 * falloff
+      s.vel.x = s.vel.x * 0.25 + dir.x * impulse
+      s.vel.y = Math.max(s.vel.y * 0.4, Math.max(0.12, Math.min(0.38, dir.y + 0.1)) * impulse)
+      s.vel.z = s.vel.z * 0.25 + dir.z * impulse
+      bendTowardsGoal(s, by, pitch)
       clampSpeed(s.vel)
-      s.touched = true; s.parachute = false
+      s.touched = true; s.lastTouchTick = w.tick; s.parachute = false
       s.lastBy = by.id
       squeak(w, ev, s, impulse)
       return
@@ -430,12 +523,13 @@ export const duckball: ModeRules = {
     // Gun shot ray-sphere hit: pushes the duck a little.
     const t = raySphere(from, dir, s.pos, R)
     if (t === Infinity || t > reach) return
-    const impulse = Math.min(10, Math.max(1.2, power * 0.1 + 1.0))
+    const impulse = Math.min(9, Math.max(1.2, power * 0.1 + 1.0))
     s.vel.x += dir.x * impulse
-    s.vel.y += Math.max(0.18, dir.y + 0.15) * impulse
+    s.vel.y += Math.max(0.14, dir.y + 0.12) * impulse
     s.vel.z += dir.z * impulse
+    bendTowardsGoal(s, by, pitch)
     clampSpeed(s.vel)
-    s.touched = true; s.parachute = false
+    s.touched = true; s.lastTouchTick = w.tick; s.parachute = false
     if (by) s.lastBy = by.id
     squeak(w, ev, s, impulse * 1.8)
   },
@@ -448,7 +542,7 @@ export const duckball: ModeRules = {
     if (s.resetAt > 0) {
       if (w.tick >= s.resetAt) {
         s.resetAt = 0
-        dropCenter(s, pitch, false)
+        dropCenter(w, s, pitch, false)
         kickoffReset(w, pitch)
         ev.push({ t: 'objective', text: 'Kick-off', team: 0 })
       } else {
@@ -513,10 +607,11 @@ export const duckball: ModeRules = {
       }
 
       collideBoxes(w, ev, s)
+      containInPitch(w, ev, s, pitch)
       if (!scored) scored = checkGoals(w, ev, s, pitch, true)
     }
 
-    interactEntities(w, ev, s)
+    interactEntities(w, ev, s, pitch)
     clampSpeed(s.vel)
 
     if (scored) {
@@ -531,12 +626,13 @@ export const duckball: ModeRules = {
       return
     }
 
-    // Never stuck: return to the middle by parachute after 6 s out of play, still, or pinched in place.
+    // Never stuck: return to center by parachute if out of play, still, or untouched past 7 s.
     const moved = Math.hypot(s.pos.x - s.stillPos.x, s.pos.y - s.stillPos.y, s.pos.z - s.stillPos.z)
     const anchored = !s.parachute && s.resetAt === 0 && (s.touched || w.map.heightAt(s.pos.x, s.pos.z) < w.map.waterY - 1.0) && moved < 1.1
-    if (isOutOfPlay(w, s, pitch) || isStuckInCorner(w, s, pitch) || anchored) {
-      if (++s.stuckTicks >= STUCK_TICKS) {
-        dropCenter(s, pitch, true)
+    const stale = !s.parachute && s.resetAt === 0 && (w.tick - s.lastTouchTick) >= Math.round(7.2 * TICK_RATE)
+    if (isOutOfPlay(w, s, pitch) || isStuckInCorner(w, s, pitch) || anchored || stale) {
+      if (stale || ++s.stuckTicks >= STUCK_TICKS) {
+        dropCenter(w, s, pitch, true)
         ev.push({ t: 'objective', text: 'Duck returned to center', team: 0 })
       }
     } else {

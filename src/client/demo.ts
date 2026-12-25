@@ -283,7 +283,7 @@ export async function run(canvas: HTMLCanvasElement, ui: HTMLElement, query: URL
           vel: ballVel,
           radius: BALL_RADIUS,
           goals: [
-            has('goal') ? { pos: spot(22, 0), yaw: yaw0, width: 12, height: 6 } : g0,
+            has('goal') ? { pos: spot(22, 0), yaw: yaw0, width: 14, height: 7 } : g0,
             g1,
           ],
         },

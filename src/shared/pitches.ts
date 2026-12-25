@@ -3,10 +3,12 @@
 import { boxesNear } from './space.ts'
 import type { Goal, MapDef, Team, Vec3 } from './types.ts'
 
-export const PITCH_LENGTH = 90
-export const PITCH_WIDTH = 50
-export const GOAL_WIDTH = 12
-export const GOAL_HEIGHT = 6
+export const PITCH_LENGTH = 62
+export const PITCH_WIDTH = 36
+export const CORNER_RADIUS = 10
+export const BARRIER_HEIGHT = 1.2
+export const GOAL_WIDTH = 14
+export const GOAL_HEIGHT = 7
 export const GOAL_DEPTH = 4
 export const BALL_RADIUS = 2
 
@@ -143,18 +145,18 @@ function buildPitch(map: MapDef, cx: number, cz: number, yaw: number, length: nu
     const s = team === 1 ? -1 : 1
     const face = team === 1 ? yaw : yaw + Math.PI
     const rows: [number, number][] = [
-      [s * (length * 0.28), -6],
-      [s * (length * 0.28), 6],
-      [s * (length * 0.36), -11],
-      [s * (length * 0.36), 11],
+      [s * (length * 0.40), -4.5],
+      [s * (length * 0.40), 4.5],
+      [s * (length * 0.42), -8.5],
+      [s * (length * 0.42), 8.5],
     ]
     for (const [u, v] of rows) {
       const pos = findClearSpot(map, cx + f.x * u + r.x * v, cz + f.z * u + r.z * v, 1.0)
       spawns.push({ pos, yaw: face, team })
     }
     const vRows: [number, number][] = [
-      [s * (length * 0.34), -16],
-      [s * (length * 0.34), 16],
+      [s * (length * 0.34), -11],
+      [s * (length * 0.34), 11],
     ]
     for (const [u, v] of vRows) {
       const pos = findClearSpot(map, cx + f.x * u + r.x * v, cz + f.z * u + r.z * v, 2.2)
@@ -196,9 +198,9 @@ export function validatePitch(map: MapDef, pitch: Pitch): void {
  * Fails loudly if no playable pitch exists on the map.
  */
 export function findPitch(map: MapDef, opts?: { length?: number; width?: number }): Pitch {
-  const length = opts?.length ?? Math.min(PITCH_LENGTH, Math.max(64, map.radius * 1.15))
-  const width = opts?.width ?? Math.min(PITCH_WIDTH, Math.max(36, map.radius * 0.65))
-  const step = Math.max(8, Math.round(map.radius / 14))
+  const length = opts?.length ?? Math.min(PITCH_LENGTH, Math.max(52, map.radius * 1.15))
+  const width = opts?.width ?? Math.min(PITCH_WIDTH, Math.max(30, map.radius * 0.65))
+  const step = Math.max(6, Math.round(map.radius / 18))
   let best: { cx: number; cz: number; yaw: number; stats: PitchStats; score: number } | null = null
 
   for (let cx = -map.radius + 10; cx <= map.radius - 10; cx += step) {
