@@ -76,7 +76,7 @@ afloat(-96, 9, 1); afloat(-96, 25, 1)
 // Container Yard: the island loop runs straight through the warehouse; stacks west of it lead to the roof.
 group(60, 8, [
   ['warehouse', 0, 0],
-  ['crate', -4.6, -4], ['crate', -4.6, -2.6], ['crate', -4.6, -4, 0, 1.4], ['container', 4, -3], ['crate', 4.6, 6], ['barrel', -4.8, 5], ['barrel', -4.8, 6],
+  ['crate', -4.6, -4], ['crate', -4.6, -2.6], ['crate', -4.6, -4, 0, 1.4], ['container', 4, -4.6], ['crate', 4.6, 6], ['barrel', -4.8, 5], ['barrel', -4.8, 6],
   ['ramp', -8.1, 7.2], ['container', -7.5, 1.2], ['crate', -7.5, -1, 0, 2.6], ['container', -7.5, -5], ['container', -7.5, -5, 0, 2.6],
   ['sandbags', 0, -3, 0, 6.1], ['sandbags', 1, 4, 0, 6.1], ['crate', 4, 0, 0, 6.1],
   ['container', 13.5, -8, 1], ['container', 13.5, -8, 1, 2.6], ['container', 18.5, -4], ['container', 13.5, 8, 1], ['container', 18.5, 6, 0],

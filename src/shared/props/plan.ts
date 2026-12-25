@@ -57,7 +57,7 @@ export const furnish = (p: Plan, x: number, y: number, z: number, rot: number) =
   return [`room_${kind}` as RoomPropId, x + a, y + up, z + b, (r + rot) & 3] as const
 })
 export const THICK = 0.4
-export const topOf = (g: Gap) => g.top ?? (g.sill === undefined ? 2.8 : 2.9)
+export const topOf = (g: Gap) => g.top ?? (g.sill === undefined ? 2.8 : 3.2)
 
 /** The solid pieces of a wall: a band over the gaps and one under them where they line up, and piers between. */
 export function pieces(w: Wall): Part[] {
