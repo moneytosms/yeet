@@ -1,6 +1,6 @@
 // ?demo=1&scene=mission&map=city&stage=5 : a real mission, played from any stage, with the display. stage=5 is the boss.
 // auto=1: a bot plays for you. ff=<s>: that much is played before the first picture. skill=easy|normal|hard cam=first|third touch=1
-// watch=boss|nipper|...: you stand dist= metres from one, at angle side= from its front, unharmed.
+// watch=boss|nipper|job|...: you stand dist= metres from one, at angle side= from its front, unharmed.
 // bosshp=0.3: a weakened boss. win=1 or lose=1: straight to the end.
 import './ui.css'
 import './ui/v2.css'
@@ -39,11 +39,12 @@ export async function run(canvas: HTMLCanvasElement, ui: HTMLElement, query: URL
     const view = session.view(), thought = has('auto') ? bot.think(world, self) : null
     if (thought) { input.camera.yaw = thought.yaw; input.camera.pitch = thought.pitch }
     const seen = query.has('watch') && (watched = world.foes.find((f) => f.id === watched?.id) ?? world.foes.find((f) => f.kind === query.get('watch'))), me = world.players.find((p) => p.id === self)
-    if (seen && me) {
-      const a = seen.yaw + num('side', 0.5), d = num('dist', 6), x = seen.pos.x - Math.sin(a) * d, z = seen.pos.z - Math.cos(a) * d
-      if (Math.hypot(me.pos.x - seen.pos.x, me.pos.z - seen.pos.z) > d * 2 || me.pos.y < seen.pos.y - 3) Object.assign(me, { pos: { x, y: Math.max(map.heightAt(x, z), seen.pos.y), z }, vel: { x: 0, y: 0, z: 0 } })
+    const thing = query.get('watch') === 'job' ? world.objective.mission?.things?.[0] : undefined, spot = seen || thing
+    if (spot && me) {
+      const a = spot.yaw + num('side', 0.5), d = num('dist', 6), x = spot.pos.x - Math.sin(a) * d, z = spot.pos.z - Math.cos(a) * d
+      if (Math.hypot(me.pos.x - spot.pos.x, me.pos.z - spot.pos.z) > d * 2 || me.pos.y < spot.pos.y - 3) Object.assign(me, { pos: { x, y: Math.max(map.heightAt(x, z), spot.pos.y), z }, vel: { x: 0, y: 0, z: 0 } })
       me.hp = 100
-      input.camera.yaw = Math.atan2(me.pos.x - seen.pos.x, me.pos.z - seen.pos.z)
+      input.camera.yaw = Math.atan2(me.pos.x - spot.pos.x, me.pos.z - spot.pos.z)
       input.camera.pitch = num('pitch', 0.05)
     }
     const i = thought ?? input.sample(view, self, renderer), boss = world.foes.find((f) => f.kind === 'boss')
@@ -67,6 +68,6 @@ export async function run(canvas: HTMLCanvasElement, ui: HTMLElement, query: URL
     if (++frames === 3) void renderer.ready?.then(() => { window.__ready = true })
     requestAnimationFrame(loop)
   }
-  Object.assign(window, { __mission: { world, self } })
+  Object.assign(window, { __mission: { world, self, cam: () => renderer.aim().from } })
   requestAnimationFrame(loop)
 }

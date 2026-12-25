@@ -1,4 +1,4 @@
-// node shots.mjs name=query ... : several shots at once through one server
+// node tools/mission-shots.mjs name="map=city&stage=5&auto=1" ... : several pictures of missions at once into shots/. The switches are in src/client/mission-demo.ts.
 import { createServer } from 'vite'
 import { chromium } from 'playwright'
 const server = await createServer({ server: { port: 0, host: '127.0.0.1', hmr: false }, logLevel: 'error' }); await server.listen()
