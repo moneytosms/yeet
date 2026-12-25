@@ -13,13 +13,14 @@ await Promise.all(names.map(async (name, n) => {
     await page.goto(url)
     await page.waitForFunction(() => window.__ready === true, null, { timeout: 30000 })
     await page.locator('input').first().fill('Tester')
-    await page.locator('[data-mode]', { hasText: name }).first().click()
     await page.getByRole('button', { name: /engineer/i }).first().click()
-    await page.getByRole('button', { name: /^play$/i }).click()
+    await page.getByRole('button', { name: /first to/i }).first().click()
+    await page.locator('[data-mode]', { hasText: name }).first().click()
+    await page.getByRole('button', { name: /^play$/i }).last().click()
     await page.waitForTimeout(25000)
     await page.screenshot({ path: `shots/mode-${n}.png` })
     console.log(name, '|', (await page.locator('#ui').innerText()).replace(/\s+/g, ' ').slice(0, 220))
-  } catch (e) { errors++; console.log(name, e.message.split('\n')[0]) }
+  } catch (e) { errors++; console.log(name, e.message.split('\n').slice(0, 9).join(' ')) }
 }))
 await browser.close()
 process.exit(errors ? 1 : 0)
