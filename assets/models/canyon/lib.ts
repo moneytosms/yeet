@@ -72,6 +72,34 @@ export const B = (m: Mat, x: number, y: number, z: number, w: number, h: number,
 /** The solid parts of a prop as plain blocks. */
 export const solids = (id: CanyonPropId, skin: (part: number) => Mat | null, skip: (part: number) => string = () => ''): Block[] =>
   CANYON_PROPS[id].solid.flatMap(([x, y, z, w, h, d], n) => { const m = skin(n); return m ? [B(m, x, y, z, w, h, d, skip(n))] : [] })
+import { Smooth, type Made } from '../../smooth.ts'
+import type { Meshes } from '../../voxel.ts'
+
+/** Baseline .lod1 / .lod2 triangle caps so upgraded canyon models never exceed today's distant budgets. */
+const LOD_CAP: Record<string, [number, number]> = {
+  arch_half: [272, 110], barn_posh: [854, 186], barn_rust: [706, 186], boulder: [20, 20], cactus: [72, 59],
+  cart: [226, 58], cart_spill: [221, 54], cottage_posh: [567, 126], cottage_rust: [435, 126], crane: [210, 88],
+  gantry: [170, 52], goat_mayor: [397, 97], hoodoo: [161, 48], hotel_posh: [1040, 224], hotel_rust: [846, 224],
+  house_posh: [916, 216], house_rust: [676, 188], loco: [479, 140], lost_pile: [407, 98], mine_cap: [58, 20],
+  mine_cap_hole: [156, 58], mine_cap_short: [48, 20], mine_frame: [80, 44], outhouse: [87, 51], rail: [64, 54],
+  rail_bridge: [300, 78], rope_half: [676, 60], sagebrush: [240, 20], shop_posh: [626, 156], shop_rust: [588, 156],
+  sign_jump: [158, 32], sign_posh_a: [160, 32], sign_posh_b: [156, 32], sign_posh_c: [154, 32],
+  sign_rust_a: [140, 32], sign_rust_b: [152, 32], sign_rust_c: [154, 32], tank_posh: [829, 200], tank_rust: [853, 201],
+  throne: [184, 63], well: [89, 60],
+}
+
+export function cappedSmooth(name: string, draw: (s: Smooth) => void, { ground = true, tol = 0.09 }: { ground?: boolean; tol?: number } = {}): Made {
+  let s: Smooth | undefined
+  const get = () => { if (!s) draw(s = new Smooth(name, ground)); return s }
+  const part = (paint: (out: Meshes) => void): Part => ({ name, solids: { unit: 1, origin: [0, 0, 0], blocks: [], paint } })
+  const [l1, l2] = LOD_CAP[name] ?? [400, 120]
+  return {
+    full: () => part((out) => { get().paint(out, 0, tol) }),
+    lod1: () => part((out) => { get().paint(out, 1, tol, l1) }),
+    lod2: () => part((out) => { get().paint(out, 2, tol, l2) }),
+  }
+}
+
 export { blend }
 export { hash, noise, Vox }
 export type { Block, Mat, Paint, Part }
