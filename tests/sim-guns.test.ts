@@ -90,7 +90,7 @@ test('at most eight guns lie about, each for fifteen seconds', () => {
 
 test('rounds for a gun you carry top it up', () => {
   const { w, p: [a, b] } = setup(2)
-  put(a, 0, 0, 30); a.ammo.rifle = 8
+  put(a, 0, 0, 30); a.ammo.rifle = 8; a.spare.rifle = 0
   damage(w, w.pending, a, b, 999, 'rifle')
   put(b, 0, 0, 30); b.ammo.rifle = 5
   run(w, 1)
@@ -101,10 +101,10 @@ test('rounds for a gun you carry top it up', () => {
 test('a death during the rockets event drops their own gun, one at sea drops nothing', () => {
   const { w, p: [a, b] } = setup(2), own = w.pickups.length
   put(a, 0, 0, 30)
-  w.secrets.get(a.id)!.kit = { weapon: 'rifle', ammo: { rifle: 9 } }
+  w.secrets.get(a.id)!.kit = { weapon: 'rifle', ammo: { rifle: 9 }, spare: { rifle: 40 } }
   a.weapon = 'rocket'; a.ammo = { rocket: 2 }
   damage(w, w.pending, a, b, 999, 'rocket')
-  expect(w.pickups.at(-1)).toMatchObject({ kind: 'rifle', rounds: 9 })
+  expect(w.pickups.at(-1)).toMatchObject({ kind: 'rifle', rounds: 9, spare: 40 })
   put(b, 0, 0, 75)
   damage(w, w.pending, b, null, 999, 'fall')
   expect(w.pickups).toHaveLength(own + 1)

@@ -7,6 +7,7 @@ import { FINAL_STEP, GUN_ORDER } from '../../shared/modes/gungame.ts'
 import { INFECTED_TEAM, SURVIVOR_TEAM } from '../../shared/modes/infection.ts'
 import type { ClassId, GameEvent, PickupKind, Player, Snapshot, WeaponId } from '../../shared/types.ts'
 import { boundKey, keyLabel, type Keys } from '../input/keys.ts'
+import { swings } from '../../shared/trigger.ts'
 import type { CameraMode, CameraState } from '../render/api.ts'
 import { artImg } from './art.ts'
 import { createAwardTracker, type Award } from './awards.ts'
@@ -14,7 +15,7 @@ import { createKillTracker, type KillWeapon } from './banter.ts'
 import { add, h, text } from './dom.ts'
 import { pickupInReach } from '../../shared/guns.ts'
 import { createScope } from './scope.ts'
-import { CHAOS_SLAM_MS, CLASS_IDS, GADGET_NAMES, WEAPON_NAMES, bearing, buggyHint, clock, markers, pickHint, ranked, speedStreakIntensity, teamName, verdict } from './logic.ts'
+import { CHAOS_SLAM_MS, CLASS_IDS, GADGET_NAMES, BONK_NAMES, WEAPON_NAMES, bearing, buggyHint, clock, markers, pickHint, ranked, speedStreakIntensity, teamName, verdict } from './logic.ts'
 import { createMinimap } from './minimap.ts'
 import { createMission } from './mission.ts'
 
@@ -35,7 +36,7 @@ const CAUSE_LABELS: Record<KillWeapon, string> = {
   smg: 'SMG', lmg: 'Machine gun', burst: 'Burst rifle', pistol: 'Pistol',
   duck: 'Duck launcher', blower: 'Air cannon', buggy: 'Buggy', zone: 'The zone',
   fall: 'A long drop', lava: 'Lava', bomb: 'Party bomb', turret: 'Turret',
-  claws: 'Claws', foe: 'Wind-up ducks', ball: 'Giant duck',
+  claws: 'Claws', bonk: 'Bonk', foe: 'Wind-up ducks', ball: 'Giant duck',
 }
 
 function deathSummary(weapon: KillWeapon, by: number | null, self: number, view: Snapshot | null, nameOf: (id: number) => string): { killer: string; cause: string } {
@@ -75,6 +76,7 @@ const GUN_PATHS: Record<WeaponId, string> = {
   duck: '<path d="M5 10h24l3-3h18v3h8v4h-8v2H32l-2 4h-4l1-4h-6l-1 3H16l-1-3H5v-6z"/><circle cx="48" cy="11" r="3.4"/>',
   blower: '<path d="M5 10h26l20-4v12l-20-4H5v-4z"/><rect x="16" y="14" width="4" height="6"/><rect x="28" y="14" width="3.5" height="5"/><rect x="51" y="5" width="3" height="14" rx="1"/>',
   claws: '<path d="M12 18L30 5l-6 13zM24 19L46 4l-9 15zM38 19L57 7l-7 12z"/>',
+  bonk: '<circle cx="46" cy="12" r="9"/><path d="M6 10.5h32v3H6z"/>',
 }
 
 function gunSvg(id: WeaponId): SVGSVGElement {
@@ -86,16 +88,18 @@ function gunSvg(id: WeaponId): SVGSVGElement {
 }
 
 /** The gun as it looks in the game. */
-function gunPic(id: WeaponId, cls: string): HTMLElement {
+function gunPic(id: WeaponId, cls: string, who: ClassId = 'trooper'): HTMLElement {
   const el = h('span', { class: `gun-pic ${cls}`, 'aria-hidden': 'true' })
-  setGun(el, id)
+  setGun(el, id, who)
   return el
 }
 
-function setGun(el: HTMLElement, id: WeaponId) {
-  if (el.dataset.gun === id) return
-  el.dataset.gun = id
-  el.replaceChildren(artImg(`gun-${id}`, 'gun-img', () => gunSvg(id)))
+/** `who` holds it: the silly thing is another one for each class. */
+function setGun(el: HTMLElement, id: WeaponId, who: ClassId = 'trooper') {
+  const name = id === 'bonk' ? `bonk_${who}` : id
+  if (el.dataset.gun === name) return
+  el.dataset.gun = name
+  el.replaceChildren(artImg(`gun-${name}`, 'gun-img', () => gunSvg(id)))
 }
 
 /** Compact silhouettes for non-weapon kill causes (viewBox 0 0 24 24). */
@@ -110,8 +114,18 @@ const CAUSE_ICONS: Partial<Record<KillWeapon, string>> = {
   foe: '<circle cx="9" cy="12" r="4"/><circle cx="16.5" cy="13.5" r="3.2"/><path d="M19.5 13.5l2.5.7-2.5.8z"/>',
 }
 
-function killIcon(id: KillWeapon, cls = 'feed-ico'): Node {
-  if (id in GUN_PATHS) return gunPic(id as WeaponId, `${cls} is-gun`)
+/** Never runs out. */
+const ENDLESS = '<svg class="ammo-inf" viewBox="0 0 32 16" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" role="img" aria-label="Endless"><path d="M16 8c-3-4.6-5.6-5.6-8-5.6a5.6 5.6 0 0 0 0 11.2c2.4 0 5-1 8-5.6s5.6-5.6 8-5.6a5.6 5.6 0 0 1 0 11.2c-2.4 0-5-1-8-5.6z"/></svg>'
+function endlessOr(el: HTMLElement, n: number | undefined) {
+  const want = n === undefined ? 'inf' : String(n)
+  if (el.dataset.n === want) return
+  el.dataset.n = want
+  if (n === undefined) el.innerHTML = ENDLESS
+  else el.textContent = want
+}
+
+function killIcon(id: KillWeapon, cls = 'feed-ico', who?: ClassId): Node {
+  if (id in GUN_PATHS) return gunPic(id as WeaponId, `${cls} is-gun`, who)
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
   s.setAttribute('viewBox', '0 0 24 24')
   s.setAttribute('class', `${cls} is-sym`)
@@ -157,7 +171,7 @@ export interface HudOptions {
   onPause(): void
   onScores(): void
   onPickClass?(cls: ClassId): void
-  onPickSlot?(slot: 1 | 2 | 3): void
+  onPickSlot?(slot: 1 | 2 | 3 | 4): void
   /** Host only: start the next match now instead of waiting for it. */
   onPlayAgain?(): void
   hints?: { grapple: boolean; ability: boolean }
@@ -360,13 +374,13 @@ export function createHud(o: HudOptions) {
   const vitals = div('vitals', face, health, cooldowns)
 
   // Bottom-right (desktop) / compact bar bottom-center (phone): weapon slots 1 2 3 + ammo block.
-  const slotEls = ([0, 1, 2] as const).map((idx) => {
+  const slotEls = ([0, 1, 2, 3] as const).map((idx) => {
     const pic = gunPic('rifle', 'slot-ico')
     const key = h('kbd', { class: 'slot-k' }, String(idx + 1))
     const btn = h('button', {
       type: 'button',
       class: 'w-slot',
-      onclick: () => o.onPickSlot?.((idx + 1) as 1 | 2 | 3),
+      onclick: () => o.onPickSlot?.((idx + 1) as 1 | 2 | 3 | 4),
     }, !o.touch && key, pic)
     return { btn, pic, key }
   })
@@ -377,12 +391,14 @@ export function createHud(o: HudOptions) {
   const rBadge = h('kbd', { class: 'ammo-r' }, o.touch ? 'RELOAD' : 'R')
   const rounds = h('b', { class: 'ammo-cur' })
   const mag = h('small', { class: 'ammo-mag' })
+  const noAmmo = div('ammo-none')
   const pipStrip = div('ammo-pips')
   const ammoReloadFill = h('i')
   const ammoReloadBar = div('ammo-rbar', ammoReloadFill)
   const ammoCard = div('ammo-card',
     div('ammo-top', ammoGun, weapon, rBadge),
     div('ammo-num-row', rounds, mag),
+    noAmmo,
     pipStrip,
     ammoReloadBar)
   const ammoWrap = div('ammo-wrap', slotsWrap, ammoCard)
@@ -484,7 +500,7 @@ export function createHud(o: HudOptions) {
   let chaosKindShown: string | null = null
   let chaosStartedAt = -1e9
   let paused = false
-  let curKeys: Keys = o.keys ?? {}
+  let curKeys: Keys = o.keys ?? {}, bonkK = ''
   let curDevice: 'mouse' | 'touch' | 'pad' = o.device ?? (o.touch ? 'touch' : 'mouse')
   let lastActiveClass: ClassId | undefined
   let lastBindKey = ''
@@ -500,8 +516,8 @@ export function createHud(o: HudOptions) {
   let lastVehicle: number | null = null
   let held = false, toggled = false
   let boardAt = -1e9
-  let bannerAt = -1e9, shoutAt = -1e9, reloadAt: number | null = null, diedAt: number | null = null
-  let lastDeath: { killer: string; cause: string; weapon: KillWeapon; shout: string | null } | null = null
+  let bannerAt = -1e9, shoutAt = -1e9, dryAt = -1e9, diedAt: number | null = null
+  let lastDeath: { killer: string; cause: string; weapon: KillWeapon; cls?: ClassId; shout: string | null } | null = null
   let resultsEndLeft = 10
   let markKey = ''
   let boardKey = '', resultsKey = ''
@@ -518,7 +534,7 @@ export function createHud(o: HudOptions) {
   const lines: { el: HTMLElement; at: number }[] = []
   const name = (id: number) => id === selfId ? 'You' : view?.players.find((p) => p.id === id)?.name ?? 'Someone'
   const show = (e: HTMLElement, on: boolean) => { if (e.hidden === on) e.hidden = !on }
-  for (const e of [roundStart, board, results, down, hint, chaosSlam, chaosDock, shout, gadgets, rBadge, ammoReloadBar]) e.hidden = true
+  for (const e of [roundStart, board, results, down, hint, chaosSlam, chaosDock, shout, gadgets, rBadge, ammoReloadBar, noAmmo]) e.hidden = true
 
   function bumpKey(id: KeyId) {
     if (keyUses[id] >= KEY_FADE_USES) return
@@ -551,6 +567,7 @@ export function createHud(o: HudOptions) {
     const abK = pad ? 'RB' : keyLabel(boundKey(curKeys, 'ability'))
     const useK = pad ? 'X' : keyLabel(boundKey(curKeys, 'use'))
     const relK = pad ? 'X' : keyLabel(boundKey(curKeys, 'reload'))
+    bonkK = o.touch && !pad ? 'Bonk' : pad ? 'R3' : keyLabel(boundKey(curKeys, 'melee'))
     const camK = keyLabel(boundKey(curKeys, 'camera'))
     text(ksItems.aim.kbd, aimK)
     text(ksItems.hook.kbd, hookK)
@@ -562,8 +579,8 @@ export function createHud(o: HudOptions) {
     abilitySlot.setKey(abK)
     text(rBadge, o.touch && !pad ? 'RELOAD' : relK)
     const slotLabels = pad
-      ? ['◀', '▲', '▶']
-      : [keyLabel(boundKey(curKeys, 'gun1')), keyLabel(boundKey(curKeys, 'gun2')), keyLabel(boundKey(curKeys, 'gun3'))]
+      ? ['◀', '▲', '▶', '▶']
+      : [keyLabel(boundKey(curKeys, 'gun1')), keyLabel(boundKey(curKeys, 'gun2')), keyLabel(boundKey(curKeys, 'gun3')), keyLabel(boundKey(curKeys, 'gun4'))]
     slotEls.forEach((s, i) => text(s.key, slotLabels[i]))
   }
   applyBindings()
@@ -633,6 +650,8 @@ export function createHud(o: HudOptions) {
         bumpKey('ability')
       } else if (e.t === 'pickup' && e.by === self) {
         bumpKey('use')
+      } else if (e.t === 'dry' && e.by === self) {
+        dryAt = t
       } else if (e.t === 'chaos') {
         chaosKindShown = e.kind
         chaosStartedAt = t
@@ -646,7 +665,7 @@ export function createHud(o: HudOptions) {
         const mine = k.by === self || k.to === self
         const line = div(mine ? 'line me' : 'line',
           ...(k.by === null || k.by === k.to ? [] : [h('b', { class: 'k-by' }, name(k.by))]),
-          killIcon(e.weapon),
+          killIcon(e.weapon, 'feed-ico', view?.players.find((p) => p.id === e.by)?.cls),
           h('b', { class: 'k-to' }, name(k.to)))
         add(feed, line)
         lines.push({ el: line, at: t })
@@ -661,7 +680,7 @@ export function createHud(o: HudOptions) {
           const killerPlayer = k.by !== null && k.by !== self ? view?.players.find((p) => p.id === k.by) : undefined
           if (killerPlayer) minimap.setKiller(killerPlayer.pos)
           const sum = deathSummary(e.weapon, k.by, self, view, name)
-          lastDeath = { ...sum, weapon: e.weapon, shout: k.shout }
+          lastDeath = { ...sum, cause: e.weapon === 'bonk' && killerPlayer ? BONK_NAMES[killerPlayer.cls] : sum.cause, cls: killerPlayer?.cls, weapon: e.weapon, shout: k.shout }
         }
       } else if (e.t === 'objective') {
         // Nobody knows their team by number.
@@ -938,41 +957,45 @@ export function createHud(o: HudOptions) {
       const def = WEAPONS[me.weapon]
       const melee = !!def.melee
       const left = me.ammo[me.weapon] ?? 0
+      const spare = me.spare[me.weapon], out = !melee && left === 0 && spare === 0
       const low = !melee && left < def.mag / 4
       const empty = !melee && left === 0 && !me.reloading
 
-      setGun(ammoGun, me.weapon)
-      text(rounds, melee ? '∞' : String(left))
-      text(mag, melee ? 'MELEE' : `/ ${def.mag}`)
-      text(weapon, me.reloading ? 'Reloading' : empty ? 'Empty' : WEAPON_NAMES[me.weapon])
+      const title = me.weapon === 'bonk' ? BONK_NAMES[me.cls] : WEAPON_NAMES[me.weapon]
+      setGun(ammoGun, me.weapon, me.cls)
+      endlessOr(rounds, melee ? undefined : left)
+      show(mag, !melee)
+      endlessOr(mag, spare)
+      text(weapon, me.reloading ? 'Reloading' : out ? 'No ammo' : empty ? 'Empty' : title)
       ammoCard.classList.toggle('low', low)
       ammoCard.classList.toggle('empty', empty)
+      ammoCard.classList.toggle('few', spare !== undefined && spare < def.mag)
+      ammoCard.classList.toggle('dry', t - dryAt < 350)
       ammoCard.classList.toggle('reloading', me.reloading)
-      show(rBadge, empty && alive)
+      show(rBadge, empty && !out && alive)
+      text(noAmmo, `${bonkK} to bonk, or grab a health pack`)
+      show(noAmmo, alive && (out || t - dryAt < 1800) && !me.reloading && spare === 0)
       updatePips(left, def.mag, melee)
 
-      reloadAt = me.reloading ? reloadAt ?? t : null
-      const rFrac = reloadAt !== null ? Math.min(1, (t - reloadAt) / (def.reload * 1000)) : 0
-      show(ammoReloadBar, reloadAt !== null && alive)
-      if (reloadAt !== null) {
-        ammoReloadFill.style.width = `${rFrac * 100}%`
-      }
+      show(ammoReloadBar, me.reloading && alive)
+      if (me.reloading) ammoReloadFill.style.width = `${me.reload * 100}%`
 
-      // Update slots 1, 2, 3.
-      const slots = me.guns
-      const nextSlotKey = `${slots.join(',')}|${me.weapon}`
+      // Slots 1, 2, 3 and the silly thing in the last.
+      const slots: (WeaponId | undefined)[] = [me.guns[0], me.guns[1], me.guns[2], swings(me.guns) ? 'bonk' : undefined]
+      const nextSlotKey = `${slots.join(',')}|${me.weapon}|${me.cls}`
       if (nextSlotKey !== slotKey) {
         slotKey = nextSlotKey
         slotEls.forEach((slotObj, i) => {
           const w = slots[i]
           slotObj.btn.hidden = !w
           if (!w) return
-          setGun(slotObj.pic, w)
+          setGun(slotObj.pic, w, me.cls)
           const active = w === me.weapon
           slotObj.btn.classList.toggle('active', active)
           slotObj.btn.setAttribute('aria-pressed', String(active))
-          slotObj.btn.title = WEAPON_NAMES[w]
-          slotObj.btn.setAttribute('aria-label', `${WEAPON_NAMES[w]} (slot ${i + 1})`)
+          const called = w === 'bonk' ? BONK_NAMES[me.cls] : WEAPON_NAMES[w]
+          slotObj.btn.title = called
+          slotObj.btn.setAttribute('aria-label', `${called} (slot ${i + 1})`)
         })
       }
 
@@ -1071,7 +1094,7 @@ export function createHud(o: HudOptions) {
         text(downKiller, lastDeath.killer)
         if (downIconSlot.dataset.weapon !== lastDeath.weapon) {
           downIconSlot.dataset.weapon = lastDeath.weapon
-          downIconSlot.replaceChildren(killIcon(lastDeath.weapon, 'down-ico'))
+          downIconSlot.replaceChildren(killIcon(lastDeath.weapon, 'down-ico', lastDeath.cls))
         }
         text(downCause, lastDeath.cause)
         show(downCause, !!lastDeath.cause)

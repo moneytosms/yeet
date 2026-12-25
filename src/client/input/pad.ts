@@ -17,7 +17,7 @@ export const PAD = { a: 0, b: 1, x: 2, y: 3, lb: 4, rb: 5, lt: 6, rt: 7, back: 8
 const BITS: [number, number][] = [
   [PAD.a, Button.Jump], [PAD.b, Button.Slide], [PAD.x, Button.Use | Button.Reload], [PAD.y, Button.Next],
   [PAD.lb, Button.Grapple], [PAD.rb, Button.Ability], [PAD.rt, Button.Fire],
-  [PAD.left, Button.Slot1], [PAD.up, Button.Slot2], [PAD.right, Button.Slot3],
+  [PAD.left, Button.Slot1], [PAD.up, Button.Slot2], [PAD.right, Button.Slot3], [PAD.r3, Button.Melee],
 ]
 
 /** The Buttons a set of pressed pad buttons stands for. */

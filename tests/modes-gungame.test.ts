@@ -143,7 +143,7 @@ test('gun game snapshot with 8 players fits well under 1.5 KB', () => {
   for (let i = 0; i < 8; i++) addPlayer(w, { name: `Player${i}`, bot: true })
   run(w, 2)
   const snap = snapshot(w)
-  const self = { move: { ...ZERO_MOVE }, pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, hook: null, hookWait: 0, abilityWait: 0 }
+  const self = { move: { ...ZERO_MOVE }, pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, hook: null, hookWait: 0, abilityWait: 0, spare: [30, null] }
   const buf = addSelf(encodeSnap(snap, [], false), self)
   expect(buf.byteLength).toBeLessThanOrEqual(1500)
   expect(decodeSnap(buf).s.mode).toBe('gungame')

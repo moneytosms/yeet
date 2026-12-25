@@ -131,7 +131,7 @@ export function standIn(name: ModelName): THREE.Object3D {
     const [boxes, mz] = g[name]
     add('gun', [0, 0, 0], boxes)
     add('muzzle', [0, 0.04, mz], [])
-  } else if (name === 'claws') {
+  } else if (name === 'claws' || name.startsWith('bonk_')) {
     add('gun', [0, 0, 0], [-0.06, 0, 0.06].map((x) => [x, 0, -0.2, 0.03, 0.05, 0.28, METAL] as B))
     add('muzzle', [0, 0.04, -0.4], [])
   } else if (name === 'rocket_shell') {

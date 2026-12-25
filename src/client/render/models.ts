@@ -18,7 +18,10 @@ export type Lods = [Model, Model, Model]
 export type Models = Record<ModelName, Lods>
 
 export const CLASS_IDS = Object.keys(CLASSES) as ClassId[]
-export const GUNS = Object.keys(WEAPONS) as WeaponId[]
+/** The silly thing looks different for each class. */
+export type GunName = Exclude<WeaponId, 'bonk'> | `bonk_${ClassId}`
+export const gunOf = (weapon: WeaponId, cls: ClassId): GunName => weapon === 'bonk' ? `bonk_${cls}` : weapon
+export const GUNS = [...(Object.keys(WEAPONS) as WeaponId[]).filter((w) => w !== 'bonk'), ...CLASS_IDS.map((c) => `bonk_${c}` as const)] as GunName[]
 /** Models light enough to have no distant versions. */
 const SINGLE = new Set<ModelName>(['flag', 'heal_ring'])
 /** What to draw while a model has no file yet. */

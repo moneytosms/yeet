@@ -313,6 +313,45 @@ const claws: Draw = (g) => {
   g.mark('muzzle', [0, 14, 22]); g.mark('sight', [0, 26, -10]); hold(g, [-16, -10, 6])
 }
 
+/** What each class swings when it comes to blows: held upright, the business end on top. */
+const ends = (g: Forge) => { g.mark('muzzle', [0, 27, 6]); g.mark('sight', [0, 26, -10]); hold(g, [-16, -10, 6]) }
+const pan: Draw = (g) => {
+  g.sweep([[0, -11, -1.6], [0, -3, -0.6], [0, 5, 0]], [1.5, 1.3, 1.25], wood).sweep([[0, 4, 0], [0, 10, 0.4], [0, 16, 0.6]], [0.9, 0.8, 0.8], black, { wide: [1.6, 1.6, 2.4] })
+  g.turn([[2.2, 0], [2.2, 9.6], [1.8, 10.2], [-1.8, 12.2], [-1.9, 11.4], [1.2, 9.4], [1.2, 0]], 27, black)
+  // Breakfast is still in it.
+  g.ball([0.8, 26.4, 1], 6, 5, 0.6, cream).ball([-3.4, 29.2, 1], 3.4, 3, 0.5, cream).ball([1, 26.8, 0.4], 2.5, 2.4, 1.3, lemon)
+  ends(g)
+}
+const flipper: Draw = (g) => {
+  g.sweep([[0, -10, -1.8], [0, -2, -0.4], [0, 7, 0.4], [0, 13, 0.8]], [1.7, 1.9, 2.4, 1.3], rubber, { wide: [2.6, 3.6, 6.4, 8.4] })
+  g.sweep([[0, 11, 0.8], [0, 22, 1.8], [0, 34, 4.6], [0, 40, 7]], [1, 0.75, 0.55, 0.4], orange, { wide: [8.4, 12, 16, 15], blunt: true, steps: 6 })
+  for (const x of [-1, 1]) g.sweep([[x * 3.9, 10, 0.8], [x * 5.6, 22, 1.8], [x * 7.6, 38, 6.1]], [1.3, 1.1, 0.7], teal, { steps: 6 })
+  ends(g)
+}
+const trowel: Draw = (g) => {
+  g.sweep([[0, -11, -1.8], [0, -4, -0.6], [0, 6, 0]], [1.7, 1.5, 1.35], wood).sweep([[0, 5, 0], [0, 7.4, 0]], [1.6, 1.4], red, { steps: 1 })
+  g.sweep([[0, 7, 0], [0, 12, -1.4], [0, 16, 0.4]], [0.8, 0.75, 0.8], steel)
+  g.sweep([[0, 15, 0.4], [0, 19, 1], [0, 27, 1.6], [0, 35, 2.2], [0, 39, 2.4]], [0.7, 0.6, 0.5, 0.4, 0.2], chrome, { wide: [4, 11, 12, 7, 0.8], steps: 8 })
+  ends(g)
+}
+const pin: Draw = (g) => {
+  g.sweep([[0, -11, 0], [0, -8, 0], [0, -1, 0], [0, 6, 0]], [1.9, 2.2, 1.7, 1.3], red).sweep([[0, 38, 0], [0, 43, 0], [0, 48, 0], [0, 50, 0]], [1.3, 1.7, 2.2, 1.6], red)
+  g.sweep([[0, 5, 0], [0, 6, 0], [0, 22, 0], [0, 38, 0], [0, 39, 0]], [4.3, 5.2, 5.4, 5.2, 4.3], wood)
+  ends(g)
+}
+const plunger: Draw = (g) => {
+  g.sweep([[0, -12, 0], [0, 6, 0], [0, 25, 0]], [1.25, 1.25, 1.25], wood)
+  g.sweep([[0, 23, 0], [0, 25.4, 0], [0, 28, 0], [0, 32, 0], [0, 35, 0], [0, 36.2, 0]], [2, 3.4, 7, 8.4, 8.6, 9.3], red)
+  ends(g)
+}
+const crutch: Draw = (g) => {
+  for (const x of [-1, 1]) g.sweep([[x * 1.1, -9, 0], [x * 2.6, 0, 0], [x * 4.6, 16, 0], [x * 5.2, 34, 0]], [0.85, 0.85, 0.85, 0.85], chrome)
+  g.rod([0, -15, 0], [0, -6, 0], 1.15, steel).sweep([[0, -17.5, 0], [0, -14, 0]], [2.1, 1.7], rubber, { steps: 1 })
+  g.sweep([[-3, 1, 0], [3, 1, 0]], [1.4, 1.4], rubber, { steps: 1 }).rod([-4.6, 17, 0], [4.6, 17, 0], 0.8, steel)
+  g.sweep([[-8.6, 36.6, 0], [-4, 35, 0], [4, 35, 0], [8.6, 36.6, 0]], [2, 2.5, 2.5, 2], coral)
+  ends(g)
+}
+
 const rocketShell: Draw = (g) => {
   warhead(g, 2, 0, 1.15)
   for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + 0.78; g.sweep([[Math.cos(a) * 1.6, Math.sin(a) * 1.6, -9], [Math.cos(a) * 5.4, Math.sin(a) * 5.4, -15]], [0.25, 0.2], linen, { wide: [7, 10], up: [-Math.sin(a), Math.cos(a), 0], steps: 1, blunt: true }) }
@@ -328,7 +367,7 @@ const duckShell: Draw = (g) => {
   g.mark('muzzle', [0, 0, 13])
 }
 
-export const GUNS: Record<string, Draw> = { rifle, shotgun, sniper, smg, lmg, burst, pistol, rocket, duck, blower, claws, rocket_shell: rocketShell, duck_shell: duckShell }
+export const GUNS: Record<string, Draw> = { rifle, shotgun, sniper, smg, lmg, burst, pistol, rocket, duck, blower, claws, bonk_trooper: pan, bonk_scout: flipper, bonk_sniper: trowel, bonk_heavy: pin, bonk_engineer: plunger, bonk_medic: crutch, rocket_shell: rocketShell, duck_shell: duckShell }
 export const SHELLS = ['rocket_shell', 'duck_shell']
 
 /** Draws one gun. In the world, pieces and points that only first person needs are folded in or left out. */

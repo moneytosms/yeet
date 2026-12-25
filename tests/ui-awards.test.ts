@@ -3,7 +3,7 @@ import { createAwardTracker } from '../src/client/ui/awards.ts'
 import type { Player, Snapshot } from '../src/shared/types.ts'
 
 const player = (id: number, name: string, o: Partial<Player> = {}): Player => ({
-  id, name, bot: false, team: 1, cls: 'trooper', hook: null, zip: null, hookWait: 0, abilityWait: 0,
+  spare: {}, id, name, bot: false, team: 1, cls: 'trooper', hook: null, zip: null, hookWait: 0, abilityWait: 0,
   pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, grounded: true, sliding: false,
   hp: 100, alive: true, weapon: 'rifle', guns: [], ammo: {}, reloading: false, reload: 0, vehicle: null, seat: 0, kills: 0, deaths: 0, score: 0, lastSeq: 0, ...o,
 })

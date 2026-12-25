@@ -1,7 +1,7 @@
 import type { MapPick } from './maps.ts'
 import type { ClassId, GameEvent, Input, ModeId, Rules, Snapshot } from './types.ts'
 
-export const PROTOCOL = 7
+export const PROTOCOL = 8
 
 /**
  * Rooms: POST /api/rooms {mode, map?, build?, skill?, players?, length?} -> {code}; map is a MapPick, 'shuffle' when missing; the rest are the Rules.

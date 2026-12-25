@@ -2,23 +2,24 @@
 // moon and speed in movement, bigheads and bumper in combat, rockets here.
 import { CHAOS, CHAOS_NAMES, DT, TICK_RATE, WEAPONS } from './constants.ts'
 import { random } from './rng.ts'
-import type { Secret, World } from './sim.ts'
+import type { Kit, Secret, World } from './sim.ts'
 import type { ChaosKind, GameEvent, Player } from './types.ts'
 
 const KINDS = Object.keys(CHAOS_NAMES) as ChaosKind[]
 /** The end of a match is always played straight. */
 const QUIET_SECONDS = 15
 
-function hold(p: Player, s: Secret, kit: Pick<Player, 'weapon' | 'ammo'>) {
-  p.weapon = kit.weapon; p.ammo = kit.ammo
+function hold(p: Player, s: Secret, kit: Kit) {
+  p.weapon = kit.weapon; p.ammo = kit.ammo; p.spare = kit.spare
   p.reloading = false
   s.burst = s.click = 0
+  s.ask = false
 }
 
 /** Swaps a player's guns for a rocket launcher until the event ends. */
 export function armRockets(p: Player, s: Secret) {
-  s.kit = { weapon: p.weapon, ammo: p.ammo }
-  hold(p, s, { weapon: 'rocket', ammo: { rocket: WEAPONS.rocket.mag } })
+  s.kit = { weapon: p.weapon, ammo: p.ammo, spare: p.spare }
+  hold(p, s, { weapon: 'rocket', ammo: { rocket: WEAPONS.rocket.mag }, spare: {} })
 }
 
 export function endChaos(w: World) {

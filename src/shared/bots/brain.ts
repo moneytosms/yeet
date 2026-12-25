@@ -3,7 +3,7 @@ import { BOLD, highBand, meeting, PLANS } from './plans.ts'
 import { peril } from '../boss.ts'
 import { BUGGY, CARRY, CLASSES, DT, FOES, ROCKET, SCOPE, TICK_RATE, WEAPONS } from '../constants.ts'
 import { keyOf } from '../foes.ts'
-import { pickupInReach } from '../guns.ts'
+import { lowOn, pickupInReach } from '../guns.ts'
 import { INFECTED_TEAM, lag } from '../modes/infection.ts'
 import { baseOf } from '../pitches.ts'
 import { random } from '../rng.ts'
@@ -51,10 +51,12 @@ const trip = (g: Goal | null) => g?.why === 'buggy' || g?.why === 'ride'
 const ERRANDS: Why[] = ['cover', 'health', 'flag', 'zone', 'buggy', 'ride', 'flee', 'flank']
 
 /** How gladly each found gun is carried: a better one is worth a swap. */
-const WORTH: Record<WeaponId, number> = { rocket: 6, duck: 6, blower: 5, sniper: 4, lmg: 4, shotgun: 4, burst: 3, rifle: 3, smg: 2, pistol: 1, claws: 0 }
+const WORTH: Record<WeaponId, number> = { rocket: 6, duck: 6, blower: 5, sniper: 4, lmg: 4, shotgun: 4, burst: 3, rifle: 3, smg: 2, pistol: 1, claws: 0, bonk: 0 }
 
 const NOWHERE: Vec3 = { x: 0, y: 0, z: 0 }
 const far = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
+/** Rounds left for a gun, in it and in the pocket. */
+const stock = (p: Player, k: WeaponId) => p.ammo[k] === undefined ? 0 : p.ammo[k] + (p.spare[k] ?? Infinity)
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 
 
@@ -449,13 +451,14 @@ export class Brain implements Bot {
       this.cover ??= { tries: 0, turn: this.random() * 6.3 }
       if (this.findCover(w, p, t.pos)) return
     }
-    if (p.hp < full * 0.7) {
+    // Health packs have rounds in them too.
+    if (p.hp < full * 0.7 || this.short(p)) {
       const heal = this.closest(w, p, ['health'], carrying ? 8 : this.engaged ? 10 : 32)
       if (heal) { this.setGoal(w, heal, 'health', 10); return }
     }
     if (!carrying && this.heal(w, p)) return
     if (!carrying && this.job.kind === 'support' && this.follow(w, p, this.job.mate)) return
-    const armed = (['rocket', 'duck', 'blower'] as const).some(k => (p.ammo[k] ?? 0) > 0)
+    const armed = (['rocket', 'duck', 'blower'] as const).some(k => stock(p, k) > 0)
     // Toys close by are worth a detour in any mode.
     if (!carrying && !this.engaged && !armed) {
       const toy = this.closest(w, p, ['rocket', 'duck', 'blower'], 14 + this.me.toys * (w.objective.hill || w.objective.flags ? 15 : 60))
@@ -488,6 +491,9 @@ export class Brain implements Bot {
     if (gun) { this.setGoal(w, gun, 'gun', 10); return }
     if (!this.goal || this.goal.why === 'hunt') this.roam(w, p)
   }
+
+  /** Hardly any rounds left for any of its guns. */
+  private short(p: Player) { return p.guns.length > 0 && p.guns.every(g => lowOn(p, g)) }
 
   /** A medic goes to whoever is hurt nearby and lays the ring at their feet. True when on the way. */
   private heal(w: World, p: Player): boolean {
@@ -526,9 +532,10 @@ export class Brain implements Bot {
     return true
   }
 
-  /** A gun it does not have, and would rather carry than the one it found before. */
+  /** A gun it does not have, and would rather carry than the one it found before, or one it has hardly any rounds left for. */
   private wants(w: World, p: Player, k: WeaponId): boolean {
-    return p.ammo[k] === undefined && w.chaos?.kind !== 'rockets' && (p.guns.length < CARRY || WORTH[k] > WORTH[p.guns[CARRY - 1]])
+    if (w.chaos?.kind === 'rockets') return false
+    return p.ammo[k] === undefined ? p.guns.length < CARRY || WORTH[k] > WORTH[p.guns[CARRY - 1]] : lowOn(p, k)
   }
 
   /** Gives up on the pickup it is after, for a minute. */
@@ -870,16 +877,17 @@ export class Brain implements Bot {
       this.legs.still(w, p)
       return
     }
-    const want = p.weapon === 'claws' ? 1.4 : this.me.wary > 0.5 && p.weapon !== 'shotgun' ? this.me.range : chaos === 'bumper' || p.weapon === 'blower' ? 4 : p.weapon === 'shotgun' ? 5 : p.weapon === 'sniper' ? 45
+    const melee = WEAPONS[p.weapon].melee === true
+    const want = melee ? 1.4 : this.me.wary > 0.5 && p.weapon !== 'shotgun' ? this.me.range : chaos === 'bumper' || p.weapon === 'blower' ? 4 : p.weapon === 'shotgun' ? 5 : p.weapon === 'sniper' ? 45
       : p.weapon === 'rocket' || p.weapon === 'duck' ? 16 : p.cls === 'heavy' ? 9 : p.cls === 'scout' ? 8 : this.me.range
     // Nobody lets claws come close who can help it, except with the horde far behind: then they get cocky.
     const cocky = w.mode === 'infection' ? lag(w) : 0
     const clawed = p.weapon !== 'claws' && cocky < BOLD && w.players.some(q => q.id === t.id && q.weapon === 'claws')
     if (clawed && d < 12) move.sprint = true
-    const push = clawed && d < 14 ? -1.6 : p.weapon === 'claws' ? (d > 1.2 ? 1.2 : 0.4) : posted ? 0 : clamp((d - (cocky > BOLD ? 3 : want)) / 8, -0.8, 1)
-    const dx = (fx / d) * push - (fz / d) * this.strafe * (p.weapon === 'claws' ? 0.35 : 1), dz = (fz / d) * push + (fx / d) * this.strafe * (p.weapon === 'claws' ? 0.35 : 1), len = Math.hypot(dx, dz) || 1
+    const push = clawed && d < 14 ? -1.6 : melee ? (d > 1.2 ? 1.2 : 0.4) : posted ? 0 : clamp((d - (cocky > BOLD ? 3 : want)) / 8, -0.8, 1)
+    const dx = (fx / d) * push - (fz / d) * this.strafe * (melee ? 0.35 : 1), dz = (fz / d) * push + (fx / d) * this.strafe * (melee ? 0.35 : 1), len = Math.hypot(dx, dz) || 1
     this.step(p, dx / len, dz / len, move, posted)
-    if (p.weapon === 'claws') move.sprint = true
+    if (melee) move.sprint = true
     move.jump = !posted && this.often(this.me.jumpy * (0.5 + this.skill.wits) + (chaos === 'moon' ? 1.5 : 0) + (p.weapon === 'rocket' ? 0.5 : 0))
     // Sliding under the shots.
     if (d > 6 && this.often((p.cls === 'scout' ? 0.9 : 0.25 + this.me.tricks * 0.5) * (0.4 + this.skill.wits * 0.8))) { move.sprint = true; move.buttons |= Button.Slide }
@@ -1096,13 +1104,13 @@ export class Brain implements Bot {
 
   /** How much it likes each gun it holds, at some distance. */
   private rate(w: World, p: Player, k: WeaponId, d: number): number {
-    const left = p.ammo[k] ?? 0, stay = k === p.weapon ? 9 : 0, duck = this.me.toys > 0.9
+    const left = stock(p, k), stay = k === p.weapon ? 9 : 0, duck = this.me.toys > 0.9
     if (k === 'rocket') return w.chaos?.kind === 'rockets' ? 500 : left && d > 8 && d < 55 ? 86 + stay : 5
     if (k === 'duck') return left && (duck || (d > 6 && d < 32)) ? (duck ? 300 : 88) + stay : 5
     if (k === 'blower') return left && d < 11 ? 87 + stay : 3
-    const base = { rifle: 62, smg: d < 20 ? 74 : 45, lmg: 64, burst: 63, shotgun: d < 10 ? 90 : d < 16 ? 58 : 12, sniper: d > 24 ? 85 : d > 12 ? 40 : 15, pistol: 44, claws: 200 }[k]
+    const base = { rifle: 62, smg: d < 20 ? 74 : 45, lmg: 64, burst: 63, shotgun: d < 10 ? 90 : d < 16 ? 58 : 12, sniper: d > 24 ? 85 : d > 12 ? 40 : 15, pistol: 44, claws: 200, bonk: 0 }[k]
     // Drawing the pistol beats reloading in someone's face.
-    return base + stay - (left === 0 && d < 20 ? 40 : 0)
+    return left === 0 ? 0 : base + stay - (p.ammo[k] === 0 && d < 20 ? 40 : 0)
   }
 
   /** Duck ball: when lined up behind the ball toward the enemy goal, aim through it with the air cannon. */
@@ -1137,8 +1145,13 @@ export class Brain implements Bot {
     if (left < this.rounds) this.shots++
     this.rounds = left
     const mark = this.builder.mark, d = mark && !this.engaged ? far(p.pos, mark) : t ? far(p.pos, t.pos) : 30
+    // Close enough to bonk: quicker than a reload, and more fun than most guns.
+    const swings = p.vehicle === null && p.weapon !== 'claws' && w.chaos?.kind !== 'rockets'
+    if (swings && t?.visible && !mark && d < 2.4 && this.often(left === 0 || p.reloading ? 9 : 2.5 + this.me.tricks * 2) && this.legs.tap(w)) { out.buttons |= Button.Melee; return }
+    // Nothing left to shoot with.
+    if (swings && p.weapon !== 'bonk' && p.guns.every(g => stock(p, g) === 0)) { if (this.legs.tap(w)) out.buttons |= Button.Slot4; return }
     if (w.tick >= this.swapAt) {
-      let want = p.weapon, top = -Infinity
+      let want = p.weapon, top = 0
       for (const k of Object.keys(p.ammo) as WeaponId[]) { const r = this.rate(w, p, k, d); if (r > top) { top = r; want = k } }
       if (want !== p.weapon) {
         // One cycle press at a time, until the right gun is in hand.
@@ -1149,9 +1162,11 @@ export class Brain implements Bot {
     }
     const prey = this.prey, q = prey?.foe
     if (!q) {
-      if (!p.reloading && left < def.mag && (left === 0 || (!t?.visible && left < def.mag * 0.6)) && this.legs.tap(w)) out.buttons |= Button.Reload
+      if (!p.reloading && left < def.mag && (left === 0 || (!t?.visible && left < def.mag * (w.tick > this.alarm + 2 * TICK_RATE ? 1 : 0.6))) && stock(p, p.weapon) > left && this.legs.tap(w)) out.buttons |= Button.Reload
       return
     }
+    // Halfway through a reload with next to nothing in the gun: get on with it.
+    if (p.reloading && left < def.mag * 0.4) return
     const lob = p.weapon === 'duck' || p.weapon === 'rocket', spam = w.chaos?.kind === 'rockets'
     if (!lob && d > (p.weapon === 'shotgun' ? 20 : p.weapon === 'sniper' ? 12 : 25)) out.buttons |= Button.Aim
     this.barred = false
@@ -1160,11 +1175,11 @@ export class Brain implements Bot {
     const dir = aimDir(this.yaw, this.pitch)
     const off = p.weapon === 'duck' ? Math.abs(wrap(yawTo(to.x, to.z) - this.yaw)) : Math.acos(clamp((dir.x * to.x + dir.y * to.y + dir.z * to.z) / len, -1, 1))
     // Pulls the trigger when it looks about right, not when it is exact.
-    if (off > (p.weapon === 'claws' ? 0.65 : p.weapon === 'blower' ? 0.35 : p.weapon === 'sniper' ? Math.atan(0.7 / len) : Math.atan(1.1 / len) + this.skill.error * (lob ? 3 : 2))) return
+    if (off > (def.melee ? 0.65 : p.weapon === 'blower' ? 0.35 : p.weapon === 'sniper' ? Math.atan(0.7 / len) : Math.atan(1.1 / len) + this.skill.error * (lob ? 3 : 2))) return
     // Lining up a scope takes a moment, and the glint of it is the warning.
     if (p.weapon === 'sniper' && w.tick - prey!.since < (0.9 + this.skill.settle * 0.8) * TICK_RATE) return
     if (p.weapon === 'rocket' && rayWorld(w.map, eye, dir, ROCKET.radius + 1) <= (spam ? 2.5 : ROCKET.radius)) return
-    const who = p.weapon === 'claws' ? undefined : w.players.find(o => o.id === q.id)
+    const who = def.melee ? undefined : w.players.find(o => o.id === q.id)
     if (who && !this.team.shoot(w, p.id, who, this.gang)) { this.barred = true; return }
     if (def.auto) {
       if (w.tick >= this.restUntil && w.tick >= this.burstUntil) {

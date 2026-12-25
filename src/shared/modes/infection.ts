@@ -1,6 +1,7 @@
 import { CLASSES, TICK_RATE, WEAPONS } from '../constants.ts'
 import { random } from '../rng.ts'
 import type { World } from '../sim.ts'
+import { cold } from '../trigger.ts'
 import type { Player, Team, WeaponId } from '../types.ts'
 import type { ModeRules } from './index.ts'
 
@@ -59,10 +60,11 @@ function turnInfected(w: World, p: Player) {
   p.team = INFECTED_TEAM
   p.weapon = 'claws'
   p.ammo = { claws: WEAPONS.claws.mag }
+  p.spare = {}
   p.reloading = false
   p.hp = Math.min(p.hp, INFECTED_HP)
   const sec = w.secrets.get(p.id)
-  if (sec) sec.burst = sec.click = sec.reload = 0
+  if (sec) Object.assign(sec, cold())
 }
 
 /** How many the horde is short of where it should be by now. Below zero it is ahead. */
@@ -161,7 +163,7 @@ export const infection: ModeRules = {
         last.weapon = 'rocket'
         last.reloading = false
         const sec = w.secrets.get(last.id)
-        if (sec) sec.burst = sec.click = sec.reload = 0
+        if (sec) Object.assign(sec, cold())
       }
       ev.push({ t: 'objective', text: `Last survivor: ${last.name}!`, team: SURVIVOR_TEAM })
     }

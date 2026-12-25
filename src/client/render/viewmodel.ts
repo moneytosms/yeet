@@ -1,13 +1,13 @@
 // The gun and gloved hands in first person: a finer model than the world's, with moving pieces.
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { PLAYER, WEAPONS } from '../../shared/constants.ts'
-import { SWITCH_SECONDS } from '../../shared/guns.ts'
+import { PLAYER, RELOAD, SWING, WEAPONS } from '../../shared/constants.ts'
+import { reloadSeconds, SWITCH_SECONDS } from '../../shared/trigger.ts'
 import type { ClassId, MapLook, Player, WeaponId } from '../../shared/types.ts'
 import { colourOf } from './actors.ts'
 import type { CameraState } from './api.ts'
 import { FLASH_SECONDS, flashCard } from './gunfire.ts'
-import { flat, joint, type Models } from './models.ts'
+import { flat, gunOf, GUNS, joint, type GunName, type Models } from './models.ts'
 import { GLOW } from './pool.ts'
 import { bounce, sunTint } from './world.ts'
 import { unpack } from './unpack.ts'
@@ -34,6 +34,7 @@ const FEEL: Record<WeaponId, Feel> = {
   duck: { hip: [0.21, -0.26, -0.5], relief: 0.32, bolt: 0, flash: 0.45, back: 0.08, rise: 0.12, roll: 0.06, stiff: 15 },
   blower: { hip: [0.22, -0.3, -0.56], relief: 0.32, bolt: 0, flash: 0, back: 0.09, rise: 0.1, roll: 0.06, stiff: 14 },
   claws: { hip: [0.22, -0.22, -0.52], relief: 0.4, bolt: 0, flash: 0, back: 0, rise: 0, roll: 0, stiff: 20 },
+  bonk: { hip: [0.24, -0.3, -0.56], relief: 0.4, bolt: 0, flash: 0, back: 0, rise: 0, roll: 0, stiff: 20 },
 }
 /** Seconds to raise the sight. */
 const RAISE = 0.15
@@ -140,7 +141,7 @@ export class ViewModel {
   readonly camera = new THREE.PerspectiveCamera(58, 16 / 9, 0.03, 10)
   private hold = new THREE.Group()
   private rig = new THREE.Group()
-  private guns = new Map<WeaponId, Gun>()
+  private guns = new Map<GunName, Gun>()
   private asked = new Set<string>()
   private hands: Partial<Record<'right' | 'left', THREE.Object3D>> = {}
   private flash: THREE.Mesh
@@ -152,6 +153,7 @@ export class ViewModel {
   private material = finishMaterial(this.team, this.glove)
   private env: THREE.WebGLRenderTarget | null = null
   private weapon: WeaponId = 'rifle'
+  private shown: GunName = 'rifle'
   /** Recoil, the weight of the gun behind a turning view, and the body under it. */
   private back = new Spring()
   private rise = new Spring()
@@ -177,6 +179,10 @@ export class ViewModel {
   private turn = 0
   /** Reload progress on this machine's own clock, so that it runs smoothly between snapshots. */
   private load01 = 0
+  /** This reload began with an empty gun. */
+  private empty = false
+  /** Seconds since a swing began. */
+  private swung = 9
   private last = { yaw: 0, pitch: 0 }
 
   constructor(private gl: THREE.WebGLRenderer) {
@@ -212,7 +218,7 @@ export class ViewModel {
 
   /** The world's guns stand in until the finer ones arrive, which are fetched when first carried. */
   load(models: Models) {
-    for (const id of Object.keys(WEAPONS) as WeaponId[]) {
+    for (const id of GUNS) {
       if (this.guns.get(id)?.fine) continue
       const geo = flat(models[id][0])!.clone(), group = new THREE.Group(), n = geo.attributes.position.count
       geo.setAttribute('finish', new THREE.Float32BufferAttribute(Array.from({ length: n * 3 }, (_, i) => [0.6, 0.2, 0][i % 3]), 3))
@@ -223,7 +229,7 @@ export class ViewModel {
     this.fetch('hands')
   }
 
-  private put(id: WeaponId, gun: Gun) {
+  private put(id: GunName, gun: Gun) {
     const old = this.guns.get(id)
     if (old) { this.rig.remove(old.group); old.group.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose() }) }
     gun.group.visible = false
@@ -231,7 +237,7 @@ export class ViewModel {
     this.rig.add(gun.group)
   }
 
-  private async fetch(name: WeaponId | 'hands') {
+  private async fetch(name: GunName | 'hands') {
     if (this.asked.has(name)) return
     this.asked.add(name)
     const scene = await fetchFine(name)
@@ -272,10 +278,12 @@ export class ViewModel {
     this.flash.rotation.z = Math.random() * Math.PI * 2
   }
 
+  swing() { this.swung = 0 }
+
   /** Where the drawn muzzle appears in the world, for tracers. */
   muzzle(main: THREE.PerspectiveCamera): THREE.Vector3 {
     this.hold.updateMatrix()
-    const p = this.guns.get(this.weapon)!.at.muzzle.clone().applyMatrix4(this.hold.matrix)
+    const p = this.guns.get(this.shown)!.at.muzzle.clone().applyMatrix4(this.hold.matrix)
     // The gun is drawn with a different lens than the world.
     const k = Math.tan(THREE.MathUtils.degToRad(main.fov / 2)) / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))
     p.x *= k
@@ -285,8 +293,8 @@ export class ViewModel {
 
   /** `room` is how far it is to whatever stands in front, up to a metre or so. */
   update(p: Player, cam: CameraState, dt: number, room: number) {
-    for (const id of p.guns) this.fetch(id)
-    this.fetch(p.weapon)
+    for (const id of [...p.guns, p.weapon, 'bonk' as const]) this.fetch(gunOf(id, p.cls))
+    this.swung += dt
     this.drawn += dt
     if (this.drawn === Infinity) this.weapon = p.weapon
     if (p.weapon !== this.weapon) {
@@ -295,8 +303,11 @@ export class ViewModel {
       if (this.drawn > SWITCH_SECONDS * 0.4) { this.weapon = p.weapon; this.shots = 0; this.since = 9; this.load01 = 0 }
     }
     if (this.drawn === Infinity) this.drawn = 9
-    const id = this.weapon, gun = this.guns.get(id)!, feel = FEEL[id], def = WEAPONS[id]
-    for (const [k, g] of this.guns) g.group.visible = k === id
+    const bonking = this.swung < SWING.seconds
+    // The gun comes up again as the swing ends.
+    if (bonking && this.weapon !== 'bonk' && this.swung > SWING.seconds - 0.13) { this.swung = 9; this.drawn = SWITCH_SECONDS * 0.4 }
+    const id: WeaponId = this.swung < SWING.seconds ? 'bonk' : this.weapon, gun = this.guns.get(this.shown = gunOf(id, p.cls))!, feel = FEEL[id], def = WEAPONS[id]
+    for (const [k, g] of this.guns) g.group.visible = k === this.shown
     this.team.value.copy(colourOf(p))
     this.glove.value.set(GLOVES[p.cls])
     this.since += dt
@@ -310,10 +321,12 @@ export class ViewModel {
     this.ads = clamp(this.ads + (cam.aiming && !p.reloading && !melee ? step : -step), 0, 1)
     const ads = smoothstep(this.ads, 0, 1)
     if (p.reloading && p.weapon === id) {
-      this.load01 = Math.min(1, this.load01 + dt / (def.reload || 1))
+      if (!this.load01) this.empty = !p.ammo[id]
+      this.load01 = Math.min(1, this.load01 + dt / (reloadSeconds(id, this.empty) || 1))
       if (Math.abs(this.load01 - p.reload) > 0.2) this.load01 = p.reload
     } else this.load01 = 0
-    const t = this.load01
+    // With rounds left there is no bolt to pull: the same moves, stopped before it. Shells go in one by one.
+    const t = def.shells ? 0 : this.load01 * (this.empty ? 1 : RELOAD.topped)
 
     const l = this.last, turnX = Math.atan2(Math.sin(cam.yaw - l.yaw), Math.cos(cam.yaw - l.yaw)), turnY = cam.pitch - l.pitch, per = 1 / Math.max(dt, 1 / 240)
     l.yaw = cam.yaw
@@ -331,10 +344,11 @@ export class ViewModel {
     this.pieces(gun, id, t, dt, p)
     // Dropped fast, and up again a touch too far.
     const out = this.drawn / SWITCH_SECONDS, come = (out - 0.4) / 0.6, swap = out >= 1 ? 0 : out < 0.4 ? (out / 0.4) ** 2 : (1 - come) ** 2 * (1 - 1.6 * come)
-    const s = gun.at.sight, swing = melee ? hump(this.since, 0, 0.32) : 0, run = this.run * (1 - ads)
-    this.tilt += ((t ? smoothstep(t, 0, 0.12) * (1 - smoothstep(t, 0.86, 1)) : 0) - this.tilt) * (1 - Math.exp(-24 * dt))
+    const s = gun.at.sight, swing = id === 'claws' ? hump(this.since, 0, 0.32) : 0, run = this.run * (1 - ads)
+    const last01 = this.empty ? 0.86 : 0.68
+    this.tilt += ((def.shells ? (p.reloading ? 0.8 : 0) : t ? smoothstep(t, 0, 0.12) * (1 - smoothstep(t, last01, last01 + 0.14)) : 0) - this.tilt) * (1 - Math.exp(-24 * dt))
     // Reloading in three beats: out it comes, in with a slap, and the bolt.
-    const load = this.tilt, slap = hump(t, 0.62, 0.74), rack = hump(t, 0.78, 0.92)
+    const load = this.tilt, slap = hump(t, 0.62, 0.74), rack = this.empty ? hump(t, 0.78, 0.92) : 0
     const near = this.wall.update(clamp((0.95 - room) / 0.55, 0, 1) * (1 - ads * 0.6), 14, dt)
     const free = 1 - ads * 0.85, step2 = this.pace * (1 - ads * 0.88) * (1 + run * 0.7), bx = Math.sin(this.bob), by = Math.cos(this.bob * 2), idle = Math.sin(this.breath += dt * 1.5) * 0.0016 * free
     // Narrow screens have less room beside the middle.
@@ -352,6 +366,13 @@ export class ViewModel {
       (-load * 0.42 - slap * 0.08 + run * 0.16 + bx * 0.016 * step2 - lean * 0.05 + sx * 0.8) * (1 - ads) + roll + swing * 0.5,
       'YXZ',
     )
+    if (id === 'bonk' && bonking) {
+      // Back over the shoulder, across the picture, and home.
+      const w = this.swung, up = smoothstep(w, 0, 0.09) * (1 - smoothstep(w, 0.1, SWING.lands)), over = smoothstep(w, 0.1, SWING.lands) * (1 - smoothstep(w, 0.26, 0.5))
+      this.hold.position.add(new THREE.Vector3(up * 0.1 - over * 0.3, up * 0.16 + over * 0.07, up * 0.12 - over * 0.16))
+      this.hold.rotation.x += up * 0.75 - over * 1.05
+      this.hold.rotation.z += -up * 0.45 + over * 0.95
+    }
     this.camera.fov = 58 - ads * 6
     this.camera.updateProjectionMatrix()
     this.left(gun, id, t, p)
@@ -381,10 +402,10 @@ export class ViewModel {
         const c = this.since
         bolt.rotation.z = smoothstep(c, 0.3, 0.42) * (1 - smoothstep(c, 0.85, 0.97)) * 1.05
         bolt.position.z += feel.bolt * smoothstep(c, 0.42, 0.58) * (1 - smoothstep(c, 0.68, 0.85))
-      } else if (id === 'shotgun') bolt.position.z += feel.bolt * hump(this.since, 0.16, 0.56) + feel.bolt * hump(t, 0.84, 0.97)
+      } else if (id === 'shotgun') bolt.position.z += feel.bolt * hump(this.since, 0.16, 0.56)
       else {
         const empty = id === 'pistol' && (p.ammo.pistol ?? 1) === 0 && t < 0.86 ? 1 : 0
-        bolt.position.z += feel.bolt * Math.max(empty, hump(this.since, -0.012, Math.min(0.1, def.interval * 0.9)), hump(t, 0.76, 0.92))
+        bolt.position.z += feel.bolt * Math.max(empty, hump(this.since, -0.012, Math.min(0.1, def.interval * 0.9)), this.empty ? hump(t, 0.76, 0.92) : 0)
       }
     }
     if (!mag) return
@@ -413,16 +434,17 @@ export class ViewModel {
     const at = gun.at.hold.clone(), { mag, bolt } = gun.pieces, tilt = new THREE.Euler()
     if (id === 'pistol') { at.set(-0.012, -0.035, 0); tilt.set(0, 0, -0.2) }
     if (id === 'shotgun' && bolt) at.z += bolt.position.z - gun.rest.get(bolt)!.z
+    if (id === 'shotgun' && p.reloading) {
+      // Shell after shell into the port below.
+      const push = Math.sin(this.load01 * Math.PI)
+      at.set(-0.02, -0.03 - (1 - push) * 0.13, -0.1)
+    }
     if (t) {
       const go = smoothstep(t, 0.03, 0.16) * (1 - smoothstep(t, 0.7, 0.8))
-      if (id === 'shotgun') {
-        // Shell after shell into the port below.
-        const push = Math.abs(Math.sin(t * Math.PI * 5))
-        at.lerp(new THREE.Vector3(-0.02, -0.03 - (1 - push) * 0.12, -0.1), smoothstep(t, 0.03, 0.12) * (1 - smoothstep(t, 0.76, 0.85)))
-      } else if (id === 'rocket' && mag) at.lerp(new THREE.Vector3(-0.03, 0.05, mag.position.z + 0.02), go)
+      if (id === 'rocket' && mag) at.lerp(new THREE.Vector3(-0.03, 0.05, mag.position.z + 0.02), go)
       else if (mag && id !== 'duck') at.lerp(mag.position.clone().add(new THREE.Vector3(-0.01, id === 'pistol' ? -0.05 : -0.16, 0)), go)
-      const slap = hump(t, 0.72, 0.94)
-      if (bolt && id !== 'shotgun') at.lerp(new THREE.Vector3(-0.05, 0.06, bolt.position.z), slap)
+      const slap = this.empty ? hump(t, 0.72, 0.94) : 0
+      if (bolt) at.lerp(new THREE.Vector3(-0.05, 0.06, bolt.position.z), slap)
     }
     if (this.reach > 0.01) {
       // Out in front and up, where the rope or the bar is. In view space, whatever the gun does.
@@ -433,7 +455,7 @@ export class ViewModel {
     }
     left.position.copy(at)
     left.rotation.copy(tilt)
-    left.visible = id !== 'claws' || this.reach > 0.05
+    left.visible = (id !== 'claws' && id !== 'bonk') || this.reach > 0.05
   }
 
   resize(aspect: number) {

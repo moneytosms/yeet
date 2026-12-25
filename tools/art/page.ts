@@ -1,5 +1,6 @@
 // Runs in the browser for tools/art.mjs: `art.take(name)` puts one picture on screen at the size of the page.
-import { CLASSES, WEAPONS } from '../../src/shared/constants.ts'
+import { GUNS } from '../../src/client/render/models.ts'
+import { CLASSES } from '../../src/shared/constants.ts'
 import type { ClassId, MapId, WeaponId } from '../../src/shared/types.ts'
 import { ENDS, MAPS, MODES, TRIES } from './shots.ts'
 import { Stage, type Shot } from './studio.ts'
@@ -14,7 +15,7 @@ const jobs: Job[] = [
   ...Object.entries(ENDS).map(([id, s]) => ({ name: id, map: s.map, rw: 1920, rh: 1080, w: 1280, h: 720, max: 80 })),
   ...Object.entries(TRIES).map(([name, s]) => ({ name, map: s.map, rw: 1280, rh: 720, w: 0, h: 0, max: 0 })),
   ...(Object.keys(CLASSES) as ClassId[]).map((id) => ({ name: `class-${id}`, rw: 1280, rh: 1600, w: 640, h: 800, max: 42 })),
-  ...(Object.keys(WEAPONS) as WeaponId[]).map((id) => ({ name: `gun-${id}`, rw: 1280, rh: 640, w: 640, h: 320, max: 16 })),
+  ...GUNS.map((id) => ({ name: `gun-${id}`, rw: 1280, rh: 640, w: 640, h: 320, max: 16 })),
   ...(Object.keys(CLASSES) as ClassId[]).map((id) => ({ name: `ability-${id}`, rw: 768, rh: 768, w: 256, h: 256, max: 12 })),
   ...['paper', 'crate', 'canvas'].map((name) => ({ name, rw: 512, rh: 512, w: 512, h: 512, max: 22 })),
   { name: 'logo', rw: 1400, rh: 740, w: 1400, h: 740, max: 90 },

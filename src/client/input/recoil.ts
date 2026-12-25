@@ -15,6 +15,7 @@ const KICKS: Record<WeaponId, Kick> = {
   duck: { up: 1.5, side: 0.4, beat: 2, long: 1, rest: 8 },
   blower: { up: 1.4, side: 0.5, beat: 2, long: 1, rest: 6 },
   claws: { up: 0, side: 0, beat: 1, long: 1, rest: 9 },
+  bonk: { up: 0, side: 0, beat: 1, long: 1, rest: 9 },
 }
 const RAD = Math.PI / 180
 

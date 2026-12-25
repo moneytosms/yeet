@@ -125,6 +125,7 @@ const WEAPON_GAIN: Record<WeaponId, number> = {
   duck: 0.72,
   blower: 0.68,
   claws: 0.5,
+  bonk: 0.5,
 }
 
 const WEAPON_THUMP: Partial<Record<WeaponId, number>> = {
@@ -150,6 +151,7 @@ const WEAPON_REMOTE_RANGE: Record<WeaponId, [number, number, number]> = {
   duck: [7, 0.055, 120],
   blower: [6, 0.075, 80],
   claws: [4, 0.1, 40],
+  bonk: [4, 0.1, 40],
 }
 
 /** Small guns click, big ones clunk. */
@@ -169,6 +171,7 @@ const SHOT: Record<WeaponId, SoundId> = {
   blower: 'blower',
   // Until it has a sound of its own.
   claws: 'bonk',
+  bonk: 'bonk',
 }
 
 const CHAOS_STING: Record<ChaosKind, SoundId> = {
@@ -241,6 +244,7 @@ export function createAudio() {
   let lastSnapshot: Snapshot | null = null
   /** Your gun a moment ago, to hear it change. */
   let inHand: WeaponId | null = null
+  let loadShare = 0, loadEmpty = false
 
   const getCachedMap = (id: MapId): MapDef => {
     if (cachedMapId !== id || !cachedMap) {
@@ -635,6 +639,14 @@ export function createAudio() {
       } else if (e.t === 'reload' && e.by === selfId) {
         const gun = lastSnapshot?.players.find(p => p.id === selfId)?.weapon
         startVoice('reload', { gain: 0.46, rate: (gun && RELOAD_RATE[gun]) ?? 1, pitchVar: 0.03, priority: PRIO_SELF })
+      } else if (e.t === 'swing') {
+        const who = lastSnapshot?.players.find(p => p.id === e.by)
+        playWorldOrSelf('dash', who?.pos ?? listener.pos, e.by === selfId, 0.3, listener, 3, 0.14, 25, 1.7, 0.08)
+      } else if (e.t === 'bonk') {
+        // A head goes bonk, a back goes BONK, a wall goes clang.
+        playWorldOrSelf(e.on === 'thing' ? 'shield_thud' : 'bonk', e.pos, e.by === selfId, e.on === 'back' ? 0.9 : 0.68, listener, 5, 0.08, 55, e.on === 'thing' ? 1.7 : e.on === 'back' ? 0.66 : 0.9, 0.08)
+      } else if (e.t === 'dry') {
+        startVoice('ui_click', { gain: 0.42, rate: 0.7, priority: PRIO_SELF })
       } else if (e.t === 'jump' && e.by === selfId) {
         startVoice('jump', { gain: 0.34, pitchVar: 0.04, priority: PRIO_SELF })
       } else if (e.t === 'pickup' && e.by === selfId) {
@@ -726,6 +738,15 @@ export function createAudio() {
       if (inHand) startVoice('reload', { gain: 0.2, rate: 1.7, pitchVar: 0.05, priority: PRIO_SELF })
       inHand = self.weapon
     }
+    // The slap of the magazine going in, each shell, and the bolt after an empty one: in step with the hands.
+    const share = self?.alive && self.reloading ? self.reload : 0, def = self && WEAPONS[self.weapon]
+    if (share && def) {
+      if (!loadShare) loadEmpty = !self.ammo[self.weapon]
+      const slap = def.shells ? 0.5 : loadEmpty ? RELOAD.in : RELOAD.in / RELOAD.topped, clack = (at: number, rate: number) => { if (loadShare < at && share >= at) startVoice('hook_bite', { gain: 0.26, rate, pitchVar: 0.04, priority: PRIO_SELF }) }
+      clack(slap, 0.8)
+      if (loadEmpty && !def.shells) clack(0.84, 1.25)
+    }
+    loadShare = share
     if (self) lastListener = { pos: self.pos, yaw: self.yaw }
 
     // Chaos audio processing: moon muffles & slows; speed nudges pitch/rate up

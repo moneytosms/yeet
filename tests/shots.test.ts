@@ -9,10 +9,11 @@ import { input, only, put, setup, TEST_MAP } from './helpers.ts'
 type Shot = Extract<GameEvent, { t: 'shot' }>
 
 /** Plays at 60 pictures a second against a server `lag` ticks away each way. `finger` says when the trigger is down. */
-function play(weapon: WeaponId, lag: number, seconds: number, finger: (t: number) => { fire: boolean; tap?: number }) {
+function play(weapon: WeaponId, lag: number, seconds: number, finger: (t: number) => { fire: boolean; tap?: number }, endless = false) {
   const { w, p: [me] } = setup(1)
   put(me, 0, 0, 40)
-  for (const gun of [weapon, 'pistol'] as const) me.ammo[gun] = WEAPONS[gun].mag
+  for (const gun of [weapon, 'pistol'] as const) { me.ammo[gun] = WEAPONS[gun].mag; me.spare[gun] = WEAPONS[gun].spare }
+  if (endless) me.spare = {}
   me.guns = Object.keys(me.ammo) as WeaponId[]; me.weapon = weapon
   const shots = new Shots(() => TEST_MAP, () => {}), taps = new Taps()
   const up: Input[] = [], down: { s: ReturnType<typeof snapshot>; ev: GameEvent[] }[] = []
@@ -41,12 +42,13 @@ function play(weapon: WeaponId, lag: number, seconds: number, finger: (t: number
     for (const e of shots.take()) if (e.t === 'shot') mine.push({ at: now, e })
     expect(self(v).ammo[self(v).weapon]).toBeGreaterThanOrEqual(0)
   }
-  return { mine, theirs, stray, asked, left: self(pick()).ammo, truth: me.ammo }
+  return { mine, theirs, stray, asked, left: self(pick()).ammo, truth: me.ammo, spare: self(pick()).spare, held: me.spare }
 }
 
 test.each([['rifle', 0], ['rifle', 3], ['smg', 5], ['pistol', 3], ['burst', 3], ['shotgun', 3], ['sniper', 6], ['lmg', 3]] as const)('%s, %i ticks away: every shot is shown once, where it really goes', (gun, lag) => {
+  for (const endless of [false, true]) {
   // Bursts and clicks of odd lengths, then quiet for the last second so that everything is answered.
-  const { mine, theirs, stray } = play(gun, lag, 14, (t) => ({ fire: t > 0.3 && t < 12.5 && (t * 1.7) % 1 < 0.55 }))
+  const { mine, theirs, stray } = play(gun, lag, 14, (t) => ({ fire: t > 0.3 && t < 12.5 && (t * 1.7) % 1 < 0.55 }), endless)
   expect(theirs.length).toBeGreaterThan(5)
   expect(stray).toHaveLength(0)
   expect(mine).toHaveLength(theirs.length)
@@ -54,6 +56,7 @@ test.each([['rifle', 0], ['rifle', 3], ['smg', 5], ['pistol', 3], ['burst', 3], 
     const a = e.to[0], b = theirs[n].to[0]
     expect(Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)).toBeLessThan(0.02)
   })
+  }
 })
 
 test('a click is seen in the frame it was made, whatever the lag', () => {
@@ -70,8 +73,9 @@ test('a click just before the gun is ready is kept', () => {
 })
 
 test('switching and emptying the magazine stay in step with the server', () => {
-  const { mine, theirs, stray, truth, left } = play('smg', 4, 12, (t) => ({ fire: t > 0.2 && t < 10 && t % 5 < 4, tap: Math.abs(t - 4.5) < 0.005 ? Button.Next : Math.abs(t - 7) < 0.005 ? Button.Next : 0 }))
+  const { mine, theirs, stray, truth, left, spare, held } = play('smg', 4, 12, (t) => ({ fire: t > 0.2 && t < 10 && t % 5 < 4, tap: Math.abs(t - 4.5) < 0.005 ? Button.Next : Math.abs(t - 7) < 0.005 ? Button.Next : 0 }))
   expect(stray).toHaveLength(0)
   expect(mine).toHaveLength(theirs.length)
   expect(left).toEqual(truth)
+  expect(spare).toEqual(held)
 })

@@ -152,13 +152,13 @@ export function gyroAim(alpha: number, beta: number, gamma: number): { yaw: numb
   return { yaw: Math.atan2(-east, north), pitch: Math.asin(clamp(z, -1, 1)) }
 }
 
-export type TouchButton = 'fire' | 'grapple' | 'ability' | 'aim' | 'jump' | 'slide' | 'reload' | 'use' | 'weapon' | 'build'
+export type TouchButton = 'fire' | 'grapple' | 'ability' | 'aim' | 'jump' | 'slide' | 'reload' | 'use' | 'weapon' | 'build' | 'melee'
 export type BuildButton = 'wall' | 'floor' | 'ramp' | 'turn'
 
 /** Base diameters at scale 1.0: fire largest, jump/hook next, scope/skill next, utilities smallest (all >= 48 px). */
 const ARC: Record<TouchButton, number> = {
   fire: 76, jump: 58, grapple: 58, aim: 52, ability: 52,
-  slide: 48, reload: 48, weapon: 48, use: 48, build: 48,
+  slide: 48, reload: 48, weapon: 48, use: 48, build: 48, melee: 48,
 }
 /** Build pieces: wall, floor and ramp stay >= 64 px even at the smallest setting; turn stays >= 48 px. */
 const PIECES_ARC: Record<BuildButton, number> = { wall: 76, floor: 72, ramp: 72, turn: 52 }
@@ -237,6 +237,14 @@ function packTouch(scale: number): { scale: number; buttons: Record<TouchButton,
     turn = candidates.find((c) => kept.every((o) => edgeGap(c, o) >= g - 0.1)) ?? turn
   }
   const pieces: Record<BuildButton, Spot> = { wall, floor, ramp, turn }
+
+  // The bonk fits in beside the outer arc, as near to the thumb as there is room.
+  const { slide, use, weapon, build, ability, grapple } = buttons, set = Object.values(buttons)
+  const spots = ([[slide, use], [use, weapon], [weapon, build], [build, ability], [build, grapple], [ability, grapple]] as const)
+    .flatMap(([a, b]) => [1, -1].map((side) => tangent(a, b, sz.melee, (c1, c2) => (c1.x - c2.x) * side > 0 ? c1 : c2)))
+    .filter((c) => c.x - c.size / 2 >= TOUCH_EDGE && c.y - c.size / 2 >= TOUCH_EDGE && set.every((o) => edgeGap(c, o) >= g - 0.1))
+  const reachOf = (c: Spot) => Math.hypot(c.x - buttons.fire.x, c.y - buttons.fire.y)
+  buttons.melee = spots.sort((a, b) => reachOf(a) - reachOf(b))[0]
   return { scale, buttons, pieces }
 }
 

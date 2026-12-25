@@ -25,10 +25,10 @@ import { grade, moodOf, World } from './world.ts'
 
 /** How far each way to die throws the body, in metres a second. Blasts already throw their victims themselves. */
 const BLOW: Record<Extract<GameEvent, { t: 'kill' }>['weapon'], number> = {
-  rifle: 6, smg: 5, shotgun: 15, lmg: 7, burst: 7, sniper: 19, pistol: 6, rocket: 6, duck: 6, blower: 12, buggy: 15, bomb: 6, turret: 5, zone: 3, fall: 0, lava: 0, claws: 12, foe: 10, ball: 16,
+  rifle: 6, smg: 5, shotgun: 15, lmg: 7, burst: 7, sniper: 19, pistol: 6, rocket: 6, duck: 6, blower: 12, buggy: 15, bomb: 6, turret: 5, zone: 3, fall: 0, lava: 0, claws: 12, bonk: 16, foe: 10, ball: 16,
 }
 /** How big each gun's flash is. The silenced one hardly has any. */
-const FLASH: Record<WeaponId, number> = { rifle: 0.5, smg: 0.3, lmg: 0.62, burst: 0.46, shotgun: 0.95, sniper: 0.9, pistol: 0.42, rocket: 1.1, duck: 0.6, blower: 0, claws: 0 }
+const FLASH: Record<WeaponId, number> = { rifle: 0.5, smg: 0.3, lmg: 0.62, burst: 0.46, shotgun: 0.95, sniper: 0.9, pistol: 0.42, rocket: 1.1, duck: 0.6, blower: 0, claws: 0, bonk: 0 }
 /** Radius of the spent case each gun throws. */
 const CASE: Partial<Record<WeaponId, number>> = { rifle: 0.012, smg: 0.01, lmg: 0.013, burst: 0.012, shotgun: 0.022, sniper: 0.018, pistol: 0.01 }
 /** Guns whose shots are not a line through the air. */
@@ -372,6 +372,13 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
           actors.flinch(e.to)
           // Your own knocks would fill the screen in first person.
           if (wallops() && !(e.to === selfId && hidden)) fx.wallop(e.pos, 0.8)
+        }
+        else if (e.t === 'swing') { actors.swing(e.by); if (e.by === selfId) viewModel.swing() }
+        else if (e.t === 'bonk') {
+          // Stars for a head, sparks for a wall.
+          if (e.on === 'thing') { const s = place && surfaceAt(place.map, e.pos, seen?.vehicles); if (s) fx.impact(e.pos, s, 0.16); fx.hit(e.pos, false) }
+          else fx.wallop(e.pos, e.on === 'back' ? 1.4 : 0.9)
+          if (e.by === selfId) rig.shake = Math.max(rig.shake, 0.25)
         }
         else if (e.t === 'hook') fx.bite(e.pos)
         else if (e.t === 'pad') { fx.dust(e.pos, 10); fx.gust(e.pos, { x: 0, y: 1, z: 0 }) }

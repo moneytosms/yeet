@@ -1,14 +1,14 @@
-import { BUGGY, DT, HELP, PLAYER, RESPAWN_SECONDS, REWIND_MS, ROCKET, TICK_RATE, WEAPONS } from './constants.ts'
+import { BUGGY, DT, HELP, PLAYER, RESPAWN_SECONDS, REWIND_MS, ROCKET, SWING, TICK_RATE, WEAPONS } from './constants.ts'
 import { blastPieces, hurtPiece, rayPiece } from './build.ts'
 import { blastFoes, flyFoeShot, hurtFoe, isFoeShot, rayFoe, shoveFoes, type LiveFoe } from './foes.ts'
 import { damageGadget, dropBomb, isMine, rayGadget, shielded } from './gadgets.ts'
 import { RULES } from './modes/index.ts'
 import { letGo } from './movement.ts'
-import { dropGun } from './guns.ts'
+import { addRounds, dropGun } from './guns.ts'
 import type { Secret, Shell, World } from './sim.ts'
 import { canSee, rayBox, rayWorld } from './space.ts'
 import { pull, rounds, spreadOf } from './trigger.ts'
-import { Button, type Gadget, type GameEvent, type Input, type MapDef, type Piece, type Player, type Projectile, type Vec3, type Vehicle } from './types.ts'
+import { Button, type Gadget, type GameEvent, type Input, type MapDef, type Piece, type Player, type Projectile, type Vec3, type Vehicle, type WeaponId } from './types.ts'
 
 export { canSee, rayWorld }
 export { equip } from './trigger.ts'
@@ -162,7 +162,12 @@ export function damage(w: World, ev: GameEvent[], to: Player, by: Player | null,
   s.respawnAt = w.tick + (RULES[w.mode].respawnSeconds ?? RESPAWN_SECONDS) * TICK_RATE
   if (!by && (cause === 'fall' || cause === 'lava') && s.shover && w.tick < s.shover.until) by = w.players.find(p => p.id === s.shover!.id) ?? null
   const killer = by === to ? null : by
-  if (killer) killer.kills++
+  if (killer) {
+    killer.kills++
+    // A magazine for the gun in hand, or for the first one while swinging something silly.
+    const gun = killer.ammo[killer.weapon] === undefined ? (Object.keys(killer.ammo) as WeaponId[])[0] : killer.weapon
+    if (gun) addRounds(killer, gun, WEAPONS[gun].mag)
+  }
   ev.push({ t: 'kill', by: by?.id ?? null, to: to.id, weapon: cause })
   RULES[w.mode].onKill(w, killer, to)
   return true
@@ -325,7 +330,7 @@ function blow(w: World, ev: GameEvent[], p: Player, from: Vec3, d: Vec3) {
     r.owner = p.id
   }
   shoveFoes(w, d, shove, share)
-  RULES[w.mode].push?.(w, ev, p, from, d, range, shove)
+  RULES[w.mode].push?.(w, ev, p, from, d, range, shove, true)
   const wall = rayWorld(w.map, from, d, BLOW.kick)
   if (wall < BLOW.kick) {
     const k = -shove * 0.8 * (1 - 0.5 * wall / BLOW.kick)
@@ -403,10 +408,48 @@ function shoot(w: World, ev: GameEvent[], p: Player, i: Input, heat: number) {
   for (const [v, dmg] of wrecked) damageVehicle(w, ev, v, p, dmg, weapon)
 }
 
-/** Switching, reloading and firing for one player. `pressed` holds buttons that went down this tick. */
+/** Where a swing feels for something to hit, as turns of yaw and pitch in the order they are tried: straight ahead first. */
+const FAN = [[0, 0], [0.14, 0], [-0.14, 0], [0, -0.16], [0, 0.16], [0.28, -0.08], [-0.28, -0.08]]
+/** From how far round, as a cosine, a swing counts as coming from behind. */
+const BEHIND = 0.45
+
+/** The silly thing lands: on the first enemy it meets, else on whatever stands there. Walls and shields stop it. */
+function bonk(w: World, ev: GameEvent[], p: Player, i: Input) {
+  const def = WEAPONS.bonk, from = eyeOf(p), seen = Math.min(w.tick, Math.max(w.tick - REWIND_TICKS, i.viewTick))
+  const reach = def.range + (!p.bot && i.buttons & (Button.HelpA | Button.HelpB) ? SWING.help : 0)
+  let hit: Struck | null = null, d = aimDir(i.yaw, i.pitch)
+  for (const [yaw, pitch] of FAN) {
+    const way = aimDir(i.yaw + yaw, i.pitch + pitch), met = trace(w, p, from, way, reach, seen)
+    if (met.t >= reach) continue
+    if (met.player || met.foe) { hit = met; d = way; break }
+    if (!hit || ((met.gadget || met.vehicle || met.piece) && !hit.gadget && !hit.vehicle && !hit.piece)) { hit = met; d = way }
+  }
+  RULES[w.mode].push?.(w, ev, p, from, d, hit?.t ?? reach, def.damage)
+  if (!hit) return
+  const pos = along(from, d, hit.t), { player: q, foe, vehicle, gadget, piece } = hit
+  if (q) {
+    const yaw = trackAt(w.tracks.players.get(q.id), seen)?.yaw ?? q.yaw, out = away(p.pos, q.pos), ahead = aimDir(yaw, 0)
+    const back = out.x * ahead.x + out.z * ahead.z > BEHIND, shove = def.shove!
+    ev.push({ t: 'bonk', by: p.id, on: back ? 'back' : 'body', pos })
+    if (w.phase === 'playing') launch(w, q, out.x * shove, shove * 0.5, out.z * shove, p)
+    damage(w, ev, q, p, def.damage * (back ? SWING.back : 1), 'bonk', false, pos)
+    return
+  }
+  ev.push({ t: 'bonk', by: p.id, on: foe ? 'body' : 'thing', pos })
+  if (foe) {
+    hurtFoe(w, ev, foe, p, def.damage, false, pos)
+    shoveFoes(w, d, def.shove!, at => Math.hypot(at.x - foe.pos.x, at.z - foe.pos.z) < 0.01 ? 1 : 0)
+  } else if (gadget) damageGadget(w, ev, gadget, p, def.damage)
+  else if (vehicle) damageVehicle(w, ev, vehicle, p, def.damage, 'bonk')
+  else if (piece) hurtPiece(w, ev, piece, p, def.damage)
+}
+
+/** Switching, reloading, swinging and firing for one player. `pressed` holds buttons that went down this tick. */
 export function useWeapon(w: World, ev: GameEvent[], p: Player, s: Secret, i: Input, pressed: number) {
   // The rockets event never runs dry.
   const did = pull(p, s, i.buttons, pressed, w.phase === 'playing', w.chaos?.kind === 'rockets')
   if (did.reload) ev.push({ t: 'reload', by: p.id })
+  if (did.swing) ev.push({ t: 'swing', by: p.id })
+  if (did.strike) bonk(w, ev, p, i)
   if (did.fired !== null) shoot(w, ev, p, i, did.fired)
 }

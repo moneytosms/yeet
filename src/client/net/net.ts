@@ -289,6 +289,7 @@ export class NetSession implements Session {
   private reconcile(s: Snapshot, self: Self) {
     const server = s.players.find((p) => p.id === this.selfId)
     if (!server) return
+    server.spare = Object.fromEntries(server.guns.flatMap((g, n) => self.spare[n] == null ? [] : [[g, self.spare[n]]]))
     const before = this.self
     const shown = before && this.selfPosition()
     while (this.pending.length && this.pending[0].seq <= server.lastSeq) this.acked = this.pending.shift()!.buttons

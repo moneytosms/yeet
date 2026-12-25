@@ -8,7 +8,7 @@ import { removeGadgets, stepGadgets, useAbility, type LiveGadget } from './gadge
 import { RULES, type ModeState } from './modes/index.ts'
 import { cleanInput, letGo, Moved, movePlayer, ZERO_MOVE, type MoveState } from './movement.ts'
 import { random } from './rng.ts'
-import { cold, type Trigger } from './trigger.ts'
+import { cold, reloadShare, type Trigger } from './trigger.ts'
 import { startTug, stepTugs } from './tug.ts'
 import { Button, type BotSkill, MatchLength, type ChaosKind, type ClassId, type GameEvent, type Input, type MapDef, type ModeId, type Pickup, type Player, type Projectile, type Snapshot, type Team, type Vehicle, type WeaponId } from './types.ts'
 import { resetVehicle, stepVehicles, useBuggy } from './vehicles.ts'
@@ -17,6 +17,9 @@ export { aimDir, canSee, eyeOf, rayWorld } from './combat.ts'
 /** Movement only, for client prediction. Changes pos, vel, yaw, pitch, grounded and sliding. */
 export { movePlayer, type MoveState } from './movement.ts'
 export { driveBuggy } from './vehicles.ts'
+
+/** What someone carries. */
+export type Kit = Pick<Player, 'weapon' | 'ammo' | 'spare'>
 
 /** Per-player state clients never see. Times in seconds unless named a tick. */
 export interface Secret extends Trigger {
@@ -29,7 +32,7 @@ export interface Secret extends Trigger {
   /** The class to spawn as. */
   cls: ClassId
   /** Own guns, put away during the rockets event. */
-  kit: Pick<Player, 'weapon' | 'ammo'> | null
+  kit: Kit | null
   /** Who last threw this player about, and the tick that stops mattering. */
   shover: { id: number; until: number } | null
   /** Tick lava can bite again. */
@@ -38,8 +41,8 @@ export interface Secret extends Trigger {
 
 /** `held` counts down the ticks a boss still has it in hand. */
 export interface Shell extends Projectile { bounces?: number; held?: number }
-/** `until` is the tick a dropped gun is cleared away. */
-export interface LivePickup extends Pickup { until?: number }
+/** `until` is the tick a dropped gun is cleared away, `spare` the rounds that came with it. */
+export interface LivePickup extends Pickup { until?: number; spare?: number }
 
 /** Snapshot plus private simulation state. Use `snapshot` to get only the public part. */
 export interface World extends Snapshot {
@@ -112,7 +115,7 @@ export function addPlayer(w: World, o: { name: string; bot: boolean; cls?: Class
   const p: Player = {
     id, name: o.name.trim().slice(0, 16) || 'Player', bot: o.bot, team: 0, cls: 'trooper', hook: null, zip: null, hookWait: 0, abilityWait: 0,
     pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, grounded: false, sliding: false,
-    hp: PLAYER.hp, alive: false, weapon: 'rifle', guns: [], ammo: {}, reloading: false, reload: 0, vehicle: null, seat: 0,
+    hp: PLAYER.hp, alive: false, weapon: 'rifle', guns: [], ammo: {}, spare: {}, reloading: false, reload: 0, vehicle: null, seat: 0,
     kills: 0, deaths: 0, score: 0, lastSeq: 0,
   }
   p.team = pickTeam(w, p)
@@ -159,7 +162,7 @@ export function setClass(w: World, id: number, cls: ClassId, now = false): void 
   s.cls = cls
   if (!p.alive) return
   if (now) return dress(w, p, s)
-  const unused = p.vehicle === null && p.abilityWait === 0 && Object.entries(p.ammo).every(([g, n]) => n === WEAPONS[g as keyof typeof WEAPONS].mag)
+  const unused = p.vehicle === null && p.abilityWait === 0 && (Object.entries(p.ammo) as [WeaponId, number][]).every(([g, n]) => n === WEAPONS[g].mag && (p.spare[g] ?? Infinity) >= WEAPONS[g].spare)
   if (!unused || w.chaos?.kind === 'rockets') return
   // Wounds stay, so changing is no way to heal.
   const health = p.hp / CLASSES[p.cls].hp
@@ -171,7 +174,7 @@ export function setClass(w: World, id: number, cls: ClassId, now = false): void 
 function dress(w: World, p: Player, s: Secret) {
   p.cls = s.cls
   const { hp } = CLASSES[p.cls], guns = RULES[w.mode].guns?.(w, p) ?? CLASSES[p.cls].guns
-  p.hp = hp; p.weapon = guns[0]; p.guns = [...guns]; p.ammo = Object.fromEntries(guns.map(g => [g, WEAPONS[g].mag])); p.reloading = false; p.reload = 0
+  p.hp = hp; p.weapon = guns[0]; p.guns = [...guns]; p.ammo = Object.fromEntries(guns.map(g => [g, WEAPONS[g].mag])); p.spare = RULES[w.mode].endless ? {} : Object.fromEntries(guns.map(g => [g, WEAPONS[g].spare])); p.reloading = false; p.reload = 0
   Object.assign(s, cold())
   s.kit = null
   if (w.chaos?.kind === 'rockets') armRockets(p, s)
@@ -380,7 +383,7 @@ export function step(w: World, inputs: Map<number, Input>): GameEvent[] {
   w.timeLeft = (w.phaseEnds - w.tick) * DT
   for (const p of w.players) {
     p.guns = Object.keys(p.ammo) as WeaponId[]
-    p.reload = p.reloading ? Math.max(0, Math.min(1, 1 - w.secrets.get(p.id)!.reload / WEAPONS[p.weapon].reload)) : 0
+    p.reload = reloadShare(p, w.secrets.get(p.id)!)
   }
   return ev
 }

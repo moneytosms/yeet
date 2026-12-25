@@ -120,7 +120,7 @@ export function classify(kind: string, geo: THREE.BufferGeometry) {
   const P = geo.attributes.position, C = geo.attributes.color, M = geo.attributes.mask, N = geo.attributes.normal, I = geo.index!, surf = new Uint8Array(P.count * 4)
   geo.setAttribute('surf', new THREE.BufferAttribute(surf, 4))
   if (BARE.test(kind)) return
-  const gun = !HOUSE.test(kind) && /^(rifle|smg|lmg|burst|shotgun|sniper|pistol|rocket|blower|claws|turret|buggy|pad|vent|zip)/.test(kind)
+  const gun = !HOUSE.test(kind) && /^(rifle|smg|lmg|burst|shotgun|sniper|pistol|rocket|blower|claws|bonk|turret|buggy|pad|vent|zip)/.test(kind)
   // Triangles that share corners and a side are one face, and are judged as one.
   const own = new Map<string, number[]>(), root: number[] = [], hues: [number, number][] = [], top = (i: number) => { while (root[i] !== i) i = root[i] = root[root[i]]; return i }
   const id = Array.from({ length: P.count }, (_, i) => {
