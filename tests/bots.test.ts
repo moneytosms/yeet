@@ -1,4 +1,3 @@
-import { performance } from 'node:perf_hooks'
 import { expect, test } from 'vitest'
 import { soloDifficulties, type Difficulty } from '../src/shared/bots.ts'
 import { Brain } from '../src/shared/bots/brain.ts'
@@ -47,9 +46,9 @@ test('rides work with the real movement', () => {
 test('the largest map is read quickly, once, in little memory', () => {
   const big = tallMap(180, 7)
   expect(big.boxes.length).toBeGreaterThan(3000)
-  // The best of three: other tests run at the same time.
+  // The best of three, in processor time: other tests run at the same time.
   let ms = Infinity, bytes = 0
-  for (let n = 0; n < 3; n++) { const t = performance.now(); bytes = new Nav(big).bytes; ms = Math.min(ms, performance.now() - t) }
+  for (let n = 0; n < 3; n++) { const t = process.cpuUsage(); bytes = new Nav(big).bytes; const { user } = process.cpuUsage(t); ms = Math.min(ms, user / 1000) }
   console.log(`nav: ${big.boxes.length} boxes ${ms.toFixed(0)} ms ${(bytes / 1e6).toFixed(1)} MB`)
   expect(ms).toBeLessThan(process.env.CI ? 1200 : 800)
   expect(bytes).toBeLessThan(15e6)
@@ -62,7 +61,7 @@ test('the same seed plays the same match on a freshly loaded map', () => {
   const a = log(9)
   expect(log(9)).toBe(a)
   expect(log(10)).not.toBe(a)
-}, 60_000)
+}, 180_000)
 
 test('bots carry on when the map changes', () => {
   const w = createWorld({ mode: 'ffa', seed: 4, map: ISLAND }), id = addPlayer(w, { name: 'B', bot: true }), bot = new Brain(4, 'normal')

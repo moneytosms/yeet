@@ -1,12 +1,13 @@
 // What the game loop needs from the parts built elsewhere.
+import type { ControlSettings } from '../input/keys.ts'
 import type { MapPick } from '../../shared/maps.ts'
-import type { ClassId, GameEvent, Input, MapDef, ModeId, Snapshot, Vec3 } from '../../shared/types.ts'
+import type { ClassId, GameEvent, Input, MapDef, ModeId, Rules, Snapshot, Vec3 } from '../../shared/types.ts'
 import type { CameraMode, CameraState, GameRenderer } from '../render/api.ts'
 import type { Session } from '../session.ts'
 
 export type Intent = Omit<Input, 'seq' | 'viewTick'>
 export type Quality = 'auto' | 'low' | 'medium' | 'high'
-export interface Settings { sensitivity: number; volume: number; quality: Quality; camera: CameraMode; leftHanded: boolean }
+export interface Settings extends ControlSettings { sensitivity: number; volume: number; quality: Quality; camera: CameraMode; leftHanded: boolean }
 
 /** The input module's Controls. */
 export interface GameInput {
@@ -15,6 +16,16 @@ export interface GameInput {
   sensitivity: number
   /** Stick on the right, buttons on the left. */
   leftHanded?: boolean
+  /** Takes the control settings: aim mode, keys, touch buttons, gyro, assist. */
+  configure?(s: ControlSettings): void
+  /** What was used last, for hints. */
+  readonly device?: 'mouse' | 'touch' | 'pad'
+  /** Switches to gun 1, 2 or the picked-up one: for a tap on the HUD's gun slots. */
+  slot?(n: 1 | 2 | 3): void
+  /** Set while there is something to use; false hides the touch Use button. */
+  usable?: boolean
+  /** Called for the gamepad's Start button. */
+  onPause?: () => void
   /** Follow map swaps so aim rays and assist match the new world. */
   setMap?(map: MapDef): void
   /** Takes the mouse for looking around, where the browser allows it without a click. */
@@ -37,8 +48,8 @@ export interface GameAudio {
 
 /** Where matches come from. Replaced by fakes in tests. */
 export interface Sessions {
-  solo(name: string, mode: ModeId, map?: MapPick, cls?: ClassId): Session
-  create(mode: ModeId, server: string, map?: MapPick): Promise<string>
+  solo(name: string, mode: ModeId, map?: MapPick, cls?: ClassId, rules?: Rules): Session
+  create(mode: ModeId, server: string, map?: MapPick, rules?: Rules): Promise<string>
   join(o: { code: string; name: string; token?: string; server: string; cls?: ClassId }): Promise<Session & { token?: string }>
 }
 

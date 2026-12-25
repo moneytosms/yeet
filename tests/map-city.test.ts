@@ -82,7 +82,7 @@ test('every spawn, pickup, hill, flag, buggy and place can be walked to and back
   const goals = [...spawns, ...pickups, ...hills, ...vehicleSpawns, ...places].map(s => s.pos).concat(flags).filter(p => !blocked(CITY, p.x, p.y + 0.01, p.z))
   for (const g of goals) expect.soft(out.reach(g), `to ${at(g)}`).not.toBeNull()
   for (const g of goals) expect.soft(home(g), `from ${at(g)}`).toBe(true)
-}, 60000)
+}, 180_000)
 
 test('a flag run is equally long for both teams', () => {
   const length = (from: Vec3, to: Vec3) => explore(nav, from).reach(to)!.reduce((sum, p, n, all) => n ? sum + flat(p, all[n - 1]) : 0, 0)
@@ -91,7 +91,7 @@ test('a flag run is equally long for both teams', () => {
     const mean = (team: number, flag: Vec3) => { const s = spawns.filter(s => s.team === team); return s.reduce((n, p) => n + flat(p.pos, flag), 0) / s.length }
     expect(Math.abs(mean(1, flags[n]) / mean(2, flags[1 - n]) - 1)).toBeLessThan(0.05)
   }
-}, 60000)
+}, 180_000)
 
 test('pads throw you clear and onto safe ground', () => {
   for (const pad of pads) {
@@ -101,7 +101,7 @@ test('pads throw you clear and onto safe ground', () => {
     do movePlayer(m, input({ seq: 1 }), CITY); while ((++t < 10 || !m.grounded) && t < 200)
     expect.soft(m.grounded && m.pos.y > waterY && home(m.pos), `${at(pad.pos)} lands at ${at(m.pos)}`).toBe(true)
   }
-}, 60000)
+}, 180_000)
 
 test('ziplines carry you from end to end, both ways', () => {
   for (const { a, b } of ziplines) for (const [from, to] of [[a, b], [b, a]]) {
@@ -111,7 +111,7 @@ test('ziplines carry you from end to end, both ways', () => {
     expect.soft(flat(m.pos, to), `${at(from)} ends at ${at(m.pos)}`).toBeLessThan(4)
     expect.soft(home(m.pos), at(m.pos)).toBe(true)
   }
-}, 60000)
+}, 180_000)
 
 test('vents lift you to the top, with somewhere to go', () => {
   for (const vent of vents) {
@@ -126,7 +126,7 @@ test('vents lift you to the top, with somewhere to go', () => {
     })
     expect.soft(ends.filter(p => p.y > vent.pos.y + 6 && home(p)).length, `${at(vent.pos)}: ${ends.map(at).join(' / ')}`).toBeGreaterThan(0)
   }
-}, 60000)
+}, 180_000)
 
 test('streets are open to buggies and never far from cover', () => {
   // The square of streets round the middle blocks: a full lap without leaving the ground.

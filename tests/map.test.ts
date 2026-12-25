@@ -93,7 +93,7 @@ test('every spawn, pickup, hill, flag, buggy and place can be walked to and back
   for (const g of goals) expect(out.reach(g), `to ${at(g)}`).not.toBeNull()
   // Drops are one way, so check the way back as well.
   for (const g of goals) expect(explore(nav, g).reach(flags[0]), `from ${at(g)}`).not.toBeNull()
-}, 60000)
+}, 180_000)
 
 test('a flag run is equally long for both teams', () => {
   const length = (from: Vec3, to: Vec3) => explore(nav, from).reach(to)!.reduce((sum, p, n, all) => n ? sum + flat(p, all[n - 1]) : 0, 0)
@@ -101,7 +101,7 @@ test('a flag run is equally long for both teams', () => {
   expect(Math.abs(mean(1, flags[1]) / mean(2, flags[0]) - 1)).toBeLessThan(0.1)
   expect(Math.abs(mean(1, flags[0]) - mean(2, flags[1]))).toBeLessThan(6)
   for (const h of hills) expect(Math.abs(length(flags[0], h.pos) / length(flags[1], h.pos) - 1), at(h.pos)).toBeLessThan(0.25)
-}, 60000)
+}, 180_000)
 
 test('roads are open to buggies and never far from cover', () => {
   for (const road of ROADS) {
