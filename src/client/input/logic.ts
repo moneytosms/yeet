@@ -152,13 +152,13 @@ export function gyroAim(alpha: number, beta: number, gamma: number): { yaw: numb
   return { yaw: Math.atan2(-east, north), pitch: Math.asin(clamp(z, -1, 1)) }
 }
 
-export type TouchButton = 'fire' | 'grapple' | 'ability' | 'aim' | 'jump' | 'slide' | 'reload' | 'use' | 'weapon' | 'build'
+export type TouchButton = 'fire' | 'grapple' | 'ability' | 'aim' | 'jump' | 'slide' | 'reload' | 'use' | 'weapon' | 'build' | 'melee'
 export type BuildButton = 'wall' | 'floor' | 'ramp' | 'turn'
 
 /** Base diameters at scale 1.0: fire largest, jump/hook next, scope/skill next, utilities smallest (all >= 48 px). */
 const ARC: Record<TouchButton, number> = {
   fire: 76, jump: 58, grapple: 58, aim: 52, ability: 52,
-  slide: 48, reload: 48, weapon: 48, use: 48, build: 48,
+  slide: 48, reload: 48, weapon: 48, use: 48, build: 48, melee: 48,
 }
 /** Build pieces: wall, floor and ramp stay >= 64 px even at the smallest setting; turn stays >= 48 px. */
 const PIECES_ARC: Record<BuildButton, number> = { wall: 76, floor: 72, ramp: 72, turn: 52 }
@@ -170,7 +170,7 @@ const TOUCH_TOP_CLEAR = 128
 
 interface Spot { x: number; y: number; size: number }
 
-function packTouch(scale: number): { scale: number; buttons: Record<TouchButton, Spot>; pieces: Record<BuildButton, Spot> } {
+function packTouch(scale: number, height: number): { scale: number; buttons: Record<TouchButton, Spot>; pieces: Record<BuildButton, Spot> } {
   const s = (base: number, min = 48) => Math.max(min, Math.round(base * scale))
   const sz = Object.fromEntries((Object.keys(ARC) as TouchButton[]).map((k) => [k, s(ARC[k])])) as Record<TouchButton, number>
   const r = (k: TouchButton) => sz[k] / 2
@@ -237,6 +237,15 @@ function packTouch(scale: number): { scale: number; buttons: Record<TouchButton,
     turn = candidates.find((c) => kept.every((o) => edgeGap(c, o) >= g - 0.1)) ?? turn
   }
   const pieces: Record<BuildButton, Spot> = { wall, floor, ramp, turn }
+
+  // The bonk fits in beside the outer arc, as near to the thumb as there is room, clear of the camera button
+  // in its corner and of the aiming zone in the middle of a small screen.
+  const { slide, use, weapon, build, ability, grapple } = buttons, set: Spot[] = [...Object.values(buttons), { x: 36, y: height - 94, size: 48 }]
+  const spots = ([[slide, use], [use, weapon], [weapon, build], [build, ability], [build, grapple], [ability, grapple]] as const)
+    .flatMap(([a, b]) => [1, -1].map((side) => tangent(a, b, sz.melee, (c1, c2) => (c1.x - c2.x) * side > 0 ? c1 : c2)))
+    .filter((c) => c.x - c.size / 2 >= TOUCH_EDGE && c.y - c.size / 2 >= TOUCH_EDGE && c.x + c.size / 2 <= height * 0.72 && set.every((o) => edgeGap(c, o) >= g - 0.1))
+  const reachOf = (c: Spot) => Math.hypot(c.x - buttons.fire.x, c.y - buttons.fire.y)
+  buttons.melee = spots.sort((a, b) => reachOf(a) - reachOf(b))[0] ?? { x: slide.x + slide.size / 2 + g + sz.melee / 2, y: TOUCH_EDGE + sz.melee / 2, size: sz.melee }
   return { scale, buttons, pieces }
 }
 
@@ -246,12 +255,12 @@ export function touchLayout(height: number, size: number): { scale: number; butt
   const hi0 = clamp(size, 0.85, 1.3), lo0 = 0.85
   const topOf = (res: ReturnType<typeof packTouch>) =>
     Math.max(...[...Object.values(res.buttons), ...Object.values(res.pieces)].map((b) => b.y + b.size / 2))
-  const atHi = packTouch(hi0)
+  const atHi = packTouch(hi0, height)
   if (topOf(atHi) <= limY) return atHi
-  let lo = lo0, hi = hi0, best = packTouch(lo0)
+  let lo = lo0, hi = hi0, best = packTouch(lo0, height)
   for (let i = 0; i < 12; i++) {
     const mid = (lo + hi) / 2
-    const next = packTouch(mid)
+    const next = packTouch(mid, height)
     if (topOf(next) <= limY) { best = next; lo = mid } else hi = mid
   }
   return best

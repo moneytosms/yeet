@@ -1,9 +1,9 @@
 // Single things on nothing: classes, guns, gadgets and the logo, lit like a studio.
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
-import type { ClassId, WeaponId } from '../../src/shared/types.ts'
+import type { ClassId } from '../../src/shared/types.ts'
 import { CLASSES } from '../../src/shared/constants.ts'
-import { flat } from '../../src/client/render/models.ts'
+import { flat, type GunName } from '../../src/client/render/models.ts'
 import type { ModelName } from '../../src/client/render/standins.ts'
 import type { Pose } from '../../src/client/render/pose.ts'
 import { fetchModels, modelOf, PAINT, rimPaint, sculpt } from './studio.ts'
@@ -67,14 +67,16 @@ export async function portrait(canvas: HTMLCanvasElement, cls: ClassId) {
   gl.render(scene, frame(g, new THREE.Vector3(...look.from), 24, 0.04))
 }
 
-export async function gun(canvas: HTMLCanvasElement, id: WeaponId) {
+export async function gun(canvas: HTMLCanvasElement, id: GunName) {
   const { gl, scene } = studio(canvas, 3.6)
   await fetchModels([id])
   const g = new THREE.Mesh(flat(modelOf(id))!, rimPaint(0xffffff))
   g.castShadow = g.receiveShadow = true
   g.rotation.set(0, PI / 2 + 0.55, 0)
   const tilt = new THREE.Group().add(g)
-  tilt.rotation.z = id === 'claws' ? 0 : 0.1
+  // What is held upright lies down for its picture.
+  if (id.startsWith('bonk_')) g.rotation.set(0, id === 'bonk_engineer' || id === 'bonk_heavy' ? 0 : id === 'bonk_medic' ? 0.35 : PI + 0.45, 0)
+  tilt.rotation.z = id.startsWith('bonk_') ? -1.25 : id === 'claws' ? 0 : 0.1
   scene.add(tilt)
   scene.updateMatrixWorld(true)
   gl.render(scene, frame(tilt, new THREE.Vector3(0, 0.28, 1), 24, 0.06))

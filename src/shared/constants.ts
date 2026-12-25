@@ -38,7 +38,12 @@ export interface WeaponDef {
   move: number; bloom: number; most: number; calm: number
   /** Seconds between shots. */
   interval: number
-  mag: number; reload: number; range: number; auto: boolean
+  mag: number
+  /** Rounds carried besides the magazine, at most. */
+  spare: number
+  /** Seconds to reload an empty gun. With rounds left there is no bolt to pull, see RELOAD. */
+  reload: number
+  range: number; auto: boolean
   /** Rounds fired per trigger pull, a tenth of a second apart or less. 1 when missing. */
   burst?: number
   /** Magnification while aiming: iron sights, a red dot, or from SCOPE up a scope that fills the screen. None when missing. */
@@ -47,7 +52,18 @@ export interface WeaponDef {
   shove?: number
   /** Swung, not fired: uses no rounds and never reloads. Whoever holds it runs 15 percent faster. */
   melee?: boolean
+  /** Loaded one round at a time. `reload` is for all of them. */
+  shells?: boolean
+  /** A power weapon: thrown away once it is quite empty. */
+  toy?: boolean
 }
+/** Shares of a weapon's `reload`: when the new magazine is in, and when it is over if the gun was not empty. */
+export const RELOAD = { in: 0.64, topped: 0.8 }
+/**
+ * The swing of a `bonk`, in seconds: how long it takes, and when it lands. `help` is the reach added for people who get quiet help
+ * with aiming, `back` how much more it hurts from behind.
+ */
+export const SWING = { seconds: 0.55, lands: 0.17, help: 0.35, back: 3 }
 /** Sights this strong are looked through; weaker ones are looked along. */
 export const SCOPE = 2
 /** Steps of the sniper's scope. The first shown is its `zoom`. */
@@ -57,17 +73,18 @@ export const CARRY = 3
 /** Guns dropped by the fallen: seconds they lie there, and how many at most. */
 export const DROP = { seconds: 15, most: 8 }
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
-  rifle: { damage: 14, headMul: 1.6, pellets: 1, spread: 0, aimSpread: 0, move: 0.014, bloom: 0.009, most: 0.026, calm: 0.2, interval: 0.11, mag: 30, reload: 1.6, range: 120, auto: true, zoom: 1.5 },
-  shotgun: { damage: 8, headMul: 1.25, pellets: 9, spread: 0.092, aimSpread: 0.03, move: 0.006, bloom: 0, most: 0, calm: 0.2, interval: 0.8, mag: 6, reload: 2.1, range: 26, auto: false, zoom: 1.25, shove: 7 },
-  sniper: { damage: 85, headMul: 2, pellets: 1, spread: 0.07, aimSpread: 0, move: 0.03, bloom: 0, most: 0, calm: 0.2, interval: 1, mag: 5, reload: 2.4, range: 320, auto: false, zoom: 5, shove: 8 },
-  smg: { damage: 10, headMul: 1.4, pellets: 1, spread: 0.002, aimSpread: 0.0065, move: 0.005, bloom: 0.005, most: 0.018, calm: 0.17, interval: 0.075, mag: 45, reload: 1.2, range: 56, auto: true, zoom: 1.3 },
-  lmg: { damage: 9, headMul: 1.4, pellets: 1, spread: 0.004, aimSpread: 0.009, move: 0.026, bloom: 0.008, most: 0.034, calm: 0.32, interval: 0.09, mag: 80, reload: 3.2, range: 110, auto: true, zoom: 1.5 },
-  burst: { damage: 15, headMul: 1.6, pellets: 1, spread: 0, aimSpread: 0, move: 0.012, bloom: 0.004, most: 0.014, calm: 0.15, interval: 0.42, mag: 27, reload: 1.7, range: 140, auto: true, burst: 3, zoom: 2 },
-  pistol: { damage: 22, headMul: 1.8, pellets: 1, spread: 0, aimSpread: 0, move: 0.01, bloom: 0.02, most: 0.03, calm: 0.13, interval: 0.2, mag: 12, reload: 1.1, range: 70, auto: false, zoom: 1.3 },
-  duck: { damage: 70, headMul: 1, pellets: 1, spread: 0.01, aimSpread: 0.005, move: 0, bloom: 0, most: 0, calm: 0.2, interval: 0.5, mag: 5, reload: 2.4, range: 200, auto: false, zoom: 1.25 },
-  blower: { damage: 0, headMul: 1, pellets: 1, spread: 0, aimSpread: 0, move: 0, bloom: 0, most: 0, calm: 0.2, interval: 0.7, mag: 8, reload: 1.8, range: 14, auto: true, shove: 22 },
-  claws: { damage: 55, headMul: 1, pellets: 1, spread: 0, aimSpread: 0, move: 0, bloom: 0, most: 0, calm: 0.2, interval: 0.45, mag: 1, reload: 0, range: 2.8, auto: true, shove: 6, melee: true },
-  rocket: { damage: 95, headMul: 1, pellets: 1, spread: 0, aimSpread: 0, move: 0.01, bloom: 0, most: 0, calm: 0.2, interval: 1, mag: 2, reload: 2.6, range: 200, auto: false, zoom: 1.4 },
+  rifle: { damage: 14, headMul: 1.6, pellets: 1, spread: 0, aimSpread: 0, move: 0.014, bloom: 0.009, most: 0.026, calm: 0.2, interval: 0.11, mag: 30, spare: 120, reload: 1.6, range: 120, auto: true, zoom: 1.5 },
+  shotgun: { damage: 8, headMul: 1.25, pellets: 9, spread: 0.092, aimSpread: 0.03, move: 0.006, bloom: 0, most: 0, calm: 0.2, interval: 0.8, mag: 6, spare: 24, reload: 2.1, range: 26, auto: false, zoom: 1.25, shove: 7, shells: true },
+  sniper: { damage: 85, headMul: 2, pellets: 1, spread: 0.07, aimSpread: 0, move: 0.03, bloom: 0, most: 0, calm: 0.2, interval: 1, mag: 5, spare: 20, reload: 2.8, range: 320, auto: false, zoom: 5, shove: 8 },
+  smg: { damage: 10, headMul: 1.5, pellets: 1, spread: 0.002, aimSpread: 0.0065, move: 0.005, bloom: 0.005, most: 0.018, calm: 0.17, interval: 0.075, mag: 45, spare: 180, reload: 1, range: 56, auto: true, zoom: 1.3 },
+  lmg: { damage: 9, headMul: 1.4, pellets: 1, spread: 0.004, aimSpread: 0.009, move: 0.026, bloom: 0.008, most: 0.034, calm: 0.32, interval: 0.09, mag: 80, spare: 240, reload: 3.2, range: 110, auto: true, zoom: 1.5 },
+  burst: { damage: 15, headMul: 1.6, pellets: 1, spread: 0, aimSpread: 0, move: 0.012, bloom: 0.004, most: 0.014, calm: 0.15, interval: 0.42, mag: 27, spare: 108, reload: 1.7, range: 140, auto: true, burst: 3, zoom: 2 },
+  pistol: { damage: 22, headMul: 1.8, pellets: 1, spread: 0, aimSpread: 0, move: 0.01, bloom: 0.02, most: 0.03, calm: 0.13, interval: 0.2, mag: 12, spare: 48, reload: 1.1, range: 70, auto: false, zoom: 1.3 },
+  duck: { damage: 70, headMul: 1, pellets: 1, spread: 0.01, aimSpread: 0.005, move: 0, bloom: 0, most: 0, calm: 0.2, interval: 0.5, mag: 5, spare: 5, reload: 2.4, range: 200, auto: false, zoom: 1.25, toy: true },
+  blower: { damage: 0, headMul: 1, pellets: 1, spread: 0, aimSpread: 0, move: 0, bloom: 0, most: 0, calm: 0.2, interval: 0.7, mag: 8, spare: 8, reload: 1.8, range: 14, auto: true, shove: 22, toy: true },
+  claws: { damage: 55, headMul: 1, pellets: 1, spread: 0, aimSpread: 0, move: 0, bloom: 0, most: 0, calm: 0.2, interval: 0.45, mag: 1, spare: 0, reload: 0, range: 2.8, auto: true, shove: 6, melee: true },
+  bonk: { damage: 65, headMul: 1, pellets: 1, spread: 0, aimSpread: 0, move: 0, bloom: 0, most: 0, calm: 0.2, interval: 0.55, mag: 1, spare: 0, reload: 0, range: 2.4, auto: true, shove: 9, melee: true },
+  rocket: { damage: 95, headMul: 1, pellets: 1, spread: 0, aimSpread: 0, move: 0.01, bloom: 0, most: 0, calm: 0.2, interval: 1, mag: 2, spare: 2, reload: 2.6, range: 200, auto: false, zoom: 1.4, toy: true },
 }
 /** Quiet help for people: a round this close to a visible enemy counts as a body hit. Angles by the input's two help bits, the most in metres, and the most through the sniper's scope. */
 export const HELP = { angles: [0, 0.14, 0.42, 0.6].map((d) => d * Math.PI / 180), most: 0.25, scope: 0.175 * Math.PI / 180 }

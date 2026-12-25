@@ -15,7 +15,11 @@ export const MAP_PICKS: MapPick[] = [...READY, 'shuffle']
 export const WEAPON_NAMES: Record<WeaponId, string> = {
   rifle: 'Rifle', shotgun: 'Shotgun', sniper: 'Sniper', rocket: 'Rocket launcher',
   smg: 'SMG', lmg: 'Machine gun', burst: 'Burst rifle', pistol: 'Pistol',
-  duck: 'Duck launcher', blower: 'Air cannon', claws: 'Claws',
+  duck: 'Duck launcher', blower: 'Air cannon', claws: 'Claws', bonk: 'Bonk',
+}
+/** What each class swings. */
+export const BONK_NAMES: Record<ClassId, string> = {
+  trooper: 'Frying pan', scout: 'Flipper', sniper: 'Trowel', heavy: 'Rolling pin', engineer: 'Plunger', medic: 'Crutch',
 }
 export const GADGET_NAMES: Record<GadgetKind, string> = {
   bomb: 'Party bomb', decoy: 'Decoy', shield: 'Shield wall', turret: 'Turret', heal: 'Heal field',

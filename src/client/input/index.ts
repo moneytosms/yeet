@@ -24,8 +24,8 @@ export interface Controls {
   configure(s: ControlSettings): void
   /** What was used last. */
   readonly device: 'mouse' | 'touch' | 'pad'
-  /** Switches to gun 1, 2 or the picked-up one. */
-  slot(n: 1 | 2 | 3): void
+  /** Switches to gun 1, 2, the picked-up one or the silly thing. */
+  slot(n: 1 | 2 | 3 | 4): void
   /** False hides the touch Use button. */
   usable?: boolean
   /** Called for the gamepad's Start button. */
@@ -52,11 +52,11 @@ export interface Controls {
 /** Buttons that stay down with their key. */
 const HELD: Partial<Record<ActionId, number>> = {
   jump: Button.Jump, sprint: Button.Sprint, slide: Button.Slide, fire: Button.Fire,
-  reload: Button.Reload, hook: Button.Grapple, use: Button.Use, ability: Button.Ability,
+  reload: Button.Reload, hook: Button.Grapple, use: Button.Use, ability: Button.Ability, melee: Button.Melee,
 }
 /** Guns are one tick per press. */
-const SLOTS = [Button.Slot1, Button.Slot2, Button.Slot3]
-const GUNS: Partial<Record<ActionId, number>> = { gun1: Button.Slot1, gun2: Button.Slot2, gun3: Button.Slot3 }
+const SLOTS = [Button.Slot1, Button.Slot2, Button.Slot3, Button.Slot4]
+const GUNS: Partial<Record<ActionId, number>> = { gun1: Button.Slot1, gun2: Button.Slot2, gun3: Button.Slot3, gun4: Button.Slot4 }
 const CAMERAS: CameraMode[] = ['third', 'first', 'top']
 /** What the gun keys pick while building. */
 const KINDS: Partial<Record<ActionId, PieceKind>> = { gun1: 'wall', gun2: 'floor', gun3: 'ramp' }
@@ -88,6 +88,8 @@ export function createControls(canvas: HTMLCanvasElement, ui: HTMLElement, map: 
   /** What draws us, as of the last tick: it knows where the crosshair looks from. */
   let eyes: GameRenderer | null = null
   let usable: boolean | undefined
+  /** The right of the pad's cross has no gun to give, or gave it already. */
+  let lastPick = false
   /** The bare map, and the same with what stands on it. */
   let bareMap = map, currentMap = map
   const layer = new Layer()
@@ -222,6 +224,7 @@ export function createControls(canvas: HTMLCanvasElement, ui: HTMLElement, map: 
     canvas.addEventListener('mousedown', (e) => {
       device = 'mouse'
       if (e.button === 3 || e.button === 4) { e.preventDefault(); mouseGrapple = true; tap(Button.Grapple); return }
+      if (e.button === 1) { e.preventDefault(); if (document.pointerLockElement === canvas || camera.mode === 'top') { stopBuild(); tap(Button.Melee) } return }
       if (camera.mode !== 'top' && document.pointerLockElement !== canvas) {
         capture()
         return
@@ -286,9 +289,10 @@ export function createControls(canvas: HTMLCanvasElement, ui: HTMLElement, map: 
       for (const i of [PAD.y, PAD.left, PAD.up, PAD.right, PAD.rt]) edges.delete(i)
     }
     if (edges.size) tap(padBits(edges))
-    if (pressed(PAD.down)) mayBuild ? toggleBuild() : nextCamera()
+    // No third gun, or it is up already: right goes on to the silly thing.
+    if (edges.has(PAD.right) && lastPick) tap(Button.Slot4)
+    if (pressed(PAD.down)) mayBuild ? toggleBuild() : swapShoulder()
     if (pressed(PAD.back)) nextCamera()
-    if (pressed(PAD.r3)) swapShoulder()
     if (pressed(PAD.l3)) padSprint = true
     if (pad.move.y < 0.3) padSprint = false
     padWas = pad.down
@@ -325,6 +329,7 @@ export function createControls(canvas: HTMLCanvasElement, ui: HTMLElement, map: 
     frame(view, selfId, dt) {
       const self = view.players.find((p) => p.id === selfId)
       currentMap = layer.of(bareMap, view.pieces)
+      lastPick = !!self && (self.guns.length < 3 || self.weapon === self.guns[2])
       mayBuild = !!self && canBuild({ ...view, map: currentMap }, self)
       if (camera.build && !mayBuild) stopBuild()
       if (touch) touch.building = camera.build ? 'building' : mayBuild ? 'guns' : 'none'

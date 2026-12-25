@@ -606,6 +606,13 @@
 .ammo-card.low .ammo-pips i.on { background: #e86b42; }
 .ammo-card.empty .ammo-cur { color: #ff6e4a; }
 .ammo-card.empty .ammo-name { color: #ff9c80; }
+.ammo-card.few .ammo-mag { color: #ff8a62; }
+.ammo-card.dry { animation: dryShake .3s linear; }
+@keyframes dryShake { 25% { transform: translateX(-5px); } 50% { transform: translateX(4px); } 75% { transform: translateX(-3px); } }
+.ammo-inf { display: inline-block; width: 1.5em; height: .75em; vertical-align: -.02em; }
+.ammo-cur .ammo-inf { width: 1.2em; height: .6em; }
+.ammo-none { font-size: 13px; font-weight: 700; line-height: 1.15; color: #ff9c80; text-align: right; white-space: nowrap; }
+.is-touch .ammo-none { font-size: 12px; text-align: center; }
 .ammo-card.reloading .ammo-name { color: #9ad1c9; }
 @media (prefers-reduced-motion: no-preference) {
   .ammo-card.low:not(.reloading) .ammo-cur { animation: lowTextPulse .7s ease-in-out infinite alternate; }
@@ -634,6 +641,8 @@
   transition: opacity .2s ease;
 }
 .key-strip.all-used { opacity: 0; }
+/* A narrow window has no room for it between the cooldowns and the guns. */
+@media (max-width: 1180px) { .key-strip { bottom: calc(var(--bottom) + 76px); max-width: calc(100vw - 40px); } }
 .ks-it {
   display: inline-flex; align-items: center; gap: 4px;
   padding: 1px 4px; white-space: nowrap;

@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { PROPS } from '../../shared/props.ts'
 import type { ClassId, MapId, PropId, WeaponId } from '../../shared/types.ts'
 
-export type ModelName = PropId | `soldier_${ClassId}` | WeaponId | 'buggy' | 'rocket_shell' | 'duck_shell' | 'party_bomb'
+export type ModelName = PropId | `soldier_${ClassId}` | Exclude<WeaponId, 'bonk'> | `bonk_${ClassId}` | 'buggy' | 'rocket_shell' | 'duck_shell' | 'party_bomb'
   | 'foe_nipper' | 'foe_gunner' | 'foe_roller' | 'foe_flyer' | 'foe_nest' | 'foe_boss' | `hat_${MapId}` | 'generator' | 'duck_cart' | 'mission_key' | 'cork_shell' | 'egg_shell' | 'magma_shell'
   | 'turret' | 'shield' | 'heal_ring' | 'pad' | 'vent' | 'zip_post' | 'zip_handle' | 'hook' | 'health' | 'flag'
 
@@ -131,7 +131,7 @@ export function standIn(name: ModelName): THREE.Object3D {
     const [boxes, mz] = g[name]
     add('gun', [0, 0, 0], boxes)
     add('muzzle', [0, 0.04, mz], [])
-  } else if (name === 'claws') {
+  } else if (name === 'claws' || name.startsWith('bonk_')) {
     add('gun', [0, 0, 0], [-0.06, 0, 0.06].map((x) => [x, 0, -0.2, 0.03, 0.05, 0.28, METAL] as B))
     add('muzzle', [0, 0.04, -0.4], [])
   } else if (name === 'rocket_shell') {

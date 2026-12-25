@@ -227,6 +227,7 @@ export function useBuggy(w: World, p: Player) {
   best.seats[p.seat] = p.id
   p.vehicle = best.id
   p.reloading = false
+  w.secrets.get(p.id)!.swing = 0
   letGo(p)
   placeRiders(w, best)
 }

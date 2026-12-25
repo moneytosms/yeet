@@ -3,12 +3,13 @@
 import { eyeOf } from '../../shared/combat.ts'
 import { BUGGY, DT, FOES, PLAYER, TICK_RATE, WEAPONS } from '../../shared/constants.ts'
 import { rayBox, rayWorld } from '../../shared/space.ts'
-import { cold, pull, rounds, spreadOf, type Trigger } from '../../shared/trigger.ts'
+import { cold, pull, reloadSeconds, reloadShare, rounds, spreadOf, type Trigger } from '../../shared/trigger.ts'
 import { Button, type GameEvent, type MapDef, type Player, type Snapshot, type Vec3, type WeaponId } from '../../shared/types.ts'
 
 type Aim = { yaw: number; pitch: number }
 /** Something shown before the server said so. */
 interface Told { weapon: WeaponId; at: number }
+interface Load extends Told { rounds: number }
 
 /** Milliseconds after which an unanswered shot is taken back, and a disagreement about reloading is settled the server's way. */
 const FORGET = 1200, SETTLE = 700
@@ -23,9 +24,14 @@ export class Shots {
   private alive = false
   private shots: Told[] = []
   private reloads: Told[] = []
-  /** Reloaded here, but not yet on the server. */
-  private filled: Told | null = null
-  private rounds: Player['ammo'] = {}
+  private swings: Told[] = []
+  /** Rounds put into a magazine here, but not yet on the server. */
+  private loads: Load[] = []
+  /** What the server said last about rounds. */
+  private ammo: Player['ammo'] = {}
+  private spare: Player['spare'] = {}
+  /** Our shots in the events that came with it. */
+  private fired: Player['ammo'] = {}
   /** Since when we and the server see reloading differently, and when we last held the same gun. */
   private apart = 0
   private agreed = 0
@@ -40,35 +46,50 @@ export class Shots {
   private sync(view: Snapshot, self: Player, now: number) {
     this.view = view
     const old = (list: Told[]) => { while (list.length && now - list[0].at > FORGET) list.shift() }
-    old(this.shots); old(this.reloads)
+    old(this.shots); old(this.reloads); old(this.swings); old(this.loads)
     // Nothing was sent for a while: a menu was up.
-    if (now - this.tickAt > 250) { this.held = 0; this.early = null; this.t.burst = this.t.click = this.t.heat = 0; this.t.wait = Math.max(0, this.t.wait - (now - this.tickAt) / 1000) }
-    if (self.alive && !this.alive) { this.t = cold(); this.reloading = false; this.shots = []; this.reloads = []; this.filled = this.early = null; this.weapon = null }
+    if (now - this.tickAt > 250) {
+      this.held = 0; this.early = null
+      this.t.burst = this.t.click = this.t.heat = this.t.bonk = 0
+      for (const k of ['wait', 'draw', 'swing'] as const) this.t[k] = Math.max(0, this.t[k] - (now - this.tickAt) / 1000)
+    }
+    if (self.alive && !this.alive) { this.t = cold(); this.reloading = false; this.shots = []; this.reloads = []; this.swings = []; this.loads = []; this.early = null; this.weapon = null }
     this.alive = self.alive
     if (self.weapon === this.weapon) this.agreed = now
     if (this.weapon === null || (self.weapon !== this.weapon && (self.weapon !== this.seen || now - this.agreed > SETTLE))) { this.weapon = self.weapon; this.reloading = self.reloading; this.t.burst = this.t.click = 0; this.early = null }
     this.seen = self.weapon
-    const gun = this.weapon, had = this.rounds[gun], has = self.ammo[gun]
-    if (had !== undefined && has !== undefined && has > had) {
-      this.filled = null
-      if (has === WEAPONS[gun].mag) this.reloading = false
+    for (const gun of self.guns) {
+      // Rounds left the pocket, or came from nowhere for a gun that never runs out: the server has reloaded too.
+      const came = self.spare[gun] === undefined ? (self.ammo[gun] ?? 0) + (this.fired[gun] ?? 0) - (this.ammo[gun] ?? Infinity) : (this.spare[gun] ?? 0) - self.spare[gun]
+      for (let n = WEAPONS[gun].shells ? came : Math.min(1, came); n > 0; n--) {
+        const at = this.loads.findIndex((l) => l.weapon === gun)
+        if (at >= 0) this.loads.splice(at, 1)
+      }
     }
-    if (this.filled && (now - this.filled.at > FORGET || this.filled.weapon !== gun)) this.filled = null
-    this.rounds = { ...self.ammo }
-    if (this.reloading === self.reloading || this.filled) this.apart = now
-    else if (now - this.apart > SETTLE) { this.reloading = self.reloading; this.t.reload = (1 - self.reload) * WEAPONS[gun].reload; this.apart = now }
+    this.ammo = { ...self.ammo }
+    this.fired = {}
+    this.spare = { ...self.spare }
+    if (this.reloading === self.reloading || this.loads.length) this.apart = now
+    else if (now - this.apart > SETTLE) {
+      this.reloading = self.reloading
+      this.t.empty = !self.ammo[this.weapon]
+      this.t.filled = false
+      this.t.reload = (1 - self.reload) * reloadSeconds(this.weapon, this.t.empty)
+      this.apart = now
+    }
   }
 
   /** What is in the magazine once the server has caught up. */
   private left(self: Player, gun = this.weapon!): number {
-    const base = this.filled?.weapon === gun ? WEAPONS[gun].mag : self.ammo[gun] ?? 0
-    return Math.max(0, base - (this.endless(gun) ? 0 : this.shots.filter((s) => s.weapon === gun).length))
+    return Math.max(0, (self.ammo[gun] ?? 0) + this.loaded(gun) - (this.endless(gun) ? 0 : this.shots.filter((s) => s.weapon === gun).length))
   }
+  private loaded(gun: WeaponId) { return this.loads.reduce((n, l) => n + (l.weapon === gun ? l.rounds : 0), 0) }
   private endless(gun: WeaponId) { return this.view?.chaos?.kind === 'rockets' || !!WEAPONS[gun].melee }
   private hands(self: Player) {
-    const gun = this.weapon!, ammo = { ...self.ammo }
-    ammo[gun] = this.left(self) + (this.early && !this.endless(gun) ? 1 : 0)
-    return { weapon: gun, ammo, reloading: this.reloading }
+    const gun = this.weapon!, ammo = { ...self.ammo }, spare = { ...self.spare }
+    if (ammo[gun] !== undefined) ammo[gun] = this.left(self) + (this.early && !this.endless(gun) ? 1 : 0)
+    if (spare[gun] !== undefined) spare[gun] = Math.max(0, spare[gun] - this.loaded(gun))
+    return { weapon: gun, ammo, spare, reloading: this.reloading, vehicle: self.vehicle }
   }
   private may(view: Snapshot, self: Player) { return self.alive && !(self.vehicle !== null && self.seat === 0) && view.phase === 'playing' }
 
@@ -82,8 +103,10 @@ export class Shots {
     const hands = this.hands(self), did = pull(hands, this.t, i.buttons, pressed, true, view.chaos?.kind === 'rockets')
     this.weapon = hands.weapon
     this.reloading = hands.reloading
-    if (did.loaded) this.filled = { weapon: hands.weapon, at: now }
+    if (did.loaded) this.loads.push({ weapon: hands.weapon, rounds: did.loaded, at: now })
     if (did.reload) { this.reloads.push({ weapon: hands.weapon, at: now }); this.out.push({ t: 'reload', by: self.id }) }
+    if (did.swing) { this.swings.push({ weapon: 'bonk', at: now }); this.out.push({ t: 'swing', by: self.id }) }
+    if (did.dry) this.out.push({ t: 'dry', by: self.id })
     if (did.fired !== null && !this.early) this.show(view, self, i, did.fired, (i.buttons & Button.Aim) !== 0, now)
     this.early = null
   }
@@ -94,7 +117,7 @@ export class Shots {
     this.sync(view, self, now)
     if (this.early || this.weapon === null || !this.may(view, self) || now - this.tickAt > 100 || this.t.wait > (now - this.tickAt) / 1000) return false
     const did = pull(this.hands(self), { ...this.t }, buttons, buttons & ~this.held, true, view.chaos?.kind === 'rockets')
-    if (did.fired === null || did.loaded || buttons & (Button.Next | Button.Prev | Button.Slot1 | Button.Slot2 | Button.Slot3)) return false
+    if (did.fired === null || did.loaded || buttons & (Button.Next | Button.Prev | Button.Slot1 | Button.Slot2 | Button.Slot3 | Button.Slot4 | Button.Melee)) return false
     const at = aim()
     this.show(view, self, at, did.fired, (buttons & Button.Aim) !== 0, now)
     this.early = at
@@ -128,24 +151,28 @@ export class Shots {
   heard(ev: GameEvent[], selfId: number): GameEvent[] {
     return ev.filter((e) => {
       if (e.t === 'reload' && e.by === selfId) return !this.reloads.shift()
+      if (e.t === 'swing' && e.by === selfId) return !this.swings.shift()
       if (e.t !== 'shot' || e.by !== selfId) return true
       // A turret's shots go by its owner's name.
       if (this.view?.gadgets.some((g) => g.kind === 'turret' && g.owner === selfId && Math.hypot(g.pos.x - e.from.x, g.pos.z - e.from.z) < 0.6)) return true
+      this.fired[e.weapon] = (this.fired[e.weapon] ?? 0) + 1
       const n = this.shots.findIndex((s) => s.weapon === e.weapon)
       if (n >= 0) this.shots.splice(n, 1)
       return n < 0
     })
   }
 
-  /** Shots and reloads to show now. */
+  /** Shots, reloads and swings to show now. */
   take(): GameEvent[] { return this.out.splice(0) }
 
   /** Puts the gun as it is here into the picture. */
   dress(self: Player) {
     if (!self.alive || this.weapon === null || this.weapon !== self.weapon) return
-    self.ammo = { ...self.ammo, [this.weapon]: this.left(self) }
+    const { ammo, spare } = this.early ? { ammo: { ...self.ammo, ...(self.ammo[this.weapon] !== undefined && { [this.weapon]: this.left(self) }) }, spare: this.hands(self).spare } : this.hands(self)
+    self.ammo = ammo
+    self.spare = spare
     self.reloading = this.reloading
-    self.reload = this.reloading ? Math.max(0, Math.min(1, 1 - this.t.reload / WEAPONS[this.weapon].reload)) : 0
+    self.reload = reloadShare({ ...self, weapon: this.weapon }, this.t)
   }
 
   /** Radians a round could stray right now. */

@@ -229,7 +229,7 @@ function makePlayer(overrides: Partial<Player> = {}): Player {
     hook: null,
     zip: null,
     hookWait: 0,
-    abilityWait: 0,
+    spare: {}, abilityWait: 0,
     pos: { x: 0, y: 5, z: 0 },
     vel: { x: 0, y: 0, z: 0 },
     yaw: 0,

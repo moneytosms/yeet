@@ -87,7 +87,7 @@ async function applyTouchSettings(page, { buttonSize = 1, lefty, showBuild = fal
       if (b) b.hidden = false
     }
     if (building) {
-      for (const name of ['fire', 'aim', 'reload', 'use', 'weapon', 'ability']) {
+      for (const name of ['fire', 'aim', 'reload', 'use', 'weapon', 'ability', 'melee']) {
         const el = touch.querySelector(`[data-b=${name}]`)
         if (el) el.hidden = true
       }

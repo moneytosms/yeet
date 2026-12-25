@@ -1,7 +1,7 @@
 // How a soldier holds itself. `pose` says where everything wants to be, `Soft` keeps any change from snapping,
 // and `rig` turns the result into one matrix per joint, bending elbows so that the hands are always on the gun.
 import * as THREE from 'three'
-import { PLAYER } from '../../shared/constants.ts'
+import { PLAYER, SWING } from '../../shared/constants.ts'
 import type { ClassId, Player } from '../../shared/types.ts'
 import type { Model } from './models.ts'
 
@@ -35,6 +35,7 @@ export interface Motion {
   /** Speeding up, in metres a second squared: x right, z back, against the way it faces. */ push?: { x: number; z: number }
   /** Smoothed turn of the legs. */ hips?: number
   /** Running up a wall. */ climb?: boolean
+  /** Seconds since a swing began. */ swung?: number
 }
 
 // Lengths of the figures in assets/models/classes.ts, in metres.
@@ -76,7 +77,7 @@ export const rest = (): Pose => ({
 export const CUPPED = new THREE.Vector3(-0.02, -0.03, 0.01)
 
 export function pose(p: Player, a: Motion, yaw: number, pitch: number, aiming: boolean, time: number): Pose {
-  const speed = Math.hypot(p.vel.x, p.vel.z), P = rest(), swing = Math.sin(time * 5 + p.id), one = p.weapon === 'pistol' || p.weapon === 'claws', [out, lift] = ROOM[p.cls] ?? [0, 0]
+  const speed = Math.hypot(p.vel.x, p.vel.z), P = rest(), swing = Math.sin(time * 5 + p.id), one = p.weapon === 'pistol' || p.weapon === 'claws' || p.weapon === 'bonk', [out, lift] = ROOM[p.cls] ?? [0, 0]
   /** The grip seen from a point in the chest, round which it turns with the look. */
   const hold = new THREE.Vector3(aiming ? 0.06 : 0.11, (aiming ? 0.05 : -0.13) + lift, (aiming ? -0.3 : -0.25) + out)
   if (one) hold.set(0.07, aiming ? 0.06 : -0.06, -0.42 + out * 0.5)
@@ -216,6 +217,15 @@ export function pose(p: Player, a: Motion, yaw: number, pitch: number, aiming: b
   // A new gun comes up from the hip.
   P.at = [P.at[0] + swap * 0.06, P.at[1] - swap * 0.24, P.at[2] + swap * 0.08]
   P.turn = [P.turn[0] - swap * 0.9, P.turn[1] + swap * 0.3, P.turn[2]]
+  const w = a.swung ?? 9
+  if (w < SWING.seconds) {
+    // Up behind the ear, down on somebody's head, and back.
+    const up = ramp(w, 0, 0.09) * (1 - ramp(w, 0.12, 0.2)), over = ramp(w, 0.12, 0.2) * (1 - ramp(w, 0.3, 0.5))
+    P.at = [mix(P.at[0] + up * 0.34, -0.12, over), mix(P.at[1] + up * 0.62, 0.42, over), mix(P.at[2] + up * 0.2, -0.56, over)]
+    P.turn = [P.turn[0] + up * 0.7 - over * 0.9, P.turn[1] * (1 - over), P.turn[2] - up * 0.7 + over * 0.95]
+    P.body = [P.body[0] + up * 0.16 - over * 0.34, P.body[1] - up * 0.4 + over * 0.55, P.body[2]]
+    if (!p.hook && p.zip === null) { P.left = swung(-1, [0.5 + up * 0.5, 0, -0.5]); P.on_l = 0 }
+  }
   // A shot goes back through the shoulder.
   P.at[2] += a.recoil * 0.075
   P.at[1] += a.recoil * 0.012

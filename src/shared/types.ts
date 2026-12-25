@@ -10,10 +10,10 @@ export interface Vec3 { x: number; y: number; z: number }
 
 export type ModeId = 'ffa' | 'tdm' | 'koth' | 'ctf' | 'zone' | 'gungame' | 'infection' | 'duckball' | 'missions'
 export type MapId = 'island' | 'volcano' | 'canyon' | 'city'
-/** rocket, duck and blower are power weapons: found on the map, never part of a class. `duck` lobs bouncing explosive ducks, `blower` is an air cannon that only shoves. `claws` is what the infected hit with: a mode hands it out. */
-export type WeaponId = 'rifle' | 'smg' | 'shotgun' | 'lmg' | 'burst' | 'sniper' | 'pistol' | 'rocket' | 'duck' | 'blower' | 'claws'
+/** rocket, duck and blower are power weapons: found on the map, never part of a class. `duck` lobs bouncing explosive ducks, `blower` is an air cannon that only shoves. `claws` is what the infected hit with: a mode hands it out. `bonk` is the silly thing each class swings: everybody without claws has it, and it is never in `guns`. */
+export type WeaponId = 'rifle' | 'smg' | 'shotgun' | 'lmg' | 'burst' | 'sniper' | 'pistol' | 'rocket' | 'duck' | 'blower' | 'claws' | 'bonk'
 export type ClassId = 'trooper' | 'scout' | 'sniper' | 'heavy' | 'engineer' | 'medic'
-export type PickupKind = 'health' | Exclude<WeaponId, 'claws'>
+export type PickupKind = 'health' | Exclude<WeaponId, 'claws' | 'bonk'>
 /** What a class ability leaves in the world. `bomb` is the trooper's party bomb: it throws everyone, hurts little. */
 export type GadgetKind = 'bomb' | 'decoy' | 'shield' | 'turret' | 'heal'
 /** Short match-wide events. moon: low gravity. bigheads: heads and head hits are huge. bumper: every hit shoves hard. rockets: everyone holds one. speed: everyone runs far faster. */
@@ -65,7 +65,9 @@ export const Button = { Fire: 1, Jump: 2, Sprint: 4, Slide: 8, Reload: 16, Use: 
   /** Sent with Build: quarter turns away from the way you face, as two bits. */
   TurnA: 131072, TurnB: 262144,
   /** How much quiet help the device gets, as two bits: an index into HELP.angles. */
-  HelpA: 524288, HelpB: 1048576 } as const
+  HelpA: 524288, HelpB: 1048576,
+  /** A quick swing without putting the gun away, and the thing you swing as your weapon. */
+  Melee: 2097152, Slot4: 4194304 } as const
 
 /** One simulation tick of intent. moveX/moveZ are -1..1 relative to yaw: moveZ 1 is forward, moveX 1 is right. */
 export interface Input {
@@ -108,8 +110,10 @@ export interface Player {
   guns: WeaponId[]
   /** Rounds in the magazine per owned weapon. A missing key means not owned. Keys stand in slot order. */
   ammo: Partial<Record<WeaponId, number>>
+  /** Rounds carried besides the magazine. A missing key never runs out. A client is only told its own. */
+  spare: Partial<Record<WeaponId, number>>
   reloading: boolean
-  /** Share of the reload done, 0 to 1. 0 when not reloading. */
+  /** Share of the reload done, 0 to 1, or of the shell going in. 0 when not reloading. */
   reload: number
   vehicle: number | null
   /** 0 drives, 1 rides and shoots. */
@@ -220,6 +224,11 @@ export type GameEvent =
   | { t: 'spawn'; id: number }
   | { t: 'reload'; by: number }
   | { t: 'jump'; by: number }
+  /** Somebody swings their silly thing, and what it met a moment later. */
+  | { t: 'swing'; by: number }
+  | { t: 'bonk'; by: number; on: 'body' | 'back' | 'thing'; pos: Vec3 }
+  /** Nothing left to shoot with that gun. Only ever raised on the device it happens on. */
+  | { t: 'dry'; by: number }
   /** The hook bit into something. */
   | { t: 'hook'; by: number; pos: Vec3 }
   /** Thrown up by a jump pad. */

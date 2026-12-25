@@ -668,6 +668,8 @@ export class IntroSession implements Session {
       this.resetAbility = false
     }
 
+    // Practice rounds are free.
+    if (me) me.spare = {}
     // Never let the player run out of ammo during the ducks task or run out of HP / time.
     if (me && this.stepIdx === 5 && (me.ammo[me.weapon] ?? 0) === 0 && !me.reloading) {
       me.ammo[me.weapon] = WEAPONS[me.weapon].mag

@@ -449,6 +449,7 @@ export const duckball: ModeRules = {
   respawns: true,
   respawnSeconds: 2,
   gunPickups: false,
+  endless: true,
   guns: (_w, p) => [CLASSES[p.cls].guns[0], 'blower'],
   spawns: w => getPitch(w.map, w.swapped).spawns,
   vehicleSpawns: w => getPitch(w.map, w.swapped).vehicleSpawns,
@@ -473,7 +474,7 @@ export const duckball: ModeRules = {
     publish(w, s, pitch)
   },
 
-  push(w, ev, by, from, dir, reach, power) {
+  push(w, ev, by, from, dir, reach, power, wide) {
     const s = w.modeState.duckball
     if (!s || w.phase !== 'playing') return
     const pitch = getPitch(w.map, w.swapped)
@@ -499,7 +500,7 @@ export const duckball: ModeRules = {
     }
 
     // Air cannon cone shove: sends the duck half the pitch with gentle goal bend!
-    if (by?.weapon === 'blower') {
+    if (by && wide) {
       const dx = s.pos.x - from.x, dy = s.pos.y - from.y, dz = s.pos.z - from.z
       const d = Math.hypot(dx, dy, dz)
       const surf = Math.max(0, d - R)

@@ -37,6 +37,8 @@ export interface ModeRules {
   guns?(w: World, p: Player): WeaponId[]
   /** False: guns on the map are not there. Health always is. */
   gunPickups?: boolean
+  /** Magazines never run out. */
+  endless?: boolean
   /** False: no party chaos. */
   chaos?: boolean
   /** Asked when a player's wait is over. False keeps them out. Only for modes that respawn. */
@@ -51,8 +53,8 @@ export interface ModeRules {
   spawns?(w: World): World['map']['spawns']
   /** Buggy spawns to use instead of w.map.vehicleSpawns. */
   vehicleSpawns?(w: World): World['map']['vehicleSpawns']
-  /** A shot, swing, air blast or explosion went by. The mode may push its own things about. `dir` is null for an explosion at `from`. */
-  push?(w: World, ev: GameEvent[], by: Player | null, from: Vec3, dir: Vec3 | null, reach: number, power: number): void
+  /** A shot, swing, air blast or explosion went by. The mode may push its own things about. `dir` is null for an explosion at `from`, `wide` is an air blast. */
+  push?(w: World, ev: GameEvent[], by: Player | null, from: Vec3, dir: Vec3 | null, reach: number, power: number, wide?: boolean): void
 }
 
 export const RULES: Record<ModeId, ModeRules> = { ffa, tdm, koth, ctf, zone, gungame, infection, duckball, missions }

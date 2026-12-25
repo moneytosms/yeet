@@ -15,6 +15,7 @@ const ICONS = {
   jump: svg('<path d="M6 12l6-6 6 6M6 18l6-6 6 6"/>'),
   aim: svg('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 1v7M12 16v7M1 12h7M16 12h7"/>'),
   reload: svg('<path d="M19 12a7 7 0 1 1-2.1-5"/><path d="M19 3v5h-5"/>'),
+  melee: svg('<circle cx="15" cy="8" r="5.5"/><path d="M11 12l-8 9M3 3l2.5 2.5M2 9h3M8 2v3"/>'),
   use: svg('<path d="M9 12V5a1.5 1.5 0 0 1 3 0v6-2a1.5 1.5 0 0 1 3 0v2a1.5 1.5 0 0 1 3 0v4a6 6 0 0 1-6 6c-3 0-4-1.5-7-7a1.5 1.5 0 0 1 2.6-1.4z"/>'),
   weapon: svg('<path d="M3 8h18v4h-8l-2 2H9l-1 4H4l1.5-6H3z"/>'),
   slide: svg('<path d="M6 6l6 6-6 6M13 6l6 6-6 6"/>'),
@@ -29,7 +30,7 @@ const ICONS = {
 }
 const PIECES: Name[] = ['wall', 'floor', 'ramp']
 /** Out of the way while building. */
-const GUNNERY: Name[] = ['fire', 'aim', 'reload', 'use', 'weapon', 'ability']
+const GUNNERY: Name[] = ['fire', 'aim', 'reload', 'use', 'weapon', 'ability', 'melee']
 type Name = keyof typeof ICONS
 
 const LABELS: Partial<Record<Name, string>> = {
@@ -37,6 +38,7 @@ const LABELS: Partial<Record<Name, string>> = {
   grapple: 'Hook',
   ability: 'Skill',
   use: 'Use',
+  melee: 'Bonk',
   build: 'Build', wall: 'Wall', floor: 'Floor', ramp: 'Ramp',
 }
 
@@ -80,7 +82,7 @@ const CSS = `
 
 const BITS = {
   fire: Button.Fire, jump: Button.Jump, slide: Button.Slide, reload: Button.Reload,
-  use: Button.Use, weapon: Button.Next, grapple: Button.Grapple, ability: Button.Ability,
+  use: Button.Use, weapon: Button.Next, grapple: Button.Grapple, ability: Button.Ability, melee: Button.Melee,
 }
 
 /** What the build buttons do. */
@@ -279,7 +281,7 @@ export class TouchControls {
       button!.classList.add('on')
       const bit = BITS[name as keyof typeof BITS]
       this.on.tap(bit)
-      if (name !== 'reload' && name !== 'weapon') this.held |= bit
+      if (name !== 'reload' && name !== 'weapon' && name !== 'melee') this.held |= bit
     }
   }
 

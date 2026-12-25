@@ -24,8 +24,10 @@ export function gunsForStep(step: number): WeaponId[] {
 function giveGuns(p: Player, s: Secret, guns: WeaponId[]) {
   p.weapon = guns[0]
   p.ammo = Object.fromEntries(guns.map(g => [g, WEAPONS[g].mag]))
+  p.spare = {}
   p.reloading = false
   s.burst = s.click = s.reload = 0
+  s.ask = false
 }
 
 function inHazard(w: World, p: Player): boolean {
@@ -42,6 +44,7 @@ function setStep(w: World, p: Player, next: number) {
 export const gungame: ModeRules = {
   respawns: true,
   gunPickups: false,
+  endless: true,
   chaos: false,
   start(w) {
     const reachedAt: Record<number, number> = {}
@@ -73,7 +76,7 @@ export const gungame: ModeRules = {
     const sec = w.secrets.get(killer.id)
     const guns = gunsForStep(kNext)
     if (sec) {
-      if (w.chaos?.kind === 'rockets') sec.kit = { weapon: guns[0], ammo: Object.fromEntries(guns.map(g => [g, WEAPONS[g].mag])) }
+      if (w.chaos?.kind === 'rockets') sec.kit = { weapon: guns[0], ammo: Object.fromEntries(guns.map(g => [g, WEAPONS[g].mag])), spare: {} }
       else giveGuns(killer, sec, guns)
     }
     if (kNext === FINAL_STEP) {

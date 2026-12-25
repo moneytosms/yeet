@@ -1,6 +1,6 @@
 // Soldiers, their guns and name tags, and buggies.
 import * as THREE from 'three'
-import { MODES, PLAYER, ZIP } from '../../shared/constants.ts'
+import { MODES, PLAYER, SWING, ZIP } from '../../shared/constants.ts'
 import type { ClassId, Gadget, MapDef, Player, Snapshot, Vec3, Vehicle, WeaponId } from '../../shared/types.ts'
 import { stance } from '../../shared/vehicles.ts'
 import type { CameraState } from './api.ts'
@@ -8,7 +8,7 @@ import { Body, MIDDLE } from './bodies.ts'
 import type { Effects } from './effects.ts'
 import { casterOf, levelOf, type Detail } from './items.ts'
 import type { Level } from './lod.ts'
-import { CLASS_IDS, flat, GUNS, joint, type Model, type Models } from './models.ts'
+import { CLASS_IDS, flat, gunOf, GUNS, joint, type GunName, type Model, type Models } from './models.ts'
 import { floorBelow, type Near } from './near.ts'
 import type { Occluders } from './occlude.ts'
 import type { Pool } from './pool.ts'
@@ -44,6 +44,8 @@ interface Actor extends Motion {
   /** The gun it is seen with, which lags behind the one it has, and how far the change has got. */
   weapon?: WeaponId; swapping: number
   push: { x: number; z: number }; hips: number
+  /** Seconds since a swing began. */
+  swung: number
   /** What recoil and flinch are on their way to, and the spring in the knees. */
   kicked: number; hurt: number; landSpeed: number
   /** Hats, snorkels and ducks wobble: tilt forward and aside, and its speed. */
@@ -51,7 +53,7 @@ interface Actor extends Motion {
   /** Seconds it has been rising without slowing down. */
   steady: number
 }
-const newActor = (id: number): Actor => ({ phase: id, deadFor: 0, recoil: 0, flinch: 0, airborne: 0, land: 0, soft: new Soft(), swapping: 1, push: { x: 0, z: 0 }, hips: 0, kicked: 0, hurt: 0, landSpeed: 0, top: [0, 0, 0], topSpeed: [0, 0], steady: 0, muzzle: new THREE.Vector3(), hand: new THREE.Vector3(), head: 1, headSpeed: 0, blow: new THREE.Vector3(), vel: new THREE.Vector3(), trail: 0, beat: 0 })
+const newActor = (id: number): Actor => ({ phase: id, deadFor: 0, recoil: 0, flinch: 0, airborne: 0, land: 0, soft: new Soft(), swapping: 1, swung: 9, push: { x: 0, z: 0 }, hips: 0, kicked: 0, hurt: 0, landSpeed: 0, top: [0, 0, 0], topSpeed: [0, 0], steady: 0, muzzle: new THREE.Vector3(), hand: new THREE.Vector3(), head: 1, headSpeed: 0, blow: new THREE.Vector3(), vel: new THREE.Vector3(), trail: 0, beat: 0 })
 /** Drawn as part of what they hang from when far away. */
 const SMALL = new Set(['top', 'hand_l', 'hand_r', 'foot_l', 'foot_r'])
 /** Seconds in which one gun goes down and the next comes up. */
@@ -132,6 +134,9 @@ export interface Frame {
   hidden: boolean
 }
 
+/** What is seen in the hand: the silly thing comes out for a quick swing. */
+const inHand = (p: Player, a: Actor): WeaponId => a.swung < SWING.seconds * 0.85 ? 'bonk' : a.weapon ?? p.weapon
+
 export class Actors {
   private actors = new Map<number, Actor>()
   private decoys = new Map<number, { a: Actor; at: THREE.Vector3; speed: number }>()
@@ -139,8 +144,8 @@ export class Actors {
   private m = { ...newRig(), spare: new THREE.Matrix4() }
   private soldiers = new Map<ClassId, Model>()
   private buggy!: Model
-  private muzzles = new Map<WeaponId, THREE.Vector3>()
-  private holds = new Map<WeaponId, THREE.Vector3>()
+  private muzzles = new Map<GunName, THREE.Vector3>()
+  private holds = new Map<GunName, THREE.Vector3>()
   private ropes: Ropes
   private map!: MapDef
 
@@ -171,6 +176,7 @@ export class Actors {
 
   muzzleOf(id: number): THREE.Vector3 | undefined { return this.actors.get(id)?.muzzle }
   kick(id: number) { const a = this.actors.get(id); if (a) a.kicked = 1 }
+  swing(id: number) { const a = this.actors.get(id); if (a) a.swung = 0 }
   flinch(id: number) { const a = this.actors.get(id); if (a) a.hurt = 1 }
   /** Knocks a body, or whoever is about to become one. */
   strike(id: number, blow: THREE.Vector3) {
@@ -228,17 +234,19 @@ export class Actors {
 
   /** Adds one posed soldier to the pool. m.root must be set; leaves the hand and muzzle in `a`. */
   private figure(cls: ClassId, P: Pose, a: Actor, weapon: WeaponId, guns: WeaponId[], yaw: number, armed: boolean, draw: NonNullable<Parameters<Pool['add']>[3]>, pool: Pool) {
-    const { m } = this, soldier = this.soldiers.get(cls)!, level = a.level!
-    rig(m, soldier, P, yaw, this.holds.get(weapon)!, a.head, a.top)
+    const { m } = this, soldier = this.soldiers.get(cls)!, level = a.level!, gun = gunOf(weapon, cls)
+    rig(m, soldier, P, yaw, this.holds.get(gun)!, a.head, a.top)
     const plain = { ...draw, shadow: level ? 0 : draw.shadow } as typeof draw
     for (const j of soldier) if (j.geo && !(level === 2 && SMALL.has(j.name))) pool.add(`soldier_${cls}:${j.name}`, level, j.name ? m[j.name as 'body'] : m.root, SMALL.has(j.name) ? plain : draw)
     a.hand.setFromMatrixPosition(m.hand_l)
     if (!armed) return
-    pool.add(weapon, level, m.gun, { solid: draw.solid })
+    // Half as big again: a joke has to be seen from across the field.
+    if (weapon === 'bonk') m.gun.scale(size.setScalar(1.5))
+    pool.add(gun, level, m.gun, { solid: draw.solid })
     // The next gun hangs across the back.
     const spare = guns.find((g) => g !== weapon && g !== 'pistol' && g !== 'claws')
-    if (spare) pool.add(spare, level, child(m.spare, m.body, 0.1, 0.42, 0.42, [Math.PI / 2 - 0.35, Math.PI / 2, 0], 'YXZ'), { solid: draw.solid })
-    a.muzzle.copy(this.muzzles.get(weapon)!).applyMatrix4(m.gun)
+    if (spare) pool.add(gunOf(spare, cls), level, child(m.spare, m.body, 0.1, 0.42, 0.42, [Math.PI / 2 - 0.35, Math.PI / 2, 0], 'YXZ'), { solid: draw.solid })
+    a.muzzle.copy(this.muzzles.get(gun)!).applyMatrix4(m.gun)
   }
 
   /** Everything about a soldier that carries weight: legs that turn, knees that give, hats that wobble. */
@@ -253,6 +261,7 @@ export class Actors {
     a.swapping = Math.min(1, a.swapping + dt / SWAP)
     if (a.swapping > 0.35) a.weapon = p.weapon
     a.swap = THREE.MathUtils.smoothstep(a.swapping < 0.35 ? a.swapping / 0.35 : (1 - a.swapping) / 0.65, 0, 1)
+    a.swung += dt
     const c = Math.cos(yaw), s = Math.sin(yaw), x = p.vel.x * c - p.vel.z * s, z = p.vel.x * s + p.vel.z * c
     const dx = p.vel.x - a.vel.x, dy = p.vel.y - a.vel.y, dz = p.vel.z - a.vel.z, ax = dx * c - dz * s, az = dx * s + dz * c
     if (dt > 0) { a.push.x = near(a.push.x, THREE.MathUtils.clamp(ax / dt, -60, 60), 11); a.push.z = near(a.push.z, THREE.MathUtils.clamp(az / dt, -60, 60), 11) }
@@ -278,7 +287,7 @@ export class Actors {
   /** The pose, with every change of what somebody does spread out. */
   private hold(p: Player, a: Actor, yaw: number, pitch: number, aiming: boolean, f: Frame) {
     const doing = p.vehicle !== null ? `car${p.seat}` : p.hook ? 'hook' : p.zip !== null ? 'zip' : a.climb ? 'climb' : p.sliding ? 'slide' : p.grounded ? 'ground' : 'air'
-    return a.soft.ease(pose({ ...p, weapon: a.weapon ?? p.weapon }, a, yaw, pitch, aiming, f.time), `${doing} ${p.reloading} ${aiming}`, f.dt)
+    return a.soft.ease(pose({ ...p, weapon: inHand(p, a), reloading: p.reloading && a.swung > SWING.seconds }, a, yaw, pitch, aiming, f.time), `${doing} ${p.reloading} ${aiming}`, f.dt)
   }
 
   /** The head springs towards its size, past it, and back. */
@@ -340,7 +349,7 @@ export class Actors {
     const infected = f.view.mode === 'infection' && p.team === 1
     // Your own body, your decoy and friends never fill the picture.
     const solid = enemy ? 1 : Math.min(p.id === f.selfId ? f.shown : 1, THREE.MathUtils.smoothstep(far, 0.8, 1.9))
-    this.figure(p.cls, P, a, a.weapon ?? p.weapon, p.guns, yaw, p.alive && !(p.vehicle !== null && p.seat === 0), { colour: infected ? INFECTED_COLOUR : colourOf(p), shadow: casts ? casterOf(a.level) : 0, outline: enemy || (infected && p.id !== f.selfId), solid, lit: a.flinch ** 2 * 0.55 }, pool)
+    this.figure(p.cls, P, a, inHand(p, a), p.guns, yaw, p.alive && !(p.vehicle !== null && p.seat === 0), { colour: infected ? INFECTED_COLOUR : colourOf(p), shadow: casts ? casterOf(a.level) : 0, outline: enemy || (infected && p.id !== f.selfId), solid, lit: a.flinch ** 2 * 0.55 }, pool)
   }
 
   update(f: Frame) {

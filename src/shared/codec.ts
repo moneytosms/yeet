@@ -12,6 +12,8 @@ export interface Self {
   hook: Vec3 | null
   hookWait: number
   abilityWait: number
+  /** Rounds in the pocket for each gun, in the order of `guns`. Null never runs out. */
+  spare: (number | null)[]
   buggy?: { pos: Vec3; vel: Vec3; yaw: number }
 }
 
@@ -26,14 +28,15 @@ const WARNS: Warning['kind'][] = ['spot', 'wave', 'line']
 /** Whole ticks that only builders have, sent when there are any. */
 const BUILD_KEYS = ['spent', 'buildWait'] as const
 const MOVE_KEYS = (Object.keys(ZERO_MOVE) as (keyof MoveState)[]).filter((k) => !(BUILD_KEYS as readonly string[]).includes(k))
-const WEAPON_IDS: WeaponId[] = ['rifle', 'shotgun', 'sniper', 'rocket', 'smg', 'lmg', 'burst', 'pistol', 'duck', 'blower', 'claws']
+const WEAPON_IDS: WeaponId[] = ['rifle', 'shotgun', 'sniper', 'rocket', 'smg', 'lmg', 'burst', 'pistol', 'duck', 'blower', 'claws', 'bonk']
 const PICKUPS: PickupKind[] = ['health', 'shotgun', 'sniper', 'rocket', 'duck', 'blower', 'rifle', 'smg', 'lmg', 'burst', 'pistol']
 const KILLERS = [...WEAPON_IDS, 'buggy', 'zone', 'fall', 'lava', 'bomb', 'turret', 'foe', 'ball'] as const
 const FOE_KINDS: FoeKind[] = ['nipper', 'gunner', 'roller', 'flyer', 'boss', 'nest']
 const ACTS: Foe['act'][] = ['walk', 'wind', 'hit', 'stun']
 const LENGTHS: MatchLength[] = ['short', 'normal', 'long']
 const PIECES: PieceKind[] = ['wall', 'floor', 'ramp']
-const EVENTS = ['shot', 'hit', 'kill', 'boom', 'pickup', 'spawn', 'reload', 'jump', 'objective', 'phase', 'hook', 'pad', 'zip', 'ability', 'gone', 'shove', 'chaos', 'foehit', 'foedown', 'foeact', 'built', 'broke', 'bounce', 'goal'] as const
+const EVENTS = ['shot', 'hit', 'kill', 'boom', 'pickup', 'spawn', 'reload', 'jump', 'objective', 'phase', 'hook', 'pad', 'zip', 'ability', 'gone', 'shove', 'chaos', 'foehit', 'foedown', 'foeact', 'built', 'broke', 'bounce', 'goal', 'swing', 'bonk', 'dry'] as const
+const BONKS = ['body', 'back', 'thing'] as const
 const NONE = 0xffff
 const TURN = Math.PI * 2
 
@@ -191,6 +194,8 @@ export function encodeSnap(s: Snapshot, ev: GameEvent[], pieces = true): ArrayBu
       case 'broke': w.vec(e.pos); break
       case 'bounce': w.vec(e.pos); w.f32(e.power); break
       case 'goal': w.u8(e.team); w.id(e.by); w.vec(e.pos); break
+      case 'swing': case 'dry': w.u16(e.by); break
+      case 'bonk': w.u16(e.by); w.u8(BONKS.indexOf(e.on)); w.vec(e.pos); break
       case 'phase': w.u8(e.phase === 'results' ? 1 : 0); break
     }
   })
@@ -209,6 +214,8 @@ export function addSelf(snap: ArrayBuffer, self: Self): ArrayBuffer {
   if (built) for (const k of BUILD_KEYS) w.u16(self.move[k])
   exact(self.pos); exact(self.vel)
   w.f32(self.hookWait); w.f32(self.abilityWait)
+  w.u8(self.spare.length)
+  for (const n of self.spare) w.id(n)
   if (self.hook) exact(self.hook)
   if (self.buggy) { exact(self.buggy.pos); exact(self.buggy.vel); w.f32(self.buggy.yaw) }
   const tail = new Uint8Array(w.done())
@@ -245,7 +252,7 @@ export function decodeSnap(buf: ArrayBuffer): { s: Snapshot; ev: GameEvent[]; ke
     return {
       id, name, cls, hook, zip, hookWait, abilityWait, bot: !!(f & 1), grounded: !!(f & 2), sliding: !!(f & 4), alive: !!(f & 8), reloading: !!(f & 16),
       seat: ((f >> 5) & 1) as 0 | 1, team: ((f >> 6) & 3) as 0 | 1 | 2,
-      pos, vel, yaw, pitch, hp, weapon, guns, ammo, reload, vehicle: r.id(),
+      pos, vel, yaw, pitch, hp, weapon, guns, ammo, spare: {}, reload, vehicle: r.id(),
       kills: r.u16(), deaths: r.u16(), score: r.f32(), lastSeq: r.u32(),
     }
   })
@@ -313,6 +320,8 @@ export function decodeSnap(buf: ArrayBuffer): { s: Snapshot; ev: GameEvent[]; ke
       case 'broke': return { t, pos: r.vec() }
       case 'bounce': return { t, pos: r.vec(), power: r.f32() }
       case 'goal': return { t, team: team(), by: r.id(), pos: r.vec() }
+      case 'swing': case 'dry': return { t, by: r.u16() }
+      case 'bonk': return { t, by: r.u16(), on: BONKS[r.u8()], pos: r.vec() }
       case 'phase': return { t, phase: phase() }
     }
   })
@@ -320,7 +329,7 @@ export function decodeSnap(buf: ArrayBuffer): { s: Snapshot; ev: GameEvent[]; ke
   const exact = (): Vec3 => ({ x: r.f32(), y: r.f32(), z: r.f32() })
   const flags = r.u8()
   const bits = r.u32(), held = MOVE_KEYS.filter((_, n) => bits & (1 << n))
-  const self: Self = { move: { ...ZERO_MOVE, ...Object.fromEntries(held.map((k) => [k, r.f32()])), ...(flags & 4 && Object.fromEntries(BUILD_KEYS.map((k) => [k, r.u16()]))) }, pos: exact(), vel: exact(), hookWait: r.f32(), abilityWait: r.f32(), hook: flags & 2 ? exact() : null }
+  const self: Self = { move: { ...ZERO_MOVE, ...Object.fromEntries(held.map((k) => [k, r.f32()])), ...(flags & 4 && Object.fromEntries(BUILD_KEYS.map((k) => [k, r.u16()]))) }, pos: exact(), vel: exact(), hookWait: r.f32(), abilityWait: r.f32(), spare: Array.from({ length: r.u8() }, () => r.id()), hook: flags & 2 ? exact() : null }
   if (flags & 1) self.buggy = { pos: exact(), vel: exact(), yaw: r.f32() }
   return { s, ev, kept, self }
 }

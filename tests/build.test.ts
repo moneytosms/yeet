@@ -182,7 +182,7 @@ test.each([[375, 667], [390, 844], [430, 932]])('build buttons on a screen %i hi
   }
 })
 test('charges reach the client exactly, and cost nothing for who has not built', () => {
-  const { w } = room(), snap = encodeSnap(snapshot(w), [], false), rest = { pos: w.players[0].pos, vel: w.players[0].vel, hook: null, hookWait: 0, abilityWait: 0 }
+  const { w } = room(), snap = encodeSnap(snapshot(w), [], false), rest = { pos: w.players[0].pos, vel: w.players[0].vel, hook: null, hookWait: 0, abilityWait: 0, spare: [30, null] }
   const idle = addSelf(snap, { ...rest, move: { ...ZERO_MOVE } }), busy = addSelf(snap, { ...rest, move: { ...ZERO_MOVE, spent: 361, buildWait: 4 } })
   expect(decodeSnap(busy).self!.move).toMatchObject({ spent: 361, buildWait: 4 })
   expect(decodeSnap(idle).self!.move).toEqual(ZERO_MOVE)

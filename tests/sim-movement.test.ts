@@ -580,8 +580,8 @@ test.each([8, 81, 82, 83])('prediction restarted from the wire follows the simul
   for (let n = 0; n < 6000; n++) {
     if (n % 300 === 0) put(a, r(-20, 20), r(6, 14), r(-20, 20))
     if (n % 12 === 0) {
-      const { s, self } = decodeSnap(addSelf(encodeSnap(snapshot(w), []), { move: (a as MovingPlayer).move ?? ZERO_MOVE, pos: a.pos, vel: a.vel, hook: a.hook, hookWait: a.hookWait, abilityWait: a.abilityWait }))
-      mine = { ...s.players[0], ...self }
+      const { s, self } = decodeSnap(addSelf(encodeSnap(snapshot(w), []), { move: (a as MovingPlayer).move ?? ZERO_MOVE, pos: a.pos, vel: a.vel, hook: a.hook, hookWait: a.hookWait, abilityWait: a.abilityWait, spare: [30, null] }))
+      mine = { ...s.players[0], ...self, spare: {} }
     }
     if (n % 9 === 0) i = input({ moveX: r(-1, 1), moveZ: 1, yaw: r(0, 7), pitch: r(-0.3, 1.2), buttons: Math.floor(r(0, 1024)) & ~Button.Fire })
     step(w, new Map([[a.id, i]]))

@@ -11,7 +11,7 @@ const RANK: Record<Kind, number> = { body: 0, head: 1, kill: 2 }
 /** Milliseconds each marker stays, and hits on one target this close together share a number. */
 const MARK_MS: Record<Kind, number> = { body: 130, head: 170, kill: 300 }, STACK_MS = 900, NUMBER_MS = 650, HURT_MS = 1000
 /** Guns whose rounds spread out show it as a ring; the ones aimed through a scope only need a dot from the hip. */
-const SHAPE: Partial<Record<WeaponId, 'round' | 'dot'>> = { shotgun: 'round', blower: 'round', sniper: 'dot', claws: 'dot' }
+const SHAPE: Partial<Record<WeaponId, 'round' | 'dot'>> = { shotgun: 'round', blower: 'round', sniper: 'dot', claws: 'dot', bonk: 'dot' }
 const LOAD_R = 17, LOAD = 2 * Math.PI * LOAD_R
 
 function drawing(cls: string, view: string, inner: string) {
