@@ -452,7 +452,7 @@ test('class health and guns apply at once while unused, else at the next spawn, 
   setClass(w, a.id, 'trooper')
   a.ammo.rifle = 29
   addPlayer(w, { name: 'Scout', bot: false, cls: 'scout' })
-  expect(w.players[1]).toMatchObject({ cls: 'scout', hp: 90, weapon: 'smg' })
+  expect(w.players[1]).toMatchObject({ cls: 'scout', hp: 95, weapon: 'smg' })
   setClass(w, a.id, 'heavy')
   expect(a.cls).toBe('trooper')
   for (let n = 0; n < 2; n++) {

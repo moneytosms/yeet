@@ -124,7 +124,7 @@ export function classMarks(cls: ClassId): { hp: number; speed: number; ready: nu
 /** Plain-word descriptor for class cards; returns null for middle-of-the-pack stats. */
 export function classStatWord(kind: 'health' | 'speed', cls: ClassId): string {
   const d = CLASSES[cls]
-  if (kind === 'health') return d.hp >= 120 ? 'Tough' : d.hp <= 92 ? 'Light' : 'Steady'
+  if (kind === 'health') return d.hp >= 120 ? 'Tough' : d.hp <= 95 ? 'Light' : 'Steady'
   return d.speed >= 1.1 ? 'Fast' : d.speed >= 1.04 ? 'Quick' : d.speed <= 0.92 ? 'Slow' : 'Steady'
 }
 

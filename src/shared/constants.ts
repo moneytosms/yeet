@@ -58,11 +58,11 @@ export const CARRY = 3
 export const DROP = { seconds: 15, most: 8 }
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
   rifle: { damage: 12, headMul: 1.6, pellets: 1, spread: 0, aimSpread: 0, move: 0.014, bloom: 0.009, most: 0.026, calm: 0.2, interval: 0.11, mag: 30, reload: 1.6, range: 120, auto: true, zoom: 1.5 },
-  shotgun: { damage: 9, headMul: 1.25, pellets: 9, spread: 0.075, aimSpread: 0.06, move: 0.006, bloom: 0, most: 0, calm: 0.2, interval: 0.75, mag: 6, reload: 2.1, range: 26, auto: false, zoom: 1.25, shove: 7 },
-  sniper: { damage: 85, headMul: 2, pellets: 1, spread: 0.07, aimSpread: 0, move: 0.03, bloom: 0, most: 0, calm: 0.2, interval: 1.15, mag: 5, reload: 2.4, range: 320, auto: false, zoom: 5, shove: 8 },
-  smg: { damage: 9, headMul: 1.4, pellets: 1, spread: 0.004, aimSpread: 0.001, move: 0.01, bloom: 0.0085, most: 0.032, calm: 0.17, interval: 0.066, mag: 36, reload: 1.4, range: 56, auto: true, zoom: 1.3 },
-  lmg: { damage: 8.5, headMul: 1.4, pellets: 1, spread: 0.004, aimSpread: 0.001, move: 0.026, bloom: 0.008, most: 0.034, calm: 0.32, interval: 0.09, mag: 80, reload: 3.2, range: 110, auto: true, zoom: 1.5 },
-  burst: { damage: 14, headMul: 1.6, pellets: 1, spread: 0, aimSpread: 0, move: 0.012, bloom: 0.004, most: 0.014, calm: 0.15, interval: 0.42, mag: 27, reload: 1.7, range: 140, auto: true, burst: 3, zoom: 2 },
+  shotgun: { damage: 8, headMul: 1.25, pellets: 9, spread: 0.092, aimSpread: 0.03, move: 0.006, bloom: 0, most: 0, calm: 0.2, interval: 0.8, mag: 6, reload: 2.1, range: 26, auto: false, zoom: 1.25, shove: 7 },
+  sniper: { damage: 85, headMul: 2, pellets: 1, spread: 0.07, aimSpread: 0, move: 0.03, bloom: 0, most: 0, calm: 0.2, interval: 1, mag: 5, reload: 2.4, range: 320, auto: false, zoom: 5, shove: 8 },
+  smg: { damage: 10, headMul: 1.4, pellets: 1, spread: 0.002, aimSpread: 0.0065, move: 0.005, bloom: 0.005, most: 0.018, calm: 0.17, interval: 0.075, mag: 45, reload: 1.2, range: 56, auto: true, zoom: 1.3 },
+  lmg: { damage: 8, headMul: 1.4, pellets: 1, spread: 0.004, aimSpread: 0.009, move: 0.026, bloom: 0.008, most: 0.034, calm: 0.32, interval: 0.09, mag: 80, reload: 3.2, range: 110, auto: true, zoom: 1.5 },
+  burst: { damage: 13, headMul: 1.6, pellets: 1, spread: 0, aimSpread: 0, move: 0.012, bloom: 0.004, most: 0.014, calm: 0.15, interval: 0.42, mag: 27, reload: 1.7, range: 140, auto: true, burst: 3, zoom: 2 },
   pistol: { damage: 22, headMul: 1.8, pellets: 1, spread: 0, aimSpread: 0, move: 0.01, bloom: 0.02, most: 0.03, calm: 0.13, interval: 0.2, mag: 12, reload: 1.1, range: 70, auto: false, zoom: 1.3 },
   duck: { damage: 70, headMul: 1, pellets: 1, spread: 0.01, aimSpread: 0.005, move: 0, bloom: 0, most: 0, calm: 0.2, interval: 0.5, mag: 5, reload: 2.4, range: 200, auto: false, zoom: 1.25 },
   blower: { damage: 0, headMul: 1, pellets: 1, spread: 0, aimSpread: 0, move: 0, bloom: 0, most: 0, calm: 0.2, interval: 0.7, mag: 8, reload: 1.8, range: 14, auto: true, shove: 22 },
@@ -70,7 +70,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   rocket: { damage: 95, headMul: 1, pellets: 1, spread: 0, aimSpread: 0, move: 0.01, bloom: 0, most: 0, calm: 0.2, interval: 1, mag: 2, reload: 2.6, range: 200, auto: false, zoom: 1.4 },
 }
 /** Quiet help for people: a round this close to a visible enemy counts as a body hit. Angles by the input's two help bits, the most in metres, and the most through the sniper's scope. */
-export const HELP = { angles: [0, 0.17, 0.42, 0.8].map((d) => d * Math.PI / 180), most: 0.25, scope: 0.175 * Math.PI / 180 }
+export const HELP = { angles: [0, 0.14, 0.42, 0.6].map((d) => d * Math.PI / 180), most: 0.25, scope: 0.175 * Math.PI / 180 }
 export const ROCKET = { speed: 34, radius: 5, selfMul: 0.35, push: 20 }
 
 /** `seconds` is the length of a match, MATCH_SECONDS when missing. */
@@ -109,7 +109,7 @@ export const PIECE_NAMES: Record<PieceKind, string> = { wall: 'Wall', floor: 'Fl
 export interface ClassDef { name: string; line: string; guns: [WeaponId, WeaponId]; ability: string; abilityLine: string; hp: number; speed: number; cooldown: number }
 export const CLASSES: Record<ClassId, ClassDef> = {
   trooper: { name: 'Trooper', line: 'Good at everything, best at parties', guns: ['rifle', 'pistol'], ability: 'Party bomb', abilityLine: 'Throws everyone nearby into the air, you too', hp: 100, speed: 1, cooldown: 12 },
-  scout: { name: 'Scout', line: 'Never where you just aimed', guns: ['smg', 'pistol'], ability: 'Double dash', abilityLine: 'Two quick bursts of speed, in the air or on the ground', hp: 90, speed: 1.12, cooldown: 7 },
+  scout: { name: 'Scout', line: 'Never where you just aimed', guns: ['smg', 'pistol'], ability: 'Double dash', abilityLine: 'Two quick bursts of speed, in the air or on the ground', hp: 95, speed: 1.12, cooldown: 7 },
   sniper: { name: 'Sniper', line: 'One long look, one loud bang', guns: ['sniper', 'pistol'], ability: 'Decoy', abilityLine: 'Sends out a running copy of you that pops in the face of whoever shoots it', hp: 90, speed: 1, cooldown: 14 },
   heavy: { name: 'Heavy', line: 'A slow wall with a loud gun', guns: ['lmg', 'pistol'], ability: 'Shield wall', abilityLine: 'Drops a wall that stops enemy shots', hp: 130, speed: 0.88, cooldown: 16 },
   engineer: { name: 'Engineer', line: 'Lets the furniture do the shooting', guns: ['shotgun', 'pistol'], ability: 'Turret', abilityLine: 'Builds a small gun that watches your back', hp: 105, speed: 1, cooldown: 20 },

@@ -11,7 +11,7 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 const smooth = (t: number) => { const k = Math.max(0, Math.min(1, t)); return k * k * (3 - 2 * k) }
 
 /** The most each device gets: share of the look speed taken off over a target, and share of a target's movement followed. */
-const MOST: Record<Device, number> = { mouse: 0.12, touch: 0.45, pad: 0.45 }
+const MOST: Record<Device, number> = { mouse: 0.12, touch: 0.32, pad: 0.32 }
 /** Angle of the bullet help at full setting. */
 const BULLETS: Record<Device, number> = { mouse: HELP.angles[2], touch: HELP.angles[3], pad: HELP.angles[3] }
 /** Nobody further than this from the crosshair is ever helped with. */
@@ -24,7 +24,7 @@ const SNAP = 3 * DEG, SNAP_SHARE = 0.5, SNAP_SECONDS = 0.12
 const FASTEST = 2.5
 
 /** Share of shots that hit: up to the first number somebody gets all the help, from the second on only `LEAST` of it. */
-const FORM = { poor: 0.3, fine: 0.48, start: 0.3, memory: 1 / 40 }, LEAST = 0.35
+const FORM = { poor: 0.3, fine: 0.45, start: 0.3, memory: 1 / 40 }, LEAST = 0.2
 
 /** The input bits that ask the server for bullet help. `setting` is 0 to 1. */
 export function helpBits(device: Device, setting: number): number {
