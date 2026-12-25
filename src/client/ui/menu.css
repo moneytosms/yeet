@@ -197,7 +197,7 @@
 }
 #ui .m-mode-card:hover:not(:disabled) { background: #fbf6eb; transform: translateY(-1px); }
 #ui .m-mode-card:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
-#ui .m-mode-card.active {
+#ui .m-mode-card.active, #ui .m-mode-card.active:hover:not(:disabled) {
   background: var(--green); color: var(--plaster-light);
   box-shadow: 0 3px 0 var(--terracotta), 0 3px 0 2px var(--ink);
 }

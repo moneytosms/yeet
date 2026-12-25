@@ -2,6 +2,8 @@
 // scope, chaos banner, feed + shouts, speed streaks, death screen with portraits, scoreboard and results.
 import { CHAOS, CHAOS_NAMES, CLASSES, HOOK, RESPAWN_SECONDS, WEAPONS, MODES } from '../../shared/constants.ts'
 import { getMap } from '../../shared/maps.ts'
+import { FINAL_STEP, GUN_ORDER } from '../../shared/modes/gungame.ts'
+import { INFECTED_TEAM, SURVIVOR_TEAM } from '../../shared/modes/infection.ts'
 import type { ClassId, GameEvent, PickupKind, Player, Snapshot, WeaponId } from '../../shared/types.ts'
 import { boundKey, keyLabel, type Keys } from '../input/keys.ts'
 import type { CameraMode, CameraState } from '../render/api.ts'
@@ -636,10 +638,45 @@ export function createHud(o: HudOptions) {
     const playing = s.phase === 'playing'
     el.classList.toggle('over', !playing)
     el.classList.toggle('paused-keys', paused)
+    el.classList.toggle('is-infection', s.mode === 'infection')
+    el.classList.toggle('is-gungame', s.mode === 'gungame')
 
     text(timer, clock(s.timeLeft))
     const { teams, target, name: modeName } = MODES[s.mode]
-    if (teams) {
+    if (s.mode === 'gungame') {
+      const myStep = me?.score ?? 0
+      const shown = Math.min(GUN_ORDER.length, myStep + 1)
+      const nextGun = myStep < FINAL_STEP ? GUN_ORDER[myStep + 1] : null
+      const leader = [...s.players].sort((a, b) => b.score - a.score || b.kills - a.kills || a.id - b.id)[0]
+      const leadStep = leader ? Math.min(GUN_ORDER.length, leader.score + 1) : 1
+      const leadName = !leader ? '' : leader.id === self ? 'You lead' : `${leader.name} ${leadStep}`
+      const key = `gg|${myStep}|${nextGun ?? 'final'}|${leadName}|${leadStep}`
+      if (score.dataset.key !== key) {
+        score.dataset.key = key
+        const nextEl = nextGun
+          ? h('span', { class: 'gg-next' }, h('small', {}, 'NEXT'), gunSvg(nextGun, 'gg-ico'))
+          : h('span', { class: 'gg-next final' }, 'FINAL: SHOVE OR CLAWS')
+        score.replaceChildren(
+          h('span', { class: 'gg-step' }, `STEP ${shown}/${GUN_ORDER.length}`),
+          nextEl,
+          ...(leadName ? [h('span', { class: 'gg-lead' }, leadName)] : []),
+        )
+      }
+    } else if (s.mode === 'infection') {
+      const survLeft = s.teamScores[SURVIVOR_TEAM]
+      const isInf = me?.team === INFECTED_TEAM
+      const headStart = s.teamScores[INFECTED_TEAM] === 0 && s.timeLeft > (MODES.infection.seconds ?? 180) - 11
+      const sideLabel = headStart ? 'HIDE' : isInf ? 'INFECTED' : 'SURVIVOR'
+      const survText = survLeft === 1 ? '1 LAST SURVIVOR' : `${survLeft} LEFT`
+      const key = `inf|${sideLabel}|${survLeft}|${headStart ? 1 : 0}`
+      if (score.dataset.key !== key) {
+        score.dataset.key = key
+        score.replaceChildren(
+          h('span', { class: isInf ? 'inf-side infected' : 'inf-side survivor' }, sideLabel),
+          h('span', { class: survLeft === 1 ? 'inf-left last' : 'inf-left' }, survText),
+        )
+      }
+    } else if (teams) {
       const key = `${s.teamScores[1]}|${s.teamScores[2]}|${me?.team}`
       if (score.dataset.key !== key) {
         score.dataset.key = key
@@ -919,8 +956,11 @@ export function createHud(o: HudOptions) {
             h('strong', {}, a.playerName),
             h('em', {}, a.stat),
             h('small', {}, a.line))))
+        const headline = s.mode === 'infection'
+          ? (s.winner?.team === SURVIVOR_TEAM ? 'Survivors win' : s.winner?.team === INFECTED_TEAM ? 'Infected win' : 'Draw')
+          : verdict(s, self)
         results.replaceChildren(
-          h('h2', {}, verdict(s, self)),
+          h('h2', {}, headline),
           awardCards,
           table(s, self),
           h('p', { class: 'next-match' }, `Next match in ${Math.max(0, Math.ceil(s.timeLeft))}`))

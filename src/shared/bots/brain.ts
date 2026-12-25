@@ -339,8 +339,8 @@ export class Brain implements Bot {
     } else this.chase = null
 
     const carrying = this.carrying(w, p), full = CLASSES[p.cls].hp, t = this.target
-    // Someone looks at the coward: time to be elsewhere.
-    if (c === 'coward' && !carrying && t && w.tick >= this.flankRest && (w.tick < this.alarm || (this.engaged && far(p.pos, t.pos) < 16))) {
+    // Someone looks at the coward: time to be elsewhere (except melee infected who always chase).
+    if (c === 'coward' && p.weapon !== 'claws' && !carrying && t && w.tick >= this.flankRest && (w.tick < this.alarm || (this.engaged && far(p.pos, t.pos) < 16))) {
       const to = this.refuge(p, t.pos)
       this.flankRest = w.tick + 12 * TICK_RATE
       if (to) { this.setGoal(w, to, 'flee', 7); return }
@@ -614,9 +614,11 @@ export class Brain implements Bot {
     const hill = w.objective.hill
     const posted = goal?.why === 'post' && flat(p.pos, goal) < (this.posted ? 3 : 1.3) && Math.abs(p.pos.y - goal.y) < 1.5
     this.posted = posted
-    const errand = goal && (ERRANDS.includes(goal.why) || (goal.why === 'post' && !posted)
-      // Fighting happens on the hill, not wherever the fight drifts to.
-      || (goal.why === 'objective' && (hill ? flat(p.pos, hill.pos) > hill.radius * 0.75 || Math.abs(p.pos.y - hill.pos.y) > 3 : flat(p.pos, goal) > 6)))
+    const errand = goal && (p.weapon === 'claws'
+      ? (goal.why === 'zone' || (goal.why === 'objective' && Math.abs(goal.y - p.pos.y) > 4))
+      : (ERRANDS.includes(goal.why) || (goal.why === 'post' && !posted)
+        // Fighting happens on the hill, not wherever the fight drifts to.
+        || (goal.why === 'objective' && (hill ? flat(p.pos, hill.pos) > hill.radius * 0.75 || Math.abs(p.pos.y - hill.pos.y) > 3 : flat(p.pos, goal) > 6))))
 
     if (this.engaged && !errand) this.fight(w, p, move, posted)
     else if (posted) {
@@ -694,11 +696,12 @@ export class Brain implements Bot {
       this.legs.still(w, p)
       return
     }
-    const want = this.me.character === 'coward' ? 30 : chaos === 'bumper' || p.weapon === 'blower' ? 4 : p.weapon === 'shotgun' ? 5 : p.weapon === 'sniper' ? 45
+    const want = p.weapon === 'claws' ? 1.4 : this.me.character === 'coward' ? 30 : chaos === 'bumper' || p.weapon === 'blower' ? 4 : p.weapon === 'shotgun' ? 5 : p.weapon === 'sniper' ? 45
       : p.weapon === 'rocket' || p.weapon === 'duck' ? 16 : p.cls === 'heavy' ? 9 : p.cls === 'scout' ? 8 : this.me.range
-    const push = posted ? 0 : clamp((d - want) / 8, -0.8, 1)
-    const dx = (fx / d) * push - (fz / d) * this.strafe, dz = (fz / d) * push + (fx / d) * this.strafe, len = Math.hypot(dx, dz) || 1
+    const push = p.weapon === 'claws' ? (d > 1.2 ? 1.2 : 0.4) : posted ? 0 : clamp((d - want) / 8, -0.8, 1)
+    const dx = (fx / d) * push - (fz / d) * this.strafe * (p.weapon === 'claws' ? 0.35 : 1), dz = (fz / d) * push + (fx / d) * this.strafe * (p.weapon === 'claws' ? 0.35 : 1), len = Math.hypot(dx, dz) || 1
     this.step(p, dx / len, dz / len, move, posted)
+    if (p.weapon === 'claws') move.sprint = true
     move.jump = !posted && this.often(this.me.jumpy + (chaos === 'moon' ? 1.5 : 0) + (p.weapon === 'rocket' ? 0.5 : 0))
     // Sliding under the shots.
     if (d > 6 && this.often(p.cls === 'scout' || this.me.character === 'duck' ? 0.9 : 0.25)) { move.sprint = true; move.buttons |= Button.Slide }
@@ -914,7 +917,7 @@ export class Brain implements Bot {
     const dir = aimDir(this.yaw, this.pitch)
     const off = p.weapon === 'duck' ? Math.abs(wrap(yawTo(to.x, to.z) - this.yaw)) : Math.acos(clamp((dir.x * to.x + dir.y * to.y + dir.z * to.z) / len, -1, 1))
     // Pulls the trigger when it looks about right, not when it is exact.
-    if (off > (p.weapon === 'blower' ? 0.35 : p.weapon === 'sniper' ? Math.atan(0.7 / len) : Math.atan(1.1 / len) + this.skill.error * (lob ? 3 : 2))) return
+    if (off > (p.weapon === 'claws' ? 0.65 : p.weapon === 'blower' ? 0.35 : p.weapon === 'sniper' ? Math.atan(0.7 / len) : Math.atan(1.1 / len) + this.skill.error * (lob ? 3 : 2))) return
     // Lining up a scope takes a moment, and the glint of it is the warning.
     if (p.weapon === 'sniper' && w.tick - t!.since < (0.7 + this.skill.settle * 0.6) * TICK_RATE) return
     if (p.weapon === 'rocket' && rayWorld(w.map, eye, dir, ROCKET.radius + 1) <= (spam ? 2.5 : ROCKET.radius)) return
