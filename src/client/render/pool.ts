@@ -17,22 +17,26 @@ export function paintMaterial(team?: { value: THREE.Color }, shown?: { value: nu
     if (team) s.uniforms.uTeam = team
     if (shown) s.uniforms.uShown = shown
     s.uniforms.uGlow = GLOW
-    s.vertexShader = 'attribute vec2 mask;\nvarying float vGlow;\n' + (team ? 'uniform vec3 uTeam;\n' : '') + s.vertexShader.replace('#include <color_vertex>', `
+    s.vertexShader = 'attribute vec2 mask;\nvarying float vGlow;\nvarying float vLit;\n' + (team ? 'uniform vec3 uTeam;\n' : '') + s.vertexShader.replace('#include <color_vertex>', `
       vGlow = mask.y;
+      vLit = 0.0;
       #if defined( USE_COLOR_ALPHA ) || defined( USE_BATCHING_COLOR )
         vColor = vec4( color, 1.0 );
         #ifdef USE_BATCHING_COLOR
-          vColor.rgb *= mix( vec3( 1.0 ), getBatchingColor( getIndirectIndex( gl_DrawID ) ).rgb, mask.x );
+          vec4 paint = getBatchingColor( getIndirectIndex( gl_DrawID ) );
+          vColor.rgb *= mix( vec3( 1.0 ), paint.rgb, mask.x );
+          // Past 1 it is a flash.
+          vLit = paint.a - 1.0;
         #endif
       #else
         vColor.rgb = color;
       #endif
       ${team ? 'vColor.rgb *= mix( vec3( 1.0 ), uTeam, mask.x );' : ''}
     `)
-    s.fragmentShader = 'varying float vGlow;\nuniform float uGlow;\n' + (shown ? 'uniform float uShown;\n' : '') + s.fragmentShader.replace('#include <color_fragment>',
+    s.fragmentShader = 'varying float vGlow;\nvarying float vLit;\nuniform float uGlow;\n' + (shown ? 'uniform float uShown;\n' : '') + s.fragmentShader.replace('#include <color_fragment>',
       // Fades by leaving pixels out, which needs no sorting.
       '#include <color_fragment>' + (shown ? '\n if (fract(52.98 * fract(dot(floor(gl_FragCoord.xy), vec2(0.0671, 0.00584)))) > uShown) discard;' : '')).replace('#include <emissivemap_fragment>',
-      '#include <emissivemap_fragment>\n totalEmissiveRadiance += vColor.rgb * vGlow * uGlow;')
+      '#include <emissivemap_fragment>\n totalEmissiveRadiance += vColor.rgb * vGlow * uGlow + (vColor.rgb * 0.7 + vec3(0.5, 0.4, 0.32)) * vLit;')
   }
   m.customProgramCacheKey = () => (team ? 'paint-uniform' : shown ? 'paint-faded' : 'paint-batch')
   return m
@@ -101,13 +105,13 @@ class Fill {
     scene.add(this.mesh)
   }
   begin() { this.n = 0 }
-  add(key: string, matrix: THREE.Matrix4, colour?: THREE.Color) {
+  add(key: string, matrix: THREE.Matrix4, colour?: THREE.Color, lit = 0) {
     const geo = this.ids.get(key)
     if (geo === undefined || this.n >= this.max) return
     const i = this.n++
     this.mesh.setGeometryIdAt(i, geo)
     this.mesh.setMatrixAt(i, matrix)
-    if (colour) this.mesh.setColorAt(i, colour)
+    if (colour) this.mesh.setColorAt(i, PAINT.set(colour.r, colour.g, colour.b, 1 + lit) as unknown as THREE.Color)
     this.mesh.setVisibleAt(i, true)
   }
   end() {
@@ -128,6 +132,8 @@ export interface Draw {
   outline?: boolean
   /** Drawn see-through, as solid as `shown`. Players and guns only. */
   faded?: boolean
+  /** Flashes up when hit, 0 to 1. */
+  lit?: number
 }
 
 const BLOBS = 512
@@ -227,8 +233,8 @@ export class Pool {
 
   add(kind: string, level: Level, matrix: THREE.Matrix4, o: Draw = {}) {
     const key = `${kind}/${level}`
-    if (o.faded) this.faded.add(kind, matrix, o.colour ?? WHITE)
-    else this.main.add(key, matrix, o.colour ?? WHITE)
+    if (o.faded) this.faded.add(kind, matrix, o.colour ?? WHITE, o.lit)
+    else this.main.add(key, matrix, o.colour ?? WHITE, o.lit)
     if (o.shadow) this.casters.add(`${kind}/${o.shadow}`, matrix)
     if (o.outline) this.outlines.add(key, matrix)
   }
@@ -252,4 +258,4 @@ export class Pool {
   }
 }
 
-const WHITE = new THREE.Color(1, 1, 1)
+const WHITE = new THREE.Color(1, 1, 1), PAINT = new THREE.Vector4()

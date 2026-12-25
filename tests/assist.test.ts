@@ -30,8 +30,9 @@ test('help lifts a weak player far more than a good one', () => {
   expect(mouse.weak.more).toBeGreaterThan(0.3)
   expect(mouse.weak.more).toBeLessThan(0.5)
   expect(mouse.good.more).toBeLessThan(0.1)
-  expect(touch.weak.more).toBeGreaterThan(mouse.weak.more)
-  expect(touch.good.more).toBeLessThan(0.2)
+  expect(touch.weak.more).toBeGreaterThan(0.4)
+  expect(touch.weak.more).toBeLessThan(0.55)
+  expect(touch.good.more).toBeLessThan(0.1)
   expect(helpBits('mouse', 0)).toBe(0)
 })
 
