@@ -76,10 +76,12 @@ export function signText(
   const lod1Polys: { pts: V3[]; nor: V3[]; m: Mat; tone: number }[] = []
   let lo1: V3 = [Infinity, Infinity, Infinity], hi1: V3 = [-Infinity, -Infinity, -Infinity]
   const wantLod1 = (opt.upto ?? 2) >= 1 && !opt.far
-  const simplify = (pts2: Pt2[], maxPts: number): Pt2[] => {
-    if (pts2.length <= maxPts) return pts2
-    const out: Pt2[] = []
-    for (let k = 0; k < maxPts; k++) out.push(pts2[Math.round((k * (pts2.length - 1)) / (maxPts - 1))]!)
+  // Keep exact corners for angular letters (E, N, M, W, K); only thin dense circular arcs (> 6 pts) for lod1.
+  const simplify = (pts2: Pt2[]): Pt2[] => {
+    if (pts2.length <= 6) return pts2
+    const step = 2, out: Pt2[] = [pts2[0]!]
+    for (let k = step; k < pts2.length - 1; k += step) out.push(pts2[k]!)
+    out.push(pts2[pts2.length - 1]!)
     return out
   }
   const nor: V3 = isZ ? [0, 0, sign] : [sign, 0, 0]
@@ -122,7 +124,7 @@ export function signText(
       }
       if (wantLod1) {
         emit(poly, { ...opt, upto: 0 }, true)
-        emit(simplify(poly, poly.length > 6 ? 4 : Math.min(poly.length, 3)), opt, false, lod1Polys)
+        emit(simplify(poly), opt, false, lod1Polys)
       } else {
         emit(poly, opt, !opt.far && (opt.upto ?? 2) === 0)
       }
