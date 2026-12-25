@@ -119,6 +119,8 @@ function duel(cls: ClassId, facing: 'front' | 'back', gap = 1.6) {
   setClass(w, foe.id, cls, true)
   put(me, 0, 0, 30); put(foe, 0, 0, 30 - gap)
   me.yaw = me.pitch = 0; foe.yaw = facing === 'front' ? Math.PI : 0
+  const held = w.secrets.get(foe.id)!
+  held.input = { ...held.input, yaw: foe.yaw }
   w.tracks.players.clear()
   return { w, me, foe }
 }

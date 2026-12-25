@@ -238,11 +238,12 @@ function packTouch(scale: number, height: number): { scale: number; buttons: Rec
   }
   const pieces: Record<BuildButton, Spot> = { wall, floor, ramp, turn }
 
-  // The bonk fits in beside the outer arc, as near to the thumb as there is room, and clear of the camera button in its corner.
+  // The bonk fits in beside the outer arc, as near to the thumb as there is room, clear of the camera button
+  // in its corner and of the aiming zone in the middle of a small screen.
   const { slide, use, weapon, build, ability, grapple } = buttons, set: Spot[] = [...Object.values(buttons), { x: 36, y: height - 94, size: 48 }]
   const spots = ([[slide, use], [use, weapon], [weapon, build], [build, ability], [build, grapple], [ability, grapple]] as const)
     .flatMap(([a, b]) => [1, -1].map((side) => tangent(a, b, sz.melee, (c1, c2) => (c1.x - c2.x) * side > 0 ? c1 : c2)))
-    .filter((c) => c.x - c.size / 2 >= TOUCH_EDGE && c.y - c.size / 2 >= TOUCH_EDGE && set.every((o) => edgeGap(c, o) >= g - 0.1))
+    .filter((c) => c.x - c.size / 2 >= TOUCH_EDGE && c.y - c.size / 2 >= TOUCH_EDGE && c.x + c.size / 2 <= height * 0.72 && set.every((o) => edgeGap(c, o) >= g - 0.1))
   const reachOf = (c: Spot) => Math.hypot(c.x - buttons.fire.x, c.y - buttons.fire.y)
   buttons.melee = spots.sort((a, b) => reachOf(a) - reachOf(b))[0] ?? { x: slide.x + slide.size / 2 + g + sz.melee / 2, y: TOUCH_EDGE + sz.melee / 2, size: sz.melee }
   return { scale, buttons, pieces }

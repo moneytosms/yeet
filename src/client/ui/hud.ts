@@ -981,7 +981,9 @@ export function createHud(o: HudOptions) {
       if (me.reloading) ammoReloadFill.style.width = `${me.reload * 100}%`
 
       // Slots 1, 2, 3 and the silly thing in the last.
-      const slots: (WeaponId | undefined)[] = [me.guns[0], me.guns[1], me.guns[2], swings(me.guns) ? 'bonk' : undefined]
+      // A phone has room for three: a found gun and the silly thing share, as the bonk button is always there.
+      const full = o.touch && me.guns.length > 2, armed = me.weapon === 'bonk'
+      const slots: (WeaponId | undefined)[] = [me.guns[0], me.guns[1], full && armed ? undefined : me.guns[2], swings(me.guns) && (!full || armed) ? 'bonk' : undefined]
       const nextSlotKey = `${slots.join(',')}|${me.weapon}|${me.cls}`
       if (nextSlotKey !== slotKey) {
         slotKey = nextSlotKey
