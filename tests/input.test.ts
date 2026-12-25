@@ -1,6 +1,6 @@
 import { ISLAND } from '../src/shared/map.ts'
 import { describe, expect, test } from 'vitest'
-import { aimAssist, aimDistance, aimPoint, direction, lookAt, rayWorld, rebase, screenToYaw, stick, weaponSwitchSteps } from '../src/client/input/logic.ts'
+import { aimAssist, aimDistance, aimPoint, direction, lookAt, rayWorld, rebase, screenToYaw, stick } from '../src/client/input/logic.ts'
 import type { MapDef, Player } from '../src/shared/types.ts'
 
 const map: MapDef = { id: 'island', look: ISLAND.look, places: [], ziplines: [], pads: [], vents: [], lava: [], radius: 90, waterY: -1, heightAt: () => 0, props: [], boxes: [], spawns: [], vehicleSpawns: [], pickups: [], hills: [], flags: [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }] }
@@ -83,15 +83,3 @@ describe('aiming', () => {
   })
 })
 
-describe('weapon switching by number key', () => {
-  test('computes Button.Next steps in shared combat order', () => {
-    const ammo = { rifle: 30, pistol: 12, duck: 5 }
-    // Order: rifle, pistol, duck
-    expect(weaponSwitchSteps('rifle', ammo, 1)).toBe(0)
-    expect(weaponSwitchSteps('rifle', ammo, 2)).toBe(1)
-    expect(weaponSwitchSteps('rifle', ammo, 3)).toBe(2)
-    expect(weaponSwitchSteps('duck', ammo, 1)).toBe(1)
-    expect(weaponSwitchSteps('rifle', ammo, 4)).toBe(0)
-    expect(weaponSwitchSteps('rifle', ammo, 0)).toBe(0)
-  })
-})

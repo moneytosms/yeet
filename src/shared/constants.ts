@@ -68,7 +68,7 @@ export const ROCKET = { speed: 34, radius: 5, selfMul: 0.35, push: 20 }
 /** `seconds` is the length of a match, MATCH_SECONDS when missing. */
 export const MODES: Record<ModeId, { name: string; teams: boolean; target: number; seconds?: number }> = {
   ffa: { name: 'Free-for-all', teams: false, target: 25 },
-  tdm: { name: 'Team deathmatch', teams: true, target: 50 },
+  tdm: { name: 'Team deathmatch', teams: true, target: 40 },
   koth: { name: 'King of the hill', teams: true, target: 120 },
   ctf: { name: 'Capture the flag', teams: true, target: 3 },
   zone: { name: 'Shrinking zone', teams: false, target: 1 },
