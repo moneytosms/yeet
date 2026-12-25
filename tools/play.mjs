@@ -14,6 +14,7 @@ async function open(tag, path, phone) {
   const ctx = await browser.newContext(phone ? { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : { viewport: { width: 1280, height: 720 } })
   const page = await ctx.newPage()
   page.on('console', (m) => { if (m.type() === 'error') { errors++; console.log(tag, 'console:', m.text()) } })
+  page.on('response', (r) => { if (r.status() >= 400) console.log(tag, r.status(), r.url()) })
   page.on('pageerror', (e) => { errors++; console.log(tag, 'page:', e.message) })
   await page.goto(base + path)
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 30000 })

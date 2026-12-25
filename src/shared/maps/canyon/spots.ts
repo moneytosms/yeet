@@ -20,7 +20,7 @@ export const BUGGIES: [x: number, z: number, y: number, tx: number, tz: number][
 
 export const PICKUPS: [PickupKind, number, number, number][] = [
   ['health', -50, 8, M], ['health', -30, -14, S], ['health', -78, 21.6, S], ['health', -99, 5, M], ['health', -58, -90, M],
-  ['shotgun', -36.5, -8, M], ['shotgun', -56, 46, S],
+  ['shotgun', -36.5, -8, M], ['burst', -56, 46, S], ['lmg', -61, -87, M],
   // Upstairs, and up in the hay: worth climbing for.
   ['health', -57, 21, S + 5], ['shotgun', -29.5, 44.5, S + 5], ['health', -85.5, -16, S + 4],
   ['sniper', -73, -18, 33],

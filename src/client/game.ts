@@ -81,6 +81,7 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
     input.camera.mode = s.camera
     input.leftHanded = s.leftHanded
     input.configure?.(s)
+    match?.hud.setKeys(s.keys)
     audio.setVolume(s.volume)
     audio.setMuted(s.volume === 0)
     renderer.setQuality?.(s.quality)
@@ -313,6 +314,8 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
     start = null
     const hud = createHud({
       touch,
+      keys: settings.keys,
+      device: input.device,
       hints: { grapple: usedGrapple, ability: usedAbility },
       onHintUsed: (kind) => {
         if (kind === 'grapple') { usedGrapple = true; write(local, 'hint:grapple', '1') }
@@ -420,7 +423,7 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
     down = !!me && !me.alive && view.phase === 'playing'
     if (down && document.pointerLockElement) document.exitPointerLock()
     if (wasDown && !down && me?.alive && overlay === 'none') input.capture?.()
-    if (me?.alive && cam.aiming && WEAPONS[me.weapon].zoom && cam.mode !== 'top') {
+    if (me?.alive && cam.scoped) {
       const { from, dir } = renderer.aim()
       const dist = aimDistance(from, dir, eyeOf(me), view.players, me, getMap(view.mapId), WEAPONS[me.weapon].range)
       hud.setScopeDistance(dist)
@@ -428,6 +431,7 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
       hud.setScopeDistance(null)
     }
 
+    if (input.device) hud.setDevice(input.device)
     hud.update(view, session.selfId, cam, session.ping(), innerHeight, !touch && !down && input.device !== 'pad' && !document.pointerLockElement && overlay === 'none')
     input.usable = hud.usable
     room?.update(view.mode, session.mapPick, view.players, session.selfId, session.host, session.rules)

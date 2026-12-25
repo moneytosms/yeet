@@ -73,6 +73,8 @@ export class Items {
   private spent = 0
   private hill = band(0xf0ead8, false)
   private zone = band(0xe2603f, true)
+  /** Seconds since each dropped gun was let go. */
+  private fell = new Map<number, number>()
   private trail = 0
   private level = new Map<string, Level>()
 
@@ -153,6 +155,19 @@ export class Items {
     const o = new THREE.Object3D()
     for (const p of view.pickups) {
       if (!p.available) continue
+      if (p.rounds !== undefined && p.kind !== 'health') {
+        // Dropped by somebody: it falls out of their hands and lies there on its side.
+        const age = this.fell.get(p.id) ?? 0, t = Math.min(1, age / 0.4), up = 0.09 + (1 - t * t) * 0.9
+        this.fell.set(p.id, age + dt)
+        o.position.set(p.pos.x, p.pos.y + up, p.pos.z)
+        o.rotation.set(0, p.id * 2.4 + (1 - t) * 3, (Math.PI / 2) * t, 'YXZ')
+        o.scale.setScalar(1.15)
+        o.updateMatrix()
+        o.rotation.order = 'XYZ'
+        pool.add(p.kind, this.pick(`pickup${p.id}`, o.position, camera, d), o.matrix)
+        fx.signs.add({ shape: 'ring', at: new THREE.Vector3(p.pos.x, p.pos.y + 0.07, p.pos.z), flat: true, size: 1.1, thick: 0.1, alpha: 0.4, colour: 0xf6eedd })
+        continue
+      }
       o.position.set(p.pos.x, p.pos.y + 0.55 + Math.sin(time * 2.4 + p.id) * 0.13, p.pos.z)
       o.rotation.set(0, time * 1.6 + p.id, p.kind === 'health' ? 0 : 0.25)
       o.scale.setScalar(p.kind === 'health' ? 1 : 1.35)
@@ -160,6 +175,8 @@ export class Items {
       pool.add(p.kind, this.pick(`pickup${p.id}`, o.position, camera, d), o.matrix)
       fx.signs.add({ shape: 'ring', at: new THREE.Vector3(p.pos.x, p.pos.y + 0.07, p.pos.z), flat: true, size: 1.45 + Math.sin(time * 3 + p.id) * 0.1, thick: 0.2, alpha: 0.7, colour: p.kind === 'health' ? 0xff8c74 : 0x7fe6d4 })
     }
+
+    for (const id of this.fell.keys()) if (!view.pickups.some((p) => p.id === id)) this.fell.delete(id)
 
     this.trail += dt
     const puff = this.trail > 0.025

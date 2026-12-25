@@ -1,6 +1,7 @@
 // One bot: looks, remembers, decides where to go, moves, aims and shoots. It only ever returns an Input.
 import { PLANS } from './plans.ts'
-import { BUGGY, CLASSES, DT, ROCKET, TICK_RATE, WEAPONS } from '../constants.ts'
+import { BUGGY, CARRY, CLASSES, DT, ROCKET, SCOPE, TICK_RATE, WEAPONS } from '../constants.ts'
+import { pickupInReach } from '../guns.ts'
 import { random } from '../rng.ts'
 import { aimDir, canSee, eyeOf, rayWorld, type Bot, type World } from '../sim.ts'
 import { Button, type Input, type Player, type Vec3, type Vehicle, type WeaponId } from '../types.ts'
@@ -42,6 +43,9 @@ interface Goal extends Vec3 { why: Why; until: number }
 const trip = (g: Goal | null) => g?.why === 'buggy' || g?.why === 'ride'
 /** Goals worth running for past an enemy. */
 const ERRANDS: Why[] = ['cover', 'health', 'flag', 'zone', 'buggy', 'ride', 'flee', 'flank']
+
+/** How gladly each found gun is carried: a better one is worth a swap. */
+const WORTH: Record<WeaponId, number> = { rocket: 6, duck: 6, blower: 5, sniper: 4, lmg: 4, shotgun: 4, burst: 3, rifle: 3, smg: 2, pistol: 1, claws: 0 }
 
 const NOWHERE: Vec3 = { x: 0, y: 0, z: 0 }
 const far = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
@@ -224,7 +228,7 @@ export class Brain implements Bot {
   // ---- senses ----
 
   private look(w: World, p: Player) {
-    const eye = eyeOf(p), scoped = WEAPONS[p.weapon].zoom !== undefined
+    const eye = eyeOf(p), scoped = (WEAPONS[p.weapon].zoom ?? 1) >= SCOPE
     this.foes = []
     for (const q of w.players) if (q !== p && q.alive && (p.team === 0 || q.team !== p.team))
       this.foes.push({ id: q.id, pos: q.pos, vel: q.vel, low: q.sliding, ammo: q.ammo[q.weapon] ?? 0 })
@@ -335,8 +339,8 @@ export class Brain implements Bot {
     } else this.chase = null
 
     const carrying = this.carrying(w, p), full = CLASSES[p.cls].hp, t = this.target
-    // Someone looks at the coward: time to be elsewhere.
-    if (c === 'coward' && !carrying && t && w.tick >= this.flankRest && (w.tick < this.alarm || (this.engaged && far(p.pos, t.pos) < 16))) {
+    // Someone looks at the coward: time to be elsewhere (except melee infected who always chase).
+    if (c === 'coward' && p.weapon !== 'claws' && !carrying && t && w.tick >= this.flankRest && (w.tick < this.alarm || (this.engaged && far(p.pos, t.pos) < 16))) {
       const to = this.refuge(p, t.pos)
       this.flankRest = w.tick + 12 * TICK_RATE
       if (to) { this.setGoal(w, to, 'flee', 7); return }
@@ -390,8 +394,8 @@ export class Brain implements Bot {
       const pal = this.pal(w, p)
       if (pal && far(pal.pos, p.pos) > 7) { this.setGoal(w, pal.pos, 'friend', 3); return }
     }
-    const gun = p.cls === 'sniper' ? null : this.closest(w, p, ['shotgun', 'sniper'], w.map.radius >= 110 ? 12 : 25)
-    if (gun && (!p.ammo.shotgun || !p.ammo.sniper)) { this.setGoal(w, gun, 'gun', 10); return }
+    const gun = p.cls === 'sniper' ? null : this.closest(w, p, ['shotgun', 'sniper', 'lmg', 'burst', 'rifle', 'smg'], w.map.radius >= 110 ? 14 : 25)
+    if (gun) { this.setGoal(w, gun, 'gun', 10); return }
     if (!this.goal || this.goal.why === 'hunt') this.roam(w, p)
   }
 
@@ -406,6 +410,11 @@ export class Brain implements Bot {
     return best
   }
 
+  /** A gun it does not have, and would rather carry than the one it found before. */
+  private wants(w: World, p: Player, k: WeaponId): boolean {
+    return p.ammo[k] === undefined && w.chaos?.kind !== 'rockets' && (p.guns.length < CARRY || WORTH[k] > WORTH[p.guns[CARRY - 1]])
+  }
+
   /** The closest pickup of some kinds that is there and that we could use. */
   private closest(w: World, p: Player, kinds: string[], within: number): Vec3 | null {
     let best: Vec3 | null = null, near = within
@@ -413,7 +422,7 @@ export class Brain implements Bot {
     // Stay with the one it is after: on stairs another looks closer on every floor.
     if (g && (g.why === 'gun' || g.why === 'health')) for (const k of w.pickups) if (k.available && kinds.includes(k.kind) && far(k.pos, g) < 0.5 && !zone) return k.pos
     for (const k of w.pickups) {
-      if (!k.available || !kinds.includes(k.kind) || (k.kind !== 'health' && ((p.ammo[k.kind] ?? 0) > 0 || w.chaos?.kind === 'rockets'))) continue
+      if (!k.available || !kinds.includes(k.kind) || (k.kind !== 'health' && !this.wants(w, p, k.kind))) continue
       if (zone && Math.hypot(k.pos.x - zone.x, k.pos.z - zone.z) > zone.radius * 0.8) continue
       if (this.spurned.some(s => w.tick < s.until && far(s.at, k.pos) < 1)) continue
       // Other floors are further than they look.
@@ -605,9 +614,11 @@ export class Brain implements Bot {
     const hill = w.objective.hill
     const posted = goal?.why === 'post' && flat(p.pos, goal) < (this.posted ? 3 : 1.3) && Math.abs(p.pos.y - goal.y) < 1.5
     this.posted = posted
-    const errand = goal && (ERRANDS.includes(goal.why) || (goal.why === 'post' && !posted)
-      // Fighting happens on the hill, not wherever the fight drifts to.
-      || (goal.why === 'objective' && (hill ? flat(p.pos, hill.pos) > hill.radius * 0.75 || Math.abs(p.pos.y - hill.pos.y) > 3 : flat(p.pos, goal) > 6)))
+    const errand = goal && (p.weapon === 'claws'
+      ? (goal.why === 'zone' || (goal.why === 'objective' && Math.abs(goal.y - p.pos.y) > 4))
+      : (ERRANDS.includes(goal.why) || (goal.why === 'post' && !posted)
+        // Fighting happens on the hill, not wherever the fight drifts to.
+        || (goal.why === 'objective' && (hill ? flat(p.pos, hill.pos) > hill.radius * 0.75 || Math.abs(p.pos.y - hill.pos.y) > 3 : flat(p.pos, goal) > 6))))
 
     if (this.engaged && !errand) this.fight(w, p, move, posted)
     else if (posted) {
@@ -685,11 +696,12 @@ export class Brain implements Bot {
       this.legs.still(w, p)
       return
     }
-    const want = this.me.character === 'coward' ? 30 : chaos === 'bumper' || p.weapon === 'blower' ? 4 : p.weapon === 'shotgun' ? 5 : p.weapon === 'sniper' ? 45
+    const want = p.weapon === 'claws' ? 1.4 : this.me.character === 'coward' ? 30 : chaos === 'bumper' || p.weapon === 'blower' ? 4 : p.weapon === 'shotgun' ? 5 : p.weapon === 'sniper' ? 45
       : p.weapon === 'rocket' || p.weapon === 'duck' ? 16 : p.cls === 'heavy' ? 9 : p.cls === 'scout' ? 8 : this.me.range
-    const push = posted ? 0 : clamp((d - want) / 8, -0.8, 1)
-    const dx = (fx / d) * push - (fz / d) * this.strafe, dz = (fz / d) * push + (fx / d) * this.strafe, len = Math.hypot(dx, dz) || 1
+    const push = p.weapon === 'claws' ? (d > 1.2 ? 1.2 : 0.4) : posted ? 0 : clamp((d - want) / 8, -0.8, 1)
+    const dx = (fx / d) * push - (fz / d) * this.strafe * (p.weapon === 'claws' ? 0.35 : 1), dz = (fz / d) * push + (fx / d) * this.strafe * (p.weapon === 'claws' ? 0.35 : 1), len = Math.hypot(dx, dz) || 1
     this.step(p, dx / len, dz / len, move, posted)
+    if (p.weapon === 'claws') move.sprint = true
     move.jump = !posted && this.often(this.me.jumpy + (chaos === 'moon' ? 1.5 : 0) + (p.weapon === 'rocket' ? 0.5 : 0))
     // Sliding under the shots.
     if (d > 6 && this.often(p.cls === 'scout' || this.me.character === 'duck' ? 0.9 : 0.25)) { move.sprint = true; move.buttons |= Button.Slide }
@@ -725,16 +737,7 @@ export class Brain implements Bot {
     if (c === 'showoff' && !p.grounded && p.vel.y > 1 && !this.target) move.gaze = { yaw: this.yaw + 2.6 * this.strafe, pitch: 0 }
     if (w.tick < this.stuntAt || d < 25 || p.hookWait > 0 || this.engaged || !p.grounded) return
     this.stuntAt = w.tick + (0.6 + this.random()) * this.me.stunts * (p.cls === 'scout' ? 0.5 : 1) * TICK_RATE
-    // Something high up ahead to swing from, with firm ground all along.
-    for (let n = 0; n < 5; n++) {
-      const yaw = yawTo(move.dx, move.dz) + (this.random() - 0.5) * 1.1, dir = aimDir(yaw, 0.3 + this.random() * 0.6), eye = eyeOf(p)
-      const reach = rayWorld(w.map, eye, dir, 40)
-      if (reach < 11 || reach > 37) continue
-      const at = { x: eye.x + dir.x * reach, y: eye.y + dir.y * reach, z: eye.z + dir.z * reach }
-      let firm = true
-      for (let k = 0.2; firm && k < 1.3; k += 0.18) firm = this.legs.nav.below(p.pos.x + dir.x * reach * k, p.pos.z + dir.z * reach * k, at.y + 3) !== null
-      if (firm) return this.legs.stunt(w, at)
-    }
+    if (this.goal) this.legs.soar(w, p, this.goal)
   }
 
   // ---- buggies ----
@@ -887,7 +890,8 @@ export class Brain implements Bot {
 
   private weapons(w: World, p: Player, out: Input) {
     if ((p.vehicle !== null && p.seat === 0) || this.legs.busy) return
-    const t = this.target, def = WEAPONS[p.weapon], left = p.ammo[p.weapon] ?? 0
+    const t = this.target, def = WEAPONS[p.weapon], left = p.ammo[p.weapon] ?? 0, lying = pickupInReach(w, p)
+    if (lying && lying.kind !== 'health' && this.wants(w, p, lying.kind) && this.legs.tap(w)) { out.buttons |= Button.Use; return }
     if (left < this.rounds) this.shots++
     this.rounds = left
     const d = t ? far(p.pos, t.pos) : 30
@@ -913,7 +917,7 @@ export class Brain implements Bot {
     const dir = aimDir(this.yaw, this.pitch)
     const off = p.weapon === 'duck' ? Math.abs(wrap(yawTo(to.x, to.z) - this.yaw)) : Math.acos(clamp((dir.x * to.x + dir.y * to.y + dir.z * to.z) / len, -1, 1))
     // Pulls the trigger when it looks about right, not when it is exact.
-    if (off > (p.weapon === 'blower' ? 0.35 : p.weapon === 'sniper' ? Math.atan(0.7 / len) : Math.atan(1.1 / len) + this.skill.error * (lob ? 3 : 2))) return
+    if (off > (p.weapon === 'claws' ? 0.65 : p.weapon === 'blower' ? 0.35 : p.weapon === 'sniper' ? Math.atan(0.7 / len) : Math.atan(1.1 / len) + this.skill.error * (lob ? 3 : 2))) return
     // Lining up a scope takes a moment, and the glint of it is the warning.
     if (p.weapon === 'sniper' && w.tick - t!.since < (0.7 + this.skill.settle * 0.6) * TICK_RATE) return
     if (p.weapon === 'rocket' && rayWorld(w.map, eye, dir, ROCKET.radius + 1) <= (spam ? 2.5 : ROCKET.radius)) return

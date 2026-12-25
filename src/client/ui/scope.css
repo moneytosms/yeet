@@ -1,0 +1,17 @@
+/* The view through a scope: dark tube, soft edge, reticle, power and range. */
+.scope { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.scope-ring {
+  position: absolute; left: 50%; top: 50%; width: min(88vh, 88vw); height: min(88vh, 88vw);
+  transform: translate(-50%, -50%); border-radius: 50%;
+  background: radial-gradient(closest-side, transparent 84%, rgb(9 13 11 / .5) 94%, #090d0b 99.5%);
+  box-shadow: 0 0 0 120vmax #090d0b;
+}
+.scope[data-gun='burst'] .scope-ring { width: min(104vh, 96vw); height: min(104vh, 96vw); }
+.scope svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: #11150f; }
+.scope svg .lit { fill: #ff4a2c; stroke: none; }
+.scope svg .arrow { stroke: #ff4a2c; stroke-width: 1.1; }
+.scope-readout {
+  position: absolute; right: 21%; bottom: 21%; display: flex; align-items: baseline; gap: 8px; pointer-events: auto;
+  padding: 3px 9px; border: 0; border-radius: 3px; background: rgb(9 13 11 / .72); color: var(--plaster-light); font: inherit; font-size: 15px; font-weight: 800; white-space: nowrap;
+}
+.scope-readout em { font-style: normal; color: #f08a66; }

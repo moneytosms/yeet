@@ -34,7 +34,7 @@ test('stays inside its budgets and only uses solid parts from its props', () => 
   expect(radius).toBeLessThanOrEqual(180)
   expect(Math.max(...boxes.map(b => b.max.y))).toBeGreaterThanOrEqual(35)
   expect([0, 1, 2].map(t => spawns.filter(s => s.team === t).length)).toEqual([20, 10, 10])
-  for (const [n, lo, hi] of [[ziplines.length, 6, 10], [pads.length, 8, 14], [vents.length, 4, 8], [vehicleSpawns.length, 4, 6], [pickups.length, 20, 30], [hills.length, 5, 9], [places.length, 8, 99]]) {
+  for (const [n, lo, hi] of [[ziplines.length, 6, 10], [pads.length, 8, 14], [vents.length, 4, 8], [vehicleSpawns.length, 4, 6], [pickups.length, 20, 34], [hills.length, 5, 9], [places.length, 8, 99]]) {
     expect(n).toBeGreaterThanOrEqual(lo)
     expect(n).toBeLessThanOrEqual(hi)
   }
