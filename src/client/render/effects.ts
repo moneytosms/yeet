@@ -155,6 +155,17 @@ export class Effects {
   dust(p: Vec3, amount: number) {
     for (let i = 0; i < amount; i++) this.solid.emit(p, 0xcbb591, 0.17, 0.6, 1.6, 0.9, -0.3, 1.4, 2.5)
   }
+  /** A foot comes down at a run. */
+  tread(p: Vec3, fast: boolean) { for (let i = 0; i < (fast ? 2 : 1); i++) this.solid.emit(p, 0xcbb591, 0.07, 0.32, 0.9, 0.55, 0.6, 0.9, 3) }
+  /** Feet hit the ground after a real drop: a low ring of dust. */
+  land(p: Vec3, hard: number) {
+    const n = Math.round(5 + hard * 7)
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2, b = this.solid.emit({ x: p.x + Math.cos(a) * 0.25, y: p.y + 0.06, z: p.z + Math.sin(a) * 0.25 }, 0xcbb591, 0.11, 0.38, 0.3, 0.25, 0.2, 1, 5)
+      b.vel.x += Math.cos(a) * (2 + hard * 2.4)
+      b.vel.z += Math.sin(a) * (2 + hard * 2.4)
+    }
+  }
   /** A shape that grows from one size to another while it fades. */
   show(sign: Sign, from: number, to: number, life: number) {
     if (this.shows.length < 60) this.shows.push({ sign, from: this.calm ? to * 0.6 : from, to: this.calm ? to * 0.6 : to, life, max: life })

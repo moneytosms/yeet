@@ -111,7 +111,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     const pace = createPace()
     const world = await World.create(scene, map, pace, (done) => tell(0.7 + done * 0.28))
     // Room for every prop, plus 8 players and as many decoys in pieces, buggies, pickups, gadgets and what flies.
-    const pool = new Pool(scene, map.props.length + 16 * 10 + map.vehicleSpawns.length * 5 + map.pickups.length + map.pads.length + map.vents.length + map.ziplines.length * 2 + 60)
+    const pool = new Pool(scene, map.props.length + 16 * 12 + map.vehicleSpawns.length * 5 + map.pickups.length + map.pads.length + map.vents.length + map.ziplines.length * 2 + 60)
     const next: Place = { map, world, pool, items: new Items(scene, map), routes: new Routes(scene, map), near: new Near(map, 40) }
     // Usually all here by now. Swapping them in during play costs a slow frame, so wait a little, but not on a slow line.
     const whole = await Promise.race([rest, new Promise<null>((done) => setTimeout(done, 1000, null))])
