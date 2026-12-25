@@ -94,7 +94,7 @@ const WALL = { ticks: 9, speed: 6.5, off: 8.5, up: 8.5, grace: 5 }
 const ZIP_WAIT_TICKS = 12
 const PAD_WAIT_TICKS = 8
 const VENT_SPEED = 15
-const DASH = { speed: 28, ticks: 5, after: 13, open: 2.5 }
+const DASH = { speed: 28, ticks: 6, after: 13, open: 2.5 }
 /** How far past the land edge anyone can get. */
 export const SEA_MARGIN = 12
 
@@ -671,7 +671,8 @@ export function movePlayer(p: { pos: Vec3 }, raw: Input, map: MapDef, chaos: Cha
 
   if (m.cls === 'scout') {
     if (dash(m, s, (pressed & Button.Ability) !== 0, wx, wz)) did |= Moved.Dash
-    m.abilityWait = s.dashWait * DT
+    // While the second dash is still to be had, show the whole wait it will end in: pressing Q must be seen to do something.
+    m.abilityWait = s.dashOpen > 0 ? s.dashOpen * DT + CLASSES.scout.cooldown : s.dashWait * DT
   }
   const jump = (pressed & Button.Jump) !== 0, holding = has(Button.Grapple)
   if (m.hook) {

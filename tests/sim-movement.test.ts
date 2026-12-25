@@ -509,7 +509,8 @@ test('the scout dashes twice, then waits; nobody else does', () => {
   const map = field({}), press = { buttons: Button.Ability }
   const a = body(0, 0, 0, { cls: 'scout' })
   expect(move(a, map, press, 1).did).toBe(Moved.Dash)
-  expect(a.abilityWait).toBe(0)
+  // The wait shows from the first press, though the second dash is still there.
+  expect(a.abilityWait).toBeGreaterThan(CLASSES.scout.cooldown)
   move(a, map, {}, 7)
   const first = -a.pos.z
   expect(first).toBeGreaterThan(4)
@@ -530,6 +531,20 @@ test('the scout dashes twice, then waits; nobody else does', () => {
   const b = body(0, 0, 0, { cls: 'medic', abilityWait: 4 })
   expect(move(b, map, press, 5).did).toBe(0)
   expect(b.abilityWait).toBe(4)
+})
+
+test('a scout standing still dashes the way they look', () => {
+  const map = field({})
+  for (const yaw of [0, Math.PI / 2, Math.PI, -2.3]) {
+    const a = body(0, 0, 0, { cls: 'scout' })
+    move(a, map, { yaw }, 10)
+    expect(move(a, map, { yaw, buttons: Button.Ability }, 1).did).toBe(Moved.Dash)
+    move(a, map, { yaw }, 30)
+    const gone = Math.hypot(a.pos.x, a.pos.z)
+    expect(gone).toBeGreaterThan(5)
+    expect(a.pos.x / gone).toBeCloseTo(-Math.sin(yaw), 2)
+    expect(a.pos.z / gone).toBeCloseTo(-Math.cos(yaw), 2)
+  }
 })
 
 test('class speed, moon gravity and coffee', () => {

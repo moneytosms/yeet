@@ -139,6 +139,8 @@ export function speedStreakIntensity(me: Player | undefined): number {
   if (!me || !me.alive) return 0
   const speed = Math.hypot(me.vel.x, me.vel.y, me.vel.z)
   if (me.hook !== null) return Math.max(0.7, Math.min(1, speed / 26))
+  // The scout's dash: without streaks it was hard to tell that anything happened.
+  if (me.cls === 'scout' && me.vehicle === null && Math.hypot(me.vel.x, me.vel.z) > 18) return 0.85
   if (me.zip !== null) return Math.max(0.62, Math.min(1, speed / 20))
   if (!me.grounded && me.vel.y < -12) return Math.max(0.18, Math.min(1, (-me.vel.y - 12) / 14))
   return 0
