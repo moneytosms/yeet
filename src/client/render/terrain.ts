@@ -170,7 +170,8 @@ function groundMaterial(map: MapDef, mask: THREE.Texture, extent: number, time: 
       float rough = (mid - 0.5) * 0.5 + (clump - 0.5) * 0.35 + (g.a - e.a) * 0.5;
       float path = ${night ? '1.0' : 'smoothstep(0.4, 0.56, mask.r + rough * 0.42)'}, sand = 1.0 - smoothstep(1.08, 1.34, above + rough * 0.8);
       gRock = 1.0 - smoothstep(0.62, 0.76, vN.y + (clump - 0.5) * 0.08);
-      vec3 base = turf(q) * (1.0 + (g.b - 0.5) * 1.15);
+      // Far off, the same picture over and over would show as rows.
+      vec3 base = turf(q) * (1.0 + (g.b - 0.5) * mix(1.15, 0.15, smoothstep(12.0, 50.0, distance(cameraPosition, vAt))));
       // Worn turf along the edge of a path.
       ${night ? '' : 'base = mix(base, mix(base, road, 0.45), smoothstep(0.12, 0.42, mask.r + rough * 0.4));'}
       base = mix(base, ${night ? 'turf(q)' : 'road'} * (0.92 + 0.16 * mid) * (1.0 + (e.b - 0.5) * 0.9), path);

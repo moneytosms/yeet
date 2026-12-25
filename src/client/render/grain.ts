@@ -154,6 +154,8 @@ export function classify(kind: string, geo: THREE.BufferGeometry) {
     // Trims and small pieces stay plain, or they turn to noise.
     const size = Math.max(...ext)
     if (size < 0.25) show *= 0.35
+    // A wide floor of one plank's grain is too much of it.
+    if (layer === LAYER.wood && up > 0.7 && Math.min(ext[0], ext[2]) > 2) show *= 0.5
     // Grain runs along the longer side.
     const flat = Math.abs(N.getX(v[0])) > 0.7 ? 0 : up > 0.7 ? 1 : 2, a = flat === 0 ? 2 : 0, b = flat === 1 ? 2 : 1, turn = ext[b] > ext[a] ? 1 : 0
     for (const i of v) surf.set([layer, turn, 255 * show, 255 * gloss], i * 4)
