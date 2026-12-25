@@ -5,7 +5,7 @@ import type { PropId } from '../../shared/types.ts'
 import type { Level } from './lod.ts'
 import { GUNS } from './models.ts'
 import { lit } from './shade.ts'
-import { classify, SURFACE_COLOUR, SURFACE_FRAGMENT, SURFACE_NORMAL, SURFACE_VERTEX, SURFACE_VERTEX_MAIN, SURFACES } from './grain.ts'
+import { classify, SPAN, SURFACE_COLOUR, SURFACE_FRAGMENT, SURFACE_NORMAL, SURFACE_VERTEX, SURFACE_VERTEX_MAIN, SURFACES } from './grain.ts'
 import { FADES } from './near.ts'
 
 /** Seen only by the shadow camera. */
@@ -56,6 +56,7 @@ export function paintMaterial(team?: { value: THREE.Color }, glass = false, cutt
     if (cutting) cutOpen(s)
     if (team) return
     s.uniforms.uSurfaces = SURFACES
+    s.uniforms.uSpan = { value: SPAN }
     s.vertexShader = 'flat varying float vPerson;\n' + SURFACE_VERTEX + '\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + SURFACE_VERTEX_MAIN)
     s.fragmentShader = 'flat varying float vPerson;\n' + SURFACE_FRAGMENT + '\n' + s.fragmentShader
       .replace('#include <alphamap_fragment>', SURFACE_COLOUR).replace('#include <normal_fragment_maps>', SURFACE_NORMAL)

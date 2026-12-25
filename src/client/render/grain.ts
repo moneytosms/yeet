@@ -183,7 +183,8 @@ export const SURFACE_VERTEX_MAIN = /* glsl */`
 export const SURFACE_FRAGMENT = /* glsl */`
   precision highp sampler2DArray;
   uniform sampler2DArray uSurfaces; flat varying vec4 vSurf; varying vec3 vOwn, vOwnN; flat varying vec3 vAxisX, vAxisZ; flat varying float vOwnHue; vec3 gSlope = vec3(0.0);
-  const float SPAN[${SPAN.length}] = float[](${SPAN.map((v) => v.toFixed(2)).join()});`
+  // Not a constant array: some Android drivers read those wrong, which turned every building white.
+  uniform float uSpan[${SPAN.length}];`
 /** After the colour is known. Leaves the slope for the normal. */
 export const SURFACE_COLOUR = /* glsl */`
   if (vSurf.z > 0.01) {
@@ -195,7 +196,7 @@ export const SURFACE_COLOUR = /* glsl */`
     if (vSurf.y > 1.5) { diffuseColor.rgb *= vOwnHue < 0.34 ? vec3(1.6, 0.78, 0.58) : vOwnHue < 0.67 ? vec3(0.55, 0.95, 1.05) : vec3(1.35, 1.2, 0.85); }
     if (turned > 0.5) q = q.yx;
     int layer = int(vSurf.x + 0.5);
-    vec4 t = texture(uSurfaces, vec3(q / SPAN[layer], float(layer)));
+    vec4 t = texture(uSurfaces, vec3(q / uSpan[layer], float(layer)));
     diffuseColor.rgb *= 1.0 + (t.b - 0.5) * 1.1 * vSurf.z;
     gGloss = vSurf.w * (0.75 + (t.a - 0.5) * 0.8);
     if (uFine > 0.5) {

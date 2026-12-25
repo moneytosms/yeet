@@ -8,6 +8,7 @@ import { INFECTED_TEAM, SURVIVOR_TEAM } from '../../shared/modes/infection.ts'
 import type { ClassId, GameEvent, PickupKind, Player, Snapshot, WeaponId } from '../../shared/types.ts'
 import { boundKey, keyLabel, type Keys } from '../input/keys.ts'
 import type { CameraMode, CameraState } from '../render/api.ts'
+import { artImg } from './art.ts'
 import { createAwardTracker, type Award } from './awards.ts'
 import { createKillTracker, type KillWeapon } from './banter.ts'
 import { add, h, text } from './dom.ts'
@@ -76,20 +77,25 @@ const GUN_PATHS: Record<WeaponId, string> = {
   claws: '<path d="M12 18L30 5l-6 13zM24 19L46 4l-9 15zM38 19L57 7l-7 12z"/>',
 }
 
-function gunSvg(id: WeaponId, cls = 'gun-ico'): SVGSVGElement {
+function gunSvg(id: WeaponId): SVGSVGElement {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
   s.setAttribute('viewBox', '0 0 64 24')
-  s.setAttribute('class', cls)
-  s.setAttribute('aria-hidden', 'true')
   s.setAttribute('fill', 'currentColor')
   s.innerHTML = GUN_PATHS[id]
   return s
 }
 
-function setGunSvg(s: SVGSVGElement, id: WeaponId) {
-  if (s.dataset.gun === id) return
-  s.dataset.gun = id
-  s.innerHTML = GUN_PATHS[id]
+/** The gun as it looks in the game. */
+function gunPic(id: WeaponId, cls: string): HTMLElement {
+  const el = h('span', { class: `gun-pic ${cls}`, 'aria-hidden': 'true' })
+  setGun(el, id)
+  return el
+}
+
+function setGun(el: HTMLElement, id: WeaponId) {
+  if (el.dataset.gun === id) return
+  el.dataset.gun = id
+  el.replaceChildren(artImg(`gun-${id}`, 'gun-img', () => gunSvg(id)))
 }
 
 /** Compact silhouettes for non-weapon kill causes (viewBox 0 0 24 24). */
@@ -104,21 +110,18 @@ const CAUSE_ICONS: Partial<Record<KillWeapon, string>> = {
   foe: '<circle cx="9" cy="12" r="4"/><circle cx="16.5" cy="13.5" r="3.2"/><path d="M19.5 13.5l2.5.7-2.5.8z"/>',
 }
 
-function killIcon(id: KillWeapon, cls = 'feed-ico'): SVGSVGElement {
+function killIcon(id: KillWeapon, cls = 'feed-ico'): Node {
+  if (id in GUN_PATHS) return gunPic(id as WeaponId, `${cls} is-gun`)
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-  if (id in GUN_PATHS) {
-    s.setAttribute('viewBox', '0 0 64 24')
-    s.setAttribute('class', `${cls} is-gun`)
-    s.innerHTML = GUN_PATHS[id as WeaponId]
-  } else {
-    s.setAttribute('viewBox', '0 0 24 24')
-    s.setAttribute('class', `${cls} is-sym`)
-    s.innerHTML = CAUSE_ICONS[id] ?? CAUSE_ICONS.fall!
-  }
+  s.setAttribute('viewBox', '0 0 24 24')
+  s.setAttribute('class', `${cls} is-sym`)
+  s.innerHTML = CAUSE_ICONS[id] ?? CAUSE_ICONS.fall!
   s.setAttribute('aria-hidden', 'true')
   s.setAttribute('fill', 'currentColor')
   return s
 }
+
+const classArt = (id: ClassId, cls: string) => artImg(`class-${id}`, cls, `portraits/${id}.webp`)
 
 function readKeyUses(): Record<KeyId, number> {
   const out: Record<KeyId, number> = { aim: 0, hook: 0, ability: 0, use: 0, camera: 0, map: 0 }
@@ -155,26 +158,51 @@ export interface HudOptions {
   onScores(): void
   onPickClass?(cls: ClassId): void
   onPickSlot?(slot: 1 | 2 | 3): void
+  /** Host only: start the next match now instead of waiting for it. */
+  onPlayAgain?(): void
   hints?: { grapple: boolean; ability: boolean }
   onHintUsed?(kind: 'grapple' | 'ability'): void
 }
 
+/** Everyone, best first, each with a face: one column a team, or one list. */
 function table(s: Snapshot, selfId: number) {
   // Ducks keep no score.
   const isMission = s.mode === 'missions'
   const teams = MODES[s.mode].teams && !isMission
   const scoreLabel = s.mode === 'gungame' ? 'Step' : 'Score'
-  const labelForTeam = (t: 1 | 2) => s.mode === 'infection' ? (t === 1 ? 'Infected' : 'Survivors') : `${teamName(t)} ${s.teamScores[t]}`
+  const title = (t: 1 | 2) => s.mode === 'infection'
+    ? [h('span', {}, t === 1 ? 'Infected' : 'Survivors')]
+    : [h('span', {}, teamName(t)), h('b', {}, String(s.teamScores[t]))]
   const rows = (players: Player[]) => ranked(players).map((p) => h('tr', { class: p.id === selfId ? 'me' : '' },
-    h('th', { scope: 'row' }, p.name, p.bot && h('small', {}, ' bot')),
-    !isMission && h('td', {}, String(p.score)), h('td', {}, String(p.kills)), h('td', {}, String(p.deaths))))
-  const one = (title: string, players: Player[], cls: string) => h('table', { class: cls },
-    h('thead', {}, h('tr', {}, h('th', {}, title), !isMission && h('td', {}, scoreLabel), h('td', {}, 'Kills'), h('td', {}, 'Deaths'))),
+    h('th', { scope: 'row' }, h('span', { class: 'face' }, classArt(p.cls, 'face-img')), h('span', { class: 'who-name' }, p.name, p.bot && h('small', {}, ' bot'))),
+    !isMission && h('td', { class: 'sc' }, String(p.score)), h('td', {}, String(p.kills)), h('td', {}, String(p.deaths))))
+  const one = (head: Node[], players: Player[], cls: string) => h('table', { class: cls },
+    h('thead', {}, h('tr', {}, h('th', {}, h('div', { class: 'th-title' }, ...head)), !isMission && h('td', {}, scoreLabel), h('td', {}, 'Kills'), h('td', {}, 'Deaths'))),
     h('tbody', {}, ...rows(players)))
-  return h('div', { class: 'tables' }, ...(teams
-    ? ([1, 2] as const).map((t) => one(labelForTeam(t), s.players.filter((p) => p.team === t), `team${t}`))
-    : [one(isMission ? 'Friends' : 'Player', s.players, isMission ? 'team1' : '')]))
+  if (teams) return h('div', { class: 'tables' }, ...([1, 2] as const).map((t) => one(title(t), s.players.filter((p) => p.team === t), `team${t}`)))
+  // One long list would not fit a phone: the second half stands beside the first.
+  const all = ranked(s.players), half = all.length > 4 ? Math.ceil(all.length / 2) : all.length
+  const head = () => [h('span', {}, isMission ? 'Friends' : 'Player')]
+  return h('div', { class: 'tables' }, ...[all.slice(0, half), all.slice(half)].filter((c) => c.length).map((c) => one(head(), c, isMission ? 'team1' : 'solo')))
 }
+
+/** What there is to play for, said once as a match starts. */
+function goalLine(s: Snapshot): string {
+  const { target } = goalOf(s.mode, s.length)
+  switch (s.mode) {
+    case 'ffa': return `First to ${target}`
+    case 'tdm': return `First team to ${target}`
+    case 'koth': return 'Hold the hill'
+    case 'ctf': return 'Take their flag, keep yours'
+    case 'zone': return 'One life. Stay inside the ring'
+    case 'gungame': return 'A new gun with every kill'
+    case 'infection': return 'Do not get caught'
+    case 'duckball': return 'Shove the duck home'
+    default: return ''
+  }
+}
+
+const statsKey = (s: Snapshot) => `${s.mode}|${s.teamScores}|${s.players.map((p) => `${p.id}.${p.cls}.${p.score}.${p.kills}.${p.deaths}`)}`
 
 function cdSlot(keycap: string, label: string, cls: string) {
   const ring = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
@@ -194,13 +222,22 @@ function cdSlot(keycap: string, label: string, cls: string) {
   const keyEl = h('em', { class: 'cd-key' }, keycap)
   const numEl = h('b', { class: 'cd-sec' })
   const lblEl = h('span', { class: 'cd-lbl' }, label)
+  const art = h('span', { class: 'cd-art', 'aria-hidden': 'true' })
   const el = h('div', { class: `cd-slot ${cls}` },
-    h('div', { class: 'cd-dial' }, ring, keyEl, numEl),
+    h('div', { class: 'cd-dial' }, art, ring, keyEl, numEl),
     lblEl)
+  let shownArt = ''
   let wasCooling = false
   let pulseUntil = -1e9
   return {
     el,
+    /** The ability as it looks, behind the key. */
+    setArt(name: string) {
+      if (name === shownArt) return
+      shownArt = name
+      el.classList.add('has-art')
+      art.replaceChildren(artImg(name, 'cd-img', () => { el.classList.remove('has-art'); return document.createTextNode('') }))
+    },
     setKey(k: string) {
       text(keyEl, k)
       keyEl.classList.toggle('wide', k.length >= 2)
@@ -259,6 +296,8 @@ export function createHud(o: HudOptions) {
   const timer = div('timer'), score = div('score'), ping = div('ping')
   const marks = div('marks'), banner = div('banner')
   const hint = div('hint')
+  const startName = h('strong'), startGoal = h('span')
+  const roundStart = div('round-start', startName, startGoal)
 
   // Minimap (top-left on both devices, enlarges to half-screen north-up on M or tap).
   const keyUses = readKeyUses()
@@ -312,27 +351,28 @@ export function createHud(o: HudOptions) {
   const clsLabel = h('span', { class: 'cls-tag' })
   const hp = h('b'), hpGhost = h('i', { class: 'hp-ghost' }), hpFill = h('i', { class: 'hp-fill' })
   const hpBar = div('bar', hpGhost, hpFill)
+  const face = h('span', { class: 'face vit-face', 'aria-hidden': 'true' })
   const health = div('health', clsLabel, div('hp-row', hp, hpBar))
 
   const hookSlot = cdSlot('E', 'Hook', 'hook')
   const abilitySlot = cdSlot('Q', 'Ability', 'ability')
   const cooldowns = div('cooldowns', hookSlot.el, abilitySlot.el)
-  const vitals = div('vitals', health, cooldowns)
+  const vitals = div('vitals', face, health, cooldowns)
 
   // Bottom-right (desktop) / compact bar bottom-center (phone): weapon slots 1 2 3 + ammo block.
   const slotEls = ([0, 1, 2] as const).map((idx) => {
-    const svg = gunSvg('rifle', 'slot-ico')
+    const pic = gunPic('rifle', 'slot-ico')
     const key = h('kbd', { class: 'slot-k' }, String(idx + 1))
     const btn = h('button', {
       type: 'button',
       class: 'w-slot',
       onclick: () => o.onPickSlot?.((idx + 1) as 1 | 2 | 3),
-    }, !o.touch && key, svg)
-    return { btn, svg, key }
+    }, !o.touch && key, pic)
+    return { btn, pic, key }
   })
   const slotsWrap = div('w-slots', ...slotEls.map((s) => s.btn))
 
-  const ammoGun = gunSvg('rifle', 'ammo-ico')
+  const ammoGun = gunPic('rifle', 'ammo-ico')
   const weapon = h('span', { class: 'ammo-name' })
   const rBadge = h('kbd', { class: 'ammo-r' }, o.touch ? 'RELOAD' : 'R')
   const rounds = h('b', { class: 'ammo-cur' })
@@ -374,7 +414,7 @@ export function createHud(o: HudOptions) {
   const downIconSlot = h('span', { class: 'down-wico' })
   const downCause = h('span', { class: 'down-cause' })
   const downShout = h('p', { class: 'down-shout' })
-  add(downWho, div('down-meta', downKiller, downIconSlot, downCause), downShout)
+  add(downWho, downIconSlot, div('down-meta', h('em', { class: 'down-by' }, 'Taken out by'), downKiller, downCause, downShout))
 
   const DR_R = 20
   const DR_C = 2 * Math.PI * DR_R
@@ -405,7 +445,7 @@ export function createHud(o: HudOptions) {
       class: 'respawn-cls',
       onclick: () => { pendingClass = id; o.onPickClass?.(id); syncRespawnCls(lastActiveClass) },
     },
-    h('img', { class: 'rc-img', src: `${import.meta.env.BASE_URL}portraits/${id}.webp`, alt: '' }),
+    classArt(id, 'rc-img'),
     !o.touch && h('kbd', { class: 'rc-k' }, String(n + 1)),
     tag,
     h('span', { class: 'rc-name' }, CLASSES[id].name))
@@ -421,7 +461,7 @@ export function createHud(o: HudOptions) {
     h('button', { type: 'button', class: 'btn', onclick: o.onPause }, 'Menu'))
 
   const el = h('section', { class: 'hud' },
-    speedLines, scope.el, lowHpVignette, minimap.el, ping, top, marks, duckArrow, chaosSlam, banner, feedWrap,
+    roundStart, speedLines, scope.el, lowHpVignette, minimap.el, ping, top, marks, duckArrow, chaosSlam, banner, feedWrap,
     hookTarget, hint, gadgets, vitals, ammoWrap, keyStrip,
     down, tools, board, results)
 
@@ -459,11 +499,14 @@ export function createHud(o: HudOptions) {
   let lastAbilityCooling = false
   let lastVehicle: number | null = null
   let held = false, toggled = false
-  let boardAt = -1e9, resultsShown = false
+  let boardAt = -1e9
   let bannerAt = -1e9, shoutAt = -1e9, reloadAt: number | null = null, diedAt: number | null = null
   let lastDeath: { killer: string; cause: string; weapon: KillWeapon; shout: string | null } | null = null
   let resultsEndLeft = 10
   let markKey = ''
+  let boardKey = '', resultsKey = ''
+  let startAt = -1e9, started = false
+  const nextFill = h('i'), nextText = h('span')
   let lastMissionH = -1
   let gadgetKey = ''
   let pipMag = -1
@@ -475,7 +518,7 @@ export function createHud(o: HudOptions) {
   const lines: { el: HTMLElement; at: number }[] = []
   const name = (id: number) => id === selfId ? 'You' : view?.players.find((p) => p.id === id)?.name ?? 'Someone'
   const show = (e: HTMLElement, on: boolean) => { if (e.hidden === on) e.hidden = !on }
-  for (const e of [board, results, down, hint, chaosSlam, chaosDock, shout, gadgets, rBadge, ammoReloadBar]) e.hidden = true
+  for (const e of [roundStart, board, results, down, hint, chaosSlam, chaosDock, shout, gadgets, rBadge, ammoReloadBar]) e.hidden = true
 
   function bumpKey(id: KeyId) {
     if (keyUses[id] >= KEY_FADE_USES) return
@@ -596,6 +639,7 @@ export function createHud(o: HudOptions) {
       } else if (e.t === 'phase' && e.phase === 'playing') {
         awards.reset()
         kills.reset()
+        started = false
       }
       if (e.t === 'kill') {
         const k = killLines[kIdx++]
@@ -688,6 +732,21 @@ export function createHud(o: HudOptions) {
     }
     text(timer, clock(s.timeLeft))
     const { teams, name: modeName } = MODES[s.mode], { target } = goalOf(s.mode, s.length)
+    el.dataset.map = s.mapId
+    if (lastPhase === 'playing' && !started) {
+      started = true
+      // Only for a match that has just begun: not on joining one half way, and never in practice or a mission.
+      const goal = goalLine(s)
+      if (goal && Math.abs(s.timeLeft - goalOf(s.mode, s.length).seconds) < 2) {
+        startAt = t
+        text(startName, modeName)
+        text(startGoal, goal)
+      }
+    }
+    // Its two seconds begin once the map is up.
+    if (startAt > -1e9 && el.parentElement?.querySelector(':scope > .load')) startAt = t
+    show(roundStart, playing && t - startAt < 2400)
+
     if (s.mode === 'gungame') {
       const myStep = me?.score ?? 0
       const shown = Math.min(GUN_ORDER.length, myStep + 1)
@@ -699,7 +758,7 @@ export function createHud(o: HudOptions) {
       if (score.dataset.key !== key) {
         score.dataset.key = key
         const nextEl = nextGun
-          ? h('span', { class: 'gg-next' }, h('small', {}, 'NEXT'), gunSvg(nextGun, 'gg-ico'))
+          ? h('span', { class: 'gg-next' }, h('small', {}, 'NEXT'), gunPic(nextGun, 'gg-ico'))
           : h('span', { class: 'gg-next final' }, 'FINAL: SHOVE OR CLAWS')
         score.replaceChildren(
           h('span', { class: 'gg-step' }, `STEP ${shown}/${GUN_ORDER.length}`),
@@ -846,6 +905,11 @@ export function createHud(o: HudOptions) {
 
     if (me) {
       const cDef = CLASSES[me.cls]
+      if (face.dataset.cls !== me.cls) {
+        face.dataset.cls = me.cls
+        face.replaceChildren(classArt(me.cls, 'face-img'))
+        abilitySlot.setArt(`ability-${me.cls}`)
+      }
       text(clsLabel, pendingClass && pendingClass !== me.cls ? `${cDef.name} → ${CLASSES[pendingClass].name}` : cDef.name)
       text(hp, String(Math.ceil(me.hp)))
       const hpPct = Math.max(0, Math.min(100, (me.hp / cDef.hp) * 100))
@@ -877,7 +941,7 @@ export function createHud(o: HudOptions) {
       const low = !melee && left < def.mag / 4
       const empty = !melee && left === 0 && !me.reloading
 
-      setGunSvg(ammoGun, me.weapon)
+      setGun(ammoGun, me.weapon)
       text(rounds, melee ? '∞' : String(left))
       text(mag, melee ? 'MELEE' : `/ ${def.mag}`)
       text(weapon, me.reloading ? 'Reloading' : empty ? 'Empty' : WEAPON_NAMES[me.weapon])
@@ -903,7 +967,7 @@ export function createHud(o: HudOptions) {
           const w = slots[i]
           slotObj.btn.hidden = !w
           if (!w) return
-          setGunSvg(slotObj.svg, w)
+          setGun(slotObj.pic, w)
           const active = w === me.weapon
           slotObj.btn.classList.toggle('active', active)
           slotObj.btn.setAttribute('aria-pressed', String(active))
@@ -1005,7 +1069,10 @@ export function createHud(o: HudOptions) {
       show(downWho, !!lastDeath)
       if (lastDeath) {
         text(downKiller, lastDeath.killer)
-        downIconSlot.replaceChildren(killIcon(lastDeath.weapon, 'down-ico'))
+        if (downIconSlot.dataset.weapon !== lastDeath.weapon) {
+          downIconSlot.dataset.weapon = lastDeath.weapon
+          downIconSlot.replaceChildren(killIcon(lastDeath.weapon, 'down-ico'))
+        }
         text(downCause, lastDeath.cause)
         show(downCause, !!lastDeath.cause)
         show(downShout, !!lastDeath.shout)
@@ -1019,41 +1086,63 @@ export function createHud(o: HudOptions) {
     show(board, open)
     show(results, !playing)
     if (!playing && s.timeLeft > resultsEndLeft) resultsEndLeft = Math.max(10, Math.ceil(s.timeLeft))
-    if ((open || !playing) && (t - boardAt > 250 || resultsShown === playing)) {
+    if (!open) boardKey = ''
+    if (playing) resultsKey = ''
+    if (open && t - boardAt > 250) {
       boardAt = t
-      resultsShown = !playing
-      if (open) board.replaceChildren(h('h2', {}, modeName), table(s, self))
-      else {
-        const list = fixedAwards ?? awards.pick(s.players, 3)
-        // Podium ordering: 2nd | 1st (featured & lifted) | 3rd.
-        const podiumOrder = list.length === 3 ? [list[1], list[0], list[2]] : list
-        const podiumSlots = list.length === 3 ? [2, 1, 3] : list.map((_, i) => i + 1)
-        const awardCards = h('div', { class: 'awards podium' },
-          ...podiumOrder.map((a, i) => {
-            const rank = podiumSlots[i]
-            return h('div', { class: `award rank-${rank}${a.playerId === self ? ' me' : ''}` },
-              h('span', { class: 'aw-rank' }, `#${rank}`),
-              h('span', { class: 'aw-title' }, a.title),
-              h('strong', {}, a.playerName),
-              h('em', {}, a.stat),
-              h('small', {}, a.line))
-          }))
-        const headline = s.mode === 'infection'
-          ? (s.winner?.team === SURVIVOR_TEAM ? 'Survivors win' : s.winner?.team === INFECTED_TEAM ? 'Infected win' : 'Draw')
-          : verdict(s, self)
-        const nextFill = h('i')
-        nextFill.style.width = `${Math.max(0, Math.min(100, (s.timeLeft / Math.max(1, resultsEndLeft)) * 100)).toFixed(1)}%`
-        results.replaceChildren(
-          h('div', { class: 'res-head' },
-            h('span', { class: 'res-kicker' }, modeName),
-            h('h2', {}, headline)),
-          awardCards,
-          table(s, self),
-          div('next-match',
-            h('span', {}, `Next match in ${Math.max(0, Math.ceil(s.timeLeft))}`),
-            div('next-bar', nextFill)))
+      const key = `${statsKey(s)}|${clock(s.timeLeft)}`
+      if (key !== boardKey) {
+        boardKey = key
+        board.replaceChildren(div('board-head', h('h2', {}, modeName), h('b', {}, clock(s.timeLeft))), table(s, self))
       }
     }
+    if (!playing) {
+      // Built once, so the pictures do not reload and the entrance does not play again.
+      if (resultsKey !== statsKey(s)) {
+        resultsKey = statsKey(s)
+        renderResults(s, self, modeName)
+      }
+      text(nextText, `Next match in ${Math.max(0, Math.ceil(s.timeLeft))}`)
+      nextFill.style.transform = `scaleX(${Math.max(0, Math.min(1, s.timeLeft / Math.max(1, resultsEndLeft))).toFixed(3)})`
+    }
+  }
+
+  function renderResults(s: Snapshot, self: number, modeName: string) {
+    const next = div('next-match', div('next-wait', nextText, div('next-bar', nextFill)))
+    const headline = s.mode === 'infection'
+      ? (s.winner?.team === SURVIVOR_TEAM ? 'Survivors win' : s.winner?.team === INFECTED_TEAM ? 'Infected win' : 'Draw')
+      : verdict(s, self)
+    const me = s.players.find((p) => p.id === self)
+    const won = !!s.winner && (s.winner.team !== undefined ? s.winner.team === me?.team : s.winner.player === self)
+    const lost = !!s.winner && !won
+    results.dataset.end = won ? 'win' : lost ? 'lose' : 'draw'
+    // Two of yours at most, then the rest of the room, so there is still someone to laugh at.
+    let shown = fixedAwards
+    if (!shown) {
+      const mine = awards.pick(s.players, 20).filter((a) => a.playerId === self && !a.id.startsWith('fb-')).slice(0, 2)
+      shown = [...mine, ...awards.pick(s.players, 5).filter((a) => !mine.some((m) => m.id === a.id))].slice(0, 3)
+    }
+    // Podium: whoever won, or the winning side, then the best of the rest; drawn second | first | third.
+    const top = (p: Player) => Number(s.winner?.team !== undefined ? p.team === s.winner.team : p.id === s.winner?.player)
+    const order = ranked(s.players).sort((a, b) => top(b) - top(a))
+    const steps = [order[1], order[0], order[2]].flatMap((p) => p ? [h('div', { class: `step place-${order.indexOf(p) + 1} team${MODES[s.mode].teams ? p.team : 0}${p.id === self ? ' me' : ''}` },
+      classArt(p.cls, 'step-art'),
+      h('div', { class: 'step-block' }, h('b', {}, String(order.indexOf(p) + 1)), h('strong', {}, p.name)))] : [])
+    results.replaceChildren(
+      artImg(lost ? 'lose' : 'win', 'res-bg', `maps/${s.mapId}.webp`),
+      div('res-head',
+        h('h2', {}, headline),
+        h('span', { class: 'res-kicker' }, modeName)),
+      div('podium', ...steps),
+      div('res-side',
+        div('awards', ...shown.map((a) => h('div', { class: `award${a.playerId === self ? ' me' : ''}` },
+          h('span', { class: 'aw-title' }, a.title),
+          h('strong', {}, a.playerId === self ? 'You' : a.playerName),
+          h('em', {}, a.stat),
+          h('small', {}, a.line)))),
+        div('res-sheet', table(s, self))),
+      next)
+    if (o.onPlayAgain) add(next, h('button', { type: 'button', class: 'btn primary again', onclick: o.onPlayAgain }, 'Play again'))
   }
 
   return {
@@ -1087,7 +1176,7 @@ export function createHud(o: HudOptions) {
     /** Shows a queued class change until the next spawn applies it. */
     setPendingClass(cls: ClassId | null) { pendingClass = cls; syncRespawnCls() },
     /** Preview hook to show custom awards without waiting for a full match. */
-    setAwards(list: Award[]) { fixedAwards = list; boardAt = -1e9 },
+    setAwards(list: Award[]) { fixedAwards = list; resultsKey = '' },
     /** Preview hook to inspect chaos slam (< 2000 ms) vs docked strip (>= 2000 ms). */
     setChaosAge(ms: number | null) { forcedChaosAge = ms },
     /** Preview hook to inspect edge speed streaks (0..1). */
@@ -1099,7 +1188,7 @@ export function createHud(o: HudOptions) {
     /** Reset match-scoped trackers (e.g. when changing maps). */
     resetMatch() {
       awards.reset(); kills.reset(); minimap.reset()
-      fixedAwards = null; lastDeath = null; markKey = ''; gadgetKey = ''; slotKey = ''; pipMag = -1; pipLeft = -1; chaosKindShown = null; smoothSpeed = 0
+      fixedAwards = null; lastDeath = null; markKey = ''; boardKey = ''; resultsKey = ''; started = false; startAt = -1e9; gadgetKey = ''; slotKey = ''; pipMag = -1; pipLeft = -1; chaosKindShown = null; smoothSpeed = 0
       hookTx = hookTy = null; playElapsed = 0; teachAt = { grapple: -1, ability: -1, camera: -1 }; hpGhostPct = 100; hpGhostHold = 0; lastHpPct = 100; resultsEndLeft = 10
     },
     dispose() { removeEventListener('keydown', onKeyDown) },

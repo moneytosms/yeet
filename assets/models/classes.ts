@@ -238,7 +238,7 @@ const scout: Figure = {
     // Race number, whistle on a cord
     pad(g, 12, 16.6, HIP + 13, HIP + 34, 25, white, { bevel: 1.2, round: 2 })
     if (g.d === 2) {
-      for (const x of [-5.6, 5.6]) tube(g, [[x - 3.4, HIP + 29, 16.8], [x + 2, HIP + 30, 16.8], [x + 3, HIP + 25.6, 16.8], [x - 3.4, HIP + 18, 16.8], [x + 3.6, HIP + 18, 16.8]], [1.2, 1.2, 1.2, 1.2, 1.2], red, { n: 5 })
+      for (const x of [-5.6, 5.6]) tube(g, [[x + 3.4, HIP + 29, 16.8], [x - 2, HIP + 30, 16.8], [x - 3, HIP + 25.6, 16.8], [x + 3.4, HIP + 18, 16.8], [x - 3.6, HIP + 18, 16.8]], [1.2, 1.2, 1.2, 1.2, 1.2], red, { n: 5 })
       tube(g, [[-10, NECK - 2, 8], [0, HIP + 37, 17], [10, NECK - 2, 8]], [0.9, 0.9, 0.9], strap, { n: 5 }); tube(g, [[-3, HIP + 36, 18], [3, HIP + 36, 18]], [2.6, 1.8], lemon, { n: 9 })
     }
     // Flippers crossed on the back like a pair of swords

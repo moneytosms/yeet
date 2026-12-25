@@ -9,9 +9,22 @@ import type { Surface } from './surface.ts'
 interface Bit { life: number; max: number; size: number; grow: number; gravity: number; drag: number; flat: number; spin: number; pos: THREE.Vector3; vel: THREE.Vector3; color: THREE.Color }
 
 const PAPER = [0xf0643c, 0x35a7a0, 0xf7e9c8, 0xf58fa8, 0x8cc152, 0x6cc4e8]
+const SOIL = new THREE.Color(0x9a8160), shade = new THREE.Color()
 const tmp = new THREE.Object3D()
 
-class Cubes {
+/** A chip of stone or wood: uneven, with no square side. */
+function shard(): THREE.BufferGeometry {
+  const g = new THREE.IcosahedronGeometry(0.62, 0), p = g.attributes.position as THREE.BufferAttribute
+  // Corners that are one point move as one.
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 0.72 + 0.4 * Math.abs(Math.sin(x * 12.9 + y * 78.2 + z * 37.7))
+    p.setXYZ(i, x * k, y * k * 0.62, z * k)
+  }
+  g.computeVertexNormals()
+  return g
+}
+
+class Bits {
   private bits: Bit[]
   private next = 0
   readonly mesh: THREE.InstancedMesh
@@ -37,7 +50,7 @@ class Cubes {
     b.spin = 0
     return b
   }
-  update(dt: number) {
+  update(dt: number, eye?: THREE.Vector3) {
     let n = 0
     for (const b of this.bits) {
       if (b.life <= 0) continue
@@ -47,9 +60,10 @@ class Cubes {
       b.pos.addScaledVector(b.vel, dt)
       const t = Math.max(0, b.life / b.max)
       tmp.position.copy(b.pos)
+      // Small near the eye, so nothing flies in your face.
       const turn = (b.max - b.life) * b.spin
       tmp.rotation.set(b.max * 7 + turn, b.max * 13 + turn * 0.7, 0)
-      tmp.scale.setScalar(b.size * (1 + b.grow * (1 - t)) * Math.min(1, t * 2.5))
+      tmp.scale.setScalar(b.size * (1 + b.grow * (1 - t)) * Math.min(1, t * 2.5) * (eye ? THREE.MathUtils.smoothstep(b.pos.distanceTo(eye), 0.2, 1.8) : 1))
       tmp.scale.y *= b.flat
       tmp.updateMatrix()
       this.mesh.setMatrixAt(n, tmp.matrix)
@@ -63,10 +77,11 @@ class Cubes {
 }
 
 export class Effects {
-  private solid: Cubes
+  private solid: Bits
   private puff = new Smoke(260, false)
   private glow = new Smoke(200, true)
-  private brass: Cubes
+  private brass: Bits
+  private paper: Bits
   private marks: Marks
   private tracers: Tracers
   private flashes = Array.from({ length: 8 }, () => ({ life: 0, at: new THREE.Vector3(), size: 0.25, roll: 0 }))
@@ -84,9 +99,10 @@ export class Effects {
 
   constructor(private scene: THREE.Scene) {
     this.signs = new Signs(scene)
-    this.solid = new Cubes(scene, 900, new THREE.MeshLambertMaterial(), new THREE.BoxGeometry(1, 1, 1))
+    this.solid = new Bits(scene, 400, new THREE.MeshLambertMaterial(), shard())
+    this.paper = new Bits(scene, 500, new THREE.MeshLambertMaterial(), new THREE.BoxGeometry(1, 1, 1))
     scene.add(this.puff.mesh, this.glow.mesh)
-    this.brass = new Cubes(scene, 60, new THREE.MeshLambertMaterial(), new THREE.CylinderGeometry(0.5, 0.5, 2.4, 8))
+    this.brass = new Bits(scene, 60, new THREE.MeshLambertMaterial(), new THREE.CylinderGeometry(0.5, 0.5, 2.4, 8))
     this.marks = new Marks(scene)
     this.tracers = new Tracers(scene)
     const card = flashCard()
@@ -127,9 +143,11 @@ export class Effects {
       for (let i = 0; i < 7; i++) off(this.glow.emit(at, i % 3 ? 0xffb35c : 0xffe9c0, 0.03, 0.2, 5, 1, 13), 2.4)
       return
     }
-    for (let i = 0; i < 3; i++) off(this.puff.emit(at, s.colour, 0.045, 0.34, 1.1, 0.3, -0.2, 1.4, 5), 1 + i)
+    // Out of the ground comes soil, whatever grows on it.
+    const dust = s.stuff === 'earth' ? shade.set(s.colour).lerp(SOIL, 0.7).getHex() : s.colour
+    for (let i = 0; i < 3; i++) off(this.puff.emit(at, dust, 0.045, 0.34, 1.1, 0.3, -0.2, 1.4, 5), 1 + i)
     if (s.stuff === 'earth') {
-      off(this.puff.emit(at, s.colour, 0.11, 0.55, 0.4, 0.8, 0.4, 2, 3), 1.2)
+      off(this.puff.emit(at, dust, 0.11, 0.55, 0.4, 0.8, 0.4, 2, 3), 1.2)
       for (let i = 0; i < 4; i++) off(this.solid.emit(at, s.colour, 0.035, 0.4, 2, 1, 13), 2.2)
     } else if (s.stuff === 'wood') for (let i = 0; i < 6; i++) {
       const b = off(this.solid.emit(at, i % 2 ? s.colour : 0xe0bd8a, 0.075, 0.45, 2.6, 0.7, 11), 2)
@@ -152,7 +170,7 @@ export class Effects {
     const at = new THREE.Vector3(p.x, p.y + 1, p.z)
     this.show({ shape: 'ring', at, colour: 0xfff3cf, alpha: 0.9, thick: 0.18 }, 0.3, 2.3, 0.24)
     this.show({ shape: 'star', at, colour: 0xf0643c, alpha: 0.9, turn: Math.random() * 6, back: 0.05 }, 0.3, 1.3, 0.16)
-    for (let i = 0; i < (this.calm ? 5 : 14); i++) this.solid.emit(at, PAPER[i % PAPER.length], 0.08, 0.5, 6, 2.6, 13)
+    for (let i = 0; i < (this.calm ? 5 : 14); i++) this.paper.emit(at, PAPER[i % PAPER.length], 0.08, 0.5, 6, 2.6, 13)
   }
   boom(p: Vec3) {
     const at = new THREE.Vector3(p.x, p.y + 0.3, p.z)
@@ -212,7 +230,7 @@ export class Effects {
   /** Paper everywhere. */
   confetti(p: Vec3, amount = 130) {
     for (let i = 0; i < (this.calm ? amount * 0.3 : amount); i++) {
-      const b = this.solid.emit(p, PAPER[i % PAPER.length], 0.17, 2.6, 13, 6.5, 4.5, 0, 2.1)
+      const b = this.paper.emit(p, PAPER[i % PAPER.length], 0.17, 2.6, 13, 6.5, 4.5, 0, 2.1)
       b.flat = 0.12
       b.spin = 6 + Math.random() * 12
     }
@@ -277,7 +295,8 @@ export class Effects {
     this.light.intensity = this.light.intensity < 0.05 ? 0 : this.light.intensity * Math.exp(-this.fade * dt)
     this.tracers.update(dt)
     this.marks.update(dt)
-    this.solid.update(dt)
+    this.solid.update(dt, camera.position)
+    this.paper.update(dt, camera.position)
     this.puff.update(dt, camera)
     this.glow.update(dt, camera)
     this.brass.update(dt)
