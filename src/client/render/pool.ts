@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import type { Level } from './lod.ts'
 import { GUNS } from './models.ts'
 import { lit } from './shade.ts'
-import { classify, SURFACE_COLOUR, SURFACE_FRAGMENT, SURFACE_NORMAL, SURFACE_VERTEX, SURFACE_VERTEX_MAIN, SURFACES } from './surface.ts'
+import { classify, SURFACE_COLOUR, SURFACE_FRAGMENT, SURFACE_NORMAL, SURFACE_VERTEX, SURFACE_VERTEX_MAIN, SURFACES } from './grain.ts'
 
 /** Seen only by the shadow camera. */
 export const CASTER_LAYER = 1

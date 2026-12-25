@@ -6,9 +6,10 @@ import type { MapPick } from '../../shared/maps.ts'
 import { snapshot, type Bot, type World } from '../../shared/sim.ts'
 import type { ClassId, GameEvent, Input, ModeId, Rules, Snapshot } from '../../shared/types.ts'
 import type { Session } from '../session.ts'
-import { lerpSnapshot } from './interp.ts'
+import { footing, lerp, lerpSnapshot } from './interp.ts'
 
 export class LocalSession implements Session {
+  beat?: Session['beat']
   readonly selfId: number
   readonly code = null
   readonly host = true
@@ -79,7 +80,11 @@ export class LocalSession implements Session {
   }
 
   view(): Snapshot {
-    const out = lerpSnapshot(this.before, this.after, Math.min(1, (performance.now() - this.at) * TICK_RATE / 1000))
+    const part = this.beat?.part ?? Math.min(1, (performance.now() - this.at) * TICK_RATE / 1000), out = lerpSnapshot(this.before, this.after, part)
+    for (const p of out.players) {
+      const a = this.before.players.find((q) => q.id === p.id), b = this.after.players.find((q) => q.id === p.id)
+      if (a && b) p.pos = { ...p.pos, y: p.pos.y - lerp(footing(a), footing(b), part) }
+    }
     // Aim follows the latest input, without a tick of lag.
     const me = out.players.find((p) => p.id === this.selfId), now = this.after.players.find((p) => p.id === this.selfId)
     if (me && now) { me.yaw = now.yaw; me.pitch = now.pitch }

@@ -4,7 +4,7 @@ import type { MapDef, MapLook } from '../../shared/types.ts'
 import type { Occluders } from './occlude.ts'
 import type { Pace } from './pace.ts'
 import { lit } from './shade.ts'
-import { LAYER, SPAN, SURFACES } from './surface.ts'
+import { LAYER, SPAN, SURFACES } from './grain.ts'
 
 /** Close tiles are 24 m wide, distant ones cover four of those. */
 const TILE = 24, BIG = TILE * 2

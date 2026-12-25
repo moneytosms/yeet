@@ -8,6 +8,7 @@ import { removeGadgets, stepGadgets, useAbility, type LiveGadget } from './gadge
 import { RULES, type ModeState } from './modes/index.ts'
 import { cleanInput, letGo, Moved, movePlayer, ZERO_MOVE, type MoveState } from './movement.ts'
 import { random } from './rng.ts'
+import { cold, type Trigger } from './trigger.ts'
 import { startTug, stepTugs } from './tug.ts'
 import { Button, type BotSkill, MatchLength, type ChaosKind, type ClassId, type GameEvent, type Input, type MapDef, type ModeId, type Pickup, type Player, type Projectile, type Snapshot, type Team, type Vehicle, type WeaponId } from './types.ts'
 import { resetVehicle, stepVehicles, useBuggy } from './vehicles.ts'
@@ -18,22 +19,15 @@ export { movePlayer, type MoveState } from './movement.ts'
 export { driveBuggy } from './vehicles.ts'
 
 /** Per-player state clients never see. Times in seconds unless named a tick. */
-export interface Secret {
+export interface Secret extends Trigger {
   /** Last input, repeated when none arrives. */
   input: Input
   /** Buttons of the last input that really arrived, to spot new presses. */
   held: number
-  /** Until the gun can fire. */
-  wait: number
-  /** Time a click stays wanted. */
-  click: number
-  reload: number
   respawnAt: number
   ramAfter: number
   /** The class to spawn as. */
   cls: ClassId
-  /** Rounds still to come from this trigger pull. */
-  burst: number
   /** Own guns, put away during the rockets event. */
   kit: Pick<Player, 'weapon' | 'ammo'> | null
   /** Who last threw this player about, and the tick that stops mattering. */
@@ -123,7 +117,7 @@ export function addPlayer(w: World, o: { name: string; bot: boolean; cls?: Class
   }
   p.team = pickTeam(w, p)
   w.players.push(p)
-  w.secrets.set(id, { input: cleanInput({ seq: 0, moveX: 0, moveZ: 0, yaw: 0, pitch: 0, buttons: 0, viewTick: 0 }), held: 0, wait: 0, click: 0, reload: 0, respawnAt: 0, ramAfter: 0, cls: o.cls ?? 'trooper', burst: 0, kit: null, shover: null, burnAfter: 0 })
+  w.secrets.set(id, { input: cleanInput({ seq: 0, moveX: 0, moveZ: 0, yaw: 0, pitch: 0, buttons: 0, viewTick: 0 }), held: 0, ...cold(), respawnAt: 0, ramAfter: 0, cls: o.cls ?? 'trooper', kit: null, shover: null, burnAfter: 0 })
   // With one life each, latecomers wait for the next match unless the mode still lets them in.
   if (RULES[w.mode].respawns || w.phase === 'results' || RULES[w.mode].joinable?.(w)) spawn(w, w.pending, p)
   return id
@@ -178,7 +172,7 @@ function dress(w: World, p: Player, s: Secret) {
   p.cls = s.cls
   const { hp } = CLASSES[p.cls], guns = RULES[w.mode].guns?.(w, p) ?? CLASSES[p.cls].guns
   p.hp = hp; p.weapon = guns[0]; p.guns = [...guns]; p.ammo = Object.fromEntries(guns.map(g => [g, WEAPONS[g].mag])); p.reloading = false; p.reload = 0
-  s.wait = s.click = s.reload = s.burst = 0
+  Object.assign(s, cold())
   s.kit = null
   if (w.chaos?.kind === 'rockets') armRockets(p, s)
 }

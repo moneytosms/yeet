@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { Layer } from '../../shared/build.ts'
-import { rayWorld } from '../input/logic.ts'
+import { direction, rayWorld } from '../input/logic.ts'
 import type { GameEvent, MapDef, Snapshot, Vec3, WeaponId } from '../../shared/types.ts'
 import type { CameraState, CreateRenderer, GameRenderer } from './api.ts'
 import { Actors, kinds, type Frame } from './actors.ts'
@@ -19,21 +19,23 @@ import { Post } from './post.ts'
 import { Quality } from './quality.ts'
 import { Routes } from './routes.ts'
 import { SHADE } from './shade.ts'
+import { surfaceAt } from './surface.ts'
 import { ViewModel } from './viewmodel.ts'
 import { grade, moodOf, World } from './world.ts'
 
-/** How far each gun throws the view up, in radians. */
-const KICK: Record<WeaponId, number> = { rifle: 0.007, shotgun: 0.035, sniper: 0.055, rocket: 0.045, smg: 0.005, lmg: 0.007, burst: 0.009, pistol: 0.012, duck: 0.03, blower: 0.04, claws: 0.006 }
 /** How far each way to die throws the body, in metres a second. Blasts already throw their victims themselves. */
 const BLOW: Record<Extract<GameEvent, { t: 'kill' }>['weapon'], number> = {
   rifle: 6, smg: 5, shotgun: 15, lmg: 7, burst: 7, sniper: 19, pistol: 6, rocket: 6, duck: 6, blower: 12, buggy: 15, bomb: 6, turret: 5, zone: 3, fall: 0, lava: 0, claws: 12, foe: 10, ball: 16,
 }
 /** How big each gun's flash is. The silenced one hardly has any. */
-const FLASH: Record<WeaponId, number> = { rifle: 0.26, smg: 0.13, lmg: 0.36, burst: 0.24, shotgun: 0.6, sniper: 0.5, pistol: 0.2, rocket: 0.7, duck: 0.4, blower: 0, claws: 0 }
+const FLASH: Record<WeaponId, number> = { rifle: 0.5, smg: 0.3, lmg: 0.62, burst: 0.46, shotgun: 0.95, sniper: 0.9, pistol: 0.42, rocket: 1.1, duck: 0.6, blower: 0, claws: 0 }
 /** Radius of the spent case each gun throws. */
 const CASE: Partial<Record<WeaponId, number>> = { rifle: 0.012, smg: 0.01, lmg: 0.013, burst: 0.012, shotgun: 0.022, sniper: 0.018, pistol: 0.01 }
 /** Guns whose shots are not a line through the air. */
 const NO_TRACER: WeaponId[] = ['rocket', 'duck', 'blower']
+
+/** Guns that leave smoke behind. */
+const WISPS: WeaponId[] = ['shotgun', 'sniper', 'rocket', 'duck']
 
 /** Pieces of 24 wind-up ducks, what is left of others, and the boss. */
 const CROWD = 300
@@ -268,7 +270,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     pool.end()
     place.pieces.update(view.pieces, angle === null ? cam.build?.plan ?? null : null, dt, camera.position, detail.lodScale >= 1, fx)
     const gun = hidden && !rig.scoped
-    if (gun) { viewModel.update(self!, cam, dt); lightGun(world, dt) }
+    if (gun) { viewModel.update(self!, cam, dt, rayWorld(camera.position, direction(cam.yaw, cam.pitch), near.map, 1.2)); lightGun(world, dt) }
     fx.update(dt, camera)
     world.update(camera, frustum, walls, focus, rig.zoom, dt, detail.used / detail.budget)
     gl.info.reset()
@@ -284,21 +286,6 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
   const shot = new THREE.Vector3(), side = new THREE.Vector3()
   /** Where shots seem to come from while the gun is out of sight: just under the eye. */
   const below = () => new THREE.Vector3(0.05, -0.22, -0.5).applyMatrix4(rig.camera.matrixWorld)
-  /** Which way the wall or ground at this point looks, or nothing if the shot ended elsewhere. */
-  const surface = (p: Vec3): Vec3 | null => {
-    if (!place) return null
-    const { map } = place, near = 0.06
-    for (const { min, max } of map.boxes) {
-      if (p.x < min.x - near || p.x > max.x + near || p.y < min.y - near || p.y > max.y + near || p.z < min.z - near || p.z > max.z + near) continue
-      const faces: [number, Vec3][] = [[p.x - min.x, { x: -1, y: 0, z: 0 }], [max.x - p.x, { x: 1, y: 0, z: 0 }], [p.y - min.y, { x: 0, y: -1, z: 0 }], [max.y - p.y, { x: 0, y: 1, z: 0 }], [p.z - min.z, { x: 0, y: 0, z: -1 }], [max.z - p.z, { x: 0, y: 0, z: 1 }]]
-      const [off, n] = faces.sort((a, b) => Math.abs(a[0]) - Math.abs(b[0]))[0]
-      return Math.abs(off) < near ? n : null
-    }
-    const h = map.heightAt(p.x, p.z)
-    if (h < map.waterY || Math.abs(p.y - h) > 0.15) return null
-    const n = new THREE.Vector3(map.heightAt(p.x - 0.3, p.z) - map.heightAt(p.x + 0.3, p.z), 0.6, map.heightAt(p.x, p.z - 0.3) - map.heightAt(p.x, p.z + 0.3)).normalize()
-    return { x: n.x, y: n.y, z: n.z }
-  }
   /** Throws a spent case out to the right of a gun near enough to see. */
   const eject = (from: Vec3, to: Vec3 | undefined, weapon: WeaponId) => {
     if (quality.level.name === 'low' || !CASE[weapon] || !to || rig.camera.position.distanceTo(shot.copy(from as THREE.Vector3)) > 30) return
@@ -345,14 +332,13 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
           const from = turret ? e.from : own ? (rig.scoped ? below() : viewModel.muzzle(rig.camera)) : actors.muzzleOf(e.by) ?? e.from
           if (!own && FLASH[e.weapon]) fx.muzzle(from, FLASH[e.weapon])
           if (!turret) actors.kick(e.by)
-          if (!turret && e.by === selfId) {
-            viewModel.kick()
-            rig.recoil += KICK[e.weapon] / Math.sqrt(rig.zoom)
-          }
+          if (!turret && e.by === selfId) viewModel.kick()
+          if (WISPS.includes(e.weapon) && e.to[0]) fx.wisp(from, shot.set(e.to[0].x - e.from.x, e.to[0].y - e.from.y, e.to[0].z - e.from.z).normalize())
           if (!turret) eject(from, e.to[0], e.weapon)
           if (!NO_TRACER.includes(e.weapon)) for (const to of e.to) {
             fx.tracer(from, to)
-            fx.impact(to, surface(to), e.weapon === 'sniper' ? 0.13 : e.weapon === 'shotgun' ? 0.05 : 0.07)
+            const s = place && surfaceAt(place.map, to, seen?.vehicles)
+            if (s) fx.impact(to, s, e.weapon === 'sniper' ? 0.13 : e.weapon === 'shotgun' ? 0.07 : 0.09)
           }
         } else if (e.t === 'hit') {
           fx.hit(e.pos, e.head)

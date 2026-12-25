@@ -12,7 +12,7 @@ import { GLOW } from './pool.ts'
 import { Grass } from './grass.ts'
 import { HAZE, lightAt, lit, mistOf, setShade, SHADE } from './shade.ts'
 import { air, noise, sky, sunDirection, type Sky } from './sky.ts'
-import { drawSurfaces } from './surface.ts'
+import { drawSurfaces } from './grain.ts'
 import { extentOf, Terrain, type Reach } from './terrain.ts'
 
 /** Rough brightness of a white surface, for things that are not lit by the lights. */
