@@ -1,12 +1,15 @@
 // One match being played: input at a steady 30 Hz, a picture every frame, events to renderer and sound.
 import { TICK_RATE } from '../../shared/constants.ts'
 import { getMap } from '../../shared/maps.ts'
-import type { GameEvent, Snapshot } from '../../shared/types.ts'
+import { Button, type GameEvent, type Snapshot } from '../../shared/types.ts'
+import type { LocalSession } from '../net/local.ts'
 import type { CameraState } from '../render/api.ts'
 import type { Session } from '../session.ts'
 import type { GameDeps } from './deps.ts'
 
 const STEP = 1000 / TICK_RATE
+/** Development only: `?auto=1` lets a bot play for you, and every picture's camera is written down for tools/film.mjs. */
+const AUTO = import.meta.env.DEV && new URLSearchParams(location.search).get('auto') === '1'
 /** After a stall, do not send a burst of old intent. */
 const CATCH_UP = 5
 
@@ -25,6 +28,8 @@ export function createLoop(deps: Pick<GameDeps, 'renderer' | 'input' | 'audio'>,
   /** Just spawned: turn the camera the way the spawn point faces. */
   let turn = true
   let lastMap = ''
+  let pilot: { yaw: number; pitch: number } | null = null
+  const film: number[][] = AUTO ? (window as unknown as { __film: number[][] }).__film = [] : []
   session.onEvents((ev) => {
     if (ev.some((e) => e.t === 'spawn' && e.id === session.selfId)) turn = true
     renderer.events(ev, session.selfId)
@@ -43,6 +48,10 @@ export function createLoop(deps: Pick<GameDeps, 'renderer' | 'input' | 'audio'>,
       for (; owed >= STEP - 0.5; owed -= STEP) {
         const view = session.view()
         const { yaw, pitch } = input.camera
+        if (AUTO && !menu && !loading) {
+          const i = (session as LocalSession).pilot()
+          if (i) { pilot = i; input.camera.aiming = (i.buttons & Button.Aim) !== 0; session.sendInput(i); continue }
+        }
         session.sendInput(view && !menu && !hidden && !loading ? input.sample(view, session.selfId, renderer) : { moveX: 0, moveZ: 0, yaw, pitch, buttons: 0 })
       }
     },
@@ -64,7 +73,17 @@ export function createLoop(deps: Pick<GameDeps, 'renderer' | 'input' | 'audio'>,
       }
       if (!menu && !loading) input.frame(view, session.selfId, dt)
       const cam = input.camera
+      if (pilot) {
+        const k = 1 - Math.exp(-14 * dt)
+        cam.yaw += Math.atan2(Math.sin(pilot.yaw - cam.yaw), Math.cos(pilot.yaw - cam.yaw)) * k
+        cam.pitch += (pilot.pitch - cam.pitch) * k
+        cam.aiming = me?.alive === true && cam.aiming
+      }
       if (!loading) renderer.frame(view, session.selfId, cam, dt)
+      if (AUTO && me && !loading) {
+        const { from, dir } = renderer.aim(), car = view.vehicles.find((v) => v.id === me.vehicle), at = car?.pos ?? me.pos
+        film.push([performance.now(), from.x, from.y, from.z, dir.x, dir.y, dir.z, at.x, at.y, at.z, me.alive ? 1 : 0, car ? 1 : 0, me.hook ? 1 : 0])
+      }
       audio.update(view, session.selfId, dt)
       return { view, cam }
     },

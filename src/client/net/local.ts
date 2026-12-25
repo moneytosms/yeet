@@ -71,6 +71,13 @@ export class LocalSession implements Session {
     if (events.length) for (const cb of this.listeners) cb(events)
   }
 
+  private pilotBot: Bot | null = null
+  /** What a good bot would do in your place: plays the game by itself for tools/film.mjs. */
+  pilot(): Input | null {
+    this.pilotBot ??= makeBot(this.sim, this.seed + 99, 'hard')
+    return botInput(this.pilotBot, this.world, this.selfId)
+  }
+
   view(): Snapshot {
     const out = lerpSnapshot(this.before, this.after, Math.min(1, (performance.now() - this.at) * TICK_RATE / 1000))
     // Aim follows the latest input, without a tick of lag.
