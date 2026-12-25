@@ -1260,7 +1260,7 @@
   .down-text { font-size: 11px; }
   .respawn-pick { padding: 5px 8px 7px; }
   .respawn-lbl { font-size: 11px; line-height: 1; }
-  .respawn-row { gap: 9px; margin-top: 5px; }
+  .respawn-row { gap: 10px; margin-top: 5px; }
   #ui .respawn-cls { height: 82px; }
   .rc-name { font-size: 12px; padding: 2px; }
   .rc-tag, .rc-k { font-size: 11px; }
