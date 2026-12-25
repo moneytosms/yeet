@@ -42,3 +42,4 @@
   .load-sign em { font-size: 13px; }
   .load-tip { max-width: 220px; font-size: 16px; padding: 12px 12px 10px; }
 }
+@media (min-height: 900px) and (min-width: 1500px) { .load-sign, .load-tip { zoom: 1.25; } }

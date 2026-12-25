@@ -59,7 +59,7 @@ const view: Snapshot = {
   phase: which === 'results' ? 'results' : 'playing',
   timeLeft: which === 'results' ? 7 : params.has('start') ? 360 : 224,
   teamScores: [0, 31, 27],
-  winner: which === 'results' ? { team: params.has('lost') ? 2 : 1 } : null,
+  winner: which !== 'results' ? null : params.get('mode') === 'ffa' ? { player: params.has('lost') ? 2 : 1 } : { team: params.has('lost') ? 2 : 1 },
   players,
   projectiles: [],
   pickups: [],
@@ -116,8 +116,8 @@ if (which === 'menu' || which === 'settings') {
       { id: 'longest', title: 'Long distance', playerId: 3, playerName: 'Pike', stat: '118 m', line: 'Sent by registered post' },
     ])
   }
-  if (isRespawn) hud.events([{ t: 'kill', by: 4, to: 1, weapon: (params.get('by') as WeaponId | null) ?? 'duck' }], 1)
   hud.update(view, 1, cam, 48, innerHeight)
+  if (isRespawn) hud.events([{ t: 'kill', by: 4, to: 1, weapon: (params.get('by') as WeaponId | null) ?? 'duck' }], 1)
 
   if (which === 'play' || which === 'scope') {
     const pos = { x: 0, y: 0, z: 0 }

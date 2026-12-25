@@ -179,9 +179,11 @@ function table(s: Snapshot, selfId: number) {
   const one = (head: Node[], players: Player[], cls: string) => h('table', { class: cls },
     h('thead', {}, h('tr', {}, h('th', {}, h('div', { class: 'th-title' }, ...head)), !isMission && h('td', {}, scoreLabel), h('td', {}, 'Kills'), h('td', {}, 'Deaths'))),
     h('tbody', {}, ...rows(players)))
-  return h('div', { class: 'tables' }, ...(teams
-    ? ([1, 2] as const).map((t) => one(title(t), s.players.filter((p) => p.team === t), `team${t}`))
-    : [one([h('span', {}, isMission ? 'Friends' : 'Player')], s.players, isMission ? 'team1' : 'solo')]))
+  if (teams) return h('div', { class: 'tables' }, ...([1, 2] as const).map((t) => one(title(t), s.players.filter((p) => p.team === t), `team${t}`)))
+  // One long list would not fit a phone: the second half stands beside the first.
+  const all = ranked(s.players), half = all.length > 4 ? Math.ceil(all.length / 2) : all.length
+  const head = () => [h('span', {}, isMission ? 'Friends' : 'Player')]
+  return h('div', { class: 'tables' }, ...[all.slice(0, half), all.slice(half)].filter((c) => c.length).map((c) => one(head(), c, isMission ? 'team1' : 'solo')))
 }
 
 /** What there is to play for, said once as a match starts. */
