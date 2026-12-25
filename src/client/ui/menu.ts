@@ -18,6 +18,7 @@ import {
   CLASS_IDS,
   DEFAULT_RULES,
   MAP_PICKS,
+  MAP_PREVIEWS,
   MAP_THUMBS,
   MODE_IDS,
   MODE_LINES,
@@ -37,6 +38,7 @@ import {
 
 const BASE = () => import.meta.env.BASE_URL ?? '/'
 const mapSrc = (id: MapId) => `${BASE()}${MAP_THUMBS[id] ?? `maps/${id}.webp`}`
+const mapPreviewStyle = (id: MapId) => `background-image:url("${MAP_PREVIEWS[id]}");background-size:cover;background-position:center`
 const portraitSrc = (cls: ClassId) => `${BASE()}portraits/${cls}.webp`
 
 export const button = (label: string, onclick: () => void, cls = '') =>
@@ -142,13 +144,14 @@ function mapCardStrip(initial: MapPick, onPick: (m: MapPick) => void, compact = 
   const cards = MAP_PICKS.map((id) => {
     const media = id === 'shuffle'
       ? h('div', { class: 'm-map-mosaic', 'aria-hidden': 'true' },
-          ...READY.map((rid) => h('img', { src: mapSrc(rid), alt: '', loading: 'lazy', decoding: 'async' })))
-      : h('img', { class: 'm-map-img', src: mapSrc(id), alt: '', loading: 'lazy', decoding: 'async' })
+          ...READY.map((rid) => h('img', { src: mapSrc(rid), style: mapPreviewStyle(rid), alt: '', loading: 'lazy', decoding: 'async' })))
+      : h('img', { class: 'm-map-img', src: mapSrc(id), style: mapPreviewStyle(id), alt: '', loading: 'lazy', decoding: 'async' })
 
     const btn = h('button', {
       type: 'button',
       class: 'm-map-card',
       'data-map': id,
+      style: id === 'shuffle' ? undefined : mapPreviewStyle(id),
       'aria-pressed': String(id === pick),
       onclick: () => pickOne(id),
       onkeydown: (e: KeyboardEvent) => {
@@ -491,12 +494,12 @@ export function classPanel(o: ClassOptions) {
 
 export function loadingScreen(mapId: MapId) {
   const info = MAPS[mapId]
-  const img = h('img', { class: 'm-load-img', src: mapSrc(mapId), alt: '', decoding: 'async' }) as HTMLImageElement
+  const img = h('img', { class: 'm-load-img', src: mapSrc(mapId), style: mapPreviewStyle(mapId), alt: '', decoding: 'async' }) as HTMLImageElement
   img.addEventListener('error', () => { img.hidden = true })
   const title = h('h2', {}, info.name)
   const line = h('p', {}, info.line)
   const fill = h('b')
-  const el = h('section', { class: 'screen m-map-load', role: 'status', 'aria-live': 'polite' },
+  const el = h('section', { class: 'screen m-map-load', role: 'status', 'aria-live': 'polite', style: mapPreviewStyle(mapId) },
     img,
     h('div', { class: 'm-load-shade', 'aria-hidden': 'true' }),
     h('div', { class: 'm-load-content' },
@@ -508,7 +511,9 @@ export function loadingScreen(mapId: MapId) {
     el,
     set(nextMap: MapId, done: number) {
       const m = MAPS[nextMap]
+      el.style.backgroundImage = `url("${MAP_PREVIEWS[nextMap]}")`
       img.hidden = false
+      img.style.backgroundImage = `url("${MAP_PREVIEWS[nextMap]}")`
       img.src = mapSrc(nextMap)
       text(title, m.name)
       text(line, m.line)
@@ -567,6 +572,7 @@ export function startScreen(o: StartOptions) {
   const previewBg = h('img', {
     class: 'm-preview-bg',
     src: mapSrc(initialMapId),
+    style: mapPreviewStyle(initialMapId),
     alt: '',
     decoding: 'async',
   }) as HTMLImageElement
@@ -624,6 +630,7 @@ export function startScreen(o: StartOptions) {
     map = m
     if (m !== 'shuffle') {
       previewBg.hidden = false
+      previewBg.style.backgroundImage = `url("${MAP_PREVIEWS[m]}")`
       previewBg.src = mapSrc(m)
       stage.setMap(m)
     }
@@ -981,6 +988,7 @@ export function roomPanel(o: RoomOptions) {
   const previewBg = h('img', {
     class: 'm-preview-bg',
     src: mapSrc(initialMapId),
+    style: mapPreviewStyle(initialMapId),
     alt: '',
     decoding: 'async',
   }) as HTMLImageElement
@@ -1027,6 +1035,7 @@ export function roomPanel(o: RoomOptions) {
     curMap = m
     if (m !== 'shuffle') {
       previewBg.hidden = false
+      previewBg.style.backgroundImage = `url("${MAP_PREVIEWS[m]}")`
       previewBg.src = mapSrc(m)
       lineup.setMap(m)
     }
@@ -1118,6 +1127,7 @@ export function roomPanel(o: RoomOptions) {
         curMap = map
         if (map !== 'shuffle') {
           previewBg.hidden = false
+          previewBg.style.backgroundImage = `url("${MAP_PREVIEWS[map]}")`
           previewBg.src = mapSrc(map)
           lineup.setMap(map)
         }
