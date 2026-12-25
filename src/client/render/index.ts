@@ -14,7 +14,7 @@ import { CASTER_LAYER, Pool } from './pool.ts'
 import { Quality } from './quality.ts'
 import { Routes } from './routes.ts'
 import { ViewModel } from './viewmodel.ts'
-import { World } from './world.ts'
+import { grade, World } from './world.ts'
 
 /** How far each gun throws the view up, in radians. */
 const KICK: Record<WeaponId, number> = { rifle: 0.007, shotgun: 0.035, sniper: 0.055, rocket: 0.045, smg: 0.005, lmg: 0.007, burst: 0.009, pistol: 0.012, duck: 0.03, blower: 0.04, claws: 0.006 }
@@ -34,7 +34,7 @@ interface Place { map: MapDef; world: World; items: Items; routes: Routes; pool:
 
 export const createRenderer: CreateRenderer = async (canvas, first, progress): Promise<GameRenderer> => {
   const gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
-  gl.toneMapping = THREE.NeutralToneMapping
+  gl.toneMapping = THREE.CustomToneMapping
   gl.toneMappingExposure = 1.02
   gl.shadowMap.enabled = true
   gl.shadowMap.type = THREE.PCFShadowMap
@@ -73,7 +73,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     // The menu view sees the whole island at once: shadows reach further, fine detail is pointless.
     world.setShadows(l.shadowSize, l.shadowReach)
     // From the menu's height nothing is near: coarse ground, lod2 models and blobs.
-    world.tiers = overview ? { near: 0, mid: l.name === 'low' || map.radius > 120 ? 0 : Infinity, fine: false } : l
+    world.tiers = overview ? { near: 0, mid: l.name === 'low' || map.radius > 120 ? 0 : Infinity } : l
     world.tufts = overview ? 0 : l.tufts
     world.haze(overview)
     world.refresh()
@@ -116,12 +116,13 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     const pace = createPace()
     const world = await World.create(scene, map, pace, (done) => tell(0.7 + done * 0.28))
     // Room for every prop, plus 8 players and as many decoys in pieces with two guns, buggies, pickups, gadgets and what flies.
-    const pool = new Pool(scene, map.props.length + 16 * 11 + map.vehicleSpawns.length * 5 + map.pickups.length + map.pads.length + map.vents.length + map.ziplines.length * 2 + 68)
+    const pool = new Pool(scene, map.props.length + 16 * 13 + map.vehicleSpawns.length * 5 + map.pickups.length + map.pads.length + map.vents.length + map.ziplines.length * 2 + 68)
     const next: Place = { map, world, pool, items: new Items(scene, map), routes: new Routes(scene, map), near: new Near(map, 40) }
     // Usually all here by now. Swapping them in during play costs a slow frame, so wait a little, but not on a slow line.
     const whole = await Promise.race([rest, new Promise<null>((done) => setTimeout(done, 1000, null))])
     use(next, whole ?? models)
     world.sun.shadow.camera.layers.enable(CASTER_LAYER)
+    gl.toneMappingExposure = grade(map).exposure
     actors.setMap(map)
     rig.setMap(map)
     viewModel.setLook(map.look)
@@ -255,6 +256,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
       blow.set((Math.random() - 0.5) * 3, 15, (Math.random() - 0.5) * 3)
       for (let i = 0; i < 14; i++) fx.ember(to.pos)
     }
+    if (!(hidden && rig.camera.position.distanceTo(shot.set(to.pos.x, to.pos.y + 1.6, to.pos.z)) < 1)) fx.down(to.pos)
     actors.strike(e.to, blow)
   }
   const wallops = () => seen?.chaos?.kind === 'bumper'
