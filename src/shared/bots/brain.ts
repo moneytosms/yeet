@@ -975,11 +975,13 @@ export class Brain implements Bot {
       this.heading = v.yaw
       return
     }
-    if (w.tick - this.driveAt > TICK_RATE * 0.8) {
+    // Not going anywhere shows sooner when the wheels have stopped.
+    const halted = speed < 1.5 && w.tick > this.reversing + TICK_RATE * 0.4 && w.tick - this.boarded > TICK_RATE * 1.4 && w.tick - this.driveAt > TICK_RATE * 0.4
+    if (halted || w.tick - this.driveAt > TICK_RATE * 0.8) {
       this.driveAt = w.tick
       // Backing off a little is not getting away.
       if (!this.driveStuck) this.snag = { ...p.pos }
-      if (++this.driveStuck > 2) { this.wedged = v.id; return leave() }
+      if (++this.driveStuck > 1) { this.wedged = v.id; return leave() }
       this.reversing = w.tick + TICK_RATE * 0.7
     }
     // Lava right behind or ahead: go the other way, and get out when it is all around.
@@ -992,8 +994,17 @@ export class Brain implements Bot {
       // Clumsy driving: full throttle unless the corner is sharp.
       out.moveX = clamp(-turn * 2, -1, 1)
       out.moveZ = Math.abs(turn) > 1 && speed > 7 ? -0.3 : Math.abs(turn) > 0.6 ? 0.45 : speed > 17 && this.me.tricks < 0.9 ? 0.3 : 0.9
+      // The road was found for feet: feel ahead with both front corners and steer round palms and posts.
+      const reach = 3 + speed * 0.3, left = this.feel(v, -1, reach), right = this.feel(v, 1, reach)
+      if (left < reach || right < reach) out.moveX = left === right ? (turn > 0 ? -1 : 1) : left < right ? 1 : -1
     }
     this.heading = v.yaw
+  }
+
+  /** How far it is clear ahead of one front corner, above what the wheels climb. */
+  private feel(v: Vehicle, side: number, reach: number): number {
+    const sin = Math.sin(v.yaw), cos = Math.cos(v.yaw), off = side * BUGGY.width / 2
+    return rayWorld(this.w.map, { x: v.pos.x + cos * off, y: v.pos.y + 1.2, z: v.pos.z - sin * off }, { x: -sin, y: 0, z: -cos }, reach)
   }
 
   // ---- aim and guns ----

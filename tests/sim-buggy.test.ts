@@ -141,3 +141,14 @@ test('no wall or roof is skipped at any speed', () => {
     expect(u.pos.y).toBe(0)
   }
 })
+
+test('neither end of the drawn body ends up inside a wall', () => {
+  // TEST_MAP has a 3 m wall at z -10, its near face at -9.8.
+  const { w, p: [a], v } = crew()
+  place(v, 0, 0, 0)
+  run(w, 90, [[a, { moveZ: 1 }]])
+  expect(v.pos.z - BUGGY.length / 2).toBeGreaterThan(-9.8 - 0.25)
+  place(v, 0, 0, -3, Math.PI)
+  run(w, 90, [[a, { moveZ: -1 }]])
+  expect(v.pos.z - BUGGY.length / 2).toBeGreaterThan(-9.8 - 0.25)
+})

@@ -13,6 +13,10 @@ const CLIMB = 1.05
 const AXLE = 1.3
 const REACH = 3.2
 const RAM_GAP_TICKS = 15
+/** Walls are met by the body's own shape: circles this wide, this far fore and aft of the middle. */
+const BODY = { radius: 1, along: [1.1, 0, -1.1] }
+/** How far the wheels stand out from the middle line. */
+const TRACK = 0.8
 
 function groundAt(map: MapDef, x: number, y: number, z: number): number {
   let h = map.heightAt(x, z)
@@ -23,36 +27,43 @@ function groundAt(map: MapDef, x: number, y: number, z: number): number {
   return h
 }
 
-/** Ground height under the buggy and its slope from rear to front axle. */
+/** Ground height under the buggy and its slope from rear to front axle. A wheel on a step carries its whole side. */
 function stance(v: Vehicle, map: MapDef) {
-  const fx = -Math.sin(v.yaw) * AXLE, fz = -Math.cos(v.yaw) * AXLE, { x, y, z } = v.pos
-  const front = groundAt(map, x + fx, y, z + fz), rear = groundAt(map, x - fx, y, z - fz)
+  const fx = -Math.sin(v.yaw) * AXLE, fz = -Math.cos(v.yaw) * AXLE, sx = Math.cos(v.yaw) * TRACK, sz = -Math.sin(v.yaw) * TRACK, { x, y, z } = v.pos
+  const axle = (ax: number, az: number) => Math.max(groundAt(map, ax, y, az), groundAt(map, ax + sx, y, az + sz), groundAt(map, ax - sx, y, az - sz))
+  const front = axle(x + fx, z + fz), rear = axle(x - fx, z - fz)
   return { height: Math.max((front + rear) / 2, groundAt(map, x, y, z)), slope: (front - rear) / (AXLE * 2) }
 }
 
 function hitWalls(v: Vehicle, map: MapDef) {
-  const { pos, vel } = v, r = BUGGY.radius, own = baseMap(map).boxes.length
-  let near = boxesNear(map, pos.x, pos.z)
-  for (let k = 0; k < near.length; k++) {
-    const n = near[k], b = map.boxes[n]
-    if (b.max.y <= pos.y + CLIMB || b.min.y >= pos.y + BUGGY.height) continue
-    let nx = pos.x - Math.min(b.max.x, Math.max(b.min.x, pos.x)), nz = pos.z - Math.min(b.max.z, Math.max(b.min.z, pos.z))
-    let d = Math.hypot(nx, nz)
-    // The steps of a built ramp are a slope to a buggy.
-    if (d >= r || (n >= own && b.max.y <= pos.y + CLIMB + d)) continue
-    if (d > 1e-6) { nx /= d; nz /= d } else {
-      // Centre inside the box: leave through the closest side.
-      const sides: [number, number, number][] = [[pos.x - b.min.x, -1, 0], [b.max.x - pos.x, 1, 0], [pos.z - b.min.z, 0, -1], [b.max.z - pos.z, 0, 1]]
-      const [depth, sx, sz] = sides.reduce((a, c) => (c[0] < a[0] ? c : a))
-      d = -depth; nx = sx; nz = sz
+  const { pos, vel } = v, r = BODY.radius, own = baseMap(map).boxes.length
+  const fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw)
+  for (const along of BODY.along) {
+    // Each end climbs from the floor under its own axle, so a ramp or stairs never stop the nose.
+    const base = along ? Math.max(pos.y, groundAt(map, pos.x + fx * Math.sign(along) * AXLE, pos.y, pos.z + fz * Math.sign(along) * AXLE)) : pos.y
+    let near = boxesNear(map, pos.x + fx * along, pos.z + fz * along)
+    for (let k = 0; k < near.length; k++) {
+      const n = near[k], b = map.boxes[n]
+      if (b.max.y <= base + CLIMB || b.min.y >= pos.y + BUGGY.height) continue
+      const cx = pos.x + fx * along, cz = pos.z + fz * along
+      let nx = cx - Math.min(b.max.x, Math.max(b.min.x, cx)), nz = cz - Math.min(b.max.z, Math.max(b.min.z, cz))
+      let d = Math.hypot(nx, nz)
+      // The steps of a built ramp are a slope to a buggy.
+      if (d >= r || (n >= own && b.max.y <= pos.y + CLIMB + d)) continue
+      if (d > 1e-6) { nx /= d; nz /= d } else {
+        // Centre inside the box: leave through the closest side.
+        const sides: [number, number, number][] = [[cx - b.min.x, -1, 0], [b.max.x - cx, 1, 0], [cz - b.min.z, 0, -1], [b.max.z - cz, 0, 1]]
+        const [depth, sx, sz] = sides.reduce((a, c) => (c[0] < a[0] ? c : a))
+        d = -depth; nx = sx; nz = sz
+      }
+      pos.x += nx * (r - d); pos.z += nz * (r - d)
+      // Being pushed can bring other boxes near: carry on with the ones after this.
+      near = boxesNear(map, pos.x + fx * along, pos.z + fz * along)
+      const next = near.findIndex(m => m > n)
+      k = (next < 0 ? near.length : next) - 1
+      const into = vel.x * nx + vel.z * nz
+      if (into < 0) { vel.x -= nx * into * 1.2; vel.z -= nz * into * 1.2 }
     }
-    pos.x += nx * (r - d); pos.z += nz * (r - d)
-    // Being pushed can bring other boxes near: carry on with the ones after this.
-    near = boxesNear(map, pos.x, pos.z)
-    const next = near.findIndex(m => m > n)
-    k = (next < 0 ? near.length : next) - 1
-    const into = vel.x * nx + vel.z * nz
-    if (into < 0) { vel.x -= nx * into * 1.2; vel.z -= nz * into * 1.2 }
   }
 }
 
