@@ -185,7 +185,7 @@ vec3 CustomToneMapping( vec3 color ) {
 const MOODS: Partial<Record<MapDef['id'], Partial<MapLook>>> = {
   city: { skyTop: 0x0c2b30, skyLow: 0x2d6460, haze: 0x1c4442, sunColour: 0xcfe9dc, ambientSky: 0xa6cfc8, ambientGround: 0x7d7a68, ambientPower: 1.25, sunPower: 1.3 },
   // Ash grey and moss under a cool sky, so that the low sun and the lava are what is warm.
-  volcano: { ambientSky: 0xcbd4cf, ambientGround: 0x9a7f6c, ground: [0x55803f, 0x7a9448, 0x3f6b45], road: 0x94877a, cliff: [0x82746c, 0x5e5a57], shore: 0x5a5452 },
+  volcano: { ambientSky: 0xcbd4cf, ambientGround: 0x9a7f6c, ground: [0x55803f, 0x7a9448, 0x3f6b45], road: 0x94877a, cliff: [0xa08f84, 0x7d756f], shore: 0x5a5452 },
 }
 export const moodOf = (map: MapDef): MapLook => ({ ...map.look, ...MOODS[map.id] })
 

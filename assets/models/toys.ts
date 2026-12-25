@@ -73,13 +73,16 @@ const shield = smooth('shield', (b) => {
   }
 })
 
-/** Flat ring of radius 1 with four crosses. Scale x and z to the healing radius. */
-function healRing(): Part {
-  const v = new Vox(80, 2, 80, 3)
-  v.fill(0, 0, 0, 80, 1, 80, (x, _y, z) => { const d = Math.hypot(x - 40, z - 40); return d <= 40 && d > 37 }, (x, _y, z) => (Math.floor((Math.atan2(z - 39.5, x - 39.5) / Math.PI + 1) * 16) & 1 ? p.teamFlat : p.sock))
-  for (const [x, z] of [[40, 5], [40, 75], [5, 40], [75, 40]] as const) v.box(x - 5, 0, z - 5, 10, 1, 10, null).box(x - 4, 0, z - 1, 8, 2, 2, p.medGreen).box(x - 1, 0, z - 4, 2, 2, 8, p.medGreen)
-  return { name: 'heal_ring', grids: [{ vox: v, opts: { ...LOOK, size: 0.025, origin: [40, 0, 40], ground: true, wear: 0, tol: 1, soft: 9 } }] }
-}
+/** Flat ring of radius 1 with four crosses, drawn far wider than high. Scale x and z to the healing radius. */
+const healRing = smooth('heal_ring', (b) => {
+  const at = (r: number, i: number, y: number): V3 => { const a = (i / 96) * Math.PI * 2; return [Math.cos(a) * r, y, Math.sin(a) * r] }
+  for (let i = 0; i < 96; i++) {
+    const m = Math.floor(i / 3) % 2 ? p.teamFlat : p.sock
+    if (Math.abs(((i + 12.5) % 24) - 12) < 2.5) continue
+    b.sheet(m, [at(0.945, i, 0.02), at(0.945, i + 1, 0.02), at(0.985, i + 1, 0.02), at(0.985, i, 0.02)], { thin: true }).sheet(m, [at(0.985, i, 0.02), at(0.985, i + 1, 0.02), at(1, i + 1, 0), at(1, i, 0)], { thin: true })
+  }
+  for (const [x, z] of [[0, -0.95], [0, 0.95], [-0.95, 0], [0.95, 0]] as const) b.box(p.medGreen, x, 0, z, 0.15, 0.035, 0.05, { r: 0, thin: true }).box(p.medGreen, x, 0, z, 0.05, 0.036, 0.15, { r: 0, thin: true })
+})
 
 /** Fishing lure on a grapple line. Flies to -Z; the line ties on at the origin. */
 function hook(): Part {
@@ -170,7 +173,7 @@ function zipHandle(): Part {
   return { name: 'zip_handle', grids: [{ vox: v, opts: { ...LOOK, size: 0.02, origin: [20, 26.5, 4] } }] }
 }
 
-export const TOYS: Record<string, () => Part> = { party_bomb: partyBomb.full, turret: () => turret('full'), shield: shield.full, heal_ring: healRing, hook, pad, vent, zip_post: zipPost, zip_handle: zipHandle }
+export const TOYS: Record<string, () => Part> = { party_bomb: partyBomb.full, turret: () => turret('full'), shield: shield.full, heal_ring: healRing.full, hook, pad, vent, zip_post: zipPost, zip_handle: zipHandle }
 
 // ---------- far away ----------
 

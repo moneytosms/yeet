@@ -137,10 +137,10 @@ export function classify(kind: string, geo: THREE.BufferGeometry) {
   for (let i = 0; i < P.count; i++) { const f = top(id[i]); let box = faces.get(f); if (!box) faces.set(f, (box = new THREE.Box3())); box.expandByPoint(at.fromBufferAttribute(P, i)); const p = paint.get(f); if (p === undefined || C.getY(i) > C.getY(p)) paint.set(f, i) }
   // A wall is put together from panels, each shaded on its own. Those in one plane and one paint are brought most of the way to one tone.
   if (HOUSE.test(kind)) {
-    const plane = (i: number) => { const n = [N.getX(i), N.getY(i), N.getZ(i)], a = n.findIndex((v) => Math.abs(v) > 0.98); if (a < 0) return ''; const [r, b] = hues[id[i]]; return [a, n[a] > 0, Math.round([P.getX(i), P.getY(i), P.getZ(i)][a] * 20), Math.round(r * 24), Math.round(b * 24)].join() }
+    const coats = new Map<string, [number, number][]>(), plane = (i: number) => { const n = [N.getX(i), N.getY(i), N.getZ(i)], a = n.findIndex((v) => Math.abs(v) > 0.98); if (a < 0) return ''; const k = [a, n[a] > 0, Math.round([P.getX(i), P.getY(i), P.getZ(i)][a] * 20)].join(), [r, b] = hues[id[i]], paints = coats.get(k) ?? coats.set(k, []).get(k)!; let c = paints.findIndex((q) => Math.abs(q[0] - r) + Math.abs(q[1] - b) < 0.06); if (c < 0) c = paints.push([r, b]) - 1; return k + ',' + c }
     const keys = Array.from({ length: P.count }, (_, i) => plane(i)), top = new Map<string, number>(), sum = (i: number) => C.getX(i) + C.getY(i) + C.getZ(i)
     keys.forEach((k, i) => { if (k) top.set(k, Math.max(top.get(k) ?? 0, sum(i))) })
-    keys.forEach((k, i) => { const now = sum(i), most = k ? top.get(k)! : now; if (now < most && now > most * 0.45) { const g = 1 + (most / now - 1) * 0.75; C.setXYZ(i, Math.min(1, C.getX(i) * g), Math.min(1, C.getY(i) * g), Math.min(1, C.getZ(i) * g)) } })
+    keys.forEach((k, i) => { const now = sum(i), most = k ? top.get(k)! : now; if (now < most && now > most * 0.3) { const g = 1 + (most / now - 1) * 0.8 * Math.min(1, (now / most - 0.3) * 6); C.setXYZ(i, Math.min(1, C.getX(i) * g), Math.min(1, C.getY(i) * g), Math.min(1, C.getZ(i) * g)) } })
   }
   for (let t = 0; t < I.count; t += 3) {
     const v = [I.getX(t), I.getX(t + 1), I.getX(t + 2)], face = top(id[v[0]]), ext = faces.get(face)!.getSize(at).toArray(), best = paint.get(face)!
@@ -161,8 +161,8 @@ export function classify(kind: string, geo: THREE.BufferGeometry) {
     // Trims and small pieces stay plain, or they turn to noise.
     const size = Math.max(...ext)
     if (size < 0.25) show *= 0.35
-    // A wide floor of one plank's grain is too much of it.
-    if (layer === LAYER.wood && up > 0.7 && Math.min(ext[0], ext[2]) > 2) show *= 0.5
+    // A wide floor or wall of one plank's grain is too much of it.
+    if (layer === LAYER.wood && [...ext].sort((p, q) => q - p)[1] > 2) show *= 0.5
     // Grain runs along the longer side.
     const flat = Math.abs(N.getX(v[0])) > 0.7 ? 0 : up > 0.7 ? 1 : 2, a = flat === 0 ? 2 : 0, b = flat === 1 ? 2 : 1, turn = ext[b] > ext[a] ? 1 : 0
     const roof = HOUSE.test(kind) && N.getY(v[0]) > 0.9 && Math.min(ext[0], ext[2]) > 3 ? 2 : 0
@@ -192,7 +192,7 @@ export const SURFACE_COLOUR = /* glsl */`
     vec2 q = isX ? vOwn.zy : isY ? vOwn.xz : vOwn.xy;
     float turned = mod(vSurf.y, 2.0);
     // Every roof has its own cast, so that they stand apart from above.
-    if (vSurf.y > 1.5) { diffuseColor.rgb *= vOwnHue < 0.34 ? vec3(1.28, 0.86, 0.7) : vOwnHue < 0.67 ? vec3(0.72, 0.98, 1.0) : vec3(1.12, 1.08, 0.92); }
+    if (vSurf.y > 1.5) { diffuseColor.rgb *= vOwnHue < 0.34 ? vec3(1.6, 0.78, 0.58) : vOwnHue < 0.67 ? vec3(0.55, 0.95, 1.05) : vec3(1.35, 1.2, 0.85); }
     if (turned > 0.5) q = q.yx;
     int layer = int(vSurf.x + 0.5);
     vec4 t = texture(uSurfaces, vec3(q / SPAN[layer], float(layer)));
