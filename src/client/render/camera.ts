@@ -25,6 +25,9 @@ function withHeaders(map: MapDef): MapDef {
 /** Side lines the camera feels ahead with: turn, lift, and how much of what they find is ignored. */
 const FEELERS = [[0.22, 0, 0.25], [-0.22, 0, 0.25], [0.5, 0, 0.6], [-0.5, 0, 0.6], [0, 0.25, 0.45]] as const
 
+/** Metres behind you with a roof overhead. */
+const ROOM = 3
+
 export class CameraRig {
   readonly camera = new THREE.PerspectiveCamera(65, 16 / 9, 0.15, 700)
   /** What shadows and detail follow. */
@@ -45,7 +48,7 @@ export class CameraRig {
   private dist = 3.8
   private side = 0.65
   /** How far out the camera is now, along its shoulder and behind it. */
-  private out = { side: 0.65, back: 3.8, wait: 0, yaw: 0, head: 1.9, way: 1 }
+  private out = { side: 0.65, back: 3.8, wait: 0, yaw: 0, head: 1.9, way: 1, lift: 0 }
   /** Where the feet were drawn last, and how much of a stair is still to be climbed by the view. */
   private stair = { y: 0, left: 0 }
   private fov = 65
@@ -83,11 +86,11 @@ export class CameraRig {
   }
 
   /** How far the camera can go from pivot towards want before something is in the way. */
-  private clear(pivot: Vec3, want: THREE.Vector3): number {
+  private clear(pivot: Vec3, want: THREE.Vector3, pad = 0.35): number {
     const d = { x: want.x - pivot.x, y: want.y - pivot.y, z: want.z - pivot.z }
     const len = Math.hypot(d.x, d.y, d.z)
     if (len < 1e-3) return 1
-    const t = rayWorld(pivot, { x: d.x / len, y: d.y / len, z: d.z / len }, this.map, len, 0.35)
+    const t = rayWorld(pivot, { x: d.x / len, y: d.y / len, z: d.z / len }, this.map, len, pad)
     return t / len
   }
 
@@ -228,13 +231,18 @@ export class CameraRig {
         }
       }
     } else {
-      this.dist += ((cam.aiming ? 2.1 : 4.4) - this.dist) * ease
+      // Rooms get a closer view, which has less to give up at every door and corner.
+      const indoors = rayWorld({ x: feet.x, y: feet.y + 1.2, z: feet.z }, UP, this.map, 6) < 6
+      this.dist += ((cam.aiming ? 2.1 : indoors ? ROOM : 4.4) - this.dist) * (1 - Math.exp(-(cam.aiming ? 14 : 5) * dt))
       this.side += ((cam.aiming ? 0.65 : 0.9) - this.side) * ease
       const fwd = direction(cam.yaw, cam.pitch)
       // Lower under a low ceiling, so that the view does not start inside it.
       const tall = self.sliding ? 1.3 : 1.9, low = { x: feet.x, y: self.pos.y + 1.1, z: feet.z }
-      const height = Math.min(tall, 1.1 + Math.max(0.2, rayWorld(low, UP, this.map, 1.3) - 0.35))
-      this.out.head = fresh ? height : this.out.head + (height - this.out.head) * (1 - Math.exp(-(height < this.out.head ? 30 : 8) * dt))
+      const under = (at: Vec3) => { const up = rayWorld(at, UP, this.map, 1.3, 0.3); return 1.1 + Math.max(0.2, up > 0.05 ? up - 0.02 : rayWorld(at, UP, this.map, 1.3) - 0.35) }
+      // The head of a door has to be felt before it is reached: inside it the view would have nowhere to go.
+      const ahead = this.clear(low, new THREE.Vector3(low.x + self.vel.x * 0.15, low.y, low.z + self.vel.z * 0.15)) * 0.15
+      const now = under(low), height = Math.min(tall, now, under({ x: low.x + self.vel.x * ahead, y: low.y, z: low.z + self.vel.z * ahead }))
+      this.out.head = fresh ? height : Math.min(now, this.out.head + (height - this.out.head) * (1 - Math.exp(-(height < this.out.head ? 30 : 8) * dt)))
       const head = { x: feet.x, y: Math.max(feet.y + this.out.head, this.map.waterY + 0.8), z: feet.z }
       const shoulder = new THREE.Vector3(head.x + Math.cos(cam.yaw) * this.side, head.y, head.z - Math.sin(cam.yaw) * this.side)
       const out = this.out
@@ -248,7 +256,8 @@ export class CameraRig {
       out.side = Math.min(this.ease(out.side, Math.min(reach, Math.max(0, beside - 0.15)), dt), beside)
       const pivot = new THREE.Vector3(head.x + right.x * out.side, head.y, head.z + right.z * out.side)
       const line = (turn: number, lift = 0) => { const f = direction(cam.yaw + turn, cam.pitch - lift); return { x: -f.x, y: -f.y, z: -f.z } }
-      const stop = this.open(pivot, line(0), this.dist, false)
+      // Only the last hand's width is a hard stop. The rest is closed in on, so a door post passing by is no jolt.
+      const stop = rayWorld(pivot, line(0), this.bulky, this.dist, 0.16)
       let soft = Math.min(stop, this.open(pivot, line(0), this.dist))
       for (const [turn, lift, trust] of FEELERS) {
         const d = this.open(pivot, line(turn, lift), this.dist, false)
@@ -272,7 +281,9 @@ export class CameraRig {
       // With a wall behind, look over the shoulder from higher up instead of into the rucksack.
       const over = pos.clone()
       over.y += 0.7 * (1 - room)
-      pos.lerp(over, this.clear(pos, over))
+      const lift = (over.y - pos.y) * this.clear(pos, over)
+      out.lift = fresh ? lift : Math.min(out.lift + (lift - out.lift) * (1 - Math.exp(-(lift < out.lift ? 20 : 6) * dt)), lift + 0.25)
+      pos.y += Math.min(out.lift, (over.y - pos.y) * this.clear(pos, over, 0.16))
       this.shown = THREE.MathUtils.smoothstep(pos.distanceTo(new THREE.Vector3(head.x, head.y, head.z)), 1, 2.6) * 0.75 + 0.25
       this.tight = pos.distanceTo(new THREE.Vector3(head.x, head.y, head.z)) < (wasTight ? 1.15 : 0.95)
       anchor = head

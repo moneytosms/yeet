@@ -271,7 +271,7 @@ export class World {
     s.radius = 4
     this.sky = sky(look)
     this.lava = lava(map)
-    this.air = air(look)
+    this.air = air(map)
     this.clouds = new Clouds(look, map.radius)
     // Single leaning triangles, lit as the ground is: grass is everywhere, so every triangle counts.
     const flat = (list: THREE.BufferGeometry[]) => mergeGeometries(list)!

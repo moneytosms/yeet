@@ -181,6 +181,11 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     gl.autoClear = false
     gl.clearDepth()
     gl.render(viewModel.scene, viewModel.camera)
+    // The graphics card is still taking all that in. Wait for it here, or the first seconds of the match stand still.
+    const ctx = gl.getContext() as WebGL2RenderingContext, done = ctx.fenceSync(ctx.SYNC_GPU_COMMANDS_COMPLETE, 0)!, from = performance.now()
+    ctx.flush()
+    while (ctx.clientWaitSync(done, 0, 0) === ctx.TIMEOUT_EXPIRED && performance.now() - from < 6000) await new Promise((ok) => setTimeout(ok, 30))
+    ctx.deleteSync(done)
   }
   const setMap = (map: MapDef, tell: (done: number) => void = () => {}) => {
     wanted = map

@@ -27,7 +27,8 @@ await page.waitForTimeout(+seconds * 1000)
 const r = await page.evaluate((from) => {
   const f = window.__frames.filter((x) => x[0] > from + 500), at = (k, p) => { const s = f.map((x) => x[k]).sort((a, b) => a - b); return Math.round(s[Math.min(s.length - 1, Math.floor(s.length * p))] * 10) / 10 }
   const levels = []; for (const x of f) if (levels.at(-1)?.[1] !== x[5]) levels.push([Math.round((x[0] - from) / 1000), x[5]])
-  return { gap: [at(1, 0.5), at(1, 0.95), at(1, 1)], work: [at(2, 0.5), at(2, 0.95), at(2, 1)], triangles: at(3, 1), calls: at(4, 1), worst: f.slice().sort((a, b) => b[1] - a[1]).slice(0, 4).map((x) => [Math.round((x[0] - from) / 100) / 10, Math.round(x[1])]), levels, loading: window.__long.filter((l) => l[0] < from).map((l) => l[1]).sort((a, b) => b - a).slice(0, 4) }
+  window.__first = window.__frames.filter((x) => x[0] > from - 3000 && x[0] < from + 3500 && x[1] > 40).map((x) => [Math.round(x[0] - from), Math.round(x[1]), Math.round(x[2])]).join(' ')
+  return { first: window.__first, gap: [at(1, 0.5), at(1, 0.95), at(1, 1)], work: [at(2, 0.5), at(2, 0.95), at(2, 1)], triangles: at(3, 1), calls: at(4, 1), worst: f.slice().sort((a, b) => b[1] - a[1]).slice(0, 4).map((x) => [Math.round((x[0] - from) / 100) / 10, Math.round(x[1])]), levels, loading: window.__long.filter((l) => l[0] < from).map((l) => l[1]).sort((a, b) => b - a).slice(0, 4) }
 }, ready)
 console.log(map.padEnd(8), quality, kind, `ready ${(ready / 1000).toFixed(1)} s`, JSON.stringify(r))
 await b.close(); process.exit(0)

@@ -1,6 +1,6 @@
 // Sky, sun or moon, stars, clouds and whatever drifts in the air. All colours come from the map's look.
 import * as THREE from 'three'
-import type { MapLook } from '../../shared/types.ts'
+import type { Box, MapDef, MapLook } from '../../shared/types.ts'
 
 export function noise(x: number, z: number): number {
   const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453
@@ -95,8 +95,17 @@ const KINDS = {
   rain: { count: 900, fall: 21, wind: [2.2, 0.6], size: [0.012, 0.75], sway: 0 },
 } as const
 
+/** The height of the highest roof over every square metre, so that nothing falls indoors. */
+function roofs(boxes: Box[], radius: number) {
+  const n = Math.ceil(radius) * 2, tops = new Float32Array(n * n).fill(-1e3), cell = (v: number) => Math.min(n, Math.max(0, Math.round(v + n / 2)))
+  for (const { min, max } of boxes) for (let z = cell(min.z); z < cell(max.z); z++) for (let x = cell(min.x); x < cell(max.x); x++) tops[z * n + x] = Math.max(tops[z * n + x], max.y)
+  const map = new THREE.DataTexture(tops, n, n, THREE.RedFormat, THREE.FloatType)
+  map.needsUpdate = true
+  return { map, n }
+}
+
 /** Flakes, dust or rain that surround the camera wherever it goes. Moves on the GPU. */
-export function air(look: MapLook): THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial> | null {
+export function air({ look, boxes, radius }: MapDef): THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial> | null {
   if (look.air === 'none') return null
   const k = KINDS[look.air], geo = new THREE.InstancedBufferGeometry(), seed = new Float32Array(k.count * 4)
   const quad = new THREE.PlaneGeometry(1, 1)
@@ -105,14 +114,14 @@ export function air(look: MapLook): THREE.Mesh<THREE.InstancedBufferGeometry, TH
   for (let i = 0; i < seed.length; i++) seed[i] = noise(i, 17)
   geo.setAttribute('seed', new THREE.InstancedBufferAttribute(seed, 4))
   geo.instanceCount = k.count
-  const colour = new THREE.Color(look.air === 'ash' ? 0xb9b2a8 : look.air === 'dust' ? look.haze : 0xbcd3dc)
+  const roof = roofs(boxes, radius), colour = new THREE.Color(look.air === 'ash' ? 0xb9b2a8 : look.air === 'dust' ? look.haze : 0xbcd3dc)
   const mat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false,
     uniforms: {
       uTime: { value: 0 }, colour: { value: colour }, uFall: { value: k.fall }, uWind: { value: new THREE.Vector2(...k.wind) },
-      uSize: { value: new THREE.Vector2(...k.size) }, uSway: { value: k.sway }, uEmber: { value: look.air === 'ash' ? 0.14 : 0 }, uRain: { value: look.air === 'rain' ? 1 : 0 },
+      uSize: { value: new THREE.Vector2(...k.size) }, uSway: { value: k.sway }, uRoofs: { value: roof.map }, uWide: { value: roof.n }, uEmber: { value: look.air === 'ash' ? 0.14 : 0 }, uRain: { value: look.air === 'rain' ? 1 : 0 },
     },
-    vertexShader: `attribute vec4 seed; uniform float uTime, uFall, uSway, uEmber, uRain; uniform vec2 uWind, uSize; varying float vA; varying float vHot;
+    vertexShader: `attribute vec4 seed; uniform float uTime, uFall, uSway, uEmber, uRain; uniform vec2 uWind, uSize; uniform sampler2D uRoofs; uniform float uWide; varying float vA; varying float vHot;
       void main(){
         float own = 0.7 + seed.w * 0.6;
         vec3 at = seed.xyz * ${AIR}.0 + vec3(uWind.x, -uFall, uWind.y) * uTime * own + vec3(sin(uTime * own + seed.x * 40.0), 0.0, cos(uTime * 0.8 * own + seed.z * 40.0)) * uSway;
@@ -122,8 +131,10 @@ export function air(look: MapLook): THREE.Mesh<THREE.InstancedBufferGeometry, TH
         vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
         vec3 up = mix(vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]), normalize(vec3(-uWind.x, uFall, -uWind.y)), uRain);
         float away = length(rel);
+        vec2 over = w.xz / uWide + 0.5;
+        bool dry = all(lessThan(abs(over - 0.5), vec2(0.5))) && w.y < texture2D(uRoofs, over).r;
         w += (right * position.x * uSize.x + up * position.y * uSize.y) * (0.7 + seed.y * 0.7);
-        vA = (1.0 - smoothstep(${AIR * 0.3}, ${AIR / 2}.0, away)) * smoothstep(0.6, 2.0, away);
+        vA = (1.0 - smoothstep(${AIR * 0.3}, ${AIR / 2}.0, away)) * smoothstep(0.6, 2.0, away) * (dry ? 0.0 : 1.0);
         gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
       }`,
     fragmentShader: `uniform vec3 colour; uniform float uRain; varying float vA; varying float vHot;
