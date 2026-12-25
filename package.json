@@ -17,7 +17,7 @@
     "play": "node tools/play.mjs",
     "modes": "node tools/modes.mjs",
     "tour": "node tools/tour.mjs",
-    "app:win": "npm run build && electron-builder --win",
+    "app:win": "npm run build && node tools/win.mjs",
     "lan": "node tools/lan.mjs"
   },
   "dependencies": {

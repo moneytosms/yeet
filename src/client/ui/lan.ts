@@ -86,7 +86,7 @@ export function lanInvite(room: HTMLElement, host: Hosting, open: boolean) {
           : 'Turn on Wi-Fi or your hotspot, then leave this room and host again.'),
         addresses.length ? big : null,
         addresses.length ? also : null,
-        h('p', { class: 'lan-note' }, onPhone() ? 'Keep Yeet open. Locking the phone or switching apps stops the game for everyone.' : 'Closing Yeet or leaving this room ends the game for everyone.'),
+        h('p', { class: 'lan-note' }, onPhone() ? 'Keep Yeet open. Locking the phone or switching apps can stop the game for everyone.' : 'Closing Yeet or leaving this room ends the game for everyone.'),
         h('button', { type: 'button', class: 'btn primary', onclick: () => toggle(false) }, 'Got it'))))
   const chip = h('button', { type: 'button', class: 'btn lan-chip', onclick: () => toggle(true) }, addresses.length ? `Friends join at ${addresses[0]}` : 'No Wi-Fi yet')
   if (addresses.length) pick(addresses[0])

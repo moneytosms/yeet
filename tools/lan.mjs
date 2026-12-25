@@ -16,6 +16,7 @@ const watch = (page, tag) => {
   page.on('console', (m) => { if (watching && m.type() === 'error') problem(tag, 'console:', m.text()) })
   page.on('pageerror', (e) => problem(tag, 'page:', e.message))
 }
+const SHORT = 12000
 const ready = (page) => page.waitForFunction(() => window.__ready === true, null, { timeout: 25000 })
 /** Frame times over a while, ms. */
 const frames = (page, ms) => page.evaluate((ms) => new Promise((done) => {
@@ -46,10 +47,11 @@ if (android) {
   host = await electron.firstWindow()
   close = () => electron.close()
 }
+host.setDefaultTimeout(SHORT)
 watch(host, 'host')
 await ready(host)
 await host.getByLabel('Your name').fill('Asha')
-await host.getByRole('button', { name: /play with friends/i }).click()
+await host.getByRole('button', { name: /^(play with )?friends$/i }).click()
 await host.waitForTimeout(500)
 await host.screenshot({ path: 'shots/lan-sheet.png' })
 await host.getByRole('button', { name: /host on this/i }).click()
@@ -73,6 +75,7 @@ const guests = await Promise.all(['Bo', 'Cai', 'Dee', 'Eli'].map(async (name, n)
   // No internet: only the host may be asked for anything.
   await ctx.route((url) => url.host !== address, (r) => { problem(name, 'asked outside:', r.request().url()); return r.abort() })
   const page = await ctx.newPage()
+  page.setDefaultTimeout(SHORT)
   watch(page, name)
   const from = performance.now()
   await page.goto(`http://${address}`)
@@ -84,7 +87,7 @@ const guests = await Promise.all(['Bo', 'Cai', 'Dee', 'Eli'].map(async (name, n)
   return page
 }))
 await Promise.all([host, ...guests].map(async (page) => {
-  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await page.getByRole('button', { name: /^play$/i }).click()
   await page.getByRole('button', { name: /scout/i }).first().click()
 }))
 const code = new URL(guests[0].url()).searchParams.get('room')

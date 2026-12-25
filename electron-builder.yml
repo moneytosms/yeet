@@ -23,9 +23,6 @@ mac:
   identity: '-'
   extendInfo:
     NSLocalNetworkUsageDescription: Yeet uses your local network to host games and find friends on the same Wi-Fi.
-# Lets Linux build the Windows files without wine installed.
-toolsets:
-  wine: 1.0.1
 win:
   target:
     - target: nsis
@@ -34,6 +31,7 @@ win:
       arch: x64
   icon: build/icon.png
 nsis:
+  differentialPackage: false
   artifactName: Yeet-${version}-win-${arch}-setup.${ext}
 portable:
   artifactName: Yeet-${version}-win-${arch}-portable.${ext}

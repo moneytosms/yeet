@@ -5,10 +5,10 @@
 One person hosts from the Yeet app (Windows, Mac, Linux or Android). Everyone else needs only a browser.
 
 1. Get on the same Wi-Fi. No router around? One phone turns on its hotspot and the others join that. Mobile data can be off.
-2. Host: **Play with friends**, then **Host on this Wi-Fi**.
-3. Friends scan the QR code, or type the address below it (such as `192.168.43.1:7777`) into a browser. In the Yeet app the game shows up by itself under **Play with friends**.
+2. Host: **Friends**, then **Host on this Wi-Fi**.
+3. Friends scan the QR code, or type the address below it (such as `192.168.43.1:7777`) into a browser. In the Yeet app the game shows up by itself under **Friends**.
 
-The game ends for everyone when the host leaves the room or closes Yeet. A phone that hosts must keep Yeet open: locking it or switching apps stops the game.
+The game ends for everyone when the host leaves the room or closes Yeet. A phone that hosts must keep Yeet open: locking it or switching apps can stop the game.
 
 If friends cannot open the address:
 
@@ -36,7 +36,7 @@ Ports: TCP 7777, or the next free one up to 7786. UDP 47777 for announcing.
 | --- | --- | --- |
 | `npm run app:android` | `Yeet-1.0.0.apk` | Linux, Mac or Windows with Java 21 and Android SDK platform 37 (`JAVA_HOME`, `ANDROID_HOME`) |
 | `npm run app:linux` | `Yeet-1.0.0-linux-x86_64.AppImage` | Linux |
-| `npm run app:win` | `Yeet-1.0.0-win-x64-setup.exe`, `-portable.exe` | Linux x64 or Windows |
+| `npm run app:win` | `Yeet-1.0.0-win-x64-setup.exe`, `-portable.exe` | Linux, Mac or Windows, no Wine needed |
 | `npm run app:mac` | `Yeet-1.0.0-mac-arm64.dmg`, `-x64.dmg` | a Mac only, either kind |
 
 ### The Android key
