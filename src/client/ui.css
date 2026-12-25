@@ -10,10 +10,20 @@
   src: local('Arial Bold'), local('Helvetica Neue Bold'), local('Helvetica Bold'), local('Liberation Sans Bold'), local('Arial'), local('Liberation Sans');
   size-adjust: 72.2%; ascent-override: 135.7%; descent-override: 29.1%; line-gap-override: 0%;
 }
+@font-face { font-family: 'Bungee'; font-weight: 400; font-display: swap; src: url('./ui/fonts/bungee-400.woff2') format('woff2'); }
 
 :root {
   --plaster: #efe3cc; --plaster-light: #f6eedd; --terracotta: #b0502f; --teal: #3c7871;
   --drift: #8a755f; --green: #1f3b2f; --ink: #17261f;
+  --coral: #d95f45; --terracotta-deep: #8b381f; --teal-deep: #254f4b; --teal-pale: #86ada3;
+  --sand: #dcb78e; --canvas: #b9a883; --sage: #aab795; --leaf: #4f7142; --paper-edge: #d8c6a6;
+  --ink-soft: rgb(23 38 31 / .64); --ink-faint: rgb(23 38 31 / .14);
+  --font-display: 'Bungee', 'Shoulders', 'Shoulders-Fallback', sans-serif;
+  --font-ui: 'Shoulders', 'Shoulders-Fallback', sans-serif;
+  --ease-stamp: cubic-bezier(.16, 1.18, .3, 1);
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --paper-grain: repeating-linear-gradient(0deg, rgb(23 38 31 / .018) 0 1px, transparent 1px 4px),
+    repeating-linear-gradient(90deg, rgb(23 38 31 / .012) 0 1px, transparent 1px 6px);
   --top: max(12px, env(safe-area-inset-top)); --right: max(12px, env(safe-area-inset-right));
   --bottom: max(12px, env(safe-area-inset-bottom)); --left: max(12px, env(safe-area-inset-left));
 }

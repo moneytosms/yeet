@@ -19,6 +19,7 @@ import { createBuildBar } from './ui/build.ts'
 import { createCrosshair } from './ui/crosshair.ts'
 import { createHud } from './ui/hud.ts'
 import { CLASS_IDS, cleanName, explain, inviteLink, parseClass, parseCode, parseMapPick, parseMode, parseRules, parseSettings, randomName, serverAddress } from './ui/logic.ts'
+import { drawLobby } from './lobby/stage.ts'
 import { createLoop } from './ui/loop.ts'
 import { classPanel, loadingScreen, pausePanel, roomPanel, settingsPanel, startScreen } from './ui/menu.ts'
 
@@ -507,7 +508,7 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
     if (!match) {
       const view = backdrop?.view()
       orbit += dt * 0.06
-      if (view) renderer.orbit(view, orbit, dt)
+      if (view && !drawLobby(renderer, backdropMap, dt)) renderer.orbit(view, orbit, dt)
       return
     }
     const frame = match.loop.frame(dt)
