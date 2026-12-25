@@ -130,6 +130,12 @@ export class FoeCrowd {
         fx.signs.add({ shape: 'ring', at: new THREE.Vector3(at.x, at.y + 0.1, at.z), flat: true, size: 20, thick: 0.02, alpha: 0.35, colour: 0xf6eedd })
       }
     }
+    // Lights rise from where the job is, to be seen over walls.
+    const free = (mission.things ?? []).filter((t) => t.kind === 'key' && t.carrier === null)
+    if (mission.goal && !mission.boss) for (const at of free.length ? free.map((t) => t.pos) : [mission.goal.pos]) for (let i = 0; i < 7; i++) {
+      const k = calm ? (i + 0.5) / 7 : (i / 7 + time * 0.09) % 1
+      fx.signs.add({ shape: 'glow', at: new THREE.Vector3(at.x, at.y + 2.5 + k * 13, at.z), size: 1.5 - k * 0.5, colour: 0xffb37a, alpha: 0.95 * Math.min(1, k * 6, (1 - k) * 3), light: true })
+    }
     if (mission.goal && !mission.boss && !(mission.things ?? []).some((t) => t.kind === 'cart')) {
       const { pos, radius } = mission.goal
       fx.signs.add({ shape: 'ring', at: new THREE.Vector3(pos.x, pos.y + 0.1, pos.z), flat: true, size: radius * 2, thick: 0.04, alpha: 0.75, colour: 0xf6eedd })

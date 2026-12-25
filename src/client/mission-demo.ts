@@ -4,6 +4,8 @@
 // bosshp=0.3: a weakened boss. win=1 or lose=1: straight to the end.
 import './ui.css'
 import './ui/v2.css'
+import { damage } from '../shared/combat.ts'
+import { hurtFoe } from '../shared/foes.ts'
 import { createBot } from '../shared/bots.ts'
 import { getMap } from '../shared/maps.ts'
 import { skipTo } from '../shared/modes/missions.ts'
@@ -46,9 +48,9 @@ export async function run(canvas: HTMLCanvasElement, ui: HTMLElement, query: URL
     }
     const i = thought ?? input.sample(view, self, renderer), boss = world.foes.find((f) => f.kind === 'boss')
     session.sendInput({ moveX: i.moveX, moveZ: i.moveZ, yaw: i.yaw, pitch: i.pitch, buttons: i.buttons })
-    if (boss && query.has('bosshp')) boss.hp = Math.min(boss.hp, num('bosshp', 1))
-    if (has('win')) for (const f of world.foes) f.hp = Math.min(f.hp, 0.001)
-    if (has('lose') && world.objective.mission) world.objective.mission.lives = 0
+    if (boss && query.has('bosshp')) { boss.life = Math.min(boss.life, boss.max * num('bosshp', 1)); boss.hp = boss.life / boss.max }
+    if (boss && has('win') && world.tick > 60) hurtFoe(world, [], boss, null, 1e6, true, boss.pos)
+    if (has('lose') && me) { world.objective.mission!.lives = 0; if (world.tick === 90) for (const p of world.players) damage(world, [], p, null, 999, 'foe') }
   }
   for (let n = 0; n < num('ff', 0) * 30; n++) step()
   let last = performance.now(), due = 0, frames = 0

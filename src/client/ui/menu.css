@@ -186,6 +186,8 @@
 .m-mode-strip[data-count="9"] {
   grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
 }
+.m-mode-strip[data-count="9"] { grid-template-columns: repeat(9, minmax(0, 1fr)); }
+@media (max-width: 1240px) { .m-mode-strip[data-count="9"] { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 #ui .m-mode-card {
   display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 4px;
   min-height: 76px; padding: 7px 9px; text-align: left;

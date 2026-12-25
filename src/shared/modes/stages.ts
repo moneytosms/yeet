@@ -50,7 +50,7 @@ export const MISSIONS: Record<MapId, { start: Spot; tough: number; stages: Stage
   },
   city: {
     start: [0, 4, 24],
-    tough: 0.95,
+    tough: 1.25,
     stages: [
       { kind: 'defend', text: 'Guard the noodle generator', at: [0, 4, 0], seconds: 125, sturdy: 1.3 },
       { kind: 'keys', text: 'Bring three winding keys to the harbour', at: [0, 4, 80], keys: [[-44, 12, 44], [0, 12, 40], [44, 4, 44]] },

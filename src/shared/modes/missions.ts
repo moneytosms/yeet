@@ -6,7 +6,7 @@ import { addFoe, hideout, might, ticks } from '../foes.ts'
 import { floorUnder } from '../movement.ts'
 import { random } from '../rng.ts'
 import type { World } from '../sim.ts'
-import { canSee } from '../space.ts'
+import { canSee, rayWorld } from '../space.ts'
 import type { FoeKind, GameEvent, Mission, MissionThing, Player, Vec3 } from '../types.ts'
 import type { ModeRules } from './index.ts'
 import { MISSIONS, type Spot, type Stage } from './stages.ts'
@@ -293,11 +293,13 @@ export const missions: ModeRules = {
     const nav = navFor(w.map), mates = w.players.filter(q => q !== p && q.alive), pal = mates.find(q => !q.bot) ?? mates[0]
     const about = pal ? nav.point(nav.nearest(pal.pos.x, pal.pos.z, pal.pos.y)) : w.tick - (st.begins - ticks(READY)) < 30 && st.mission.stage === 1 ? snap(w, MISSIONS[w.map.id].start) : st.mission.goal?.pos ?? snap(w, MISSIONS[w.map.id].start)
     let best = about, top = -Infinity
-    for (let n = 0; n < 10; n++) {
+    for (let n = 0; n < 14; n++) {
       const a = random(w) * 6.283, r = 2 + random(w) * 7, node = nav.nodeAt(about.x + Math.cos(a) * r, about.z + Math.sin(a) * r, about.y + 1)
       if (!nav.open(node) || nav.weight[node] > 3) continue
       const at = nav.point(node), foe = Math.min(12, ...w.foes.map(f => flat(f.pos, at))), crowd = mates.some(q => flat(q.pos, at) < 1.3) ? 20 : 0
-      const score = foe - Math.abs(at.y - about.y) * 2 - crowd
+      // Not in somebody's bathroom.
+      const roof = rayWorld(w.map, { x: at.x, y: at.y + 1.5, z: at.z }, { x: 0, y: 1, z: 0 }, 9) < 9 ? 14 : 0
+      const score = foe - Math.abs(at.y - about.y) * 2 - crowd - roof
       if (score > top) { top = score; best = at }
     }
     const look = st.mission.goal?.pos ?? about
