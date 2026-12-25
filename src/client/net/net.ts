@@ -10,7 +10,7 @@ import type { MapPick } from '../../shared/maps.ts'
 import type { ClassId, GameEvent, Input, ModeId, Piece, Player, Rules, Snapshot, Vec3, Vehicle } from '../../shared/types.ts'
 import type { Session } from '../session.ts'
 import { hostSocket } from './host.ts'
-import { distance, lerpAngle, lerpSnapshot, lerpVec } from './interp.ts'
+import { carryOn, distance, Drift, footing, lerp, lerpAngle, lerpSnapshot, lerpVec } from './interp.ts'
 
 const TICK_MS = 1000 / TICK_RATE
 const PING_MS = 2000
@@ -18,8 +18,6 @@ const PING_MS = 2000
 const STALL_MS = 6000
 /** Prediction errors bigger than this are teleports; smaller ones are blended away. */
 const SNAP_DISTANCE = 3
-/** Time for a prediction error to halve, ms. */
-const SMOOTH_MS = 60
 
 export interface NetOptions {
   code: string
@@ -85,8 +83,8 @@ export class NetSession implements Session {
   private previous: State | null = null
   /** How far the last snapshot moved our prediction, m. */
   private corrected = 0
-  private error: Vec3 = { x: 0, y: 0, z: 0 }
-  private errorAt = 0
+  private drift = new Drift()
+  beat?: Session['beat']
   private predictedAt = 0
   private look = { yaw: 0, pitch: 0 }
   private rtt = 0
@@ -208,8 +206,10 @@ export class NetSession implements Session {
     }
   }
 
+  private now() { return this.beat?.now ?? performance.now() }
+
   private renderTick() {
-    return (performance.now() + this.offset - INTERP_MS) / TICK_MS
+    return (this.now() + this.offset - INTERP_MS) / TICK_MS
   }
 
   /** The map and event of the newest snapshot, which prediction runs under. */
@@ -305,28 +305,26 @@ export class NetSession implements Session {
     }
     this.self = state
     this.previous = previous
-    this.error = { x: 0, y: 0, z: 0 }
     // Only a correction of the same thing counts: getting in or out is not one.
     const same = before && this.predicted(state) && this.predicted(before) && !before.buggy === !state.buggy
     this.corrected = same ? distance(body(before).pos, body(state).pos) : 0
     if (same && this.corrected < SNAP_DISTANCE) {
       const fresh = this.selfPosition()
-      this.error = { x: shown!.x - fresh.x, y: shown!.y - fresh.y, z: shown!.z - fresh.z }
-    }
-    this.errorAt = performance.now()
+      this.drift.add({ x: shown!.x - fresh.x, y: shown!.y - fresh.y, z: shown!.z - fresh.z })
+    } else this.drift.clear()
   }
 
   /** How far we are between the last two predicted ticks. */
   private progress() {
-    return Math.min(1, (performance.now() - this.predictedAt) / TICK_MS)
+    return this.beat?.part ?? Math.min(1, (performance.now() - this.predictedAt) / TICK_MS)
   }
 
   /** Predicted position of us or our buggy between ticks, plus what is left of the last correction. */
   private selfPosition(): Vec3 {
-    const to = body(this.self!)
-    const p = lerpVec(body(this.previous ?? this.self!).pos, to.pos, this.progress())
-    const k = 0.5 ** ((performance.now() - this.errorAt) / SMOOTH_MS)
-    return { x: p.x + this.error.x * k, y: p.y + this.error.y * k, z: p.z + this.error.z * k }
+    const to = this.self!, from = this.previous ?? to, part = this.progress(), p = lerpVec(body(from).pos, body(to).pos, part)
+    this.drift.run(this.now())
+    const { x, y, z } = this.drift.left, up = to.buggy ? 0 : lerp(footing(from.player), footing(to.player), part)
+    return { x: p.x + x, y: p.y + y - up, z: p.z + z }
   }
 
   view(): Snapshot | null {
@@ -338,6 +336,7 @@ export class NetSession implements Session {
     const b = this.snaps[i], a = this.snaps[i - 1] ?? b
     const t = b.tick > a.tick ? Math.max(0, Math.min(1, (at - a.tick) / (b.tick - a.tick))) : 1
     const out = lerpSnapshot(a, b, t)
+    if (at > b.tick) carryOn(out, (at - b.tick) * TICK_MS / 1000)
     // Score, clock and phase are not worth delaying.
     Object.assign(out, { phase: last.phase, timeLeft: last.timeLeft, teamScores: last.teamScores, winner: last.winner })
     // What stands is never drawn late: we already bump into it.

@@ -325,7 +325,9 @@ export class Actors {
       if (self && f.hidden && !car) {
         const from = v.set(p.pos.x, p.pos.y + PLAYER.eye, p.pos.z)
         a.muzzle.set(0.16, -0.14, -0.9).applyEuler(e.set(cam.pitch, cam.yaw, 0, 'YXZ')).add(from)
-        a.hand.set(-0.3, -0.28, -0.55).applyEuler(e).add(from)
+        // In the palm of the view model, which is drawn through a 58 degree lens of its own.
+        const lens = 1 / (f.camera.projectionMatrix.elements[5] * Math.tan(29 * Math.PI / 180))
+        f.camera.localToWorld(a.hand.set(-0.215 * lens, 0.01 * lens, -0.55))
         this.ropes.update(p.id, a.hand, p.hook, f.camera, dt, pool, 0, a.vel.length())
         continue
       }
