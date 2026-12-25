@@ -1,10 +1,12 @@
 // Props within a triangle budget, pickups, things in flight and the mode objectives.
 import * as THREE from 'three'
-import { PROPS } from '../../shared/props.ts'
-import type { MapDef, PropId, Vec3 } from '../../shared/types.ts'
+import { partBoxes, PROPS, type PropDef } from '../../shared/props.ts'
+import type { Part } from '../../shared/props/def.ts'
+import type { MapDef, Prop, PropId, Vec3 } from '../../shared/types.ts'
 import { TEAM_COLOURS, type Frame } from './actors.ts'
 import { DuckView } from './duck.ts'
 import { apparent, pickLevel, type Level } from './lod.ts'
+import { FADES } from './near.ts'
 import type { Pool } from './pool.ts'
 import { sunDirection } from './sky.ts'
 import { release } from './world.ts'
@@ -67,10 +69,20 @@ function contact(map: MapDef, { x, y, z }: Vec3, w: number, d: number) {
   return new THREE.Matrix4().set(rx, 0, 0, x, gx, 1, gz, (lies ? ground : y) + 0.06, 0, 0, rz, z, 0, 0, 0, 1)
 }
 
+/** The parts of a thing the camera may look through, with a little room round them. */
+function veil(p: Prop): THREE.Box3[] {
+  const { solid, soft } = PROPS[p.model] as PropDef
+  // Crowns are rounder than their boxes.
+  return partBoxes(p, [...solid, ...(soft ?? []).map(([x, y, z, w, h, d]): Part => [x, y, z, w * 0.8, h, d * 0.8])])
+    .map(({ min, max }) => new THREE.Box3(new THREE.Vector3(min.x, min.y, min.z), new THREE.Vector3(max.x, max.y, max.z)).expandByScalar(0.12))
+}
+
 /** Props that hang over water or lie flat get no blob. */
 const NO_BLOB: string[] = ['dock', 'bridge', 'boat', 'ramp', 'fence']
 
-interface Placed { model: PropId; matrix: THREE.Matrix4; pos: THREE.Vector3; box: THREE.Box3; /** The box and where its shadow falls. */ shade: THREE.Box3; radius: number; blob: THREE.Matrix4 | null; lamp: boolean; away: number; casts: boolean; seen: boolean; level?: Level }
+interface Placed { model: PropId; matrix: THREE.Matrix4; pos: THREE.Vector3; box: THREE.Box3; /** The box and where its shadow falls. */ shade: THREE.Box3; radius: number; blob: THREE.Matrix4 | null; lamp: boolean; away: number; casts: boolean; seen: boolean; level?: Level
+  /** What of it could hide the player, if it is a thing that turns to glass then, and how solid it is now. */
+  veil: THREE.Box3[] | null; solid: number }
 /** Remembers a duck between frames, to squash it when it bounces. */
 interface Hop { vy: number; squash: number; speed: number }
 
@@ -95,13 +107,32 @@ export class Items {
       const [w, h, d] = PROPS[p.model].size
       const pos = new THREE.Vector3(p.pos.x, p.pos.y + h / 2, p.pos.z), radius = Math.hypot(w, h, d) / 2
       return {
-        model: p.model, pos, radius, lamp: /lamp|lantern|torch/.test(p.model), away: 0, casts: false, seen: false, box: new THREE.Box3(), shade: new THREE.Box3(),
+        model: p.model, pos, radius, lamp: /lamp|lantern|torch/.test(p.model), away: 0, casts: false, seen: false, solid: 1, box: new THREE.Box3(), shade: new THREE.Box3(),
         matrix: new THREE.Matrix4().makeRotationAxis(UP, (p.rot * Math.PI) / 2).setPosition(p.pos.x, p.pos.y, p.pos.z),
+        veil: FADES.has(p.model) ? veil(p) : null,
         blob: NO_BLOB.includes(p.model) ? null : contact(map, p.pos, p.rot % 2 ? d : w, p.rot % 2 ? w : d),
       }
     })
     this.group.add(this.hill, this.zone)
     scene.add(this.group)
+  }
+
+  /** Turns what stands between the camera and the player to glass, and back. */
+  private fade({ camera, subject, dt }: Frame) {
+    const eye = camera.position, ray = new THREE.Ray(eye, new THREE.Vector3().subVectors(subject, eye)), far = ray.direction.length(), at = new THREE.Vector3()
+    if (far > 1e-3) ray.direction.divideScalar(far)
+    for (const p of this.props) {
+      if (!p.veil) continue
+      const near = p.pos.distanceToSquared(eye) < 200
+      if (!near) { p.solid = 1; continue }
+      let want = 1
+      for (const b of p.veil) {
+        if (b.containsPoint(eye)) { want = 0.12; break }
+        if (far > 0.3 && ray.intersectBox(b, at) && at.distanceTo(eye) < far - 0.35) want = 0.28
+      }
+      p.solid += (want - p.solid) * (1 - Math.exp(-(want < p.solid ? 16 : 7) * dt))
+      if (p.solid > 0.985) p.solid = 1
+    }
   }
 
   /** Learns how big the models are. Call when they change. */
@@ -151,7 +182,7 @@ export class Items {
         if (p.casts) total += pool.tris(p.model, casterOf(level))
         if (!commit) continue
         p.level = level
-        if (inView) pool.add(p.model, level, p.matrix, { shadow: p.casts ? casterOf(level) : 0 })
+        if (inView) pool.add(p.model, level, p.matrix, { shadow: p.casts ? casterOf(level) : 0, solid: p.solid })
         else pool.cast(p.model, casterOf(level), p.matrix)
         // Under a real shadow as well: it is what makes a thing stand on the ground.
         if (inView && p.blob && p.away * lens < 120) pool.smudge(p.blob)
@@ -175,6 +206,7 @@ export class Items {
 
   update(f: Frame) {
     const { view, camera, detail: d, pool, time, dt, fx } = f
+    this.fade(f)
     this.drawProps(f)
 
     const o = new THREE.Object3D(), room = new THREE.Box3(), wide = new THREE.Vector3(2.4, 2.8, 2.4)

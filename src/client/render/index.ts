@@ -168,7 +168,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     near.follow(focus.x, focus.z)
     frustum.setFromProjectionMatrix(eyes.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
     const view: Snapshot = { tick: 0, mapId: map.id, mode: 'ffa', phase: 'playing', timeLeft: 0, teamScores: [0, 0, 0], winner: null, players: [], vehicles: [], projectiles: [], pickups: [], gadgets: [], foes: [], build: false, length: 'normal', pieces: [], chaos: null, objective: {} }
-    const f: Frame = { view, selfId: -1, cam: { mode: 'third', yaw: at.yaw, pitch: 0, aiming: false }, time, dt: 0, camera, frustum, focus, detail, pool, fx, near, walls, calm: true, hidden: false }
+    const f: Frame = { view, selfId: -1, cam: { mode: 'third', yaw: at.yaw, pitch: 0, aiming: false }, time, dt: 0, camera, frustum, focus, detail, pool, fx, near, walls, calm: true, hidden: false, shown: 1, subject: focus }
     pool.begin()
     routes.update(f)
     items.update(f)
@@ -222,16 +222,15 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     if (angle !== null) rig.overview(angle)
     else if (self) rig.update(view, self, cam, dt, view.players.find((p) => p.id === killer), actors.bodyOf(selfId))
     const walking = !!self && self.alive && self.vehicle === null
-    hidden = walking && (cam.mode === 'first' || rig.scoped || rig.tight)
+    hidden = walking && (cam.mode === 'first' || rig.scoped)
     near.follow(focus.x, focus.z)
     detail.fov = camera.fov
     detail.used = gl.info.render.triangles
     camera.matrixWorldInverse.copy(camera.matrixWorld).invert()
     frustum.setFromProjectionMatrix(eyes.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
     walls.look(camera.position, frustum)
-    const f: Frame = { view, selfId, cam, time, dt, camera, frustum, focus, detail, pool, fx, near, walls, calm: rig.reduceMotion, hidden }
+    const f: Frame = { view, selfId, cam, time, dt, camera, frustum, focus, detail, pool, fx, near, walls, calm: rig.reduceMotion, hidden, shown: rig.shown, subject: rig.subject }
     fx.calm = rig.reduceMotion
-    pool.shown.value = rig.shown
     pool.begin()
     actors.update(f)
     gadgets.update(f)

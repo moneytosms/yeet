@@ -19,6 +19,7 @@
     "tour": "node tools/tour.mjs",
     "film": "node tools/film.mjs",
     "touch": "node tools/touch.mjs",
+    "solid": "node tools/solid.mjs",
     "app:win": "npm run build && node tools/win.mjs",
     "lan": "node tools/lan.mjs"
   },
