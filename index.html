@@ -3,7 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<link rel="icon" href="data:,">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="icon" type="image/png" href="/favicon.png">
+<script>
+// Right after an update some files are missing for a few seconds. Load the page again, a few times at most.
+window.__again = function () {
+  try {
+    var n = Number(sessionStorage.getItem('again') || 0)
+    if (n >= 8) return false
+    if (!window.__waiting) { window.__waiting = true; sessionStorage.setItem('again', n + 1); setTimeout(function () { location.reload() }, 1500 + n * 1000) }
+    return true
+  } catch (e) { return false }
+}
+addEventListener('error', function (e) { if (e.target && e.target.tagName === 'SCRIPT') window.__again() }, true)
+</script>
 <title>Yeet</title>
 </head>
 <body><canvas id="game"></canvas><div id="ui"></div><script type="module" src="/src/client/main.ts"></script>

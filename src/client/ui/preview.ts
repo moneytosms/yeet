@@ -6,7 +6,7 @@ import type { ChaosKind, ClassId, MapId, Player, Snapshot, WeaponId } from '../.
 import { TouchControls } from '../input/touch.ts'
 import { add, h } from './dom.ts'
 import { createHud } from './hud.ts'
-import { DEFAULT_SETTINGS, inviteLink, parseClass, parseMapPick } from './logic.ts'
+import { DEFAULT_RULES, DEFAULT_SETTINGS, inviteLink, parseClass, parseMapPick, parseMode, parseRules } from './logic.ts'
 import { classPanel, loadingScreen, pausePanel, roomPanel, settingsPanel, startScreen } from './menu.ts'
 
 declare global { interface Window { __ready?: boolean } }
@@ -71,11 +71,16 @@ const view: Snapshot = {
 
 if (which === 'menu' || which === 'settings') {
   const start = startScreen({
-    name: 'Ana', mode: 'ffa', map: mapPick,
+    name: 'Ana', mode: parseMode(params.get('mode')), map: mapPick, cls,
+    rules: parseRules(params.get('rules')) ?? DEFAULT_RULES,
+    touch,
+    backdropReady: false,
     invite: params.get('room'), error: params.get('error') ?? '', rejoin: null,
+    intro: params.has('intro'),
     onSolo: none, onCreate: none, onJoin: none, onSettings: none,
   })
   add(root, start.el)
+  if (params.has('friends')) start.openFriends()
   if (which === 'settings') {
     start.el.hidden = true
     add(root, settingsPanel(DEFAULT_SETTINGS, none, none))
@@ -140,8 +145,8 @@ if (which === 'menu' || which === 'settings') {
   if (params.has('board')) { hud.toggle(); hud.update(view, 1, cam, 48, innerHeight) }
   if (which === 'pause') add(root, pausePanel({ solo: false, cls, onResume: none, onClass: none, onInvite: none, onSettings: none, onLeave: none }))
   if (which === 'room') {
-    const room = roomPanel({ code: 'KTRMW', link: inviteLink(location.origin, 'KTRMW'), mode: view.mode, map: mapPick, share: touch, onMode: none, onMap: none, onPlay: none, onLeave: none })
-    room.update(view.mode, mapPick, players, 1, !params.has('guest'))
+    const room = roomPanel({ code: 'KTRMW', link: inviteLink(location.origin, 'KTRMW'), mode: view.mode, map: mapPick, rules: DEFAULT_RULES, share: touch, onMode: none, onMap: none, onPlay: none, onLeave: none })
+    room.update(view.mode, mapPick, players, 1, !params.has('guest'), DEFAULT_RULES)
     add(root, room.el)
   }
 }

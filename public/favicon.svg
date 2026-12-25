@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <clipPath id="bg"><rect width="256" height="256" rx="52"/></clipPath>
+  </defs>
+  <g clip-path="url(#bg)">
+    <!-- Deep forest base -->
+    <rect width="256" height="256" fill="#1f3b2f"/>
+    <!-- Loud diagonal teal + terracotta speed stripes -->
+    <polygon points="-20,178 276,68 276,126 -20,236" fill="#3c7871"/>
+    <polygon points="-20,220 276,110 276,142 -20,252" fill="#b0502f"/>
+    <!-- Subtle dark frame -->
+    <rect x="6" y="6" width="244" height="244" rx="44" fill="none" stroke="#17261f" stroke-width="12"/>
+
+    <!-- Flying curved dash trail -->
+    <path d="M34 214 Q 88 202 126 144" fill="none" stroke="#f6eedd" stroke-width="9" stroke-linecap="round" stroke-dasharray="16 14" opacity=".92"/>
+
+    <!-- Launch puff bottom-left -->
+    <g fill="#f6eedd" stroke="#17261f" stroke-width="6.5" stroke-linejoin="round">
+      <circle cx="44" cy="204" r="19"/>
+      <circle cx="66" cy="218" r="13"/>
+      <circle cx="30" cy="222" r="10"/>
+    </g>
+
+    <!-- Chunky flying T (centered cleanly with generous breathing room) -->
+    <g transform="translate(56,66) rotate(22 68 68) scale(0.94)">
+      <!-- Thick ink extrusion shadow -->
+      <path d="M4 12 L132 12 L126 52 L83 52 L73 140 L35 140 L45 52 L-2 52 Z" transform="translate(11,13)" fill="#17261f" stroke="#17261f" stroke-width="10" stroke-linejoin="round"/>
+      <!-- Main coral-terracotta face -->
+      <path d="M4 12 L132 12 L126 52 L83 52 L73 140 L35 140 L45 52 L-2 52 Z" fill="#d95f45" stroke="#17261f" stroke-width="12" stroke-linejoin="round"/>
+      <!-- Crisp two-tone lower stem shading -->
+      <path d="M49 52 L77 52 L68 134 L41 134 Z" fill="#b0502f"/>
+      <!-- Top bevel highlight -->
+      <path d="M18 26 L116 26" fill="none" stroke="#f6eedd" stroke-width="9" stroke-linecap="round" opacity=".85"/>
+    </g>
+
+    <!-- Cheeky rubber duck launched off the top-right corner -->
+    <g transform="translate(128,16) rotate(14 54 50) scale(0.96)">
+      <path d="M12 52 C12 34, 34 32, 46 42 L50 24 C54 9, 78 9, 80 26 C80 32, 78 38, 74 42 C80 48, 78 66, 66 72 C55 78, 28 78, 16 69 C11 65, 12 58, 12 52 Z" fill="#f7e07f" stroke="#17261f" stroke-width="8" stroke-linejoin="round"/>
+      <path d="M26 54 C32 46, 48 46, 54 56 C48 66, 30 66, 26 54 Z" fill="#e3c66c" stroke="#17261f" stroke-width="5" stroke-linejoin="round"/>
+      <path d="M78 24 L98 29 L78 38 Z" fill="#dd6a3f" stroke="#17261f" stroke-width="6" stroke-linejoin="round"/>
+      <circle cx="67" cy="26" r="5" fill="#17261f"/>
+      <circle cx="65.5" cy="24.5" r="1.8" fill="#f6eedd"/>
+    </g>
+
+    <!-- Speed lines upper-left -->
+    <g stroke="#f6eedd" stroke-width="7.5" stroke-linecap="round">
+      <line x1="28" y1="68" x2="66" y2="55"/>
+      <line x1="24" y1="98" x2="54" y2="87"/>
+    </g>
+  </g>
+</svg>
