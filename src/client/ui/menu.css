@@ -924,7 +924,7 @@
   padding: var(--top) max(20px, var(--right)) max(12px, var(--bottom)) max(20px, var(--left));
   pointer-events: auto;
 }
-.y-room-screen > :not(.m-preview-bg) { position: relative; z-index: 2; }
+.y-room-screen > :not(.m-preview-bg, .lan-over) { position: relative; z-index: 2; }
 .y-room-screen .m-preview-bg { display: none; }
 .preview .y-room-screen .m-preview-bg { display: block; opacity: 1; }
 

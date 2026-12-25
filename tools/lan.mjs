@@ -9,7 +9,7 @@ import { networkInterfaces } from 'node:os'
 import { _electron, chromium } from 'playwright'
 const [seconds = '20', app] = process.argv.slice(2)
 mkdirSync('shots', { recursive: true })
-const GPU = ['--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist']
+const GPU = [process.platform === 'darwin' ? '--use-angle=metal' : '--use-angle=gl', '--enable-gpu', '--ignore-gpu-blocklist']
 let problems = 0, watching = true
 const problem = (...m) => { problems++; console.log('PROBLEM', ...m) }
 const watch = (page, tag) => {
