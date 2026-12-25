@@ -95,6 +95,14 @@ Target: a mid-range Android phone from 3 to 4 years ago at 60 fps, with 30 accep
 - **Where rooms run:** online in a Durable Object, or on a player's own device for one Wi-Fi or hotspot. Same `Match`, see `docs/apps.md`.
 - **Phone budget:** medium quality at about 100k triangles and 40 draw calls; first match downloads under 5 MB.
 
+## Release 1.2 (25 Dec 2026)
+
+- **Menus:** one match poster, PLAY and your hero standing in the chosen map; a full-screen match picker. All pictures are rendered from the game's own models (`npm run art` writes `public/art`).
+- **Reload:** any time the magazine is not full and spare rounds are left; shooting, switching or a bonk cancels it.
+- **Ammo:** every gun has spare rounds. Kills, health packs, fallen guns and coming back top them up. Endless in gun game, missions and practice.
+- **Bonk:** every class has a melee swing on its own key (T), gamepad and phone button, or as the last weapon slot.
+- Protocol 8: older apps cannot join.
+
 ## Release 1.1 (25 Dec 2026)
 
 No new modes: the same game, made to feel right.
