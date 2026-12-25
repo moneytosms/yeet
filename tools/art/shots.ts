@@ -1,5 +1,5 @@
 // What is in each poster. Places are metres right of, above and ahead of the middle, as the camera sees it.
-import type { ClassId, GameEvent } from '../../src/shared/types.ts'
+import type { ClassId, GameEvent, MapId } from '../../src/shared/types.ts'
 import type { Pose } from '../../src/client/render/pose.ts'
 import { PAINT, type At, type Figure, type Shot, type Stage } from './studio.ts'
 
@@ -110,11 +110,48 @@ export const MODES: Record<string, Shot> = {
   },
 }
 
+/** Looks from one place on the map to another. People in it are placed right of and ahead of the eye, at a height on the map. */
+const from = (map: MapId, [x, y, z]: At, [tx, ty, tz]: At, fov: number, more: Partial<Shot> = {}): Shot => ({ map, x, z, base: 0, yaw: Math.atan2(x - tx, z - tz), eye: [0, y, 0], to: [0, ty, Math.hypot(tx - x, tz - z)], fov, ...more })
+
+const kick: Partial<Pose> = { ...free, leg_l: [0.9, 0, -0.35], leg_r: [-0.35, 0, 0.35], knee_l: 0.4, knee_r: 0.9 }
+const hang: Partial<Pose> = { ...kick, left: [-0.16, 1.12, -0.08], right: [0.16, 1.12, -0.08], head: [0.2, 0, 0] }
+
 export const MAPS: Record<string, Shot> = {
-  island: { map: 'island', x: -10, z: 84, yaw: 0.1, y: 60, eye: [0, 4.4, -3], to: [0, 5, 24], fov: 58 },
-  volcano: { map: 'volcano', x: 9, z: 9, yaw: 0, y: 60, eye: [0, 5, -3], to: [0, 7.5, 24], fov: 62 },
-  canyon: { map: 'canyon', x: 0, z: -100, yaw: PI, y: 60, eye: [0, 10, -3], to: [0, 11, 24], fov: 58 },
-  city: { map: 'city', x: -60, z: -45, yaw: 4.71, y: 60, eye: [1, 13.9, 1], to: [1.5, 15.2, 24], fov: 58 },
+  island: from('island', [-6, 1.1, 110], [-3, 12.5, -10], 30, {
+    tilt: 0.04, focus: 16,
+    figures: [
+      man('heavy', red, [2.75, 0.85, 14.7], PI - 0.4, { sky: true, weapon: null, pose: cheer }),
+      man('scout', teal, [-1.7, 3.7, 14], PI + 0.5, { sky: true, air: true, tip: 0.5, weapon: null, pose: dive }),
+      man('engineer', orange, [0.2, 0, 24], PI, { weapon: null, pose: cheer }),
+    ],
+    things: [{ model: 'big_duck', at: [2.6, -1.25, 14.4], sky: true, turn: [0, -0.45, 0.06], size: 0.5 }],
+  }),
+  volcano: from('volcano', [-28, 15, 14], [2, 22, -5], 66, {
+    tilt: -0.07, focus: 8,
+    figures: [
+      man('trooper', teal, [-2.5, 18.3, 6.4], PI - 0.25, { sky: true, air: true, tip: 0.35, roll: 0.45, weapon: null, pose: flail(2) }),
+      man('heavy', red, [-7, 27.1, 4.6], PI, { world: true, weapon: null, pose: cheer }), man('medic', cream, [-5, 27.1, 6.6], PI, { world: true, weapon: null, pose: cheer }),
+    ],
+    events: (s) => [boom(s, [-6.2, 9, 21], 0.25, true)],
+  }),
+  canyon: from('canyon', [7, 17.5, 83], [-1, 23, 62], 62, {
+    tilt: 0.06, focus: 10,
+    figures: [
+      man('engineer', orange, [4.3, 16.9, 76.6], PI - 0.15, { world: true, air: true, tip: -0.5, roll: 0.35, weapon: null, pose: hang }),
+      man('scout', teal, [-3.6, 19.4, 7.5], PI + 0.6, { sky: true, air: true, tip: 0.7, roll: 0.3, weapon: null, pose: flail(4) }),
+      man('heavy', red, [-3, 27, 64.6], PI, { world: true, weapon: null, pose: cheer }),
+    ],
+    ropes: [[[0.5, 25.6, 63], [4.32, 18.62, 76.35]]],
+  }),
+  city: from('city', [24.5, 19, -5], [7.5, 24, -50], 60, {
+    tilt: -0.06, focus: 12,
+    figures: [
+      man('heavy', red, [25.2, 18.62, -15.5], PI - 0.3, { world: true, air: true, weapon: null, pose: hang }),
+      man('scout', teal, [25.2, 17.2, -15.4], PI + 0.3, { world: true, air: true, roll: 0.2, weapon: null, pose: hang }),
+      man('medic', cream, [-4.6, 22.6, 8.5], PI + 0.4, { sky: true, air: true, tip: 0.2, roll: 0.5, weapon: null, pose: flail(1) }),
+    ],
+    things: [{ model: 'zip_handle', at: [25.2, 20.7, -15.5], world: true }],
+  }),
 }
 
 export const ENDS: Record<string, Shot> = {
@@ -139,8 +176,8 @@ export const ENDS: Record<string, Shot> = {
 
 /** Views to choose from: drawn into shots/art only. */
 export const TRIES: Record<string, Shot> = Object.fromEntries(([
-  ['island', -57, 36, 0.39, 6, 2], ['island', -10, 84, 0.1, 5, 4], ['island', 60, 40, 0.8, 12, 6], ['island', -84, -10, -1.9, 7, 3],
-  ['volcano', -125, 43, -0.6, 3, 9], ['volcano', -119, 7, 4.71, 4, 9], ['volcano', 9, 9, 0, 6, 6], ['volcano', 0, -140, PI, 5, 12],
-  ['canyon', 0, 60, 0, 32, 20], ['canyon', -20, 100, 0, 12, 14], ['canyon', -46, -30, 4.2, 25, 18], ['canyon', 0, -100, PI, 14, 14],
-  ['city', -60, 48, 0, 7, 9], ['city', -33, 60, -0.4, 8, 10], ['city', -60, -45, 4.71, 20, 14], ['city', 0, 60, 0, 22, 14],
-] as const).map(([map, x, z, yaw, up, to], i) => [`try-${map}-${i % 4}`, { map, x, z, yaw, y: 60, eye: [0, map === 'canyon' || map === 'city' ? up - 4 : up, -3], to: [0, map === 'canyon' || map === 'city' ? to - 4 : to, 24], fov: 58 } as Shot]))
+  ['island', [-36, 1, 106], [-2, 12, -10], 30], ['island', [-22, 0.6, 106], [-2, 12, -10], 32], ['island', [-44, 1, 98], [0, 12, -10], 34], ['island', [-30, 0.5, 100], [2, 12, -10], 38], ['island', [-6, 0.6, 108], [-2, 10, -10], 32], ['island', [-90, 1, 60], [0, 14, -14], 36],
+  ['volcano', [30, 10, -20], [-3, 22, 5], 66], ['volcano', [28, 9.5, -24], [-6, 21, 6], 60], ['volcano', [-28, 9.5, 24], [3, 21, -4], 66], ['volcano', [22, 24, 18], [-14, 24, -14], 62], ['volcano', [34, 22, -6], [-4, 24, 0], 62], ['volcano', [-32, 20, 14], [0, 24, -4], 66],
+  ['canyon', [-5, 19, 82], [0, 25, 62], 62], ['canyon', [-3, 17, -44], [1, 25.5, -62], 66], ['canyon', [-8, 17, -40], [2, 24, -62], 62], ['canyon', [8, 18, 84], [-1, 24, 62], 62], ['canyon', [-12, 22, -42], [2, 25, -62], 62], ['canyon', [0, 22, 78], [0, 26, 62], 70],
+  ['city', [24, 19, 2], [2, 25, -50], 62], ['city', [22, 12, 4], [2, 24, -50], 62], ['city', [18, 5.5, 2], [4, 22, -50], 66], ['city', [22, 5.5, -10], [0, 22, -60], 66], ['city', [33, 20.5, -4], [8, 20, -50], 62], ['city', [26, 24, -4], [4, 22, -50], 62],
+] as [MapId, At, At, number][]).map(([map, eye, to, fov], i) => [`try-${map}-${i % 6}`, from(map, eye, to, fov)]))
