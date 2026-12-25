@@ -22,6 +22,8 @@ export interface Figure {
   cls: ClassId; paint: number; at: At
   /** Counts the height from the middle of the picture instead of the ground below. */
   sky?: boolean
+  /** `at` is a place on the map: x, y, z. */
+  world?: boolean
   /** 0 looks away from the camera, Math.PI into it. */
   face: number
   /** Leans forward and to the side, round the belly: for whoever is off the ground. */
@@ -32,13 +34,15 @@ export interface Figure {
   pose?: Partial<Pose>
   head?: number; size?: number
 }
-export interface Thing { model: ModelName; at: At; sky?: boolean; turn?: [number, number, number]; size?: number; paint?: number }
+export interface Thing { model: ModelName; at: At; sky?: boolean; world?: boolean; turn?: [number, number, number]; size?: number; paint?: number }
 export interface Shot {
   map: MapId
   /** Middle of the picture, the way the camera looks, and optionally the height to look for the floor from. */
   x: number; z: number; y?: number; yaw: number
+  /** Heights count from here instead of from the floor, and people without `sky` stand on whatever is highest. */ base?: number
   eye: At; to: At; fov: number; tilt?: number
   figures?: Figure[]; things?: Thing[]
+  /** From one place on the map to another. */ ropes?: [At, At][]
   /** What the game itself draws there. */
   view?(s: Stage): Partial<Snapshot>
   /** Effects, and how many seconds before the picture they go off. */
@@ -143,15 +147,17 @@ export class Stage {
   /** A place in the picture, as a place on the map. */
   spot([right, up, ahead]: At, sky = false): THREE.Vector3 {
     const { x, z, yaw } = this.shot, px = x - Math.sin(yaw) * ahead + Math.cos(yaw) * right, pz = z - Math.cos(yaw) * ahead - Math.sin(yaw) * right
-    return new THREE.Vector3(px, (sky ? this.base : floorBelow(this.map, px, this.base + 3, pz)) + up, pz)
+    return new THREE.Vector3(px, (sky ? this.base : floorBelow(this.map, px, this.shot.base === undefined ? this.base + 3 : 500, pz)) + up, pz)
   }
+
+  private place = (o: { at: At; sky?: boolean; world?: boolean }) => o.world ? new THREE.Vector3(...o.at) : this.spot(o.at, o.sky)
 
   async take(shot: Shot): Promise<void> {
     this.shot = shot
     const scene = stage3d!, cam = held!.camera
     for (const o of this.made) scene.remove(o)
     this.made = []
-    this.base = floorBelow(this.map, shot.x, shot.y ?? 500, shot.z)
+    this.base = shot.base ?? floorBelow(this.map, shot.x, shot.y ?? 500, shot.z)
     RIM.value.set(shot.rim ?? 0xffe2b8)
     const figures = shot.figures ?? [], things = shot.things ?? []
     await fetchModels([...figures.flatMap((f) => [`soldier_${f.cls}` as ModelName, ...(f.weapon === null ? [] : [f.weapon ?? CLASSES[f.cls].guns[0]] as ModelName[])]), ...things.map((t) => t.model)])
@@ -161,18 +167,25 @@ export class Stage {
       const mid = new THREE.Vector3(0, MIDDLE * size, 0).applyQuaternion(q)
       g.quaternion.copy(q)
       g.scale.setScalar(size)
-      g.position.copy(this.spot(f.at, f.sky)).add(new THREE.Vector3(0, MIDDLE * size, 0)).sub(mid)
+      g.position.copy(this.place(f)).add(new THREE.Vector3(0, MIDDLE * size, 0)).sub(mid)
       scene.add(g)
       this.made.push(g)
     }
     for (const t of things) {
       const mesh = new THREE.Mesh(flat(modelOf(t.model))!, rimPaint(t.paint ?? 0xffffff))
-      mesh.position.copy(this.spot(t.at, t.sky))
+      mesh.position.copy(this.place(t))
       mesh.rotation.set(t.turn?.[0] ?? 0, shot.yaw + (t.turn?.[1] ?? 0), t.turn?.[2] ?? 0, 'YXZ')
       mesh.scale.setScalar(t.size ?? 1)
       mesh.castShadow = mesh.receiveShadow = true
       scene.add(mesh)
       this.made.push(mesh)
+    }
+    for (const [a, b] of shot.ropes ?? []) {
+      const p = new THREE.Vector3(...a), q = new THREE.Vector3(...b), mid = p.clone().lerp(q, 0.55).add(new THREE.Vector3(0, -p.distanceTo(q) * 0.04, 0))
+      const rope = new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(p, mid, q), 24, 0.055, 7), rimPaint(0xe9c48f))
+      rope.geometry.setAttribute('color', new THREE.Float32BufferAttribute(new Array(rope.geometry.attributes.position.count * 3).fill(0.4), 3))
+      rope.castShadow = true
+      scene.add(rope); this.made.push(rope)
     }
     if (shot.wall !== undefined) { const w = ring(26); w.position.copy(this.spot([0, -2, shot.wall - 26], true)); scene.add(w); this.made.push(w) }
     const eye = this.spot(shot.eye, true), to = this.spot(shot.to, true)
