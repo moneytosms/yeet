@@ -30,7 +30,7 @@ export class FoeCrowd {
   private scraps: Scrap[] = []
   private pivots = new Map<string, Map<string, THREE.Vector3>>()
   private levels = new Map<string, Level>()
-  private map!: MapDef
+  private map?: MapDef
   private m = Object.fromEntries(['root', ...FOE_PARTS].map((n) => [n, new THREE.Matrix4()])) as Record<Part | 'root', THREE.Matrix4>
   private hatAt = new THREE.Vector3()
 
@@ -43,6 +43,7 @@ export class FoeCrowd {
   }
 
   events(ev: GameEvent[], fx: Frame['fx']) {
+    if (!this.map) return
     for (const e of ev) {
       if (e.t === 'foehit') {
         fx.hit(e.pos, e.head)
@@ -74,7 +75,7 @@ export class FoeCrowd {
     }
     if (this.scraps.length > 90) this.scraps.splice(0, this.scraps.length - 90)
   }
-  private coat(kind: FoeKind) { return new THREE.Color(kind === 'boss' ? BOSS_COAT[this.map.id] : COAT[kind]) }
+  private coat(kind: FoeKind) { return new THREE.Color(kind === 'boss' ? BOSS_COAT[this.map!.id] : COAT[kind]) }
   private pick(key: string, at: THREE.Vector3, size: number, f: Frame): Level {
     const level = levelOf(this.levels.get(key), Math.max(0, at.distanceTo(f.camera.position) / size), f.detail)
     this.levels.set(key, level)
@@ -82,7 +83,9 @@ export class FoeCrowd {
   }
 
   update(f: Frame) {
-    const { view, pool, fx, dt, time, calm } = f, ground = (x: number, z: number, y: number) => Math.max(this.map.heightAt(x, z), y)
+    // Still on their way.
+    if (!this.map) return
+    const { map } = this, { view, pool, fx, dt, time, calm } = f, ground = (x: number, z: number, y: number) => Math.max(map.heightAt(x, z), y)
     for (const foe of view.foes) this.duck(foe, f)
     for (const id of this.seen.keys()) if (!view.foes.some((q) => q.id === id)) this.seen.delete(id)
 
@@ -136,9 +139,9 @@ export class FoeCrowd {
     for (const h of mission.warn ?? []) {
       if (h.kind === 'wave') {
         // A wall of foam, or of grit, that runs over the ground.
-        const n = Math.min(waves > 2 ? 34 : 52, Math.max(18, Math.round(h.radius * 3.2))), wet = this.map.id === 'island', fade = 1 - ease(0.85, 1, h.done)
+        const n = Math.min(waves > 2 ? 34 : 52, Math.max(18, Math.round(h.radius * 3.2))), wet = map.id === 'island', fade = 1 - ease(0.85, 1, h.done)
         for (let i = 0; i < n; i++) {
-          const a = (i / n) * Math.PI * 2 + (i % 2) * 0.03, x = h.pos.x + Math.cos(a) * h.radius, z = h.pos.z + Math.sin(a) * h.radius, y = Math.max(this.map.waterY, this.map.heightAt(x, z))
+          const a = (i / n) * Math.PI * 2 + (i % 2) * 0.03, x = h.pos.x + Math.cos(a) * h.radius, z = h.pos.z + Math.sin(a) * h.radius, y = Math.max(map.waterY, map.heightAt(x, z))
           const size = Math.max(1.3, h.radius * 0.17) * (1 + 0.25 * Math.sin(i * 2.7 + time * 9))
           fx.signs.add({ shape: 'glow', at: new THREE.Vector3(x, Math.abs(y - h.pos.y) < 5 ? y + 0.4 : h.pos.y + 0.4, z), size: size * 1.5, colour: wet ? FOAM : i % 3 ? 0xffb27a : EMBER, alpha: 0.85 * fade })
         }
@@ -151,7 +154,7 @@ export class FoeCrowd {
       } else {
         const gx = -Math.sin(h.yaw), gz = -Math.cos(h.yaw)
         for (let d = 4; d < h.radius; d += 2.6) {
-          const x = h.pos.x + gx * d, z = h.pos.z + gz * d, y = this.map.heightAt(x, z), lit = (d / h.radius + 1 - ((time * 1.8) % 1)) % 1
+          const x = h.pos.x + gx * d, z = h.pos.z + gz * d, y = map.heightAt(x, z), lit = (d / h.radius + 1 - ((time * 1.8) % 1)) % 1
           if (Math.abs(y - h.pos.y) < 4) fx.signs.add({ shape: 'glow', at: new THREE.Vector3(x, y + 0.25, z), flat: true, size: 8, alpha: 0.35 + 0.5 * lit, colour: 0xd8432a })
         }
       }
@@ -159,7 +162,7 @@ export class FoeCrowd {
   }
 
   private duck(foe: Foe, f: Frame) {
-    const { pool, fx, dt, time, calm, detail } = f, { kind } = foe, big = kind === 'boss', { height, radius } = FOES[kind]
+    const map = this.map!, { pool, fx, dt, time, calm, detail } = f, { kind } = foe, big = kind === 'boss', { height, radius } = FOES[kind]
     let s = this.seen.get(foe.id)
     const at = new THREE.Vector3(foe.pos.x, foe.pos.y, foe.pos.z)
     if (!s) this.seen.set(foe.id, (s = { kind, age: 0, at: at.clone(), walked: Math.random() * 6, speed: 0, act: foe.act, since: 0, hp: foe.hp, flash: 0, key: Math.random() * 6, roll: 0 }))
@@ -242,7 +245,7 @@ export class FoeCrowd {
     if (!(kind === 'roller' && hit)) { put('foot_l', feet.l); put('foot_r', feet.r) }
     put('key', new THREE.Euler(0, 0, s.key))
     if (big) {
-      const hat = `hat_${this.map.id}`, neck = pivots.get('head')!
+      const hat = `hat_${map.id}`, neck = pivots.get('head')!
       pool.add(hat, level, new THREE.Matrix4().makeTranslation(this.hatAt.x - neck.x, this.hatAt.y - neck.y, this.hatAt.z - neck.z).premultiply(M.head), { shadow: casts ? casterOf(level) : 0 })
       // The one thing worth hitting.
       const key = new THREE.Vector3(0, 0, 1.2).applyMatrix4(M.key)
@@ -257,7 +260,7 @@ export class FoeCrowd {
     if (wind && !big && kind !== 'nest') {
       const p = new THREE.Vector3(0, 0.3 * radius, -radius * 0.9).applyMatrix4(M.head), k = Math.min(1, s.since / 0.6)
       fx.signs.add({ shape: 'glow', at: p, size: height * (0.5 + k * 0.9), colour: EMBER, alpha: 0.75 * k, light: true })
-      fx.signs.add({ shape: 'ring', at: new THREE.Vector3(at.x, (kind === 'flyer' ? this.map.heightAt(at.x, at.z) : at.y) + 0.1, at.z), flat: true, size: radius * 5 * (1.4 - k * 0.7), thick: 0.12, alpha: 0.9 * k, colour: 0xd8432a })
+      fx.signs.add({ shape: 'ring', at: new THREE.Vector3(at.x, (kind === 'flyer' ? map.heightAt(at.x, at.z) : at.y) + 0.1, at.z), flat: true, size: radius * 5 * (1.4 - k * 0.7), thick: 0.12, alpha: 0.9 * k, colour: 0xd8432a })
     }
   }
 }

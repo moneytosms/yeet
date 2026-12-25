@@ -102,6 +102,20 @@ function within(b: BossMind, at: Vec3, reach: number): Vec3 {
   return { x: b.home.x + (at.x - b.home.x) * k, y: at.y, z: b.home.z + (at.z - b.home.z) * k }
 }
 
+/** Whether something this size fits here. It towers over poles and trunks. */
+function fits(w: World, x: number, y: number, z: number): boolean {
+  const r = 2.4
+  return !w.map.boxes.some(({ min, max }) => max.x > x - r && min.x < x + r && max.z > z - r && min.z < z + r && max.y > y + 1.4 && min.y < y + 6 && (max.x - min.x > 1.4 || max.z - min.z > 1.4))
+}
+/** The nearest place with enough room. */
+export function roomy(w: World, at: Vec3): Vec3 {
+  for (let n = 0; n < 60; n++) {
+    const r = n ? 2 + Math.floor(n / 10) * 2.2 : 0, a = n * 0.628, x = at.x + Math.cos(a) * r, z = at.z + Math.sin(a) * r, y = floorUnder(w.map, x, at.y + 1.5, z)
+    if (Math.abs(y - at.y) < 2.5 && y > w.map.waterY + 0.1 && fits(w, x, y, z)) return { x, y, z }
+  }
+  return { ...at }
+}
+
 export function stepBoss(w: World, ev: GameEvent[], f: LiveFoe) {
   const b = f.boss!, age = w.tick - b.since, p = victim(w, f, b), m = might(w), late = b.phase - 1
   stepHazards(w, ev, b)
@@ -129,8 +143,14 @@ export function stepBoss(w: World, ev: GameEvent[], f: LiveFoe) {
       face(f, p.pos)
       const to = within(b, p.pos, b.reach), d = flat(f.pos, to)
       if (flat(f.pos, p.pos) > 7 && d > 1) {
-        const k = Math.min(d, SPEED[late] * DT) / d, x = f.pos.x + (to.x - f.pos.x) * k, z = f.pos.z + (to.z - f.pos.z) * k
-        if (Math.abs(floorUnder(w.map, x, f.pos.y + 0.6, z) - f.pos.y) < 2) settle(w, f, x, z)
+        // Straight on, or along whatever is in the way.
+        const step = Math.min(d, SPEED[late] * DT), way = Math.atan2(to.x - f.pos.x, to.z - f.pos.z), stuck = !fits(w, f.pos.x, f.pos.y, f.pos.z)
+        for (const off of [0, 0.8, -0.8, 1.5, -1.5]) {
+          const x = f.pos.x + Math.sin(way + off) * step, z = f.pos.z + Math.cos(way + off) * step
+          if (Math.abs(floorUnder(w.map, x, f.pos.y + 0.6, z) - f.pos.y) > 2 || !(stuck || fits(w, x, f.pos.y, z))) continue
+          settle(w, f, x, z)
+          break
+        }
       }
       if (w.tick < b.next) return
       const list = TRICKS[w.map.id]
@@ -170,7 +190,7 @@ export function stepBoss(w: World, ev: GameEvent[], f: LiveFoe) {
       if (b.step === 0 && p) {
         b.step = 1
         const to = within(b, aimAt(w, p, 1), b.reach + 5)
-        f.aim = { ...to, y: floorUnder(w.map, to.x, b.home.y + 3, to.z) }
+        f.aim = roomy(w, { ...to, y: floorUnder(w.map, to.x, b.home.y + 3, to.z) })
         warn(w, b, 'spot', f.aim, 8.5, 0.5 + 2.1)
       }
       if (age < ticks(1)) return

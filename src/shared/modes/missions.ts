@@ -1,4 +1,4 @@
-import { BOSS_NAMES } from '../boss.ts'
+import { BOSS_NAMES, roomy } from '../boss.ts'
 import { navFor } from '../bots/nav.ts'
 import { overview, stretch, type Step, type Taste } from '../bots/route.ts'
 import { DT, TICK_RATE } from '../constants.ts'
@@ -94,6 +94,12 @@ function prepare(w: World, st: MissionState, n: number, seconds: number) {
   }
 }
 
+/** Straight to a stage, for looking at it. */
+export function skipTo(w: World, stage: number) {
+  prepare(w, w.modeState.missions!, stage - 1, 1)
+  for (const p of w.players) Object.assign(p, missions.spawnAt!(w, p))
+}
+
 function open(w: World, ev: GameEvent[], st: MissionState, s: Stage) {
   st.live = true
   st.wave = w.tick
@@ -107,7 +113,7 @@ function open(w: World, ev: GameEvent[], st: MissionState, s: Stage) {
     st.cart = { path: [], route, to, length: flat(from, nav.point(to)) }
   }
   if (s.kind === 'boss') {
-    const f = addFoe(w, 'boss', snap(w, s.at))!, b = f.boss!
+    const f = addFoe(w, 'boss', roomy(w, snap(w, s.at)))!, b = f.boss!
     st.boss = f.id
     b.reach = s.reach
     b.armoured = w.map.id === 'canyon'
@@ -245,6 +251,7 @@ export const missions: ModeRules = {
   respawns: true,
   chaos: false,
   crew: 4,
+  respawnSeconds: 10,
   team: () => 1,
   start(w) {
     const st: MissionState = {

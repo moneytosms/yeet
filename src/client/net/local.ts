@@ -1,6 +1,6 @@
 // Solo: the same simulation in the page, with bots. It advances one tick per sendInput.
-import { advance, applyRules, BOT_NAMES, botInput, chooseClass, DEFAULT_RULES, firstMap, makeBot, pickMap, randomClass, SIM, type Sim } from '../../server/sim.ts'
-import { MAX_PLAYERS, TICK_RATE } from '../../shared/constants.ts'
+import { advance, applyRules, BOT_NAMES, botInput, chooseClass, crewOf, DEFAULT_RULES, firstMap, makeBot, pickMap, randomClass, SIM, type Sim } from '../../server/sim.ts'
+import { TICK_RATE } from '../../shared/constants.ts'
 import { botLevels } from '../../shared/bots.ts'
 import type { MapPick } from '../../shared/maps.ts'
 import { snapshot, type Bot, type World } from '../../shared/sim.ts'
@@ -24,6 +24,7 @@ export class LocalSession implements Session {
   private sim: Sim
 
   private seed: number
+  private dice: { rng: number }
 
   constructor(o: { name: string; mode: ModeId; seed?: number; sim?: Sim; map?: MapPick; cls?: ClassId; rules?: Rules }) {
     const sim = this.sim = o.sim ?? SIM
@@ -33,14 +34,20 @@ export class LocalSession implements Session {
     this.world = sim.createWorld({ mode: o.mode, seed, map: sim.getMap(firstMap(this.mapPick, seed)), ...(o.rules ?? DEFAULT_RULES) })
     this.selfId = sim.addPlayer(this.world, { name: o.name, bot: false })
     if (o.cls) chooseClass(this.world, this.selfId, o.cls, true)
-    const dice = { rng: seed | 0 }
-    const skills = botLevels(this.world.skill)
-    for (let n = 0; n < MAX_PLAYERS - 1; n++) {
-      const id = sim.addPlayer(this.world, { name: BOT_NAMES[n], bot: true })
-      chooseClass(this.world, id, randomClass(dice), true)
-      this.bots.set(id, makeBot(sim, seed + n + 1, skills[n]))
-    }
+    this.dice = { rng: seed | 0 }
+    this.fill(o.mode)
     this.before = this.after = this.copy()
+  }
+
+  /** Bots up to what the mode wants, and none beyond that. */
+  private fill(mode: ModeId) {
+    const { sim, world, bots } = this, skills = botLevels(world.skill), crew = crewOf(mode) - 1
+    for (const id of [...bots.keys()].slice(crew)) { bots.delete(id); sim.removePlayer(world, id) }
+    for (let n = bots.size; n < crew; n++) {
+      const id = sim.addPlayer(world, { name: BOT_NAMES[n], bot: true })
+      chooseClass(world, id, randomClass(this.dice), true)
+      bots.set(id, makeBot(sim, this.seed + n + 1, skills[n]))
+    }
   }
 
   /** The simulation changes its world in place, so keep our own copy of what is drawn. */
@@ -72,7 +79,7 @@ export class LocalSession implements Session {
 
   onEvents(cb: (events: GameEvent[]) => void) { this.listeners.push(cb) }
   onClose() {}
-  setMode(mode: ModeId) { this.sim.setMode(this.world, mode) }
+  setMode(mode: ModeId) { this.fill(mode); this.sim.setMode(this.world, mode) }
   setMap(pick: MapPick) {
     this.mapPick = pick
     pickMap(this.sim, this.world, pick)

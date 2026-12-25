@@ -1,10 +1,11 @@
 // The simulation as one object, so tests can swap the map or the bots.
 import { botLevels, createBot, type Difficulty } from '../shared/bots.ts'
-import { CLASSES } from '../shared/constants.ts'
+import { CLASSES, MAX_PLAYERS } from '../shared/constants.ts'
 import { getMap, MAPS, READY, mapAfter, type MapPick } from '../shared/maps.ts'
+import { RULES } from '../shared/modes/index.ts'
 import { random } from '../shared/rng.ts'
 import { addPlayer, createWorld, driveBuggy, movePlayer, removePlayer, setBuild, setClass, setMap, setMode, step, type Bot, type World } from '../shared/sim.ts'
-import type { ClassId, Input, MapId, Rules } from '../shared/types.ts'
+import type { ClassId, Input, MapId, ModeId, Rules } from '../shared/types.ts'
 
 export interface Sim {
   getMap: typeof getMap
@@ -73,6 +74,9 @@ export function randomClass(rng: { rng: number }): ClassId {
   const ids = Object.keys(CLASSES) as ClassId[]
   return ids[Math.floor(random(rng) * ids.length)]
 }
+
+/** How many players bots fill a room up to. */
+export const crewOf = (mode: ModeId) => RULES[mode].crew ?? MAX_PLAYERS
 
 export const BOT_NAMES = ['Marlow', 'Pike', 'Sable', 'Juno', 'Brisk', 'Tamsin', 'Orrin', 'Wren']
 

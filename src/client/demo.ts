@@ -2,6 +2,7 @@
 // map=island|volcano|canyon|city|test  x= z= (y=)  yaw= pitch= : where you stand on a real map
 // scene=match|classes|guns|gadgets|routes|swing|event|fall|bodies|menu : what happens in front of you
 // cls=<class> weapon=<gun> aim=1 cam=third|first|top drive=1 touch=1 time=<s> chaos=<event>
+// scene=mission: a real mission; see mission-demo.ts for its switches.
 // look=<map>: another map's light on this one. night=1 air=ash|dust|rain quality=low|medium|high calm=1 still=1 (time stands)
 // scene=swing: the hook held down with the real movement, heading go=, seen from the side with side=<m>. time= is when.
 // swap=<map>: change to that map once drawn, to check that worlds swap cleanly.
@@ -73,6 +74,7 @@ function makePlayer(i: number): Player {
 }
 
 export async function run(canvas: HTMLCanvasElement, ui: HTMLElement, query: URLSearchParams) {
+  if (query.get('scene') === 'mission') return (await import('./mission-demo.ts')).run(canvas, ui, query)
   const num = (key: string, or: number) => (query.has(key) ? Number(query.get(key)) : or)
   const has = (key: string) => query.get(key) === '1'
   const named = query.get('map') as MapId | 'test' | null, scene = query.get('scene') ?? 'match'
