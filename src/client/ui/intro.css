@@ -1,0 +1,520 @@
+/* Playable intro overlay: painted-board style matching v2/menu palettes (plaster, ink, terracotta, teal, green). No gradients, no emoji. */
+
+.intro-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 18;
+  pointer-events: none;
+  font-family: 'Shoulders', sans-serif;
+  color: var(--ink, #17261f);
+}
+
+/* Task card anchored top-center below timer, clear of minimap, tools, touch controls & crosshair. */
+.intro-card {
+  position: absolute;
+  z-index: 10;
+  top: calc(var(--top, 12px) + 64px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(468px, calc(100vw - 380px));
+  min-width: 260px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 13px;
+  background: var(--plaster, #efe3cc);
+  border: 2.5px solid var(--ink, #17261f);
+  border-radius: 4px;
+  box-shadow: 0 5px 0 var(--ink, #17261f);
+  pointer-events: auto;
+  transition: transform .16s ease, border-color .16s ease;
+}
+.intro-card.is-happy {
+  border-color: var(--teal, #3c7871);
+  background: #e9f2ee;
+}
+
+.intro-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.intro-num {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: .06em;
+  color: var(--terracotta, #b0502f);
+  white-space: nowrap;
+}
+.intro-dots {
+  display: flex;
+  gap: 4px;
+  flex: 1;
+  align-items: center;
+}
+.intro-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  border: 1.5px solid var(--ink, #17261f);
+  background: transparent;
+}
+.intro-dot.is-done {
+  background: var(--teal, #3c7871);
+}
+.intro-dot.is-now {
+  background: var(--terracotta, #b0502f);
+  width: 14px;
+}
+.intro-actions {
+  display: flex;
+  gap: 5px;
+  flex: none;
+}
+#ui .intro-skip-step,
+#ui .intro-skip-all {
+  min-height: 28px !important;
+  height: 28px;
+  padding: 0 9px !important;
+  font-size: 13px !important;
+  line-height: 1;
+  box-shadow: 0 0 0 1.5px var(--ink, #17261f), 0 2px 0 var(--ink, #17261f) !important;
+  border-radius: 3px;
+}
+#ui .intro-skip-step.is-urgent {
+  background: var(--terracotta, #b0502f) !important;
+  color: var(--plaster-light, #f6eedd) !important;
+}
+
+.intro-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.intro-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.intro-prompt {
+  margin: 0;
+  font-size: 23px;
+  font-weight: 800;
+  line-height: 1.05;
+  text-transform: uppercase;
+  letter-spacing: .015em;
+  color: var(--ink, #17261f);
+}
+.intro-hint {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.15;
+  color: #5b4b38;
+}
+
+.intro-keys {
+  display: flex;
+  gap: 5px;
+  flex: none;
+  align-items: center;
+}
+.intro-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  height: 32px;
+  padding: 0 9px;
+  border: 2px solid var(--ink, #17261f);
+  border-radius: 3px;
+  background: var(--plaster-light, #f6eedd);
+  color: var(--ink, #17261f);
+  box-shadow: 0 3px 0 var(--ink, #17261f);
+  font: 800 15px/1 'Shoulders', sans-serif;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.intro-key.is-hot {
+  background: var(--terracotta, #b0502f);
+  color: var(--plaster-light, #f6eedd);
+}
+
+.intro-subs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.intro-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border: 1.5px solid var(--ink, #17261f);
+  border-radius: 2px;
+  background: var(--plaster-light, #f6eedd);
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: #4f4131;
+}
+.intro-sub.is-done {
+  background: var(--teal, #3c7871);
+  color: var(--plaster-light, #f6eedd);
+}
+.intro-sub-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--drift, #8a755f);
+}
+
+.intro-tick {
+  display: inline-flex;
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.intro-tick svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.intro-happy {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--teal, #3c7871);
+  color: var(--plaster-light, #f6eedd);
+  font-size: 28px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  border-radius: 2px;
+}
+.intro-happy .intro-tick {
+  width: 28px;
+  height: 28px;
+}
+
+/* World-space objective marker & off-screen arrow. */
+.intro-marker {
+  position: fixed;
+  left: 0;
+  top: 0;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 2px;
+  pointer-events: none;
+  z-index: 4;
+  will-change: transform;
+}
+.intro-marker-pill {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  background: var(--terracotta, #b0502f);
+  color: var(--plaster-light, #f6eedd);
+  border: 2px solid var(--ink, #17261f);
+  border-radius: 3px;
+  box-shadow: 0 2px 0 var(--ink, #17261f);
+  font-size: 13px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  white-space: nowrap;
+}
+.intro-marker-dist {
+  font-size: 12px;
+  opacity: .92;
+}
+.intro-marker-arrow {
+  width: 14px;
+  height: 12px;
+  background: var(--terracotta, #b0502f);
+  border: 1.5px solid var(--ink, #17261f);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  transform: rotate(180deg);
+}
+.intro-marker.is-off .intro-marker-arrow {
+  transform: rotate(var(--ang, 0rad));
+}
+
+.intro-duck-mark {
+  position: fixed;
+  left: 0;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  pointer-events: none;
+  z-index: 4;
+}
+.intro-duck-ring {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2.5px solid var(--ink, #17261f);
+  background: var(--terracotta, #b0502f);
+  box-shadow: 0 0 0 2px var(--plaster-light, #f6eedd);
+}
+.intro-duck-mark span {
+  padding: 0 5px;
+  background: var(--ink, #17261f);
+  color: var(--plaster-light, #f6eedd);
+  border-radius: 2px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .06em;
+}
+
+/* Pulsing ring over real touch buttons. */
+.intro-pulses {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+}
+.intro-pulse {
+  position: fixed;
+  border-radius: 50%;
+  border: 4px solid var(--plaster-light, #f6eedd);
+  box-shadow: 0 0 0 3px var(--terracotta, #b0502f), inset 0 0 0 2px var(--ink, #17261f);
+  pointer-events: none;
+}
+.intro-pulse-stick {
+  left: 68px;
+  bottom: 58px;
+  width: 116px;
+  height: 116px;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  color: var(--plaster-light, #f6eedd);
+  text-shadow: 0 2px 0 var(--ink, #17261f);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .intro-pulse {
+    animation: introPulse 1.05s ease-in-out infinite;
+  }
+}
+@keyframes introPulse {
+  0%, 100% { transform: scale(0.95); opacity: 1; }
+  50% { transform: scale(1.1); opacity: 0.72; }
+}
+
+/* "You are ready" end card (own backdrop without `.sheet` so live HUD stays visible during intro). */
+.intro-ready-sheet {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--top, 12px) var(--right, 12px) var(--bottom, 12px) var(--left, 12px);
+  background: rgb(23 38 31 / .5);
+  pointer-events: auto;
+  z-index: 32;
+}
+.intro-ready {
+  width: min(440px, calc(100vw - 24px));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+  padding: 24px 22px;
+}
+.intro-ready-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 2px solid var(--ink, #17261f);
+  border-radius: 3px;
+  background: var(--teal, #3c7871);
+  color: var(--plaster-light, #f6eedd);
+  font-size: 13px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+}
+.intro-ready h2 {
+  font-size: 46px;
+  line-height: .95;
+  text-transform: uppercase;
+}
+.intro-ready p {
+  font-size: 19px;
+  color: #5b4b38;
+}
+.intro-ready-actions {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  margin-top: 6px;
+}
+.intro-ready-actions .btn {
+  flex: 1;
+}
+
+/* Start screen first-visit offer banner ("Show me the ropes" vs straight to playing). */
+.m-intro-offer {
+  position: relative;
+  z-index: 4;
+  align-self: center;
+  width: min(540px, calc(100vw - 32px));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--plaster, #efe3cc);
+  border: 2.5px solid var(--ink, #17261f);
+  border-radius: 4px;
+  box-shadow: 0 6px 0 var(--ink, #17261f);
+  pointer-events: auto;
+}
+.m-intro-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.m-intro-copy strong {
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1;
+  text-transform: uppercase;
+  color: var(--ink, #17261f);
+}
+.m-intro-copy span {
+  font-size: 14px;
+  font-weight: 600;
+  color: #5b4b38;
+}
+.m-intro-btns {
+  display: flex;
+  gap: 8px;
+  flex: none;
+  align-items: center;
+}
+#ui .m-intro-go {
+  min-height: 44px;
+  padding: 0 16px;
+  font-size: 20px !important;
+  text-transform: uppercase;
+}
+#ui .m-intro-skip {
+  min-height: 44px;
+  padding: 0 12px;
+  font-size: 15px !important;
+}
+
+/* Hide intro layer while pause/settings/loading covers screen. */
+#ui:has(.sheet:not(.intro-ready-sheet)) .intro-layer,
+#ui:has(.m-map-load) .intro-layer {
+  visibility: hidden;
+}
+
+/* Compact phone landscape layout (844x390 & 667x375). */
+@media (max-height: 500px) {
+  .intro-card {
+    top: calc(var(--top, 10px) + 52px);
+    left: calc(50% + 22px);
+    width: min(372px, calc(100vw - 380px));
+    min-width: 220px;
+    padding: 5px 8px;
+    gap: 3px;
+    box-shadow: 0 3px 0 var(--ink, #17261f);
+  }
+  .intro-prompt {
+    font-size: 15px;
+  }
+  .intro-hint {
+    font-size: 12px;
+  }
+  .intro-key {
+    min-width: 26px;
+    height: 24px;
+    padding: 0 6px;
+    font-size: 12px;
+  }
+  .intro-sub {
+    padding: 1px 5px;
+    font-size: 11px;
+  }
+  #ui .intro-skip-step,
+  #ui .intro-skip-all {
+    min-height: 22px !important;
+    height: 22px;
+    padding: 0 6px !important;
+    font-size: 11px !important;
+  }
+  .intro-dot {
+    width: 6px;
+    height: 6px;
+  }
+  .intro-dot.is-now {
+    width: 10px;
+  }
+  .m-intro-offer {
+    padding: 8px 12px;
+    gap: 10px;
+    width: min(460px, calc(100vw - 24px));
+  }
+  .m-intro-copy strong {
+    font-size: 19px;
+  }
+  .m-intro-copy span {
+    font-size: 12px;
+  }
+  #ui .m-intro-go {
+    min-height: 36px;
+    font-size: 16px !important;
+    padding: 0 11px;
+  }
+  #ui .m-intro-skip {
+    min-height: 36px;
+    font-size: 13px !important;
+    padding: 0 9px;
+  }
+  .intro-pulse-stick {
+    left: 42px;
+    bottom: 34px;
+    width: 88px;
+    height: 88px;
+  }
+  .intro-ready {
+    padding: 16px 18px;
+    gap: 8px;
+  }
+  .intro-ready h2 {
+    font-size: 34px;
+  }
+  .intro-ready p {
+    font-size: 15px;
+  }
+}
+
+@media (max-width: 720px) {
+  .intro-card {
+    width: min(360px, calc(100vw - 250px));
+    min-width: 190px;
+  }
+  .m-intro-offer {
+    flex-wrap: wrap;
+    justify-content: center;
+    text-align: center;
+  }
+}

@@ -320,6 +320,11 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
       const p = rig.camera.position
       return { from: { x: p.x, y: p.y, z: p.z }, dir: { x: d.x, y: d.y, z: d.z } }
     },
+    project(pos) {
+      const v = new THREE.Vector3(pos.x, pos.y, pos.z).project(rig.camera)
+      const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight
+      return { x: (v.x * 0.5 + 0.5) * w, y: (-v.y * 0.5 + 0.5) * h, behind: v.z > 1 }
+    },
     resize,
     stats: () => ({ calls: gl.info.render.calls, triangles: gl.info.render.triangles, fps: Math.round(1 / smooth), quality: quality.level.name, build: Math.round(building), memory: gl.info.memory.geometries }),
     dispose() {
