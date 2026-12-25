@@ -122,7 +122,7 @@ export class Effects {
       for (let i = 0; i < 7; i++) off(this.glow.emit(at, i % 3 ? 0xffb35c : 0xffe9c0, 0.03, 0.2, 5, 1, 13), 2.4)
       return
     }
-    off(this.puff.emit(at, s.colour, 0.07, 0.34, 0.5, 0.2, -0.2, 2.2, 4), 1.4)
+    for (let i = 0; i < 3; i++) off(this.puff.emit(at, s.colour, 0.022, 0.24, 1.1, 0.3, -0.2, 1.4, 5), 1 + i)
     if (s.stuff === 'earth') {
       off(this.puff.emit(at, s.colour, 0.06, 0.4, 0.4, 0.8, 0.4, 2, 3), 1.2)
       for (let i = 0; i < 4; i++) off(this.solid.emit(at, s.colour, 0.035, 0.4, 2, 1, 13), 2.2)

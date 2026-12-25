@@ -18,6 +18,7 @@ import { createControls } from './input/index.ts'
 import type { CameraMode } from './render/api.ts'
 import { createCrosshair } from './ui/crosshair.ts'
 import { createRenderer } from './render/index.ts'
+import { rayWorld } from '../shared/space.ts'
 import { floorBelow } from './render/near.ts'
 
 const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t) }
@@ -108,7 +109,7 @@ export async function run(canvas: HTMLCanvasElement, ui: HTMLElement, query: URL
   if (query.has('cls')) { self.cls = query.get('cls') as ClassId; self.weapon = CLASSES[self.cls].guns[0] }
   if (query.has('weapon')) self.weapon = query.get('weapon') as WeaponId
   self.guns = [...new Set([...CLASSES[self.cls].guns, self.weapon])]
-  self.ammo = { [self.weapon]: WEAPONS[self.weapon].mag }
+  self.ammo = { [self.weapon]: query.has('reload') ? 0 : WEAPONS[self.weapon].mag }
   if (query.has('reload')) Object.assign(self, { reloading: true, reload: num('reload', 0) })
   self.pos = spot(0, 0)
   const driving = has('drive'), chaos = query.get('chaos') as ChaosKind | null
@@ -348,8 +349,8 @@ export async function run(canvas: HTMLCanvasElement, ui: HTMLElement, query: URL
       self.sliding = (i.buttons & Button.Slide) !== 0
     }
     if (every(time, dt, Math.max(0.11, WEAPONS[self.weapon].interval)) && (buttons & Button.Fire || (has('fire') && time % 2.2 < 0.9))) {
-      const { from, dir } = renderer.aim()
-      ev.push({ t: 'shot', by: self.id, weapon: self.weapon, from: chest(self), to: [{ x: from.x + dir.x * 24, y: from.y + dir.y * 24, z: from.z + dir.z * 24 }] })
+      const { from, dir } = renderer.aim(), far = rayWorld(map, from, dir, 60)
+      ev.push({ t: 'shot', by: self.id, weapon: self.weapon, from: chest(self), to: [{ x: from.x + dir.x * far, y: from.y + dir.y * far, z: from.z + dir.z * far }] })
     }
     renderer.events(ev, self.id)
     cross?.events(ev, self.id)
