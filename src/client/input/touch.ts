@@ -52,7 +52,7 @@ const CSS = `
 .touch.building [data-b=build]{background:#b0502f}
 .touch button,.touch i{opacity:var(--o,1)}
 .touch.pad button{opacity:.15}
-.touch [data-b=camera]{right:calc(12px + env(safe-area-inset-right));top:calc(62px + env(safe-area-inset-top));width:48px;height:48px}
+.touch [data-b=camera]{right:calc(12px + env(safe-area-inset-right));top:calc(70px + env(safe-area-inset-top));width:48px;height:48px}
 .touch button[data-b=fire].on{background:#d9542c;color:#f6eedd}
 .touch button .ico{width:50%;height:50%;pointer-events:none;flex:none}
 .touch button[data-b=fire] .ico{width:54%;height:54%}
@@ -166,6 +166,8 @@ export class TouchControls {
     this.radius = RADIUS * scale
     this.ring.style.width = this.ring.style.height = `${this.radius * 2}px`
     const lefty = this.lefty, side = lefty ? 'left' : 'right', other = lefty ? 'right' : 'left'
+    const arcW = Math.ceil(Math.max(...[...Object.values(buttons), ...Object.values(pieces)].map((b) => b.x + b.size / 2)))
+    this.root.parentElement?.style.setProperty('--touch-arc-w', `${arcW}px`)
     for (const [name, at] of [...Object.entries(buttons), ...Object.entries(pieces)]) {
       const css = this.buttons.get(name as TouchButton | BuildButton)!.style
       css[side] = `calc(${(at.x - at.size / 2).toFixed(1)}px + env(safe-area-inset-${side}))`
@@ -339,6 +341,7 @@ export class TouchControls {
 
   dispose() {
     this.off.abort()
+    this.root.parentElement?.style.removeProperty('--touch-arc-w')
     this.root.remove()
   }
 }

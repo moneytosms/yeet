@@ -181,21 +181,91 @@ export function gyroAim(alpha: number, beta: number, gamma: number): { yaw: numb
 }
 
 export type TouchButton = 'fire' | 'grapple' | 'ability' | 'aim' | 'jump' | 'slide' | 'reload' | 'use' | 'weapon' | 'build'
-/** Centre from the button side, centre from the bottom, size: ergonomic thumb arc round a generous fire button. */
-const ARC: Record<TouchButton, [number, number, number]> = {
-  fire: [60, 108, 92], grapple: [56, 192, 58], ability: [126, 178, 58], aim: [150, 106, 60], jump: [120, 34, 60],
-  slide: [188, 34, 56], reload: [42, 28, 56], use: [218, 114, 56], weapon: [198, 182, 56], build: [262, 178, 56],
-}
 export type BuildButton = 'wall' | 'floor' | 'ramp' | 'turn'
-/** What takes the place of the gun buttons while building. */
-const PIECES_ARC: Record<BuildButton, [number, number, number]> = { wall: [58, 100, 84], floor: [152, 112, 80], ramp: [242, 100, 80], turn: [146, 192, 56] }
+
+/** Base diameters at scale 1.0: fire largest, jump/hook next, scope/skill next, utilities smallest (all >= 48 px). */
+const ARC: Record<TouchButton, number> = {
+  fire: 76, jump: 58, grapple: 58, aim: 52, ability: 52,
+  slide: 48, reload: 48, weapon: 48, use: 48, build: 48,
+}
+/** Build pieces occupy the exact spots vacated by the hidden gun buttons, keeping jump/hook/slide/build clear. */
+const PIECES_ARC: Record<BuildButton, number> = { wall: 76, floor: 52, ramp: 48, turn: 52 }
+
+const TOUCH_EDGE = 12
+const TOUCH_MIN_GAP = 11
+/** Clearance from the top edge for tools (48 px) + gap (10 px) + camera (48 px) + gap (10 px) + top margin (12 px). */
+const TOUCH_TOP_CLEAR = 128
 
 interface Spot { x: number; y: number; size: number }
-/** Button centres and sizes in pixels for a screen this tall. size is the player's setting. */
+
+function packTouch(scale: number): { scale: number; buttons: Record<TouchButton, Spot>; pieces: Record<BuildButton, Spot> } {
+  const s = (base: number) => Math.max(48, Math.round(base * scale))
+  const sz = Object.fromEntries((Object.keys(ARC) as TouchButton[]).map((k) => [k, s(ARC[k])])) as Record<TouchButton, number>
+  const r = (k: TouchButton) => sz[k] / 2
+  const g = Math.max(TOUCH_MIN_GAP, Math.round(12 * scale))
+  const buttons = {} as Record<TouchButton, Spot>
+
+  // Right column aligned to fire centre: reload on the bottom baseline, fire above, hook on top.
+  const fx = TOUCH_EDGE + r('fire')
+  buttons.reload = { x: fx, y: TOUCH_EDGE + r('reload'), size: sz.reload }
+  buttons.fire = { x: fx, y: buttons.reload.y + r('reload') + g + r('fire'), size: sz.fire }
+  buttons.grapple = { x: fx, y: buttons.fire.y + r('fire') + g + r('grapple'), size: sz.grapple }
+
+  // Bottom baseline aligned at y = TOUCH_EDGE: reload, jump, slide.
+  const jy = TOUCH_EDGE + r('jump')
+  const jx = Math.max(
+    buttons.reload.x + r('reload') + g + r('jump'),
+    fx + Math.sqrt(Math.max(0, (r('fire') + g + r('jump')) ** 2 - (buttons.fire.y - jy) ** 2)),
+  )
+  buttons.jump = { x: jx, y: jy, size: sz.jump }
+  buttons.slide = { x: jx + r('jump') + g + r('slide'), y: TOUCH_EDGE + r('slide'), size: sz.slide }
+
+  // Circle-circle outer tangent placement so every arc neighbour shares the exact same edge-to-edge gap.
+  const place = (k: TouchButton, p1: TouchButton, p2: TouchButton, pick: (a: { x: number; y: number }, b: { x: number; y: number }) => { x: number; y: number }) => {
+    const a = buttons[p1], b = buttons[p2]
+    const d1 = a.size / 2 + g + sz[k] / 2, d2 = b.size / 2 + g + sz[k] / 2
+    const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy)
+    const t = (d1 * d1 - d2 * d2 + d * d) / (2 * d)
+    const h = Math.sqrt(Math.max(0, d1 * d1 - t * t))
+    const mx = a.x + (t * dx) / d, my = a.y + (t * dy) / d
+    const c = pick({ x: mx + h * (-dy / d), y: my + h * (dx / d) }, { x: mx - h * (-dy / d), y: my - h * (dx / d) })
+    buttons[k] = { x: c.x, y: c.y, size: sz[k] }
+  }
+
+  // Inner concentric arc around fire: scope (aim) and skill (ability).
+  place('aim', 'jump', 'fire', (a, b) => (a.x > b.x ? a : b))
+  place('ability', 'aim', 'grapple', (a, b) => (a.x > b.x ? a : b))
+  if (Math.hypot(buttons.ability.x - buttons.fire.x, buttons.ability.y - buttons.fire.y) - r('ability') - r('fire') < g) {
+    place('ability', 'fire', 'grapple', (a, b) => (a.x > b.x ? a : b))
+  }
+
+  // Outer concentric arc around thumb sweep: use, gun switch (weapon), build.
+  place('use', 'slide', 'aim', (a, b) => (a.x > b.x ? a : b))
+  place('weapon', 'use', 'ability', (a, b) => (a.x > b.x ? a : b))
+  place('build', 'weapon', 'ability', (a, b) => (a.y > b.y ? a : b))
+
+  const pieces: Record<BuildButton, Spot> = {
+    wall: { x: buttons.fire.x, y: buttons.fire.y, size: s(PIECES_ARC.wall) },
+    floor: { x: buttons.aim.x, y: buttons.aim.y, size: s(PIECES_ARC.floor) },
+    ramp: { x: buttons.use.x, y: buttons.use.y, size: s(PIECES_ARC.ramp) },
+    turn: { x: buttons.ability.x, y: buttons.ability.y, size: s(PIECES_ARC.turn) },
+  }
+  return { scale, buttons, pieces }
+}
+
+/** Button centres and sizes in pixels for a screen this tall. size is the player's setting (0.85 to 1.3). */
 export function touchLayout(height: number, size: number): { scale: number; buttons: Record<TouchButton, Spot>; pieces: Record<BuildButton, Spot> } {
-  // The cluster stops short of the camera button in the top corner.
-  const scale = clamp(Math.min(size, (height - 130) / 220), 0.86, 1.3)
-  const spots = <T extends string>(arc: Record<T, [number, number, number]>) =>
-    Object.fromEntries(Object.entries<[number, number, number]>(arc).map(([name, [x, y, s]]) => [name, { x: x * scale, y: y * scale, size: s * scale }])) as Record<T, Spot>
-  return { scale, buttons: spots(ARC), pieces: spots(PIECES_ARC) }
+  const limY = height - TOUCH_TOP_CLEAR
+  const hi0 = clamp(size, 0.85, 1.3), lo0 = 0.85
+  const topOf = (res: ReturnType<typeof packTouch>) =>
+    Math.max(...[...Object.values(res.buttons), ...Object.values(res.pieces)].map((b) => b.y + b.size / 2))
+  const atHi = packTouch(hi0)
+  if (topOf(atHi) <= limY) return atHi
+  let lo = lo0, hi = hi0, best = packTouch(lo0)
+  for (let i = 0; i < 12; i++) {
+    const mid = (lo + hi) / 2
+    const next = packTouch(mid)
+    if (topOf(next) <= limY) { best = next; lo = mid } else hi = mid
+  }
+  return best
 }
