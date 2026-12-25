@@ -10,6 +10,7 @@ import { FLASH_SECONDS, starFlash } from './effects.ts'
 import { flat, joint, type Models } from './models.ts'
 import { GLOW } from './pool.ts'
 import { bounce, sunTint } from './world.ts'
+import { unpack } from './unpack.ts'
 
 /** Metal and gloss per vertex, and which vertices take the class's glove colour. */
 const PIECES = ['bolt', 'mag', 'right', 'left'] as const, POINTS = ['muzzle', 'sight', 'hold'] as const
@@ -102,7 +103,7 @@ async function fetchFine(name: string): Promise<THREE.Object3D | null> {
   try {
     const res = await fetch(`${import.meta.env.BASE_URL}models/${name}.view.glb`)
     if (!res.ok || res.headers.get('content-type')?.includes('html')) return null
-    return (await loader.parseAsync(await res.arrayBuffer(), '')).scene
+    return (await loader.parseAsync(await unpack(res), '')).scene
   } catch (e) { console.warn(`first-person model ${name} failed to load`, e); return null }
 }
 

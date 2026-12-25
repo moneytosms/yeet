@@ -3,9 +3,10 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { MapDef, MapLook } from '../../shared/types.ts'
 import { boxesNear } from './near.ts'
+import type { Occluders } from './occlude.ts'
 import type { Pace } from './pace.ts'
 import { GLOW } from './pool.ts'
-import { air, clouds, noise, sky, sunDirection } from './sky.ts'
+import { air, Clouds, noise, sky, sunDirection } from './sky.ts'
 import { extentOf, Terrain, type Reach } from './terrain.ts'
 
 const fogUniforms = () => THREE.UniformsUtils.clone(THREE.UniformsLib.fog)
@@ -223,6 +224,7 @@ export class World {
   private lava
   private sky
   private air
+  private clouds
   readonly sun: THREE.DirectionalLight
   private sunDir
   private grass: Scatter
@@ -236,7 +238,7 @@ export class World {
   private thrift = 1
   private fog
   /** Set by quality: how far each terrain tier and the grass reach. */
-  tiers: Reach = { near: 20, mid: 60 }
+  tiers: Reach = { near: 20, mid: 60, far: Infinity }
   tufts = 20
 
   static async create(scene: THREE.Scene, map: MapDef, pace: Pace, progress: (done: number) => void): Promise<World> {
@@ -269,7 +271,8 @@ export class World {
     s.radius = 4
     this.sky = sky(look)
     this.lava = lava(map)
-    this.air = air(look)
+    this.air = air(map)
+    this.clouds = new Clouds(look, map.radius)
     // Single leaning triangles, lit as the ground is: grass is everywhere, so every triangle counts.
     const flat = (list: THREE.BufferGeometry[]) => mergeGeometries(list)!
     const blades = (n: number, spread: number, tall: number) => {
@@ -292,7 +295,7 @@ export class World {
     // Blades match the ground they stand on, a little brighter at the tips.
     const lift = (c: number, by: number) => new THREE.Color(c).multiplyScalar(by)
     this.blades = [lift(look.ground[1], 1.12), lift(look.ground[0], 1.1)]
-    this.group.add(this.sky, clouds(look, map.radius), this.sun, this.sun.target, hemi, fill)
+    this.group.add(this.sky, this.clouds.mesh, this.sun, this.sun.target, hemi, fill)
     if (this.lava) this.group.add(this.lava)
     if (this.air) this.group.add(this.air)
   }
@@ -341,13 +344,14 @@ export class World {
   }
 
   /** load is the last picture's triangles over the budget. focus is the point shadows and fine detail follow. */
-  update(camera: THREE.Camera, frustum: THREE.Frustum, focus: THREE.Vector3, zoom: number, dt: number, load: number) {
+  update(camera: THREE.Camera, frustum: THREE.Frustum, walls: Occluders, focus: THREE.Vector3, zoom: number, dt: number, load: number) {
     this.time += dt
     this.water.material.uniforms.uTime.value = this.terrain.time.value = this.time
     for (const b of this.sway) b.value = this.time
     if (this.lava) this.lava.material.uniforms.uTime.value = this.time
     if (this.air) this.air.material.uniforms.uTime.value = this.time
     this.sky.position.copy(camera.position)
+    this.clouds.update(frustum)
     // Snap the shadow box to whole texels so edges do not crawl.
     const s = this.sun.shadow, d = this.sunDir
     const texel = (s.camera.right - s.camera.left) / s.mapSize.x
@@ -357,10 +361,10 @@ export class World {
     t.addScaledVector(up, Math.round(t.dot(up) / texel) * texel - t.dot(up))
     this.sun.target.position.copy(t)
     this.sun.position.copy(t).addScaledVector(d, 100)
-    if (load > 1) this.thrift = Math.max(0.35, this.thrift * 0.95)
-    else if (load < 0.85) this.thrift = Math.min(1, this.thrift * 1.004)
-    const { near, mid } = this.tiers
-    this.terrain.update(focus, frustum, { near: near * this.thrift, mid: mid * this.thrift }, zoom)
+    if (load > 1) this.thrift = Math.max(0.35, this.thrift * 0.85)
+    else if (load < 0.85) this.thrift = Math.min(1, this.thrift * 1.002)
+    const { near, mid, far } = this.tiers
+    this.terrain.update(focus, frustum, walls, { near: near * this.thrift, mid: mid * this.thrift, far: far * this.thrift }, zoom)
     for (const s of [this.grass, this.pebbles, this.flowers]) s.mesh.visible = this.tufts > 0 && s.mesh.count > 0
     if (this.tufts > 0 && Math.hypot(this.tuftAt.x - focus.x, this.tuftAt.y - focus.z) > 4) this.placeDetails(focus.x, focus.z)
   }

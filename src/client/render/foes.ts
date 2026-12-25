@@ -178,7 +178,7 @@ export class FoeCrowd {
     s.flash = Math.max(0, s.flash - dt * 7)
     const wind = foe.act === 'wind', hit = foe.act === 'hit', out = foe.act === 'stun', pace = Math.min(1, s.speed / 2)
     s.key += dt * (wind ? 22 : hit ? 14 : out ? 0 : 3 + s.speed * 0.6)
-    s.level = levelOf(s.level, Math.max(0, at.distanceTo(f.camera.position) - radius) / (big ? 5 : kind === 'roller' ? 1.6 : 1), detail)
+    s.level = levelOf(s.level, Math.max(0, at.distanceTo(f.camera.position) - radius) / (big ? 5 : kind === 'roller' ? 1.6 : 1) * (detail.budget < 100_000 ? 2 : 1), detail)
     if (!f.frustum.intersectsSphere(new THREE.Sphere(new THREE.Vector3(at.x, at.y + height / 2, at.z), height * 1.1))) return
 
     const name = `foe_${kind}`, pivots = this.pivots.get(name)

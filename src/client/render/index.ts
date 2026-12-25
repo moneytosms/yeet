@@ -12,6 +12,7 @@ import { Items, type Detail } from './items.ts'
 import { Library, missionModels, modelsFor, type Models } from './models.ts'
 import { Near } from './near.ts'
 import { createPace } from './pace.ts'
+import { Occluders } from './occlude.ts'
 import { Pieces } from './pieces.ts'
 import { CASTER_LAYER, Pool } from './pool.ts'
 import { Quality } from './quality.ts'
@@ -36,7 +37,7 @@ const NO_TRACER: WeaponId[] = ['rocket', 'duck', 'blower']
 const CROWD = 300
 
 /** Everything that belongs to one map. */
-interface Place { map: MapDef; world: World; items: Items; routes: Routes; pool: Pool; near: Near; pieces: Pieces; layer: Layer; /** The map with what players built on it. */ solid: MapDef }
+interface Place { map: MapDef; world: World; items: Items; routes: Routes; pool: Pool; near: Near; walls: Occluders; pieces: Pieces; layer: Layer; /** The map with what players built on it. */ solid: MapDef }
 
 export const createRenderer: CreateRenderer = async (canvas, first, progress): Promise<GameRenderer> => {
   const gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
@@ -79,7 +80,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     // The menu view sees the whole island at once: shadows reach further, fine detail is pointless.
     world.setShadows(l.shadowSize, l.shadowReach)
     // From the menu's height nothing is near: coarse ground, lod2 models and blobs.
-    world.tiers = overview ? { near: 0, mid: l.name === 'low' || map.radius > 120 ? 0 : Infinity } : l
+    world.tiers = overview ? { near: 0, mid: l.name === 'low' || map.radius > 120 ? 0 : Infinity, far: Infinity } : l
     world.tufts = overview ? 0 : l.tufts
     world.haze(overview)
     world.refresh()
@@ -98,6 +99,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     if (m.foe_boss) foes.load(m, p.map)
     p.routes.load(m)
     p.pool.load(kinds(m), (kind) => kind.startsWith('soldier_'))
+    p.items.fit(p.pool)
   }
   const clear = () => {
     if (!place) return
@@ -126,7 +128,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     const world = await World.create(scene, map, pace, (done) => tell(0.7 + done * 0.28))
     // Room for every prop, plus 8 players and as many decoys in pieces with two guns, buggies, pickups, gadgets and what flies.
     const pool = new Pool(scene, map.props.length + 16 * 13 + map.vehicleSpawns.length * 5 + map.pickups.length + map.pads.length + map.vents.length + map.ziplines.length * 2 + 68 + CROWD)
-    const next: Place = { map, world, pool, items: new Items(scene, map), routes: new Routes(scene, map), near: new Near(map, 40), pieces: new Pieces(scene, map), layer: new Layer(), solid: map }
+    const next: Place = { map, world, pool, items: new Items(scene, map), routes: new Routes(scene, map), near: new Near(map, 40), walls: new Occluders(map), pieces: new Pieces(scene, map), layer: new Layer(), solid: map }
     // Usually all here by now. Swapping them in during play costs a slow frame, so wait a little, but not on a slow line.
     const whole = await Promise.race([rest, new Promise<null>((done) => setTimeout(done, 1000, null))])
     use(next, whole ?? models)
@@ -153,7 +155,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     ready = library.load([...modelsFor(p.map), ...missionModels(p.map)], () => {}).then(({ full }) => full()).then((m) => { if (place === p) use(p, m) })
   }
   /** Compiles every shader and sends everything to the graphics card, behind the loading screen. */
-  const warm = async ({ map, world, routes, items, pool, near, pieces }: Place) => {
+  const warm = async ({ map, world, routes, items, pool, near, walls, pieces }: Place) => {
     const { camera, focus } = rig, at = map.spawns[0]
     if (!at) return
     focus.set(at.pos.x, at.pos.y, at.pos.z)
@@ -164,7 +166,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     near.follow(focus.x, focus.z)
     frustum.setFromProjectionMatrix(eyes.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
     const view: Snapshot = { tick: 0, mapId: map.id, mode: 'ffa', phase: 'playing', timeLeft: 0, teamScores: [0, 0, 0], winner: null, players: [], vehicles: [], projectiles: [], pickups: [], gadgets: [], foes: [], build: false, length: 'normal', pieces: [], chaos: null, objective: {} }
-    const f: Frame = { view, selfId: -1, cam: { mode: 'third', yaw: at.yaw, pitch: 0, aiming: false }, time, dt: 0, camera, frustum, focus, detail, pool, fx, near, calm: true, hidden: false }
+    const f: Frame = { view, selfId: -1, cam: { mode: 'third', yaw: at.yaw, pitch: 0, aiming: false }, time, dt: 0, camera, frustum, focus, detail, pool, fx, near, walls, calm: true, hidden: false }
     pool.begin()
     routes.update(f)
     items.update(f)
@@ -172,13 +174,18 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     pool.end()
     pieces.warm(at.pos)
     fx.update(0, camera)
-    world.update(camera, frustum, focus, 1, 0, 0)
+    world.update(camera, frustum, walls, focus, 1, 0, 0)
     gl.info.reset()
     gl.autoClear = true
     gl.render(scene, camera)
     gl.autoClear = false
     gl.clearDepth()
     gl.render(viewModel.scene, viewModel.camera)
+    // The graphics card is still taking all that in. Wait for it here, or the first seconds of the match stand still.
+    const ctx = gl.getContext() as WebGL2RenderingContext, done = ctx.fenceSync(ctx.SYNC_GPU_COMMANDS_COMPLETE, 0)!, from = performance.now()
+    ctx.flush()
+    while (ctx.clientWaitSync(done, 0, 0) === ctx.TIMEOUT_EXPIRED && performance.now() - from < 6000) await new Promise((ok) => setTimeout(ok, 30))
+    ctx.deleteSync(done)
   }
   const setMap = (map: MapDef, tell: (done: number) => void = () => {}) => {
     wanted = map
@@ -200,7 +207,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     time += dt
     seen = view
     if (overview !== (angle !== null)) { overview = angle !== null; apply() }
-    const { world, items, routes, pool, near } = place, { camera, focus } = rig
+    const { world, items, routes, pool, near, walls } = place, { camera, focus } = rig
     const solid = place.layer.of(place.map, view.pieces)
     if (solid !== place.solid) {
       place.solid = solid
@@ -219,7 +226,8 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     detail.used = gl.info.render.triangles
     camera.matrixWorldInverse.copy(camera.matrixWorld).invert()
     frustum.setFromProjectionMatrix(eyes.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
-    const f: Frame = { view, selfId, cam, time, dt, camera, frustum, focus, detail, pool, fx, near, calm: rig.reduceMotion, hidden }
+    walls.look(camera.position, frustum)
+    const f: Frame = { view, selfId, cam, time, dt, camera, frustum, focus, detail, pool, fx, near, walls, calm: rig.reduceMotion, hidden }
     fx.calm = rig.reduceMotion
     pool.shown.value = rig.shown
     pool.begin()
@@ -233,7 +241,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     const gun = hidden && !rig.scoped
     if (gun) viewModel.update(self!, cam, dt)
     fx.update(dt, camera)
-    world.update(camera, frustum, focus, rig.zoom, dt, detail.used / detail.budget)
+    world.update(camera, frustum, walls, focus, rig.zoom, dt, detail.used / detail.budget)
     gl.info.reset()
     gl.autoClear = true
     gl.render(scene, camera)

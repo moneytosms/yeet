@@ -1,6 +1,7 @@
 // Smooth, bevelled meshes for things seen up close: guns and hands. Everything else is voxels.
 // Drawn in centimetres as x (right), y (up) and f (forward); written in metres with forward along -Z.
-import { Document, Logger, NodeIO, type Material, type Node } from '@gltf-transform/core'
+import { Document, Logger, type Material, type Node } from '@gltf-transform/core'
+import { writePacked } from './pack.ts'
 import { quantize, weld } from '@gltf-transform/functions'
 import { ShapeUtils, Vector2 } from 'three'
 import { hex, type Mat, type RGB } from './voxel.ts'
@@ -90,8 +91,10 @@ export class Forge {
   }
   /** An empty named point. */
   mark(name: string, at: V3): this { this.pieces.set(name, { at, parent: this.name, faces: new Map() }); return this }
+  /** The most sides anything gets at full detail. */
+  most = 26
   /** Sides for something round of this radius. */
-  sides(r: number): number { return this.d === 3 ? Math.min(26, Math.max(8, Math.round(8 + r * 5))) : this.d === 2 ? (r > 2 ? 12 : r > 0.8 ? 8 : 6) : this.d === 1 ? (r > 2 ? 8 : 5) : 4 }
+  sides(r: number): number { return this.d === 3 ? Math.min(this.most, Math.max(8, Math.round(8 + r * 5))) : this.d === 2 ? (r > 2 ? 12 : r > 0.8 ? 8 : 6) : this.d === 1 ? (r > 2 ? 8 : 5) : 4 }
 
   /** A flat face. Give the way it looks; the winding follows. */
   private face(p: V3[], n: V3[], s: Skin, light = 1) {
@@ -245,7 +248,7 @@ export class Forge {
     }
     doc.setLogger(new Logger(Logger.Verbosity.SILENT))
     await doc.transform(weld(), quantize({ pattern: /^NORMAL$/, quantizeNormal: 8 }))
-    await new NodeIO().write(path, doc)
+    await writePacked(path, doc)
     return this.triangles()
   }
 }

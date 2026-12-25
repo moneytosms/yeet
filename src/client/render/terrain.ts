@@ -1,13 +1,14 @@
 // The ground: a smooth surface in tiles, coarser with distance, all distant ones in one batch.
 import * as THREE from 'three'
 import type { MapDef } from '../../shared/types.ts'
+import type { Occluders } from './occlude.ts'
 import type { Pace } from './pace.ts'
 import { sunDirection } from './sky.ts'
 
 /** Close tiles are 24 m wide, distant ones cover four of those. */
 const TILE = 24, BIG = TILE * 2
 /** Metres between corners. The land itself is a 1 m or half metre grid, so NEAR stands exactly where feet do. */
-const NEAR = 0.5, MID = 1, FAR = 3
+const NEAR = 0.5, MID = 1, FAR = 3, VAST = 6
 /** Close tiles kept before the furthest are dropped. */
 const KEEP = 48
 export const extentOf = (map: MapDef) => Math.ceil((map.radius + 14) / BIG) * BIG
@@ -20,7 +21,7 @@ const WIDEST = 8
  */
 function indexOf(n: number, cell: number, pos: Float32Array, nor: Int8Array, col: Uint8Array): THREE.BufferAttribute {
   const idx: number[] = [], row = n + 1, rim = row * row, used = new Uint8Array(rim), squares: [number, number, number][] = []
-  const slack = Math.max(0.008, cell * cell * 0.015)
+  const slack = Math.min(0.3, Math.max(0.008, cell * cell * 0.015))
   const even = (i: number, j: number, s: number) => {
     const a = j * row + i, b = a + s, c = a + s * row, d = c + s
     for (let v = 0; v <= s; v++) for (let u = 0; u <= s; u++) {
@@ -86,7 +87,7 @@ function tileGeometry(map: MapDef, x0: number, z0: number, size: number, cell: n
   g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true))
   g.setAttribute('color', new THREE.BufferAttribute(col, 4, true))
   g.setIndex(indexOf(n, cell, pos, nor, col))
-  g.computeBoundingSphere()
+  g.computeBoundingBox()
   return g
 }
 
@@ -194,9 +195,9 @@ function groundMaterial(map: MapDef, mask: THREE.Texture, extent: number, time: 
   return m
 }
 
-interface Tile { x: number; z: number; mid?: number; near?: THREE.Mesh; sphere: THREE.Sphere; used: number }
-interface Block { x: number; z: number; far: number; sphere: THREE.Sphere; tiles: Tile[] }
-export interface Reach { near: number; mid: number }
+interface Tile { x: number; z: number; mid?: number; near?: THREE.Mesh; box: THREE.Box3; used: number }
+interface Block { x: number; z: number; far: number; vast: number; box: THREE.Box3; tiles: Tile[] }
+export interface Reach { near: number; mid: number; far: number }
 
 export class Terrain {
   private blocks: Block[] = []
@@ -226,12 +227,13 @@ export class Terrain {
       for (let x = -extent; x < extent; x += BIG) {
         const far = tileGeometry(map, x, z, BIG, FAR)
         if (!far) continue
-        const block: Block = { x: x + TILE, z: z + TILE, far: -1, sphere: far.boundingSphere!, tiles: [] }
+        const block: Block = { x: x + TILE, z: z + TILE, far: -1, vast: -1, box: far.boundingBox!, tiles: [] }
         add(far, (id) => { block.far = id })
+        add(tileGeometry(map, x, z, BIG, VAST) ?? far, (id) => { block.vast = id })
         for (const [dx, dz] of [[0, 0], [TILE, 0], [0, TILE], [TILE, TILE]]) {
           const mid = tileGeometry(map, x + dx, z + dz, TILE, MID)
           if (!mid) continue
-          const tile: Tile = { x: x + dx + TILE / 2, z: z + dz + TILE / 2, sphere: mid.boundingSphere!, used: 0 }
+          const tile: Tile = { x: x + dx + TILE / 2, z: z + dz + TILE / 2, box: mid.boundingBox!, used: 0 }
           add(mid, (id) => { tile.mid = id })
           block.tiles.push(tile)
         }
@@ -280,17 +282,18 @@ export class Terrain {
   }
 
   /** zoom above 1 brings distant ground in view closer, as a scope does. */
-  update(focus: THREE.Vector3, frustum: THREE.Frustum, reach: Reach, zoom: number) {
+  update(focus: THREE.Vector3, frustum: THREE.Frustum, walls: Occluders, reach: Reach, zoom: number) {
     this.frame++
     const gap = (x: number, z: number, half: number) => Math.hypot(Math.max(Math.abs(focus.x - x) - half, 0), Math.max(Math.abs(focus.z - z) - half, 0)) / zoom
     // One new close tile a frame, unless the player would stand on a coarse one.
     let builds = 1
     for (const b of this.blocks) {
-      const seen = frustum.intersectsSphere(b.sphere)
-      const split = b.tiles.length > 0 && gap(b.x, b.z, TILE) < reach.mid
-      this.batch.setVisibleAt(b.far, seen && !split)
+      const seen = frustum.intersectsBox(b.box) && !walls.hides(b.box), away = gap(b.x, b.z, TILE)
+      const split = b.tiles.length > 0 && away < reach.mid
+      this.batch.setVisibleAt(b.far, seen && !split && away < reach.far)
+      this.batch.setVisibleAt(b.vast, seen && !split && away >= reach.far)
       for (const t of b.tiles) {
-        const inView = seen && split && frustum.intersectsSphere(t.sphere)
+        const inView = seen && split && frustum.intersectsBox(t.box) && !walls.hides(t.box)
         const d = split ? gap(t.x, t.z, TILE / 2) : Infinity
         if (inView && d < reach.near && !t.near && (builds > 0 || d === 0)) { this.build(t); builds-- }
         const close = d < reach.near ? t.near : undefined

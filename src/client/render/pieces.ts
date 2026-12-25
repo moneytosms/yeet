@@ -10,7 +10,7 @@ import { paintMaterial } from './pool.ts'
 
 const G = BUILD.grid, H = G / 2
 /** Beyond this the simple shapes do, m: on high, and below it. Cracks are always worth seeing. */
-const FAR = 20, FAR_LOW = 9
+const FAR = 20, FAR_CRACKED = 12, FAR_LOW = 7
 const KINDS: PieceKind[] = ['wall', 'floor', 'ramp']
 
 /** Frame, two boards, and what the cracks show. All from the map's own buildings. */
@@ -243,7 +243,7 @@ export class Pieces {
       at.set(p.pos.x, p.pos.y, p.pos.z)
       const away = at.distanceTo(eye as THREE.Vector3)
       turn.setFromAxisAngle(UP, (p.rot * Math.PI) / 2 + Math.sin(this.time * 70) * 0.025 * s.jolt)
-      this.put(p.kind, away > (fine || stage ? FAR : FAR_LOW) ? 'far' : String(stage), m.compose(at, turn, size.set(wide, Math.max(0.05, up), wide)), colourOf({ id: p.owner, team: p.team }))
+      this.put(p.kind, away > (fine ? FAR : stage ? FAR_CRACKED : FAR_LOW) ? 'far' : String(stage), m.compose(at, turn, size.set(wide, Math.max(0.05, up), wide)), colourOf({ id: p.owner, team: p.team }))
     }
     for (const [key, s] of this.shown) {
       if (now.has(key)) continue

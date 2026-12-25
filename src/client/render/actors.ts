@@ -9,6 +9,7 @@ import { casterOf, levelOf, type Detail } from './items.ts'
 import type { Level } from './lod.ts'
 import { CLASS_IDS, flat, GUNS, joint, type Model, type Models } from './models.ts'
 import { floorBelow, type Near } from './near.ts'
+import type { Occluders } from './occlude.ts'
 import type { Pool } from './pool.ts'
 import { cadence, pose, THROWN, type Angles, type Motion, type Pose } from './pose.ts'
 import { Ropes } from './rope.ts'
@@ -107,6 +108,8 @@ export interface Frame {
   view: Snapshot; selfId: number; cam: CameraState; time: number; dt: number
   camera: THREE.Camera; frustum: THREE.Frustum; focus: THREE.Vector3; detail: Detail
   pool: Pool; fx: Effects; near: Near; calm: boolean
+  /** Big walls, and what they hide. */
+  walls: Occluders
   /** Your own model and gun are not drawn: first person, or looking through a scope. */
   hidden: boolean
 }
@@ -165,7 +168,7 @@ export class Actors {
     const fx0 = -Math.sin(c.yaw), fz0 = -Math.cos(c.yaw)
     const speed = c.vel.x * fx0 + c.vel.z * fz0
     const turn = dt > 0 ? Math.atan2(Math.sin(c.yaw - s.yaw), Math.cos(c.yaw - s.yaw)) / dt : 0
-    const ease = 1 - Math.exp(-8 * dt)
+    const ease = 1 - Math.exp(-8 * dt), seen = c.alive && frustum.intersectsSphere(new THREE.Sphere(new THREE.Vector3(c.pos.x, c.pos.y + 1, c.pos.z), 5))
     s.spin -= (speed * dt) / 0.45
     s.steer += (THREE.MathUtils.clamp(turn * (speed < 0 ? -0.3 : 0.3), -0.5, 0.5) - s.steer) * ease
     // Lean away from the turn and squat under acceleration.
@@ -173,19 +176,20 @@ export class Actors {
     const accel = dt > 0 ? (speed - s.speed) / dt : 0
     // Roads can run over bridges and roofs, not just the ground.
     const H = (dx: number, dz: number) => floorBelow(near.map, c.pos.x + dx, c.pos.y + 0.9, c.pos.z + dz)
-    const grounded = c.pos.y - H(0, 0) < 0.6
+    // Out of sight nobody sees how it leans, and looking for the floor under four corners is dear.
+    const floor = seen ? H(0, 0) : -Infinity, grounded = c.pos.y - floor < 0.6
     const slope = grounded ? Math.atan2(H(fx0 * 1.3, fz0 * 1.3) - H(-fx0 * 1.3, -fz0 * 1.3), 2.6) : THREE.MathUtils.clamp(c.vel.y * 0.03, -0.3, 0.3)
     const side = grounded ? Math.atan2(H(-fz0, fx0) - H(fz0, -fx0), 2) : 0
     s.pitch += (THREE.MathUtils.clamp(slope + accel * 0.003, -0.5, 0.5) - s.pitch) * ease
     s.speed = speed
     s.yaw = c.yaw
     s.matrix.compose(v.set(c.pos.x, c.pos.y, c.pos.z), q.setFromEuler(e.set(s.pitch, c.yaw, side, 'YXZ')), one)
-    if (!c.alive || !frustum.intersectsSphere(new THREE.Sphere(new THREE.Vector3(c.pos.x, c.pos.y + 1, c.pos.z), 5))) return
+    if (!seen) return
     const body = child(new THREE.Matrix4(), s.matrix, 0, 0, 0, [0, 0, s.roll])
-    s.level = levelOf(s.level, camera.position.distanceTo(v.set(c.pos.x, c.pos.y, c.pos.z)) - 2, d)
+    s.level = levelOf(s.level, (camera.position.distanceTo(v.set(c.pos.x, c.pos.y, c.pos.z)) - 2) * (d.budget < 100_000 ? 2 : 1), d)
     const casts = Math.hypot(c.pos.x - focus.x, c.pos.z - focus.z) < d.shadows
     const draw = { colour: TEAM_COLOURS[0], shadow: casts ? casterOf(s.level) : 0 } as const
-    if (!casts) pool.blob(c.pos.x, H(0, 0), c.pos.z, 2.4)
+    if (!casts) pool.blob(c.pos.x, floor, c.pos.z, 2.4)
     pool.add('buggy:body', s.level, body, draw)
     for (const n of WHEELS) {
       const p = joint(this.buggy, n).pivot

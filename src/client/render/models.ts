@@ -8,6 +8,7 @@ import { CLASSES, WEAPONS } from '../../shared/constants.ts'
 import type { ClassId, MapDef, WeaponId } from '../../shared/types.ts'
 import { FOE_PARTS, FOE_PARENT } from './foes.ts'
 import { standIn, type ModelName } from './standins.ts'
+import { unpack } from './unpack.ts'
 
 export interface Joint { name: string; parent: string; pivot: THREE.Vector3; geo: THREE.BufferGeometry | null }
 /** Joints in parent-before-child order. The root joint is named ''. */
@@ -19,7 +20,7 @@ export type Models = Record<ModelName, Lods>
 export const CLASS_IDS = Object.keys(CLASSES) as ClassId[]
 export const GUNS = Object.keys(WEAPONS) as WeaponId[]
 /** Models light enough to have no distant versions. */
-const SINGLE = new Set<ModelName>(['health', 'flag', 'heal_ring'])
+const SINGLE = new Set<ModelName>(['flag', 'heal_ring'])
 /** What to draw while a model has no file yet. */
 const ALIAS: Partial<Record<ModelName, ModelName>> = {
   ...Object.fromEntries(CLASS_IDS.map((c) => [`soldier_${c}`, 'soldier'])),
@@ -114,7 +115,7 @@ async function fetchModel(file: string, rig: [string, string][]): Promise<Model 
     const res = await fetch(`${import.meta.env.BASE_URL}models/${file}.glb`)
     // The dev server answers a missing file with the HTML page.
     if (!res.ok || res.headers.get('content-type')?.includes('html')) return null
-    return fromScene((await loader.parseAsync(await res.arrayBuffer(), '')).scene, rig)
+    return fromScene((await loader.parseAsync(await unpack(res), '')).scene, rig)
   } catch (e) {
     console.warn(`model ${file} failed to load`, e)
     return null

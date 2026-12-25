@@ -109,7 +109,7 @@ export class Effects {
     this.signs = new Signs(scene)
     const additive = () => new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })
     this.solid = new Cubes(scene, 900, new THREE.MeshLambertMaterial(), new THREE.BoxGeometry(1, 1, 1))
-    this.puff = new Cubes(scene, 260, new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.5, depthWrite: false }), new THREE.IcosahedronGeometry(0.62, 1))
+    this.puff = new Cubes(scene, 260, new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.5, depthWrite: false }), new THREE.SphereGeometry(0.62, 8, 5))
     this.puff.mesh.renderOrder = 2
     this.glow = new Cubes(scene, 200, additive(), new THREE.OctahedronGeometry(0.7, 1))
     this.brass = new Cubes(scene, 60, new THREE.MeshLambertMaterial(), new THREE.CylinderGeometry(0.5, 0.5, 2.4, 8))
@@ -184,8 +184,14 @@ export class Effects {
     this.light.intensity = this.calm ? 12 : 60
     this.light.distance = 14
     this.fade = 11
-    this.glow.emit(p, 0xfff0cf, 2.4, 0.1, 0, 0, 0, 0.5)
-    for (let i = 0; i < 11; i++) this.glow.emit(p, i % 3 ? 0xff7a2e : 0xffc055, 0.8, 0.22, 8, 1.5, 0, 0.4, 4)
+    // A drawn burst in front of the first smoke, two colours deep. With less motion it is a soft glow instead.
+    const high = at.clone().setY(at.y + 0.7), turn = Math.random() * 6
+    if (this.calm) this.show({ shape: 'glow', at: high, colour: 0xffa050, alpha: 0.7, back: -1.4 }, 5, 5, 0.3)
+    else {
+      this.show({ shape: 'star', at: high, colour: 0xf0643c, alpha: 1, turn, back: -1.4 }, 2.4, 6.4, 0.26)
+      this.show({ shape: 'star', at: high, colour: 0xffd98a, alpha: 1, turn: turn + 0.4, back: -1.6 }, 1.4, 4, 0.2)
+    }
+    for (let i = 0; i < 11; i++) this.glow.emit(p, i % 3 ? 0xff7a2e : 0xffc055, 0.5, 0.22, 9, 1.5, 0, 0.4, 4)
     this.show({ shape: 'ring', at, colour: 0xfff0cf, alpha: 0.85, thick: 0.12, flat: true }, 1, 9.5, 0.3)
     for (let i = 0; i < 9; i++) this.puff.emit(p, i % 3 ? 0x6d655b : 0x978d80, 0.75, 0.62, 5, 2.4, -1.4, 1, 3)
     for (let i = 0; i < 20; i++) this.solid.emit(p, i % 2 ? 0x8a6444 : 0x3a3530, 0.12, 0.8, 14, 6, 20)
