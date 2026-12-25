@@ -1,261 +1,355 @@
-import { Vox, type Mat, type Paint } from '../voxel.ts'
-import type { Part } from '../glb.ts'
+// Every gun, at true proportions, for four levels of detail. The origin is where the right hand closes; the
+// barrel points forward. Pieces that move in first person: `bolt` kicks, `mag` leaves on a reload. `sight` is
+// where the eye looks along, `hold` where the left hand goes, `muzzle` where shots leave.
+import { Forge, SCALE, skin, soften, type Detail, type P2, type Skin, type V3 } from '../forge.ts'
 import * as p from '../palette.ts'
 
-// 2 cm voxels. z 0 is the muzzle, the barrel points to -Z. Origin sits in the grip, where the hand closes.
-const S = 0.02
-const LOOK = { size: S, tol: 0.1, soft: 1.6, wear: 0.55, dark: 0.36, reach: 7, grad: [0.92, 1.04] as [number, number] }
+const black = skin('steel', p.iron, 0.42, 0.85, 1.7, 0.8), blued = skin('blued', p.gunmetal, 0.3, 0.9, 1.6, 0.62), bright = skin('bright', p.steelPale, 0.24, 0.95, 1.2)
+const steel = skin('worn', p.steel, 0.36, 0.9, 1.4), poly = skin('polymer', p.rubber, 0.72, 0, 1.55, 1.12), rubber = skin('rubber', p.rubber, 0.95, 0, 1.2, 0.8)
+const paint = (m: Parameters<typeof skin>[1], dim = 0.85) => skin('paint', m, 0.55, 0.1, 1.3, dim)
+const wood = skin('wood', p.woodGrip, 0.5, 0, 1.25, 0.95), bore = skin('bore', '#0c0d0d', 0.9), brass = skin('brass', p.brassy, 0.28, 0.9, 1.2, 1.1), glass = skin('glass', '#23474a', 0.06, 0.6, 1)
+const red = paint(p.redPaint, 1), linen = paint(p.linen, 0.92), teal = paint(p.tealGun, 0.74), olive = paint(p.oliveGun), green = paint(p.greenGun, 0.85), sage = paint(p.sageGun, 0.85), coral = paint(p.coralGun)
+const lemon = paint(p.lemon, 1), bill = paint(p.bill, 1), orange = paint(p.orangeGun, 0.95), cream = paint(p.cream2, 0.95), chrome = skin('chrome', p.chrome, 0.12, 1, 1.1), eye = skin('bore', '#17120f', 0.3)
 
-class Gun {
-  readonly v: Vox
-  constructor(readonly len: number, readonly w = 8, readonly h = 24) { this.v = new Vox(w, h, len, 6) }
-  /** Centred block: from z, length, bottom, height, width. */
-  b(z: number, l: number, y: number, h: number, w: number, m: Mat | null): this { this.v.box((this.w - w) / 2, y, z, w, h, l, m); return this }
-  /** The same detail on both flanks, outside a body of width w. */
-  sides(z: number, l: number, y: number, h: number, w: number, m: Mat | null, inset = 0): this {
-    for (const x of [(this.w - w) / 2 - 1 + inset, (this.w + w) / 2 - inset]) this.v.box(x, y, z, 1, h, l, m)
-    return this
+const rect = (f0: number, f1: number, y0: number, y1: number): P2[] => [[f0, y0], [f1, y0], [f1, y1], [f0, y1]]
+/** Raked grip with a swell for the palm, trigger and guard. The same on every gun, so one hand fits all. */
+function grip(g: Forge, s: Skin, o: { guard?: Skin; w?: number } = {}) {
+  const side: P2[] = [[-2.8, 3.6], [2.1, 3.6], [1.7, 1], [1.9, -0.6], [1.1, -2.6], [1.1, -4], [0.3, -7.2], [-3.9, -7.7], [-4.4, -6.6], [-3.4, -2.4], [-3.5, 0.8]]
+  g.plate(g.d === 3 ? soften(side, 0.9, 3) : g.d === 2 ? side : [[-2.8, 3.6], [2.1, 3.6], [0.4, -7.4], [-4.2, -7.4]], o.w ?? 3, s, { bevel: 0.7 })
+  if (g.d < 2) return
+  if (g.d === 3) for (const x of [-1, 1]) for (let i = 0; i < 6; i++) g.box(-2.6 - i * 0.18, 0.4 - i * 0.16, -0.6 - i * 0.95, -0.25 - i * 0.95, 0.12, s, { x: x * ((o.w ?? 3) / 2 + 0.02), bevel: 0 })
+  g.sweep([[0, 3.6, 2], [0, 1.2, 2.9], [0, 0.7, 5], [0, 1.2, 7.2], [0, 3.6, 7.8]], [0.32, 0.32], o.guard ?? black, { wide: [1.9, 1.9], blunt: true, n: g.d === 3 ? 10 : 4 })
+  g.sweep([[0, 3.7, 4.3], [0, 2.6, 4.3], [0, 1.4, 5.1]], [0.36, 0.26], steel, { wide: [1.6, 1.6], n: g.d === 3 ? 8 : 4 })
+}
+/** Rail with teeth to clamp things to. */
+function rail(g: Forge, f0: number, f1: number, y: number, s = black) {
+  g.box(f0, f1, y, y + 0.45, 2.1, s, { bevel: 0.1 })
+  if (g.d === 3) for (let f = f0 + 0.2; f < f1 - 0.5; f += 1) g.box(f, f + 0.55, y + 0.45, y + 0.85, 2.1, s, { bevel: 0 })
+  else if (g.d === 2) g.box(f0, f1, y + 0.45, y + 0.8, 1.7, s, { bevel: 0 })
+}
+/** A magazine that bends: front top corner, length along the gun, depth, and how far the foot swings forward. */
+function mag(g: Forge, f: number, y: number, long: number, deep: number, bend: number, w: number, s: Skin, floor: Skin = black) {
+  const n = g.d === 3 ? 8 : g.d === 2 ? 4 : bend ? 2 : 1, at = (i: number) => bend * (i / n) ** 1.7, tip = bend ? bend * 0.12 : 0
+  const rows = Array.from({ length: n + 1 }, (_, i) => i)
+  g.plate([...rows.map((i): P2 => [f + at(i), y - (deep * i) / n + (i / n) * tip]), ...rows.reverse().map((i): P2 => [f - long + at(i), y - (deep * i) / n - (i / n) * tip])], w, s, { bevel: 0.35 })
+  g.plate([[f + bend + 0.4, y - deep + tip], [f + bend + 0.3, y - deep + tip - 0.9], [f - long + bend - 0.4, y - deep - tip - 0.9], [f - long + bend - 0.4, y - deep - tip]], w + 0.4, floor, { bevel: 0.25 })
+  if (g.d === 3) for (const x of [-1, 1]) for (const u of [0.28, 0.5, 0.72]) g.plate(rows.map((i): P2 => [f - long * u + at(i) + 0.22, y - 1.2 - ((deep - 2.4) * i) / n]).concat(rows.slice().reverse().map((i): P2 => [f - long * u + at(i) - 0.22, y - 1.2 - ((deep - 2.4) * i) / n])), 0.2, s, { x: x * (w / 2), bevel: 0.05 })
+}
+/** Barrel end with a dark hole and, up close, slots in the brake. */
+function brake(g: Forge, f0: number, f1: number, y: number, r: number, s: Skin, slots = 3) {
+  g.turn([[f0, 0], [f0, r - 0.2], [f0 + 0.2, r], [f1 - 0.25, r], [f1, r - 0.25], [f1, r * 0.5], [f1 - 1.2, r * 0.5]], y, s)
+  g.turn([[f1 - 1.2, 0], [f1 - 1.1, r * 0.5]], y, bore)
+  if (g.d === 3) for (let i = 0; i < slots; i++) { const f = f0 + ((f1 - f0) * (i + 0.7)) / (slots + 0.6); g.box(f, f + 0.55, y - r * 0.5, y + r * 0.5, r * 2 + 0.04, bore, { bevel: 0 }).box(f, f + 0.55, y + r - 0.15, y + r + 0.02, r * 0.9, bore, { bevel: 0 }) }
+}
+/** Ring sight at the back and a hooded post at the front, both at height y over a base. */
+function irons(g: Forge, back: number, front: number, base: number, y: number) {
+  if (g.d < 2) return
+  g.box(back - 0.8, back + 0.8, base, y - 0.8, 1.5, black).turn([[back + 0.3, 0.42], [back + 0.3, 0.95], [back - 0.3, 0.95], [back - 0.3, 0.42], [back + 0.3, 0.42]], y, black)
+  g.box(front - 0.7, front + 0.7, base, y - 1, 1.3, black).rod([0, base, front], [0, y, front], 0.13, black)
+  g.turn([[front + 0.5, 1.15], [front + 0.5, 1.4], [front - 0.5, 1.4], [front - 0.5, 1.15], [front + 0.5, 1.15]], y, black)
+  g.mark('sight', [0, y, back - 0.3])
+}
+/** A tube with a dot floating in it. */
+function redDot(g: Forge, f: number, base: number, y: number) {
+  g.box(f - 0.4, f + 4.4, base, y - 1.9, 2.3, black).turn([[f + 5.6, 1.8], [f + 5.6, 2.2], [f + 5.3, 2.35], [f - 1.3, 2.35], [f - 1.6, 2.2], [f - 1.6, 1.8], [f + 5.6, 1.8]], y, black)
+  g.turn([[f - 0.2, 0.75], [f - 0.2, 0.9], [f + 1.8, 0.9], [f + 1.8, 0.75]], y, black, { x: 0 })
+}
+const hold = (g: Forge, at: V3) => { g.mark('hold', at) }
+const screws = (g: Forge, x: number, at: P2[], r = 0.32) => { if (g.d === 3) for (const [f, y] of at) for (const s of [-1, 1]) g.rod([s * (x - 0.1), y, f], [s * (x + 0.09), y, f], r, steel) }
+/** Marks cut into both flanks. */
+const cuts = (g: Forge, x: number, s: Skin, list: [number, number, number, number][]) => { if (g.d === 3) for (const [f0, f1, y0, y1] of list) for (const k of [-1, 1]) g.plate(soften(rect(f0, f1, y0, y1), 0.3), 0.08, s, { x: k * x, bevel: 0 }) }
+
+type Draw = (g: Forge) => void
+
+const rifle: Draw = (g) => {
+  const Y = 8
+  grip(g, poly)
+  // Lower with the magazine well, upper with the port
+  g.plate([[-5.5, 6.7], [-5.5, 3.4], [7.4, 3.4], [7.8, 1.5], [14, 1.2], [14.6, 6.7]], 2.9, black).plate([[-5.5, 6.6], [15.4, 6.6], [15.4, 10.3], [-4.4, 10.3], [-5.5, 9.4]], 3, black)
+  if (g.d >= 2) {
+    g.box(3.6, 9.4, 7.4, 9.2, 0.12, bore, { x: 1.5, bevel: 0 }).box(3.4, 9.6, 6.9, 7.3, 0.5, black, { x: 1.6 })
+    g.rod([1.4, 8.6, 0.6], [2.4, 8.9, -0.4], 0.65, black)
+    g.box(-7.2, -4.8, 9.2, 10, 3.6, steel, { bevel: 0.3 })
   }
-  /** Eight-sided bar along the barrel, centred on height y. Flat facets stay cheap. */
-  oct(z: number, l: number, y: number, r: number, m: Paint, inner = 0): this {
-    const cx = this.w / 2, g = r > 5 ? 2 : 1, snap = (n: number) => g === 1 ? n : Math.floor(n / 2) * 2 + 1 // big rounds step two voxels at a time
-    this.v.fill(cx - r, y - r, z, cx + r + 1, y + r + 1, z + l, (a, b) => { const p = snap(Math.abs(a - cx)), q = snap(Math.abs(b - y)), d = Math.max(p, q, (p + q) * 0.72); return d <= r && d > inner }, m)
-    return this
-  }
-  /** Raked grip, trigger and guard. z is the front of the grip, y its top. */
-  grip(z: number, y: number, m: Mat, l = 7, w = 2): this {
-    for (let i = 0; i < l; i++) this.b(z + (i > 1 ? 1 : 0) + (i > 4 ? 1 : 0), 4, y - i, 1, w, i === l - 1 ? p.iron : m)
-    return this.b(z - 5, 5, y - 3, 1, 2, p.iron).b(z - 5, 1, y - 3, 4, 2, p.iron).b(z - 2, 1, y - 2, 3, 2, p.steelPale)
-  }
-  part(name: string, gripY: number, gripZ: number, boreY: number): Part {
-    const o: [number, number, number] = [this.w / 2, gripY, gripZ]
-    return { name, grids: [{ vox: this.v, opts: { ...LOOK, origin: o } }], children: [{ name: 'muzzle', at: [0, (boreY - gripY) * S, -gripZ * S] }] }
-  }
+  screws(g, 1.45, [[-3.6, 4.6], [6.2, 5.6], [13.4, 5.6]]); cuts(g, 1.46, bore, [[-1.2, 2.6, 4.5, 4.9]])
+  if (g.d === 3) g.rod([-1.4, 4.7, -1.4], [-2, 4.7, -1.4], 0.55, steel).box(-1.6, 1.2, 4.45, 4.95, 0.5, steel, { x: -1.9 })
+  // Eight-sided handguard with slots
+  g.turn([[15.4, 0], [15.4, 2.9], [15.9, 3.15], [40.4, 3.15], [41, 2.8], [41, 0]], Y, teal, { n: 8, phase: Math.PI / 8 })
+  cuts(g, 2.92, bore, [0, 1, 2, 3].map((i) => [18 + i * 5.7, 21.8 + i * 5.7, 7.4, 8.6]))
+  if (g.d === 3) for (let i = 0; i < 4; i++) g.box(18 + i * 5.7, 21.8 + i * 5.7, 5, 5.12, 1.2, bore, { bevel: 0 })
+  rail(g, -4, 40.6, 10.6)
+  g.turn([[41, 1], [47, 1], [47.2, 1.35], [48.8, 1.35], [49, 0.85], [52, 0.85]], Y, blued)
+  brake(g, 52, 58.5, Y, 1.35, black)
+  // Collapsing stock on its tube
+  g.turn([[-5.5, 0], [-5.5, 1.9], [-6.6, 1.9], [-6.8, 1.5], [-18, 1.5]], Y, black)
+  g.plate(soften([[-11, 9.8], [-26.6, 10.2], [-28.4, 9.6], [-28.4, -2.2], [-26, -2.6], [-22.4, 2.4], [-13, 5], [-11, 6]], 0.8, g.d === 3 ? 3 : 1), 3.4, poly, { bevel: 0.6 }).box(-29.6, -28.2, -2.4, 9.9, 3.5, rubber, { bevel: 0.4 })
+  cuts(g, 1.72, bore, [[-25, -20, 5.4, 7.2]])
+  if (g.d >= 2) { redDot(g, 1.4, 11.4, 14.4); g.mark('sight', [0, 14.4, 0]) }
+  if (g.d === 3) g.box(36.4, 39.2, 11.4, 12.2, 2, black).box(36.6, 38.4, 12.2, 12.7, 1.6, black)
+  g.part('mag', [0, 1, 10.8]); mag(g, 13.4, 3, 5.9, 18, 3.6, 2.2, poly, black)
+  if (g.d === 3) { g.box(8.4, 13, 3, 3.4, 1.4, brass, { bevel: 0.1 }); g.part('bolt', [0, 8.3, 6]); g.box(3.8, 9.2, 7.5, 9.1, 0.3, bright, { x: 1.46, bevel: 0.1 }) }
+  g.mark('muzzle', [0, Y, 58.8]); hold(g, [0, 5.1, 27])
 }
 
-export function rifle(): Part {
-  const g = new Gun(50)
-  // Vented brake, barrel, gas block
-  g.b(0, 5, 9, 4, 4, p.iron).b(1, 1, 10, 2, 4, null).b(3, 1, 10, 2, 4, null).b(0, 1, 10, 2, 2, null).b(5, 9, 10, 2, 2, p.steel).b(9, 2, 9, 6, 2, p.iron).b(9, 1, 15, 1, 2, p.redPaint)
-  // Slotted handguard with a rail and a hand stop
-  g.b(12, 15, 8, 6, 4, p.tealGun).sides(13, 13, 10, 2, 4, p.tealGun)
-  for (let z = 14; z < 26; z += 3) g.sides(z, 2, 10, 2, 4, p.iron)
-  g.b(12, 1, 8, 6, 4, p.iron).b(18, 2, 6, 2, 2, p.iron).b(12, 25, 14, 1, 2, p.iron)
-  g.b(27, 13, 7, 7, 4, p.gunmetal).sides(28, 6, 10, 2, 4, p.steelPale, 1).sides(37, 2, 8, 1, 4, p.redPaint, 1).v.box(6, 11, 35, 1, 1, 3, p.iron)
-  // Hooded sight
-  g.b(28, 8, 15, 1, 4, p.iron).b(28, 7, 16, 4, 4, p.gunmetal).b(28, 7, 17, 2, 2, p.lens).b(30, 3, 20, 1, 2, p.iron)
-  // Banana magazine with a painted floor plate
-  for (let i = 0; i < 10; i++) g.b(28 - Math.round(i * i * 0.055), 5, 6 - i, 1, 2, i > 8 ? p.redPaint : i % 3 === 2 ? p.steel : p.gunmetal)
-  g.grip(38, 6, p.woodGrip)
-  g.b(40, 4, 10, 2, 2, p.steel).b(44, 5, 5, 8, 2, p.woodGrip).b(42, 6, 11, 2, 4, p.woodGrip).b(49, 1, 4, 10, 4, p.rubber)
-  return g.part('rifle', 4, 39, 11)
+const smg: Draw = (g) => {
+  const Y = 7.6
+  grip(g, poly)
+  g.plate(soften([[-6.5, 9.6], [-6.5, 5.4], [-4, 3.4], [7.6, 3.4], [8.4, 2.2], [14.4, 2.2], [15, 4.6], [22, 5], [22, 9.6]], 0.6, g.d === 3 ? 2 : 1), 3.1, black)
+  g.plate(soften([[15.4, 9.9], [15.4, 4.5], [17, 3.6], [25, 4.3], [26, 5.4], [26, 9.9]], 0.7, g.d === 3 ? 3 : 1), 3.9, poly, { bevel: 0.7 })
+  if (g.d === 3) { for (let i = 0; i < 5; i++) for (const x of [-1, 1]) g.box(17.4 + i * 1.6, 18.2 + i * 1.6, 4.9, 8.6, 0.2, poly, { x: x * 1.95 }); g.box(3, 7.4, 7, 8.6, 0.12, bore, { x: 1.55, bevel: 0 }) }
+  if (g.d >= 2) { g.box(-6.6, -6, 5.6, 9.5, 3.3, coral, { bevel: 0.1 }).box(14.6, 15.2, 4.8, 9.7, 3.3, coral, { bevel: 0.1 }); g.rod([-1.4, 9, 13], [-3.4, 9.4, 13], 0.5, steel) }
+  screws(g, 1.55, [[-4.8, 6.6], [9.6, 4.4], [12.8, 6.4]])
+  if (g.d === 3) g.rod([-1.5, 4.8, -0.8], [-2.1, 4.8, -0.8], 0.6, steel).box(-1, 1.7, 4.6, 5, 0.5, red, { x: -2 })
+  rail(g, -5, 13, 9.6)
+  // Short barrel under a fat can
+  g.turn([[26, 0.8], [27, 0.8]], Y, blued)
+  g.turn([[26.6, 0], [26.6, 1.5], [27, 1.9], [36.4, 1.9], [36.8, 1.6], [36.8, 0.6], [35.8, 0.6]], Y, black); g.turn([[35.8, 0], [35.9, 0.6]], Y, bore)
+  if (g.d === 3) for (const f of [28.4, 30, 31.6]) g.turn([[f, 1.92], [f + 0.2, 1.75], [f + 0.6, 1.75], [f + 0.8, 1.92]], Y, bore)
+  // Skeleton stock
+  g.rod([0, 8.6, -6.4], [0, 8.6, -23], 0.55, steel)
+  if (g.d >= 2) g.sweep([[0, 6.4, -6.4], [0, 5.8, -14], [0, 0.4, -22.8]], [0.5, 0.5], steel, { blunt: true })
+  g.plate(soften([[-22.4, 10], [-24.4, 9.8], [-24.8, -1.6], [-22.8, -1.8]], 0.5), 2.6, rubber, { bevel: 0.6 })
+  irons(g, -3.2, 21.6, 9.9, 12.7)
+  g.part('mag', [0, 2, 11.6]); mag(g, 13.8, 3.4, 4.2, 19, 1.2, 2, black, coral)
+  if (g.d === 3) { g.part('bolt', [0, 7.8, 5]); g.box(3.2, 7.2, 7.1, 8.5, 0.3, bright, { x: 1.5, bevel: 0.1 }) }
+  g.mark('muzzle', [0, Y, 37.2]); hold(g, [0, 4, 21])
 }
 
-/** Half submachine gun, half water blaster. */
-export function smg(): Part {
-  const g = new Gun(40, 10, 26)
-  g.oct(0, 2, 11, 2.6, p.orange, 1.2).oct(2, 10, 11, 1.4, p.steel).oct(3, 9, 11, 3, p.cream2, 2)
-  for (const z of [4, 7, 10]) g.v.box(0, 10, z, 10, 2, 1, null).box(4, 13, z, 2, 2, 1, null)
-  g.oct(3, 9, 11, 1.4, p.steel)
-  g.b(12, 16, 8, 6, 4, p.coralGun).b(12, 1, 7, 8, 6, p.cream2).sides(15, 9, 10, 2, 4, p.cream2).sides(25, 2, 10, 2, 4, p.iron, 1).b(27, 1, 7, 7, 4, p.iron)
-  // Tank on top, still a third full
-  g.b(15, 2, 14, 2, 2, p.iron).b(24, 2, 14, 2, 2, p.iron).oct(14, 13, 18.5, 3.4, p.tank).oct(13, 1, 18.5, 3, p.cream2).oct(27, 1, 18.5, 3, p.cream2).oct(28, 1, 18.5, 1.4, p.orange).b(19, 2, 22, 1, 4, p.cream2)
-  // Long straight magazine and a wire stock
-  g.b(14, 4, -3, 10, 2, p.gunmetal).b(14, 4, -4, 1, 2, p.redPaint)
-  for (const y of [-1, 2, 5]) g.b(14, 4, y, 1, 2, p.steel)
-  g.grip(23, 7, p.woodGrip)
-  g.b(28, 11, 12, 1, 2, p.steel).b(30, 9, 6, 1, 2, p.steel).b(30, 1, 6, 6, 2, p.steel).b(38, 2, 4, 10, 2, p.rubber)
-  return g.part('smg', 5, 24, 11)
+const shotgun: Draw = (g) => {
+  const Y = 9, T = 5.7
+  grip(g, wood, { guard: blued })
+  g.plate(soften([[-5.6, 9.6], [-5.6, 4.6], [-3.6, 3.4], [11, 3.4], [16.4, 4], [16.4, 10.5], [-3.4, 10.5]], 0.7, g.d === 3 ? 3 : 1), 3.7, blued, { bevel: 0.5 })
+  if (g.d >= 2) g.box(4.6, 11.6, 6.8, 9, 0.12, bore, { x: 1.84, bevel: 0 })
+  screws(g, 1.86, [[-2.4, 5], [2, 4.6], [13.6, 5]])
+  g.turn([[16.4, 1.45], [60, 1.25], [60.3, 1.1], [60.3, 0.85], [58.6, 0.85]], Y, blued); g.turn([[58.6, 0], [58.7, 0.85]], Y, bore)
+  g.turn([[16.4, 1.35], [54, 1.35], [54.2, 1.6], [56, 1.6], [56.6, 1.1], [56.6, 0]], T, blued)
+  if (g.d >= 2) g.plate(soften([[50, 10.8], [50, 4], [52, 4], [52, 10.8]], 0.6), 1.5, blued)
+  // Ribbed top and a bead
+  g.box(8, 59, 10.25, 10.6, 0.9, black, { bevel: 0.05 })
+  if (g.d >= 2) { g.ball([0, 11, 58.4], 0.3, 0.3, 0.3, brass); g.box(-2.6, -1.4, 10.5, 11.2, 0.5, black, { x: -0.72 }).box(-2.6, -1.4, 10.5, 11.2, 0.5, black, { x: 0.72 }); g.mark('sight', [0, 11, -2.6]) }
+  // Oiled stock, rubber pad
+  g.plate(soften([[-5, 9.2], [-11, 7.2], [-31, 7.6], [-32.4, 7], [-32.4, -4.6], [-30, -5], [-13, 1.4], [-5, 3.8]], 1.2, g.d === 3 ? 4 : 1), 3.4, wood, { bevel: 0.9 }).box(-34, -32.2, -4.8, 7.4, 3.5, rubber, { bevel: 0.5 })
+  // Spare shells along the left side
+  if (g.d >= 2) { g.box(3.4, 14.4, 6.2, 7.2, 0.4, poly, { x: -2 }); for (let i = 0; i < (g.d === 3 ? 5 : 3); i++) { const f = g.d === 3 ? 4.6 + i * 2.1 : 5.4 + i * 3.4; g.rod([-2.6, 5, f], [-2.6, 9.4, f], 0.85, red).rod([-2.6, 4.2, f], [-2.6, 5.2, f], 0.9, brass) } }
+  if (g.d === 3) g.box(4.8, 11.2, 7, 8.8, 0.3, bright, { x: 1.76, bevel: 0.1 })
+  g.part('bolt', [0, T, 36])
+  g.turn([[29, 1.3], [29, 2.3], [29.6, 2.6], [43.4, 2.6], [44, 2.3], [44, 1.3]], T, wood, { n: g.d === 3 ? 18 : undefined })
+  if (g.d === 3) for (let i = 0; i < 8; i++) g.turn([[31 + i * 1.5, 2.62], [31.2 + i * 1.5, 2.36], [31.7 + i * 1.5, 2.36], [31.9 + i * 1.5, 2.62]], T, skin('wood', p.woodDark, 0.6), { n: 18 })
+  if (g.d >= 2) g.rod([1.1, T - 0.2, 14], [1.1, T - 0.2, 30], 0.3, steel).rod([-1.1, T - 0.2, 14], [-1.1, T - 0.2, 30], 0.3, steel)
+  g.mark('muzzle', [0, Y, 60.8]); hold(g, [0, 3.2, 36])
 }
 
-/** The ammunition comes in a picnic cooler. */
-export function lmg(): Part {
-  const g = new Gun(62, 14, 26)
-  g.oct(0, 4, 13, 2.6, p.iron, 1.2).oct(3, 8, 13, 1.4, p.steel).oct(9, 16, 13, 3.2, p.gunmetal, 2)
-  for (let z = 11; z < 24; z += 4) g.v.box(0, 12, z, 14, 2, 2, null).box(6, 15, z, 2, 3, 2, null)
-  g.oct(8, 18, 13, 1.6, p.steel).oct(8, 1, 13, 3.6, p.iron).oct(24, 2, 13, 3.8, p.iron)
-  g.b(26, 18, 9, 8, 6, p.oliveGun).b(27, 15, 17, 2, 6, p.gunmetal).b(26, 1, 9, 9, 6, p.iron).sides(36, 4, 12, 2, 6, p.steelPale, 1).sides(42, 1, 10, 2, 6, p.redPaint, 1)
-  // Carry handle
-  g.b(23, 2, 16, 4, 2, p.iron).b(33, 2, 18, 2, 2, p.iron).b(22, 14, 20, 2, 2, p.woodGrip).b(10, 1, 16, 4, 2, p.iron)
-  // Cooler with a lid, a handle, a sticker, and the belt climbing out of it
-  g.v.box(1, -2, 24, 11, 8, 13, p.coralGun).box(0, 6, 23, 13, 2, 15, p.cream2).box(1, -2, 24, 11, 1, 13, p.cream2)
-  g.v.box(0, 3, 27, 1, 1, 7, p.cream2).box(12, 1, 28, 1, 3, 5, p.cream2).box(13, 2, 29, 1, 1, 3, p.tealGun)
-  for (let i = 0; i < 6; i++) g.v.box(3 - (i > 3 ? 0 : 1), 7 + i, 28, 1, 1, 6, i & 1 ? p.iron : p.brassy)
-  g.v.box(3, 12, 28, 2, 1, 6, p.brassy)
-  // Bipod folded back along the barrel
-  for (const x of [3, 10]) g.v.box(x, 8, 9, 1, 2, 14, p.steel).box(x, 7, 21, 1, 2, 3, p.rubber)
-  g.b(9, 2, 9, 1, 8, p.iron)
-  g.grip(43, 8, p.woodGrip, 7, 4)
-  g.b(44, 6, 11, 3, 4, p.steel).b(49, 10, 8, 6, 4, p.woodGrip).b(52, 8, 5, 4, 4, p.woodGrip).b(60, 2, 4, 11, 4, p.rubber).b(50, 8, 14, 1, 4, p.leather)
-  return g.part('lmg', 5, 44, 13)
+const sniper: Draw = (g) => {
+  const Y = 7.8, E = 14
+  grip(g, green)
+  // Chassis, thumbhole stock and a raised cheek rest
+  g.plate(soften([[-7, 6.8], [-7, 4], [-3, 3.4], [9, 3.4], [15.6, 3.8], [35, 5], [36.4, 6.4], [36.4, 8], [-7, 8]], 0.7, g.d === 3 ? 3 : 1), 4, green, { bevel: 0.8 })
+  g.plate(soften([[-6, 7.6], [-13, 6.2], [-16, 8.8], [-30, 8.8], [-31.4, 8], [-31.4, -4], [-29, -4.6], [-21, -1.6], [-17, 2], [-11, 3], [-6, 3.8]], 1, g.d === 3 ? 4 : 1), 3.6, green, { bevel: 0.9 }).box(-33.4, -31.2, -4.2, 8.6, 3.6, rubber, { bevel: 0.5 })
+  if (g.d >= 2) { g.plate(soften([[-15.4, 9], [-27, 9], [-26, 11], [-16.6, 11]], 0.8, 2), 3, poly, { bevel: 0.8 }); if (g.d === 3) for (const f of [-18.6, -24]) g.rod([0, 7, f], [0, 9.6, f], 0.45, steel) }
+  cuts(g, 2.01, bore, [[17, 21, 5.7, 6.5], [23, 27, 5.9, 6.7], [29, 33, 6.1, 6.9]]); screws(g, 2, [[-4.6, 5.4], [11.6, 5.2]])
+  // Action and a heavy fluted barrel
+  g.turn([[-8, 0], [-8, 1.5], [-7.4, 1.9], [14, 1.9], [14.6, 2.1], [18, 2.1], [18.6, 1.6]], Y + 0.6, blued)
+  if (g.d >= 2) g.box(1.6, 9.4, 8, 10, 0.12, bore, { x: 1.88, bevel: 0 })
+  g.turn([[18, 1.75], [30, 1.6], [70, 1.15]], Y + 0.6, blued)
+  if (g.d === 3) for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; g.rod([Math.cos(a) * 1.32, Y + 0.6 + Math.sin(a) * 1.32, 38], [Math.cos(a) * 1.08, Y + 0.6 + Math.sin(a) * 1.08, 66], 0.22, black) }
+  brake(g, 69.6, 78, Y + 0.6, 1.8, black, 4)
+  rail(g, -6, 14, 10.3)
+  // The scope: long tube, wide front, turrets, rings
+  g.turn([[-14, 1.4], [-14, 2.1], [-13.6, 2.3], [-8, 2.3], [-6.4, 1.55], [15, 1.55], [20, 2.9], [28.4, 2.9], [28.8, 2.7], [28.8, 2.45], [27.4, 2.45]], E, black)
+  g.turn([[27.4, 0], [27.5, 2.45]], E, glass).turn([[-13.4, 1.4], [-13.5, 0]], E, glass)
+  if (g.d >= 2) { g.rod([0, E, 4], [0, E + 3, 4], 1.1, black).rod([0, E, 4], [3, E, 4], 1.1, black); for (const f of [-3.6, 11]) g.box(f - 0.9, f + 0.9, 10.9, E + 0.2, 2.4, black).turn([[f - 0.8, 1.6], [f - 0.8, 2], [f + 0.8, 2], [f + 0.8, 1.6]], E, black) }
+  if (g.d === 3) { g.turn([[-12, 2.32], [-11.8, 2.5], [-9.6, 2.5], [-9.4, 2.32]], E, rubber); for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; g.rod([Math.cos(a) * 1.1, E + 2, 4 + Math.sin(a) * 1.1], [Math.cos(a) * 1.1, E + 3, 4 + Math.sin(a) * 1.1], 0.14, black) } g.turn([[21, 2.94], [21.2, 3.04], [21.8, 3.04], [22, 2.94]], E, red) }
+  g.mark('sight', [0, E, -14])
+  // Bipod folded forward
+  if (g.d >= 2) { g.box(32, 35, 3.6, 5.2, 3, black); for (const x of [-1, 1]) g.rod([x * 1.7, 4.2, 33], [x * 1.9, 4.8, 52], 0.5, black).rod([x * 1.9, 4.8, 52], [x * 1.9, 4.9, 56], 0.7, rubber) }
+  g.part('mag', [0, 3, 11]); mag(g, 14.6, 4, 6.6, 6.6, 0, 2.6, black, black)
+  if (g.d >= 2) { g.part('bolt', [0, Y + 0.6, 0]); g.rod([1.2, Y + 0.8, 1], [5.2, Y - 1.6, -0.6], 0.42, bright).ball([5.6, Y - 1.9, -0.8], 1, 1, 1, black); if (g.d === 3) g.rod([0, Y + 0.6, -11], [0, Y + 0.6, -8], 1.1, bright).box(1.8, 9.2, 8.2, 9.8, 0.3, bright, { x: 1.8, bevel: 0.1 }) }
+  g.mark('muzzle', [0, Y + 0.6, 78.4]); hold(g, [0, 4.6, 25])
 }
 
-/** Three barrels, one plaster, a small scope. */
-export function burst(): Part {
-  const g = new Gun(48, 10, 26)
-  for (const [x, y] of [[4, 13], [2, 9], [6, 9]] as const) g.v.box(x, y, 0, 2, 2, 12, p.steel).box(x, y, 0, 2, 2, 2, p.iron)
-  g.b(9, 3, 8, 8, 8, p.sageGun).b(3, 1, 9, 5, 4, p.iron).b(3, 1, 9, 1, 6, p.iron)
-  g.b(12, 30, 8, 8, 6, p.cream2).b(12, 28, 7, 1, 4, p.iron).sides(14, 10, 10, 1, 6, p.sageGun, 1).sides(14, 10, 12, 1, 6, p.sageGun, 1)
-  // Green cross on a round patch, and a strip of plaster over a crack
-  g.sides(34, 6, 10, 2, 6, p.medGreen).sides(36, 2, 8, 6, 6, p.medGreen).sides(27, 2, 9, 5, 6, p.sand).sides(27, 2, 11, 1, 6, p.white)
-  // Scope on a riser
-  g.b(18, 2, 16, 2, 2, p.iron).b(26, 2, 16, 2, 2, p.iron).oct(15, 16, 19.5, 1.6, p.gunmetal).oct(14, 5, 19.5, 2.8, p.gunmetal).oct(14, 1, 19.5, 1.6, p.lens).oct(28, 4, 19.5, 2.4, p.gunmetal).oct(31, 1, 19.5, 1.4, p.lens).b(22, 2, 21, 2, 2, p.redPaint)
-  // Magazine sits behind the grip
-  for (let i = 0; i < 8; i++) g.b(33 + Math.round(i * 0.25), 6, 6 - i, 1, 4, i === 7 ? p.redPaint : i % 3 === 2 ? p.steel : p.sageGun)
-  g.grip(24, 7, p.woodGrip, 7, 4)
-  g.b(42, 5, 6, 10, 6, p.cream2).b(38, 8, 16, 1, 4, p.leather).b(47, 1, 5, 12, 6, p.rubber)
-  return g.part('burst', 5, 25, 11)
+const lmg: Draw = (g) => {
+  const Y = 8.4
+  grip(g, poly)
+  g.plate([[-7.6, 10], [-7.6, 3.8], [-4, 3.4], [15, 3.4], [21, 4.4], [21, 10]], 4.4, olive, { bevel: 0.45 })
+  // Feed cover with its latch
+  g.plate(soften([[-6.6, 9.9], [15.4, 9.9], [15.4, 12], [-2, 12.6], [-6.6, 11.4]], 0.6), 4.9, black, { bevel: 0.5 })
+  if (g.d >= 2) { g.box(6, 13, 8, 9.8, 0.14, bore, { x: 2.2, bevel: 0 }); g.box(-5.6, -3.6, 10.4, 11.4, 5.4, steel) }
+  screws(g, 2.2, [[-5.4, 6], [1, 6.6], [16.6, 6.2], [19.4, 8.6]]); cuts(g, 2.21, bore, [[-3, 2.4, 8, 8.5], [8.6, 14.8, 5, 5.5]])
+  // Vented shroud over a thick barrel
+  g.turn([[21, 0], [21, 2.6], [21.6, 2.9], [40, 2.9], [40.6, 2.5], [40.6, 0]], Y, black, { n: 10 })
+  if (g.d === 3) for (let i = 0; i < 6; i++) { g.box(23 + i * 2.8, 24.8 + i * 2.8, 7.6, 9.2, 5.74, bore, { bevel: 0 }); g.box(23 + i * 2.8, 24.8 + i * 2.8, 11.1, 11.24, 1.1, bore, { bevel: 0 }) }
+  g.turn([[40.6, 1.2], [58, 1.1]], Y, blued); brake(g, 57.6, 66, Y, 1.7, black, 4)
+  // Carrying handle, off to the right as it folds
+  if (g.d >= 2) g.sweep([[0.4, 11, 22], [2.6, 13.6, 23], [2.6, 13.8, 31], [2.2, 12.6, 33]], [0.75, 0.75], poly)
+  g.plate(soften([[-7.4, 9.8], [-15, 9.2], [-30, 9.4], [-31, 8.6], [-31, -2.8], [-28, -3.2], [-20, 2.6], [-7.4, 4]], 1, g.d === 3 ? 3 : 1), 4, poly, { bevel: 0.8 }).box(-32.6, -30.8, -3, 9.2, 4.2, rubber, { bevel: 0.5 })
+  if (g.d >= 2) { redDot(g, 0, 12.2, 16); g.mark('sight', [0, 16, -1.4]) }
+  if (g.d >= 2) for (const x of [-1, 1]) g.rod([x * 2.4, 5.4, 41], [x * 2, 5.2, 24], 0.55, steel).rod([x * 2, 5.2, 24], [x * 2, 5.1, 20.6], 0.8, rubber)
+  // Canvas-sided box, and the belt climbing out of it
+  g.part('mag', [0, 2, 12]); g.box(7, 18, -9.4, 2.8, 8, olive, { x: -0.6, bevel: 0.7 })
+  if (g.d >= 2) { g.box(6.8, 18.2, 1.4, 3.2, 8.3, black, { x: -0.6, bevel: 0.3 }).box(8.4, 16.6, -7, -1, 0.2, linen, { x: 3.5, bevel: 0 }); const n = g.d === 3 ? 9 : 4; for (let i = 0; i < n; i++) { const t = i / (n - 1), y = 2.6 + t * 6.4, x = -4.4 + Math.sin(t * 2.6) * -1 + t * 1.9; g.rod([x, y, 7.6], [x, y, 12.6], 0.42, brass); if (g.d === 3) g.sweep([[x, y, 12.4], [x, y, 13.8]], [0.34, 0.12], coral, { steps: 1, n: 8 }).box(8.6, 9.8, y - 0.35, y + 0.35, 1.1, black, { x, bevel: 0.05 }) } }
+  if (g.d === 3) { g.part('bolt', [0, 7, 4]); g.rod([2.1, 7, 5], [4.2, 7, 5], 0.5, steel).box(3, 8, 6.7, 7.3, 0.3, steel, { x: 2.2 }) }
+  g.mark('muzzle', [0, Y, 66.4]); hold(g, [0, 5.4, 30])
 }
 
-/** Small gun, large opinion of itself. */
-export function pistol(): Part {
-  const g = new Gun(27, 8, 20)
-  g.b(0, 22, 10, 6, 4, p.gunmetal).b(0, 5, 9, 8, 6, p.tealGun).b(0, 1, 11, 3, 2, null).b(1, 1, 11, 3, 2, p.shadow).b(2, 1, 11, 3, 6, p.iron)
-  g.b(5, 14, 8, 2, 4, p.iron).b(6, 14, 16, 1, 2, p.iron).b(1, 1, 17, 1, 2, p.redPaint).b(20, 1, 17, 1, 4, p.iron)
-  for (const z of [16, 18, 20]) g.sides(z, 1, 11, 4, 4, p.iron, 1)
-  g.sides(9, 4, 12, 2, 4, p.steelPale, 1).b(22, 1, 14, 3, 2, p.iron).b(23, 1, 16, 1, 2, p.iron)
-  // Fat wooden grips with a painted medallion
-  g.b(10, 6, 4, 1, 2, p.iron).b(10, 1, 4, 4, 2, p.iron).b(13, 1, 5, 3, 2, p.steelPale)
-  for (let i = 0; i < 9; i++) g.b(15 + Math.floor(i / 3), 6, 8 - i, 1, 4, i === 8 ? p.iron : p.woodGrip)
-  g.sides(18, 2, 4, 2, 4, p.redPaint, 1).b(23, 1, -2, 2, 2, p.steelPale)
-  return g.part('pistol', 4, 18, 12)
+const burst: Draw = (g) => {
+  const Y = 7.6, E = 14.6
+  grip(g, poly)
+  // Bullpup: everything behind the grip, in one sage shell
+  const back: P2[] = [[16, 9.6], [16, 5], [13, 3.6], [-5, 3.6], [-8.6, 2], [-19.6, 2], [-23, -3], [-33, -4], [-34, -2.6], [-34, 9.6], [-30, 10.4], [-8, 10.6], [13, 10.6]]
+  g.plate(g.d === 3 ? soften(back, 1.2, 3) : g.d === 2 ? soften(back, 0.8) : back, 4.2, sage, { bevel: 0.9 }).box(-35.6, -33.8, -3.8, 9.8, 4.2, rubber, { bevel: 0.6 })
+  if (g.d >= 2) { g.box(-19, -10, 7, 9, 0.14, bore, { x: 2.08, bevel: 0 }).box(-22, 12, 10.4, 11, 2.4, black, { bevel: 0.15 }) }
+  // A medic's cross on the left cheek
+  if (g.d >= 2) g.box(-29.6, -24.4, 4, 5.6, 0.12, linen, { x: -2.1, bevel: 0 }).box(-27.8, -26.2, 2.2, 7.4, 0.12, linen, { x: -2.1, bevel: 0 })
+  screws(g, 2.1, [[-8, 5], [-21, 6], [10.6, 5.4], [-31, 0]]); cuts(g, 2.12, bore, [[2, 9, 7.2, 7.7], [2, 9, 6, 6.5]])
+  // Handguard and three-slot barrel
+  g.turn([[15.6, 0], [15.6, 2.7], [16.2, 3], [30, 2.7], [30.6, 2.3], [30.6, 0]], Y, poly, { n: 8, phase: Math.PI / 8 })
+  cuts(g, 2.66, bore, [[18, 21, 7, 8.2], [22.4, 25.4, 7, 8.2], [26.6, 29, 7, 8.2]])
+  g.turn([[30.6, 1], [40, 0.95]], Y, blued); brake(g, 39.6, 46.6, Y, 1.4, black)
+  if (g.d >= 2) g.plate(soften([[17, 5.2], [21.4, 5.2], [20.6, -1.6], [18, -1.8]], 0.7, 2), 2.2, poly, { bevel: 0.5 })
+  // Short scope on its bridge
+  g.plate(soften([[-6, 10.6], [-4, 12.8], [9, 12.8], [11, 10.6]], 0.6), 1.8, sage, { bevel: 0.4 })
+  g.turn([[-7, 1.3], [-7, 1.9], [-6.6, 2.1], [-3, 2.1], [-2, 1.6], [6.6, 1.6], [9, 2.2], [13, 2.2], [13.4, 2], [13.4, 1.7], [12.4, 1.7]], E, black)
+  g.turn([[12.4, 0], [12.5, 1.7]], E, glass).turn([[-6.5, 1.3], [-6.6, 0]], E, glass)
+  if (g.d >= 2) g.rod([0, E, 2.4], [0, E + 2.4, 2.4], 0.85, black).rod([0, E, 2.4], [2.4, E, 2.4], 0.85, black)
+  g.mark('sight', [0, E, -7])
+  g.part('mag', [0, 2, -13.6]); mag(g, -10.4, 3, 6, 15, 2, 2.4, poly, black)
+  if (g.d === 3) { g.part('bolt', [0, 8, -14]); g.box(-18.8, -10.2, 7.1, 8.9, 0.3, bright, { x: 2, bevel: 0.1 }) }
+  g.mark('muzzle', [0, Y, 47]); hold(g, [0, 5, 25.6])
 }
 
-export function shotgun(): Part {
-  const g = new Gun(48, 10, 24)
-  // Two wide barrels in a painted band
-  for (const x of [2, 5]) g.v.box(x, 10, 0, 3, 4, 27, p.gunmetal).box(x, 10, 0, 3, 1, 27, p.steel).box(x + (x === 2 ? 1 : 0), 11, 0, 2, 2, 2, null).box(x + (x === 2 ? 1 : 0), 11, 2, 2, 2, 1, p.shadow)
-  g.v.box(4, 13, 0, 2, 1, 27, p.iron)
-  g.b(3, 2, 9, 6, 8, p.coralGun).b(3, 1, 15, 1, 2, p.redPaint).b(21, 2, 8, 7, 8, p.iron)
-  // Pump
-  g.b(8, 12, 6, 5, 6, p.woodGrip)
-  for (let z = 9; z < 19; z += 2) g.sides(z, 1, 7, 3, 6, p.woodDark, 1)
-  g.b(5, 18, 7, 2, 2, p.steel)
-  g.b(26, 13, 8, 7, 6, p.gunmetal).b(26, 13, 15, 1, 2, p.iron).b(26, 13, 7, 1, 4, p.iron).v.box(2, 10, 28, 1, 3, 6, p.steelPale)
-  // Spare shells on the side
-  for (let i = 0; i < 5; i++) g.v.box(8, 9, 27 + i * 2, 1, 5, 1, p.redPaint).box(8, 9, 27 + i * 2, 1, 1, 1, p.brassy)
-  g.grip(37, 7, p.woodGrip, 6, 4)
-  for (let i = 0; i < 9; i++) g.b(39 + i, 1, 9 - Math.floor(i * 0.6), 5 + (i > 4 ? 1 : 0), 4, p.woodGrip)
-  g.b(47, 1, 3, 8, 4, p.rubber).b(43, 2, 6, 7, 4, p.linen)
-  return g.part('shotgun', 5, 38, 12)
+const pistol: Draw = (g) => {
+  grip(g, black, { w: 2.7 })
+  if (g.d >= 2) for (const x of [-1, 1]) g.plate(soften([[-2.4, 1.6], [0.8, 1.4], [0.2, -5.8], [-3.4, -6.4]], 0.6, 2), 0.4, wood, { x: x * 1.45, bevel: 0.15 })
+  g.plate(soften([[-5, 5.4], [-4.8, 4.6], [-2.8, 3], [13, 3.4], [13.6, 5.4]], 0.4), 2.4, black)
+  if (g.d === 3) { g.rod([0, 4.2, 9], [0, 3.6, 12.6], 0.5, black).box(4, 7.4, 4, 4.5, 0.4, steel, { x: -1.3 }).rod([-1.2, 4.2, 0], [-1.7, 4.2, 0], 0.4, steel); g.turn([[9, 0.75], [14.1, 0.75], [14.1, 0.5], [13, 0.5]], 7, bright).turn([[13, 0], [13.05, 0.5]], 7, bore) }
+  // The hammer peeks out behind
+  if (g.d >= 2) g.plate(soften([[-5, 5], [-6.6, 6.4], [-6.2, 7.2], [-4.6, 6.4]], 0.3), 0.8, steel)
+  g.part('mag', [0, -7, -1.6]); g.plate([[0.1, -7.2], [-4, -7.7], [-4.2, -8.6], [0.1, -8.1]], 2.6, black, { bevel: 0.3 }); if (g.d === 3) g.plate([[1.2, 2], [-2.2, 2], [-3.8, -7.4], [0, -7.2]], 1.9, steel, { bevel: 0.2 })
+  g.part('bolt', [0, 7, 0])
+  g.plate(soften([[-5.2, 5.4], [13.8, 5.4], [13.8, 8.2], [13.2, 8.8], [-4.8, 8.8], [-5.4, 7.6]], 0.3), 2.6, steel, { bevel: 0.45 })
+  if (g.d < 3) g.turn([[13.6, 0], [13.9, 0.6]], 7, bore)
+  if (g.d === 3) { for (let i = 0; i < 6; i++) for (const x of [-1, 1]) g.box(-4.4 + i * 0.65, -4.1 + i * 0.65, 5.8, 8.2, 0.1, bore, { x: x * 1.3, bevel: 0 }); g.box(2.8, 6.6, 7.6, 8.84, 1.5, bore, { x: 0.6, bevel: 0 }).turn([[13.5, 0.8], [13.86, 0.8]], 7, bore) }
+  if (g.d >= 2) { g.box(-4.4, -3.2, 8.7, 9.7, 0.75, black, { x: -0.72, bevel: 0.1 }).box(-4.4, -3.2, 8.7, 9.7, 0.75, black, { x: 0.72, bevel: 0.1 }).box(12, 12.8, 8.7, 9.7, 0.4, black, { bevel: 0.05 }); if (g.d === 3) g.box(11.92, 12.02, 9.35, 9.68, 0.36, coral, { bevel: 0 }) }
+  g.mark('sight', [0, 9.7, -4.4]); g.mark('muzzle', [0, 7, 14.4]); hold(g, [0, 0, 1])
 }
 
-/** The scope was meant for a lighthouse. */
-export function sniper(): Part {
-  const g = new Gun(72, 12, 30)
-  g.b(0, 6, 9, 4, 6, p.iron).b(1, 1, 10, 2, 6, null).b(4, 1, 10, 2, 6, null).b(0, 1, 10, 2, 2, null).oct(6, 26, 11, 1.6, p.gunmetal)
-  g.b(26, 16, 8, 4, 4, p.greenGun).b(28, 13, 11, 2, 4, p.greenGun).sides(29, 9, 9, 1, 4, p.iron, 1)
-  g.b(42, 13, 7, 7, 4, p.greenGun).b(41, 13, 13, 1, 2, p.gunmetal).v.box(8, 12, 50, 3, 1, 1, p.steelPale).box(10, 11, 49, 2, 2, 2, p.iron)
-  // Telescope: wide bell, brass-free rings, turrets
-  g.b(36, 3, 14, 3, 2, p.iron).b(48, 3, 14, 3, 2, p.iron)
-  g.oct(34, 20, 19.5, 2.4, p.gunmetal).oct(22, 9, 19.5, 5.2, p.gunmetal, 3.9).oct(24, 7, 19.5, 5.2, p.gunmetal).oct(23, 1, 19.5, 4.2, p.lensBig).oct(31, 3, 19.5, 3.8, p.gunmetal).oct(22, 1, 19.5, 5.6, p.coralGun, 4)
-  g.oct(53, 6, 19.5, 3.7, p.gunmetal, 2.4).oct(53, 5, 19.5, 3, p.gunmetal).oct(57, 1, 19.5, 2.6, p.lens).oct(58, 1, 19.5, 3.8, p.rubber, 2.4)
-  g.b(42, 4, 21, 3, 4, p.iron).b(42, 4, 24, 1, 2, p.redPaint).v.box(9, 18, 42, 2, 3, 4, p.iron)
-  g.b(44, 6, 3, 4, 2, p.iron).b(44, 6, 2, 1, 2, p.redPaint)
-  g.grip(52, 7, p.greenGun)
-  g.b(55, 16, 9, 4, 4, p.greenGun).b(60, 11, 5, 4, 4, p.greenGun).b(56, 12, 13, 2, 4, p.leather).b(70, 2, 4, 11, 4, p.rubber).b(63, 4, 7, 2, 4, null)
-  // Bipod folded forward, a scrap of net tied on with two leaves
-  g.sides(14, 16, 8, 1, 4, p.steel).b(28, 2, 7, 1, 6, p.iron).b(17, 6, 9, 4, 4, p.burlap).b(22, 1, 8, 5, 4, p.rope).v.box(8, 9, 18, 1, 3, 2, p.leafA).box(3, 10, 20, 1, 4, 2, p.leafB)
-  return g.part('sniper', 4, 53, 11)
+/** The round of the rocket launcher, its middle at f and its nose forward. */
+function warhead(g: Forge, f: number, y: number, k = 1) {
+  g.turn([[f + 13 * k, 0], [f + 12.6 * k, 0.6 * k], [f + 9 * k, 2.4 * k], [f + 4 * k, 3.9 * k], [f + 2 * k, 4.1 * k], [f, 3.7 * k], [f - 4 * k, 1.9 * k], [f - 5 * k, 1.7 * k], [f - 14 * k, 1.7 * k], [f - 14 * k, 0]], y, red)
+  g.turn([[f + 2.4 * k, 4.12 * k], [f + 2.2 * k, 4.18 * k], [f + 0.9 * k, 4.02 * k], [f + 0.7 * k, 3.9 * k]], y, linen)
+  if (g.d === 3) g.turn([[f + 13.4 * k, 0], [f + 13.4 * k, 0.5 * k], [f + 12 * k, 0.9 * k]], y, bright).turn([[f - 6 * k, 1.74 * k], [f - 6.2 * k, 1.9 * k], [f - 7 * k, 1.9 * k], [f - 7.2 * k, 1.74 * k]], y, black)
+}
+const rocket: Draw = (g) => {
+  const Y = 9.4
+  grip(g, wood)
+  g.turn([[-40, 3.1], [-40, 3.6], [30, 3.6], [30.6, 3.9], [34, 3.9], [34.4, 3.6], [34.4, 3.1], [28, 3.1]], Y, olive); g.turn([[28, 0], [28.1, 3.1]], Y, bore)
+  // Wooden heat guard, blast cone
+  g.turn([[-16, 3.6], [-15.6, 4.3], [-3, 4.3], [-2.6, 3.6]], Y, wood); if (g.d >= 2) for (const f of [-16.6, -2.8]) g.turn([[f, 3.6], [f, 4.5], [f + 0.9, 4.5], [f + 0.9, 3.6]], Y, black)
+  g.turn([[-40, 3.6], [-41, 3.9], [-50, 6.4], [-50.4, 6.2], [-50.2, 5.9], [-41, 3.2]], Y, black); g.turn([[-41, 3.2], [-40.9, 0]], Y, bore)
+  if (g.d >= 2) { g.box(-5, 9, 3.4, 6.4, 2.4, black).box(12, 13.6, 3.2, 6, 1.6, black); g.turn([[22, 3.62], [22.2, 3.7], [24.6, 3.7], [24.8, 3.62]], Y, linen) }
+  g.plate(soften([[14.6, 6.2], [18.6, 6.2], [17.8, -2.4], [15, -2.6]], 0.7, g.d === 3 ? 3 : 1), 2.6, wood, { bevel: 0.7 })
+  // Leaf sights on the left
+  if (g.d >= 2) { for (const f of [4, 24]) g.box(f - 0.8, f + 0.8, Y + 2, Y + 3.8, 1.4, black, { x: -2.6 }); g.box(3.8, 4.3, Y + 3.6, Y + 8, 0.4, black, { x: -3.6, bevel: 0.05 }).box(3.8, 4.3, Y + 3.6, Y + 8, 0.4, black, { x: -1.6, bevel: 0.05 }).box(3.8, 4.3, Y + 7.8, Y + 8.2, 2.4, black, { x: -2.6, bevel: 0.05 }).rod([-2.6, Y + 3.6, 24], [-2.6, Y + 6.2, 24], 0.18, black) }
+  if (g.d === 3) for (const y of [5, 6.2, 7.2]) g.box(3.9, 4.2, Y + y - 0.08, Y + y + 0.08, 0.7, black, { x: -3.1, bevel: 0 }).box(3.9, 4.2, Y + y - 0.08, Y + y + 0.08, 0.7, black, { x: -2.1, bevel: 0 })
+  g.mark('sight', [-2.6, Y + 6.2, 3])
+  g.part('mag', [0, Y, 36]); warhead(g, 41, Y)
+  g.mark('muzzle', [0, Y, 55]); hold(g, [0, 1.6, 16.6])
 }
 
-export function rocket(): Part {
-  const g = new Gun(62, 14, 28)
-  const Y = 14
-  g.oct(2, 50, Y, 3.8, p.oliveGun).oct(2, 2, Y, 4.8, p.iron).oct(23, 2, Y, 4.8, p.iron).oct(39, 2, Y, 4.8, p.iron).oct(26, 12, Y, 4.8, p.woodGrip)
-  // Shark mouth, painted by someone patient
-  g.oct(4, 10, Y, 4.3, p.oliveGun)
-  for (const x of [2, 11]) {
-    g.v.box(x, 11, 4, 1, 3, 8, p.redPaint)
-    for (let i = 0; i < 4; i++) g.v.box(x, 13, 4 + i * 2, 1, 1, 1, p.linen).box(x, 11, 5 + i * 2, 1, 1, 1, p.linen)
-    g.v.box(x, 15, 9, 1, 2, 3, p.linen).box(x, 15, 9, 1, 1, 1, p.eye).box(x, 15, 10, 1, 2, 1, p.eye)
-  }
-  // Flared vent
-  g.oct(52, 2, Y, 4.4, p.iron, 2.6).oct(54, 3, Y, 5.4, p.iron, 3.4).oct(57, 3, Y, 6.4, p.rust, 4.6).oct(51, 2, Y, 3, p.shadow)
-  // Loaded warhead
-  g.oct(-1, 3, Y, 3.4, p.redPaint).oct(-4, 3, Y, 2.4, p.redPaint).oct(-6, 2, Y, 1.4, p.linen)
-  g.grip(30, 9, p.woodGrip)
-  for (let i = 0; i < 6; i++) g.b(15, 3, 9 - i, 1, 2, i > 4 ? p.iron : p.woodGrip)
-  g.v.box(1, 17, 18, 2, 2, 8, p.gunmetal).box(0, 19, 18, 3, 4, 6, p.gunmetal).box(0, 20, 18, 2, 2, 1, p.lens).box(0, 20, 23, 2, 2, 1, p.lens)
-  return g.part('rocket', 5, 31, 14)
+/** A rubber duck's head: middle and size, looking forward. */
+function duckHead(g: Forge, [x, y, f]: V3, r: number) {
+  g.ball([x, y, f], r, r * 0.96, r, lemon)
+  g.sweep([[x, y - r * 0.18, f + r * 0.8], [x, y - r * 0.28, f + r * 1.25], [x, y - r * 0.14, f + r * 1.6]], [r * 0.24, r * 0.2, r * 0.12], bill, { wide: [2, 2.3, 2.4] })
+  if (g.d >= 2) for (const s of [-1, 1]) { g.ball([x + s * r * 0.62, y + r * 0.3, f + r * 0.66], r * 0.17, r * 0.21, r * 0.14, eye); if (g.d === 3) g.ball([x + s * r * 0.66, y + r * 0.38, f + r * 0.77], r * 0.06, r * 0.06, r * 0.05, linen) }
 }
-
-/** Head, bill and eyes of a rubber duck looking to -Z. x, y, z is the middle of the head. */
-function duckHead(v: Vox, x: number, y: number, z: number, r: number) {
-  v.ellipsoid(x, y, z, r, r, r, p.lemon)
-  const f = Math.ceil(z - r)
-  v.box(x - 2, y - 2, f - 2, 4, 1, 3, p.bill).box(x - 1, y - 1, f - 1, 2, 1, 2, p.bill)
-  for (const s of [-1, 1]) { const e = s > 0 ? x + 2 : x - 3; v.box(e, y, f, 1, 2, 2, p.eye).set(e, y + 1, f, p.eyeWhite) }
-}
-
-/** Bathroom plumbing with intent. */
-export function duck(): Part {
-  const g = new Gun(56, 18, 32), Y = 14, v = g.v
-  // Enamel barrel with a rolled lip, and the next round looking out of it
-  g.oct(2, 21, Y, 6.2, p.cream2, 4).oct(0, 2, Y, 7.2, p.white, 4.5).oct(8, 14, Y, 4, p.shadow).oct(18, 2, Y, 7.3, p.tealGun, 4)
-  duckHead(v, 9, 14, 2, 4.4)
-  // Drum with a duck in every chamber
-  g.oct(23, 11, Y, 8.4, p.steel).oct(23, 1, Y, 7.6, p.gunmetal).oct(33, 1, Y, 7.6, p.gunmetal)
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2 + 0.52, x = Math.round(9 + Math.cos(a) * 5 - 1.5), y = Math.round(14 + Math.sin(a) * 5 - 1.5)
-    v.box(x, y, 22, 3, 3, 1, p.lemon).box(x, y, 34, 3, 3, 1, p.lemon).set(x + 1, y + 1, 21, p.bill)
-  }
-  for (const x of [1, 16]) v.box(x, 11, 26, 1, 6, 5, p.iron)
-  g.b(34, 8, 9, 9, 6, p.gunmetal).b(35, 6, 18, 1, 4, p.iron)
+const duck: Draw = (g) => {
+  const Y = 9.6
+  grip(g, wood)
+  g.plate(soften([[-6, 11.4], [-6, 4.4], [-4, 3.4], [8, 3.4], [8.6, 5], [8.6, 14.6], [2, 14.6]], 0.8, g.d === 3 ? 3 : 1), 4, black, { bevel: 0.5 })
+  // Enamel barrel with a rolled lip, someone looking out
+  g.turn([[22, 0], [22, 3.9], [36, 3.9], [36.4, 4.5], [37.2, 4.7], [38, 4.4], [38, 3.5], [36, 3.4], [30, 3.4]], Y, cream); g.turn([[30, 0], [30.1, 3.4]], Y, bore)
+  if (g.d >= 2) g.turn([[33, 3.92], [33.2, 4.02], [34.4, 4.02], [34.6, 3.92]], Y, teal).turn([[21.2, 0], [21.2, 4.6], [22.8, 4.6], [22.8, 3.9]], Y, chrome)
+  duckHead(g, [0, Y - 0.2, 34.6], 2.9)
+  g.rod([0, 15, 8], [0, 15, 23], 0.8, black).box(20.6, 23, 13, 15.6, 2, black)
   // Bath tap for a sight
-  g.b(37, 2, 19, 4, 2, p.chrome).b(36, 4, 23, 1, 8, p.chrome).b(34, 8, 23, 1, 2, p.chrome).b(37, 2, 24, 1, 2, p.redPaint)
-  // Shower-head foregrip, plug on its chain
-  g.b(12, 3, 3, 5, 2, p.chrome).b(11, 5, 1, 2, 4, p.chrome)
-  v.box(2, 7, 14, 1, 1, 1, p.steelPale).box(2, 5, 14, 1, 1, 1, p.steel).box(2, 6, 14, 1, 1, 1, p.steelPale).box(2, 4, 14, 1, 1, 1, p.steelPale).box(1, 2, 13, 3, 2, 3, p.rubber)
-  g.grip(38, 8, p.woodGrip, 7, 4)
-  g.b(42, 3, 11, 4, 4, p.steel).b(45, 10, 8, 7, 4, p.woodGrip).b(48, 7, 5, 4, 4, p.woodGrip).b(54, 2, 4, 12, 4, p.rubber)
-  return g.part('duck', 5, 39, 14)
+  if (g.d >= 2) { g.rod([0, 15.4, 21.8], [0, 17.6, 21.8], 0.4, chrome).rod([-1.6, 17.2, 21.8], [1.6, 17.2, 21.8], 0.34, chrome).ball([0, 18, 21.8], 0.5, 0.35, 0.5, red); g.box(6, 7, 14.4, 17.4, 0.6, chrome, { x: -0.9 }).box(6, 7, 14.4, 17.4, 0.6, chrome, { x: 0.9 }) }
+  g.mark('sight', [0, 18, 5])
+  g.plate(soften([[-5.6, 10.8], [-13, 9.4], [-29, 9.6], [-30, 9], [-30, -2.6], [-28, -3], [-14, 3.4], [-5.6, 4.6]], 1.1, g.d === 3 ? 4 : 1), 3.6, wood, { bevel: 0.9 }).box(-31.6, -29.8, -2.8, 9.4, 3.8, rubber, { bevel: 0.5 })
+  g.plate(soften([[25, 5.8], [29.4, 5.8], [28.6, -1.6], [25.8, -1.8]], 0.7, g.d === 3 ? 3 : 1), 2.6, wood, { bevel: 0.7 })
+  // Six ducks in the drum
+  g.part('mag', [0, Y, 14.6]); g.turn([[8.8, 0], [8.8, 5.8], [9.4, 6.3], [20.4, 6.3], [21, 5.8], [21, 0]], Y, steel, { n: g.d === 3 ? 30 : undefined })
+  if (g.d >= 2) for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + 0.52, x = Math.cos(a) * 3.8, y = Y + Math.sin(a) * 3.8; g.turn([[21.02, 0], [21.04, 1.7]], y, bore, { x }); if (g.d === 3) { duckHead(g, [x, y, 20.6], 1.35); g.rod([Math.cos(a + 0.52) * 6.4, Y + Math.sin(a + 0.52) * 6.4, 11], [Math.cos(a + 0.52) * 6.4, Y + Math.sin(a + 0.52) * 6.4, 19], 0.5, black) } }
+  g.mark('muzzle', [0, Y, 38.6]); hold(g, [0, 2, 27.2])
 }
 
-/** A leaf blower with the warranty removed. */
-export function blower(): Part {
-  const g = new Gun(66, 18, 34), Y = 13, v = g.v
-  // Flat nozzle, ribbed tube
-  g.b(0, 8, 9, 8, 12, p.rubber).b(0, 6, 11, 4, 10, null).b(5, 1, 11, 4, 10, p.shadow).b(0, 1, 9, 8, 14, p.orange).b(0, 1, 11, 4, 10, null)
-  g.b(8, 2, 9, 8, 10, p.rubber).oct(10, 18, Y, 4, p.rubber).oct(26, 3, Y, 5.4, p.iron)
-  g.oct(17, 4, Y, 4.8, p.cream2)
-  // Motor housing, bulged, with cooling slots
-  g.oct(29, 3, Y, 7, p.orangeGun).oct(32, 14, Y, 8.6, p.orangeGun).oct(46, 3, Y, 7.4, p.cream2)
-  for (const y of [10, 14]) for (const x of [1, 16]) v.box(x, y, 34, 1, 2, 7, p.iron)
-  // Intake grille at the back, a leaf stuck to it
-  g.oct(49, 2, Y, 6.4, p.iron, 5).oct(48, 1, Y, 5, p.shadow).b(49, 1, 8, 10, 2, p.iron).b(49, 1, 12, 2, 10, p.iron).b(49, 2, 12, 2, 2, p.redPaint)
-  v.box(3, 15, 51, 3, 3, 1, p.leafB).box(4, 14, 51, 1, 5, 1, p.leafA).box(2, 18, 51, 1, 1, 1, p.leafA)
-  // Pull starter on the right, fuel tank below, carrying handle above
-  v.box(18, 10, 39, 1, 6, 6, p.iron).box(19, 12, 41, 1, 2, 2, p.redPaint).box(18, 8, 42, 1, 3, 1, p.rope).box(18, 6, 40, 1, 2, 5, p.woodGrip)
-  g.b(29, 7, 3, 3, 10, p.cream2).b(29, 7, 2, 1, 8, p.cream2).b(28, 1, 3, 2, 4, p.redPaint)
-  g.b(30, 3, 20, 4, 2, p.iron).b(43, 3, 21, 3, 2, p.iron).b(29, 18, 24, 2, 4, p.rubber).b(33, 4, 26, 1, 2, p.redPaint)
-  g.grip(40, 5, p.woodGrip, 7, 4)
-  return g.part('blower', 2, 41, 13)
+const blower: Draw = (g) => {
+  const Y = 11
+  grip(g, poly)
+  // Bulging orange housing, cream belly tank, a fan you should not touch
+  g.turn([[-12, 5.4], [-11.4, 6.2], [-6, 7.2], [2, 7.2], [8, 5.6], [11, 4.2], [11, 0]], Y, orange, { n: g.d === 3 ? 28 : undefined })
+  g.turn([[-12, 5.5], [-12.6, 5.5], [-12.6, 5], [-11.6, 5], [-10, 4.8]], Y, black); g.turn([[-9, 0], [-9.1, 4.9]], Y, bore)
+  if (g.d === 3) for (let i = 0; i < 4; i++) g.rod([Math.cos(i * 0.785) * 5.2, Y + Math.sin(i * 0.785) * 5.2, -12.3], [-Math.cos(i * 0.785) * 5.2, Y - Math.sin(i * 0.785) * 5.2, -12.3], 0.18, black)
+  cuts(g, 7.1, bore, [0, 1, 2, 3].map((i) => [-5 + i * 1.8, -4 + i * 1.8, 9.6, 12.8]))
+  g.plate(soften([[8.4, 6.6], [15, 7.4], [15, 2.6], [9, 2]], 0.9, g.d === 3 ? 3 : 1), 5.4, cream, { bevel: 1 }); if (g.d >= 2) g.rod([0, 6, 15], [0, 6, 16.4], 1, red)
+  // Handle over the top, pull cord on the right
+  if (g.d >= 2) { g.sweep([[0, 17.4, -8], [0, 21, -5], [0, 21.2, 5], [0, 15.6, 9]], [0.95, 0.95], poly, { steps: 5 }); g.rod([6, Y, -2], [7.8, Y, -2], 2.6, black).rod([7.8, Y + 0.4, -2], [8.8, Y + 0.6, -2], 0.3, linen).rod([8.8, Y + 0.6, -3.4], [8.8, Y + 0.6, -0.6], 0.55, red) }
+  // Ribbed tube to a flattened mouth
+  g.turn([[10.6, 3.6], [24, 3.3], [24.2, 3.7], [26, 3.7], [26.2, 3.1], [38, 3]], Y, poly)
+  if (g.d === 3) for (let i = 0; i < 6; i++) g.turn([[12 + i * 1.8, 3.55], [12.3 + i * 1.8, 3.95], [12.9 + i * 1.8, 3.95], [13.2 + i * 1.8, 3.5]], Y, poly)
+  g.sweep([[0, Y, 37], [0, Y, 42], [0, Y, 47]], [3.05, 2.6, 2.3], black, { wide: [1, 1.5, 2], blunt: true, steps: 5 }); if (g.d >= 2) g.sweep([[0, Y, 46.9], [0, Y, 47.06]], [1.9, 1.9], bore, { wide: [2.1, 2.1], blunt: true, steps: 1 }); g.sweep([[0, Y, 45.4], [0, Y, 46.6]], [2.5, 2.45], orange, { wide: [1.95, 2], blunt: true, steps: 1 })
+  if (g.d >= 2) { g.part('bolt', [0, Y, -10]); for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; g.sweep([[Math.cos(a) * 0.8, Y + Math.sin(a) * 0.8, -10], [Math.cos(a + 0.35) * 4.4, Y + Math.sin(a + 0.35) * 4.4, -9.6]], [0.3, 0.3], steel, { wide: [3, 4.5], steps: 1, blunt: true }) } g.ball([0, Y, -10.2], 1, 1, 0.8, red) }
+  g.mark('sight', [0, 23, -8]); g.mark('muzzle', [0, Y, 48]); hold(g, [0, 7.4, 31])
 }
 
-export function rocketShell(): Part {
-  const v = new Vox(12, 12, 32, 6)
-  const ring = (z: number, l: number, r: number, m: Mat) => v.cyl(2, 6, 6, z, r, l, m)
-  ring(0, 2, 1.2, p.steelPale); ring(2, 3, 2.1, p.redPaint); ring(5, 5, 3.1, p.redPaint); ring(10, 1, 3.6, p.linen); ring(11, 2, 3.1, p.iron)
-  ring(13, 13, 2.2, p.oliveGun); ring(18, 1, 2.8, p.linen); ring(26, 3, 2.8, p.iron); ring(29, 2, 2, p.redGlass)
-  for (let i = 0; i < 4; i++) { const l = 8 - i; v.box(6, 9 + i - 1, 29 - l, 1, 1, l, p.redPaint).box(5, 3 - i, 29 - l, 1, 1, l, p.redPaint).box(3 - i, 6, 29 - l, 1, 1, l, p.redPaint).box(8 + i, 5, 29 - l, 1, 1, l, p.redPaint) }
-  return { name: 'rocket_shell', grids: [{ vox: v, opts: { ...LOOK, origin: [6, 6, 16] } }], children: [{ name: 'muzzle', at: [0, 0, -16 * S] }] }
+/** A rubber duck foot on a stick, with talons somebody has been sharpening. */
+const claws: Draw = (g) => {
+  g.sweep([[0, -10, -2.8], [0, -4, -1.6], [0, 4, 0], [0, 12, 2.4]], [1.25, 1.1, 1.05, 1.25], wood)
+  if (g.d >= 2) { for (const y of [-6.6, 5.6]) g.sweep([[0, y - 0.7, y < 0 ? -2.3 : 0.4], [0, y + 0.7, y < 0 ? -1.9 : 0.8]], [1.4, 1.4], linen, { steps: 1 }) }
+  g.ball([0, 13.4, 3], 2.5, 2.2, 2.4, orange)
+  // Web, three toes, three claws
+  g.sweep([[0, 13.6, 3], [0, 14.6, 8], [0, 14, 13.6]], [1, 0.7, 0.45], orange, { wide: [2, 6, 13], blunt: true, steps: 5 })
+  for (const x of [-1, 0, 1]) {
+    g.sweep([[x * 1, 13.8, 3.6], [x * 3.6, 15.4, 9], [x * 6, 14.6, 15.4 - Math.abs(x)]], [1.3, 1.15, 1], orange, { steps: 5 })
+    g.sweep([[x * 6, 14.9, 15 - Math.abs(x)], [x * 6.7, 14.7, 18.4 - Math.abs(x)], [x * 7, 12, 21 - Math.abs(x)]], [0.95, 0.7, 0.16], cream, { steps: 6 })
+  }
+  g.mark('muzzle', [0, 14, 22]); g.mark('sight', [0, 26, -10]); hold(g, [-16, -10, 6])
 }
 
-/** One proud rubber duck, medal on, fuse lit. */
-export function duckShell(): Part {
-  const v = new Vox(16, 20, 24, 6)
-  // Hull: flat bottom, chest out, tail up
-  const two = (n: number) => Math.floor(n / 2) * 2 + 1
-  v.fill(0, 0, 2, 16, 12, 24, (x, y, z) => { const a = two(x), b = two(y), c = two(z); return Math.hypot((a - 8) / 7.6, (b - 5) / 5.8, (c - 13) / 10) <= 1 || Math.hypot((a - 8) / 6, (b - 7) / 6, (c - 8) / 6.4) <= 1 }, p.lemon)
-  v.box(0, -1, 0, 16, 1, 24, null).box(4, 0, 7, 8, 1, 12, p.lemonDeep)
-  v.box(5, 9, 19, 6, 2, 3, p.lemon).box(6, 11, 21, 4, 2, 2, p.lemon)
-  for (const x of [0, 14]) v.box(x, 4, 10, 2, 5, 8, p.lemon).box(x, 5, 18, 2, 4, 2, p.lemon).box(x, 4, 11, 2, 1, 5, p.lemonDeep)
-  v.box(6, 10, 5, 4, 2, 5, p.lemon)
-  duckHead(v, 8, 16, 7, 4.4)
-  // Medal for services so far
-  v.box(9, 7, 1, 2, 2, 1, p.redPaint).box(9, 5, 0, 2, 2, 2, p.steelPale)
-  // Fuse
-  v.box(7, 20, 8, 2, 1, 2, p.iron).box(7, 21, 9, 1, 2, 1, p.rope).box(7, 22, 10, 1, 1, 2, p.rope).box(6, 22, 12, 2, 2, 2, p.ember)
-  return { name: 'duck_shell', grids: [{ vox: v, opts: { ...LOOK, size: 0.022, origin: [8, 9, 12] } }], children: [{ name: 'muzzle', at: [0, 0, -12 * 0.022] }] }
+const rocketShell: Draw = (g) => {
+  warhead(g, 2, 0, 1.15)
+  for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + 0.78; g.sweep([[Math.cos(a) * 1.6, Math.sin(a) * 1.6, -9], [Math.cos(a) * 5.4, Math.sin(a) * 5.4, -15]], [0.25, 0.2], linen, { wide: [7, 10], up: [-Math.sin(a), Math.cos(a), 0], steps: 1, blunt: true }) }
+  g.turn([[-14.4, 0], [-14.2, 1.5]], 0, skin('glow', p.ember, 1))
+  g.mark('muzzle', [0, 0, 17])
+}
+/** One proud rubber duck, fuse lit. */
+const duckShell: Draw = (g) => {
+  g.ball([0, -1, -2], 7.6, 6.2, 10, lemon).sweep([[0, 1, -8], [0, 4.4, -13.6]], [3.4, 0.9], lemon)
+  for (const x of [-1, 1]) g.sweep([[x * 6.6, 0.4, 2], [x * 7.6, 0.2, -4], [x * 6.6, 2.6, -9.6]], [2.4, 2.8, 0.8], lemon, { wide: [0.5, 0.5, 0.5] })
+  duckHead(g, [0, 8.2, 4.4], 5.2)
+  g.rod([0, 13, 3.6], [0, 14.4, 3.2], 0.8, black).ball([0, 15.4, 2.8], 1.1, 1.3, 1.1, skin('glow', p.ember, 1))
+  g.mark('muzzle', [0, 0, 13])
+}
+
+export const GUNS: Record<string, Draw> = { rifle, shotgun, sniper, smg, lmg, burst, pistol, rocket, duck, blower, claws, rocket_shell: rocketShell, duck_shell: duckShell }
+export const SHELLS = ['rocket_shell', 'duck_shell']
+
+/** Draws one gun. In the world, pieces and points that only first person needs are folded in or left out. */
+export function forge(name: string, d: Detail): Forge {
+  const g = new Forge(name, d)
+  GUNS[name]!(g)
+  if (d === 3) return g
+  const root = g.pieces.get(name)!
+  for (const [k, piece] of g.pieces) {
+    if (k === name || k === 'muzzle') continue
+    // Coordinates are kept relative to the piece, so shift them back.
+    for (const [key, f] of piece.faces) {
+      const to = root.faces.get(key) ?? { skin: f.skin, pos: [], nor: [], col: [] }
+      root.faces.set(key, to)
+      for (let i = 0; i < f.pos.length; i += 3) to.pos.push(f.pos[i]! + piece.at[0] * SCALE, f.pos[i + 1]! + piece.at[1] * SCALE, f.pos[i + 2]! - piece.at[2] * SCALE)
+      for (const n of f.nor) to.nor.push(n)
+      for (const c of f.col) to.col.push(c)
+    }
+    g.pieces.delete(k)
+  }
+  return g
 }
