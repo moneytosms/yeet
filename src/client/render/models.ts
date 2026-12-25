@@ -8,6 +8,7 @@ import { CLASSES, WEAPONS } from '../../shared/constants.ts'
 import type { ClassId, MapDef, WeaponId } from '../../shared/types.ts'
 import { FOE_PARTS, FOE_PARENT } from './foes.ts'
 import { standIn, type ModelName } from './standins.ts'
+import { unpack } from './unpack.ts'
 
 export interface Joint { name: string; parent: string; pivot: THREE.Vector3; geo: THREE.BufferGeometry | null }
 /** Joints in parent-before-child order. The root joint is named ''. */
@@ -114,7 +115,7 @@ async function fetchModel(file: string, rig: [string, string][]): Promise<Model 
     const res = await fetch(`${import.meta.env.BASE_URL}models/${file}.glb`)
     // The dev server answers a missing file with the HTML page.
     if (!res.ok || res.headers.get('content-type')?.includes('html')) return null
-    return fromScene((await loader.parseAsync(await res.arrayBuffer(), '')).scene, rig)
+    return fromScene((await loader.parseAsync(await unpack(res), '')).scene, rig)
   } catch (e) {
     console.warn(`model ${file} failed to load`, e)
     return null

@@ -1,4 +1,5 @@
 import { readFileSync, statSync } from 'node:fs'
+import { gunzipSync } from 'node:zlib'
 import { expect, test } from 'vitest'
 import { PROPS } from '../src/shared/props.ts'
 import { CANYON_PROPS } from '../src/shared/props/canyon.ts'
@@ -19,7 +20,7 @@ const path = (name: string) => `public/models/${name}.glb`
 
 /** Reads the JSON chunk and adds up triangles and bounds through the node tree. */
 function read(name: string) {
-  const buf = readFileSync(path(name)), g = JSON.parse(buf.subarray(20, 20 + buf.readUInt32LE(12)).toString()) as Gltf
+  const buf = gunzipSync(readFileSync(path(name))), g = JSON.parse(buf.subarray(20, 20 + buf.readUInt32LE(12)).toString()) as Gltf
   const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity], parent = new Map<string, string>(), pivots: Record<string, number[]> = {}
   let triangles = 0
   const visit = (i: number, at: number[], up: string) => {

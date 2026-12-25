@@ -140,7 +140,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
 const loader = new GLTFLoader()
-const load = (n) => loader.loadAsync('/models/' + n + '.glb').then((g) => g.scene)
+const load = (n) => fetch('/models/' + n + '.glb').then((r) => new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()).then((b) => loader.parseAsync(b, '')).then((g) => g.scene)
 
 window.renderPortrait = async (cls, spec, rw, rh, ow, oh, maxBytes) => {
   const canvas = document.createElement('canvas')

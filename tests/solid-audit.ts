@@ -1,5 +1,6 @@
 // Compares what a prop looks like with what stops a player: its model's surface against its solid boxes.
 import { readFileSync } from 'node:fs'
+import { gunzipSync } from 'node:zlib'
 import { PROPS } from '../src/shared/props.ts'
 import type { PropDef } from '../src/shared/props/def.ts'
 import type { PropId } from '../src/shared/types.ts'
@@ -16,7 +17,7 @@ interface Gltf {
 
 /** Every triangle of a model in metres. */
 export function triangles(name: string): Tri[] {
-  const buf = readFileSync(`public/models/${name}.glb`), json = buf.readUInt32LE(12), g = JSON.parse(buf.subarray(20, 20 + json).toString()) as Gltf, bin = 28 + json, out: Tri[] = []
+  const buf = gunzipSync(readFileSync(`public/models/${name}.glb`)), json = buf.readUInt32LE(12), g = JSON.parse(buf.subarray(20, 20 + json).toString()) as Gltf, bin = 28 + json, out: Tri[] = []
   const visit = (i: number, at: number[]) => {
     const n = g.nodes[i], t = at.map((v, k) => v + (n.translation?.[k] ?? 0))
     if (n.mesh !== undefined) for (const p of g.meshes![n.mesh].primitives) {

@@ -1,6 +1,7 @@
 // Smooth, bevelled meshes for things seen up close: guns and hands. Everything else is voxels.
 // Drawn in centimetres as x (right), y (up) and f (forward); written in metres with forward along -Z.
-import { Document, Logger, NodeIO, type Material, type Node } from '@gltf-transform/core'
+import { Document, Logger, type Material, type Node } from '@gltf-transform/core'
+import { writePacked } from './pack.ts'
 import { quantize, weld } from '@gltf-transform/functions'
 import { ShapeUtils, Vector2 } from 'three'
 import { hex, type Mat, type RGB } from './voxel.ts'
@@ -247,7 +248,7 @@ export class Forge {
     }
     doc.setLogger(new Logger(Logger.Verbosity.SILENT))
     await doc.transform(weld(), quantize({ pattern: /^NORMAL$/, quantizeNormal: 8 }))
-    await new NodeIO().write(path, doc)
+    await writePacked(path, doc)
     return this.triangles()
   }
 }

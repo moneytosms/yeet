@@ -21,7 +21,7 @@ await page.addInitScript(() => {
 const q = kind === 'boss' ? 'stage=5' : 'mode=tdm'
 const base = `http://127.0.0.1:${server.httpServer.address().port}`
 await page.goto(`${base}/?demo=1&scene=mission&map=${map}&${q}&auto=1&touch=1${quality === 'auto' ? '' : `&quality=${quality}`}`)
-await page.waitForFunction(() => window.__ready === true, null, { timeout: 60000 })
+await page.waitForFunction(() => window.__ready === true, null, { timeout: 60000, polling: 250 })
 const ready = await page.evaluate(() => performance.now())
 await page.waitForTimeout(+seconds * 1000)
 const r = await page.evaluate((from) => {

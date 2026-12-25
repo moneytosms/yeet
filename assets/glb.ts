@@ -1,6 +1,7 @@
 // Turns voxel parts into a GLB: vertex colours, one plain material, plus "team" and "glow" where a part uses them.
 // Paint with any material made with { glow: true }: those faces go into "glow", which the game lights up at night.
-import { Document, Logger, NodeIO, type Node } from '@gltf-transform/core'
+import { Document, Logger, type Node } from '@gltf-transform/core'
+import { writePacked } from './pack.ts'
 import { quantize, weld } from '@gltf-transform/functions'
 import { solidMesh, type Solids } from './solids.ts'
 import { emptyMeshes, matById, mesh, type Mesh, type Meshes, type MeshOpts, type Vox } from './voxel.ts'
@@ -104,6 +105,6 @@ export async function writeGlb(root: Part, path: string, tint: Tint = PLAIN): Pr
   doc.setLogger(new Logger(Logger.Verbosity.SILENT))
   // Neighbouring faces of one tone share corners exactly, so welding costs nothing to look at.
   await doc.transform(weld(), quantize({ pattern: /^NORMAL$/, quantizeNormal: 8 }))
-  await new NodeIO().write(path, doc)
+  await writePacked(path, doc)
   return triangles
 }

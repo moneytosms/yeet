@@ -1,6 +1,7 @@
 // npm run models [-- name ...]: rebuilds public/models, a few models at a time. Same code in, same bytes out.
 // Each prop, the soldier, the buggy and the guns also get .lod1 and .lod2 versions for the distance.
 import { execFile } from 'node:child_process'
+import { gunzipSync } from 'node:zlib'
 import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { promisify } from 'node:util'
 import { ISLAND } from '../src/shared/map.ts'
@@ -46,7 +47,7 @@ else if (args[0] === '--one' && GUNS[args[1]!]) {
 
 function count(file: string): number {
   if (!existsSync(file)) return 0
-  const b = readFileSync(file), g = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString()) as { meshes: { primitives: { indices: number }[] }[]; accessors: { count: number }[] }
+  const b = gunzipSync(readFileSync(file)), g = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString()) as { meshes: { primitives: { indices: number }[] }[]; accessors: { count: number }[] }
   return g.meshes.flatMap((m) => m.primitives).reduce((a, p) => a + g.accessors[p.indices]!.count / 3, 0)
 }
 
