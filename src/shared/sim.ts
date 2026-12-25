@@ -59,6 +59,8 @@ export interface World extends Snapshot {
   nextProjectile: number
   nextGadget: number
   nextDrop: number
+  /** Teams have changed ends: team 1 plays from where the map puts team 2. */
+  swapped: boolean
   pickups: LivePickup[]
   projectiles: Shell[]
   gadgets: LiveGadget[]
@@ -96,7 +98,7 @@ export function createWorld(o: { mode: ModeId; seed: number; map: MapDef; build?
     tick: 0, mapId: o.map.id, mode: o.mode, phase: 'playing', timeLeft: MATCH_SECONDS, teamScores: [0, 0, 0], winner: null,
     players: [], projectiles: [], gadgets: [], foes: [], build: o.build ?? false, length: o.length ?? 'normal', pieces: [], chaos: null, objective: {}, vehicles: [], pickups: [],
     nextFoe: 1, nextPiece: 1, piecesRev: 0, skill: o.skill ?? 'normal',
-    map: o.map, nextMap: o.map, rng: o.seed | 0, phaseEnds: 0, nextPlayer: 1, nextProjectile: 1, nextGadget: 1, nextDrop: 0, chaosAt: 0, lastChaos: null, secrets: new Map(),
+    map: o.map, nextMap: o.map, rng: o.seed | 0, phaseEnds: 0, nextPlayer: 1, nextProjectile: 1, nextGadget: 1, nextDrop: 0, swapped: (o.seed & 1) === 1, chaosAt: 0, lastChaos: null, secrets: new Map(),
     tracks: { players: new Map(), vehicles: new Map(), gadgets: new Map(), foes: new Map() }, vehicleBack: new Map(), pickupBack: new Map(), pending: [], modeState: {},
   }
   startMatch(w)
@@ -218,6 +220,8 @@ function balanceTeams(w: World) {
 function startMatch(w: World) {
   if (w.nextMap) { enterMap(w, w.nextMap); w.nextMap = null }
   w.phase = 'playing'
+  // The seed tosses for ends, then they change every match, so no ground favours anyone for long.
+  w.swapped = !w.swapped
   const { seconds } = goalOf(w.mode, w.length)
   w.phaseEnds = w.tick + seconds * TICK_RATE
   w.timeLeft = seconds
@@ -248,7 +252,9 @@ export type MovingPlayer = Player & { move?: MoveState }
 /** How far from the closest enemy people best come back: out of sight, but not out of the match. */
 const SPAWN_NEAR = 38
 function spawn(w: World, ev: GameEvent[], p: Player) {
-  const spawns = RULES[w.mode].spawns?.(w) ?? w.map.spawns
+  const special = RULES[w.mode].spawns?.(w), spawns = special ?? w.map.spawns, turned = !special && w.swapped && !RULES[w.mode].team
+  // With flags to guard, people come back at their own end, however far the fight is.
+  const [own, pull] = w.mode === 'ctf' ? [80, 0] : [15, 0.4]
   let best = spawns[0], top = -Infinity
   for (const s of spawns) {
     let foe = 200, crowd = 0
@@ -258,9 +264,9 @@ function spawn(w: World, ev: GameEvent[], p: Player) {
       if (p.team === 0 || q.team !== p.team) foe = Math.min(foe, d)
       if (d < 1.5) crowd = 40
     }
-    const side = p.team === 0 || s.team === 0 ? 0 : s.team === p.team ? 15 : -15
+    const side = p.team === 0 || s.team === 0 ? 0 : (s.team === p.team) !== turned ? own : -own
     // A little chance keeps spawns from being predictable.
-    const score = (foe > SPAWN_NEAR ? SPAWN_NEAR - (foe - SPAWN_NEAR) * 0.4 : foe) + side - crowd + random(w) * 8
+    const score = (foe > SPAWN_NEAR ? SPAWN_NEAR - (foe - SPAWN_NEAR) * pull : foe) + side - crowd + random(w) * 8
     if (score > top) { top = score; best = s }
   }
   best = RULES[w.mode].spawnAt?.(w, p) ?? best

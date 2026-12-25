@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest'
 import { MATCH_SECONDS, MODES, RESULTS_SECONDS, TICK_RATE } from '../src/shared/constants.ts'
 import { damage } from '../src/shared/combat.ts'
-import { removePlayer, snapshot } from '../src/shared/sim.ts'
+import { getMap, READY } from '../src/shared/maps.ts'
+import { addPlayer, createWorld, removePlayer, setMap, snapshot } from '../src/shared/sim.ts'
 import { Button, type Player, type Team } from '../src/shared/types.ts'
 import { put, run, only } from './helpers.ts'
 import { flatMap, world } from './modes-helpers.ts'
@@ -211,4 +212,22 @@ test('height counts: no grabbing from the floor above, and a flag dropped in the
   expect(flags(w)[0]).toMatchObject({ carrier: null, home: false })
   expect(flags(w)[0].pos).toMatchObject({ x: -10, z: 0 })
   expect(flags(w)[0].pos.y).toBeCloseTo(0, 2)
+})
+
+test('everybody starts at their own end, and the ends change with every match', () => {
+  for (const id of READY) {
+    const map = getMap(id), w = createWorld({ mode: 'ctf', seed: 1, map })
+    for (let n = 0; n < 8; n++) addPlayer(w, { name: `B${n}`, bot: true })
+    const ends = [1, 2, 3].map(() => {
+      setMap(w, map)
+      const flags = w.objective.flags!.map(f => f.pos)
+      for (const p of w.players) {
+        const [own, theirs] = [flags[p.team - 1], flags[2 - p.team]].map(f => Math.hypot(p.pos.x - f.x, p.pos.z - f.z))
+        expect(own).toBeLessThan(theirs)
+      }
+      return flags[0].x
+    })
+    expect(ends[1]).not.toBe(ends[0])
+    expect(ends[2]).toBe(ends[0])
+  }
 })

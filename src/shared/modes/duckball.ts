@@ -450,11 +450,11 @@ export const duckball: ModeRules = {
   respawnSeconds: 2,
   gunPickups: false,
   guns: (_w, p) => [CLASSES[p.cls].guns[0], 'blower'],
-  spawns: w => getPitch(w.map).spawns,
-  vehicleSpawns: w => getPitch(w.map).vehicleSpawns,
+  spawns: w => getPitch(w.map, w.swapped).spawns,
+  vehicleSpawns: w => getPitch(w.map, w.swapped).vehicleSpawns,
 
   start(w) {
-    const pitch = getPitch(w.map)
+    const pitch = getPitch(w.map, w.swapped)
     const s: DuckballState = {
       pos: { x: pitch.center.x, y: pitch.center.y + BALL_RADIUS + 0.2, z: pitch.center.z },
       vel: { x: 0, y: 0, z: 0 },
@@ -476,7 +476,7 @@ export const duckball: ModeRules = {
   push(w, ev, by, from, dir, reach, power) {
     const s = w.modeState.duckball
     if (!s || w.phase !== 'playing') return
-    const pitch = getPitch(w.map)
+    const pitch = getPitch(w.map, w.swapped)
     const R = BALL_RADIUS
 
     // Explosion: dir === null (rocket, duck bomb, party bomb). Sends the duck half the pitch!
@@ -537,7 +537,7 @@ export const duckball: ModeRules = {
   tick(w, ev) {
     const s = w.modeState.duckball
     if (!s) return
-    const pitch = getPitch(w.map)
+    const pitch = getPitch(w.map, w.swapped)
 
     if (s.resetAt > 0) {
       if (w.tick >= s.resetAt) {

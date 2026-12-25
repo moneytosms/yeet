@@ -123,6 +123,7 @@ export function createMinimap(o: MinimapOptions): Minimap {
   let large = false
   let curMapId: MapId | null = null
   let curMap: MapDef | null = null
+  let swapped = false
   let mapImg: HTMLImageElement | null = null
   let imgReady = false
   let fallback: HTMLCanvasElement | null = null
@@ -432,7 +433,11 @@ export function createMinimap(o: MinimapOptions): Minimap {
 
     if (flags) {
       // Bases (home squares).
-      map.flags.forEach((base, i) => {
+      // Teams change ends: a flag at home tells whose base is whose.
+      const k = flags.findIndex(f => f.home)
+      if (k >= 0) swapped = Math.hypot(flags[k].pos.x - map.flags[k].x, flags[k].pos.z - map.flags[k].z) > 5
+      map.flags.forEach((base, n) => {
+        const i = swapped ? 1 - n : n
         const [bx, by] = toScreen(base.x, base.z)
         if (!inside(bx, by, 0)) return
         const s0 = large ? 8 : 5.5

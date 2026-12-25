@@ -5,6 +5,7 @@ import { BUGGY, CARRY, CLASSES, DT, FOES, ROCKET, SCOPE, TICK_RATE, WEAPONS } fr
 import { keyOf } from '../foes.ts'
 import { pickupInReach } from '../guns.ts'
 import { INFECTED_TEAM, lag } from '../modes/infection.ts'
+import { baseOf } from '../pitches.ts'
 import { random } from '../rng.ts'
 import { baseMap } from '../space.ts'
 import { aimDir, canSee, eyeOf, rayWorld, type Bot, type World } from '../sim.ts'
@@ -510,7 +511,7 @@ export class Brain implements Bot {
     }
     if (this.carrying(w, m) && far(p.pos, m.pos) > 20) {
       // No catching up with a flag on the run: meet it on the way home.
-      const home = w.map.flags[p.team - 1], k = flat(p.pos, home) < flat(m.pos, home) ? 0.35 : 0.8
+      const home = baseOf(w, p.team), k = flat(p.pos, home) < flat(m.pos, home) ? 0.35 : 0.8
       const at = nav.nearest(m.pos.x + (home.x - m.pos.x) * k, m.pos.z + (home.z - m.pos.z) * k, m.pos.y + (home.y - m.pos.y) * k)
       this.setGoal(w, nav.point(at), 'friend', 2)
       return true
@@ -611,7 +612,7 @@ export class Brain implements Bot {
       return true
     }
     if (flags && p.team) {
-      const own = flags[p.team - 1], theirs = flags[2 - p.team], home = w.map.flags[p.team - 1]
+      const own = flags[p.team - 1], theirs = flags[2 - p.team], home = baseOf(w, p.team)
       const defends = this.job.kind === 'defend'
       if (theirs.carrier === p.id) {
         // Nobody can score with ours gone: wait near home, on the move.

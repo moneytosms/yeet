@@ -20,7 +20,7 @@ export const MISSIONS: Record<MapId, { start: Spot; tough: number; stages: Stage
     tough: 1,
     stages: [
       { kind: 'keys', text: 'Bring three winding keys to the crossroads', at: [0, 2, 36], keys: [[-56, 1, 8], [56, 1, 8], [0, 10, -10]] },
-      { kind: 'defend', text: 'Guard the generator on the hill', at: [0, 10, -8], seconds: 130 },
+      { kind: 'defend', text: 'Guard the generator on the hill', at: [0, 10, -8], seconds: 130, sturdy: 2 },
       { kind: 'nest', text: 'Break the nests in the north', nests: [[-34, 3, -42], [28, 6, -52]] },
       { kind: 'escort', text: 'Walk the duck cart to the beach', from: [0, 2, -60], at: [4, 0, 62] },
       { kind: 'boss', text: 'Get the key on its back', at: [26, 1, 58], reach: 16 },
@@ -33,7 +33,7 @@ export const MISSIONS: Record<MapId, { start: Spot; tough: number; stages: Stage
       { kind: 'hold', text: 'Take back the Simmering Arms', at: [0, 2, 131], seconds: 105 },
       { kind: 'keys', text: 'Bring three winding keys to the cable car', at: [0, 32, 65], keys: [[38, 17, 82], [-38, 17, 82], [52, 19, 74]] },
       { kind: 'nest', text: 'Break the nests on the slope', nests: [[64, 3, 100], [100, 3, 64]] },
-      { kind: 'defend', text: 'Guard the generator in Ashby', at: [134, 2, 4], seconds: 130, sturdy: 3 },
+      { kind: 'defend', text: 'Guard the generator in Ashby', at: [134, 2, 4], seconds: 130, sturdy: 5 },
       { kind: 'boss', text: 'Dodge the lava eggs, get the key', at: [104, 6, 40], reach: 14 },
     ],
   },
@@ -52,7 +52,7 @@ export const MISSIONS: Record<MapId, { start: Spot; tough: number; stages: Stage
     start: [0, 4, 24],
     tough: 1.25,
     stages: [
-      { kind: 'defend', text: 'Guard the noodle generator', at: [0, 4, 0], seconds: 125, sturdy: 1.8 },
+      { kind: 'defend', text: 'Guard the noodle generator', at: [0, 4, 0], seconds: 125, sturdy: 2.3 },
       { kind: 'keys', text: 'Bring three winding keys to the harbour', at: [0, 4, 80], keys: [[-44, 12, 44], [0, 12, 40], [44, 4, 44]] },
       { kind: 'escort', text: 'Walk the duck cart downtown', from: [22, 4, 74], at: [22, 4, -20] },
       { kind: 'nest', text: 'Break the nests at Someday Tower', nests: [[-22, 4, -66], [22, 4, -66]] },
