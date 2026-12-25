@@ -152,12 +152,12 @@ export class Pool {
     const size = 64, data = new Uint8Array(size * size * 4)
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
       const r = Math.hypot(x - size / 2 + 0.5, y - size / 2 + 0.5) / (size / 2)
-      data.set([0, 0, 0, Math.round(255 * Math.max(0, 1 - r * r) ** 1.5)], (y * size + x) * 4)
+      data.set([0, 0, 0, Math.round(255 * Math.max(0, 1 - r * r))], (y * size + x) * 4)
     }
     const map = new THREE.DataTexture(data, size, size)
     map.magFilter = map.minFilter = THREE.LinearFilter
     map.needsUpdate = true
-    const mat = new THREE.MeshBasicMaterial({ map, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })
+    const mat = new THREE.MeshBasicMaterial({ map, transparent: true, opacity: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })
     this.blobs = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), mat, BLOBS)
     this.blobs.frustumCulled = false
     this.blobs.renderOrder = 1
@@ -237,11 +237,9 @@ export class Pool {
   cast(kind: string, level: 1 | 2, matrix: THREE.Matrix4) { this.casters.add(`${kind}/${level}`, matrix) }
 
   /** A soft round patch of shade on the ground. */
-  blob(x: number, y: number, z: number, radius: number) {
-    if (this.blobCount >= BLOBS) return
-    this.m.makeScale(radius, 1, radius).setPosition(x, y + 0.04, z)
-    this.blobs.setMatrixAt(this.blobCount++, this.m)
-  }
+  blob(x: number, y: number, z: number, radius: number) { this.smudge(this.m.makeScale(radius, 1, radius).setPosition(x, y + 0.04, z)) }
+  /** The same, lying as this matrix says. */
+  smudge(m: THREE.Matrix4) { if (this.blobCount < BLOBS) this.blobs.setMatrixAt(this.blobCount++, m) }
 
   end() {
     this.main.end()

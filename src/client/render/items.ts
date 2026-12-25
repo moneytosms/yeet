@@ -1,7 +1,7 @@
 // Props within a triangle budget, pickups, things in flight and the mode objectives.
 import * as THREE from 'three'
 import { PROPS } from '../../shared/props.ts'
-import type { MapDef, PropId } from '../../shared/types.ts'
+import type { MapDef, PropId, Vec3 } from '../../shared/types.ts'
 import { TEAM_COLOURS, type Frame } from './actors.ts'
 import { DuckView } from './duck.ts'
 import { apparent, pickLevel, type Level } from './lod.ts'
@@ -60,10 +60,17 @@ export const casterOf = (level: Level): 1 | 2 => (level === 0 ? 1 : 2)
 /** Their far versions lose the roofs' colour, so the menu keeps them a step finer. */
 const BUILDINGS: string[] = ['house_a', 'house_b', 'tower', 'warehouse']
 
+/** Where the soft shadow under a thing lies: a little wider than its foot, and leaning with the ground. */
+function contact(map: MapDef, { x, y, z }: Vec3, w: number, d: number) {
+  const h = map.heightAt, ground = h(x, z), lies = Math.abs(y - ground) < 1, rx = Math.min(9, w * 0.74), rz = Math.min(9, d * 0.74)
+  const gx = lies ? (h(x + rx, z) - h(x - rx, z)) / 2 : 0, gz = lies ? (h(x, z + rz) - h(x, z - rz)) / 2 : 0
+  return new THREE.Matrix4().set(rx, 0, 0, x, gx, 1, gz, (lies ? ground : y) + 0.06, 0, 0, rz, z, 0, 0, 0, 1)
+}
+
 /** Props that hang over water or lie flat get no blob. */
 const NO_BLOB: string[] = ['dock', 'bridge', 'boat', 'ramp', 'fence']
 
-interface Placed { model: PropId; matrix: THREE.Matrix4; pos: THREE.Vector3; box: THREE.Box3; /** The box and where its shadow falls. */ shade: THREE.Box3; radius: number; blob: number; lamp: boolean; away: number; casts: boolean; seen: boolean; level?: Level }
+interface Placed { model: PropId; matrix: THREE.Matrix4; pos: THREE.Vector3; box: THREE.Box3; /** The box and where its shadow falls. */ shade: THREE.Box3; radius: number; blob: THREE.Matrix4 | null; lamp: boolean; away: number; casts: boolean; seen: boolean; level?: Level }
 /** Remembers a duck between frames, to squash it when it bounces. */
 interface Hop { vy: number; squash: number; speed: number }
 
@@ -90,7 +97,7 @@ export class Items {
       return {
         model: p.model, pos, radius, lamp: /lamp|lantern|torch/.test(p.model), away: 0, casts: false, seen: false, box: new THREE.Box3(), shade: new THREE.Box3(),
         matrix: new THREE.Matrix4().makeRotationAxis(UP, (p.rot * Math.PI) / 2).setPosition(p.pos.x, p.pos.y, p.pos.z),
-        blob: NO_BLOB.includes(p.model) ? 0 : Math.min(9, Math.max(w, d) * 0.68),
+        blob: NO_BLOB.includes(p.model) ? null : contact(map, p.pos, p.rot % 2 ? d : w, p.rot % 2 ? w : d),
       }
     })
     this.group.add(this.hill, this.zone)
@@ -146,7 +153,8 @@ export class Items {
         p.level = level
         if (inView) pool.add(p.model, level, p.matrix, { shadow: p.casts ? casterOf(level) : 0 })
         else pool.cast(p.model, casterOf(level), p.matrix)
-        if (inView && !p.casts && p.blob && p.away * lens < 120) pool.blob(p.pos.x, p.matrix.elements[13], p.pos.z, p.blob)
+        // Under a real shadow as well: it is what makes a thing stand on the ground.
+        if (inView && p.blob && p.away * lens < 120) pool.smudge(p.blob)
       }
       return total
     }
