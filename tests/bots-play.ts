@@ -4,7 +4,7 @@ import { Brain } from '../src/shared/bots/brain.ts'
 import { soloDifficulties, type Difficulty } from '../src/shared/bots.ts'
 import { MATCH_SECONDS, TICK_RATE } from '../src/shared/constants.ts'
 import { addPlayer, createWorld, setClass, step, type World } from '../src/shared/sim.ts'
-import type { ClassId, GameEvent, Input, MapDef, ModeId, Player, Vec3 } from '../src/shared/types.ts'
+import type { BotSkill, ClassId, GameEvent, Input, MapDef, ModeId, Player, Vec3 } from '../src/shared/types.ts'
 
 export interface Report {
   w: World
@@ -24,11 +24,13 @@ const TEAM: ClassId[] = ['trooper', 'scout', 'sniper', 'heavy', 'engineer', 'med
 
 export function play(o: {
   mode: ModeId; seed: number; map: MapDef; seconds?: number; skills?: Difficulty[]; classes?: ClassId[]
+  /** Setting of the room, and how many of the first joined count as people. */
+  skill?: BotSkill; people?: number
   each?(w: World, ev: GameEvent[], bots: { p: Player; bot: Brain }[]): void
 }): Report {
-  const w = createWorld({ mode: o.mode, seed: o.seed, map: o.map }), skills = o.skills ?? soloDifficulties()
+  const w = createWorld({ mode: o.mode, seed: o.seed, map: o.map, skill: o.skill }), skills = o.skills ?? soloDifficulties()
   const bots = skills.map((d, n) => {
-    const id = addPlayer(w, { name: `B${n}`, bot: true })
+    const id = addPlayer(w, { name: `B${n}`, bot: n >= (o.people ?? 0) })
     setClass(w, id, (o.classes ?? TEAM)[n % 8], true)
     return { p: w.players.find(p => p.id === id)!, bot: new Brain(o.seed * 100 + n, d) }
   })
@@ -37,9 +39,10 @@ export function play(o: {
   const count = (into: Record<string, number>, k: string) => { into[k] = (into[k] ?? 0) + 1 }
   let alive = 0
   for (let n = 0; n < (o.seconds ?? MATCH_SECONDS) * TICK_RATE && w.phase === 'playing'; n++) {
-    const t0 = performance.now(), inputs = new Map<number, Input>(bots.map(b => [b.p.id, b.bot.think(w, b.p.id)]))
+    const c0 = process.cpuUsage(), t0 = performance.now(), inputs = new Map<number, Input>(bots.map(b => [b.p.id, b.bot.think(w, b.p.id)]))
     // The first seconds measure the compiler more than the bots.
-    if (n > 150) times.push(performance.now() - t0)
+    // On a busy machine the clock also counts the wait for a processor.
+    if (n > 150) { const c = process.cpuUsage(c0); times.push(Math.min(performance.now() - t0, (c.user + c.system) / 1000)) }
     const ev = step(w, inputs)
     let shooter = 0
     for (const e of ev) {

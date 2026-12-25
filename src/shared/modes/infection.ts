@@ -10,8 +10,14 @@ export const HEAD_START_SECONDS = 10
 export const SURVIVE_POINT_SECONDS = 10
 export const LAST_STAND_SECONDS = 30
 /** Lower health than survivors; tuned against full bot matches across all four maps. */
-export const INFECTED_HP = 80
-export const LAST_STAND_BONUS_HP = 80
+export const INFECTED_HP = 90
+/**
+ * Evens out the maps. The horde should grow steadily and reach everybody just as time runs out. For each player it is behind that,
+ * its members come back with `hp` more health, for each one ahead with less, within `least` and `most`, and its bots `wait` seconds
+ * longer, up to `long`.
+ */
+export const PACE = { hp: 220, least: 40, most: 240, wait: 30, long: 30 }
+export const LAST_STAND_BONUS_HP = 90
 export const INFECT_POINTS = 5
 export const SURVIVE_POINTS = 1
 
@@ -19,6 +25,10 @@ export interface InfectionState {
   started: boolean
   infectAt: number
   nextPointAt: number
+  /** The infected who were down a tick ago. */
+  down: number[]
+  /** Most health each infected came back with. */
+  most: Record<number, number>
   /** Starting infected picked this match. */
   initial: number[]
   /** Starting infected from the previous match, excluded so nobody goes twice in a row. */
@@ -55,11 +65,20 @@ function turnInfected(w: World, p: Player) {
   if (sec) sec.burst = sec.click = sec.reload = 0
 }
 
+/** How many the horde is short of where it should be by now. Below zero it is ahead. */
+export function lag(w: World): number {
+  const s = w.modeState.infection
+  if (!s?.started) return 0
+  const first = s.initial.length, spent = (w.tick - s.infectAt) / (w.phaseEnds - s.infectAt)
+  return first + (w.players.length - 1.75 - first) * spent - w.players.filter(p => p.team === INFECTED_TEAM).length
+}
+
 export const infection: ModeRules = {
   respawns: true,
   joinable: () => true,
   gunPickups: false,
   chaos: false,
+  mayRespawn: (w, p) => !p.bot || p.team !== INFECTED_TEAM || w.tick >= w.secrets.get(p.id)!.respawnAt + Math.min(PACE.long, -lag(w) * PACE.wait) * TICK_RATE,
   canDrive: (_w, p) => p.team !== INFECTED_TEAM,
   start(w) {
     const lastInitial = w.modeState.infection?.initial ?? []
@@ -67,6 +86,8 @@ export const infection: ModeRules = {
       started: false,
       infectAt: w.tick + HEAD_START_SECONDS * TICK_RATE,
       nextPointAt: w.tick + (HEAD_START_SECONDS + SURVIVE_POINT_SECONDS) * TICK_RATE,
+      down: [],
+      most: {},
       initial: [],
       lastInitial,
       lastStandId: null,
@@ -92,10 +113,15 @@ export const infection: ModeRules = {
     const s = w.modeState.infection
     if (!s) return
 
-    // Keep infected health capped on every spawn and class switch.
+    // Infected health is the same for every class, on every spawn and class switch.
+    const fresh = Math.round(Math.max(PACE.least, Math.min(PACE.most, INFECTED_HP + lag(w) * PACE.hp)))
     for (const p of w.players) {
-      if (p.team === INFECTED_TEAM && p.alive && p.hp > INFECTED_HP) p.hp = INFECTED_HP
+      if (p.team !== INFECTED_TEAM || !p.alive) continue
+      // People are never sent back weaker than at the start.
+      if (s.down.includes(p.id)) p.hp = s.most[p.id] = p.bot ? fresh : Math.max(fresh, INFECTED_HP)
+      p.hp = Math.min(p.hp, s.most[p.id] ?? INFECTED_HP)
     }
+    s.down = w.players.filter(p => p.team === INFECTED_TEAM && !p.alive).map(p => p.id)
 
     if (!s.started && w.tick >= s.infectAt) {
       s.started = true

@@ -13,6 +13,8 @@ export interface Taste {
   hook: number
   /** Extra metres for regions it has bad memories of. */
   danger: Map<number, number>
+  /** How many mates go through each region: better to come from two sides. */
+  crowd: Map<number, number>
   /** Changes with every trip, so that nobody takes the same way each time. */
   salt: number
   /** In a buggy: wide level ground only. */
@@ -102,7 +104,7 @@ export function overview(nav: Nav, a: number, b: number, taste: Taste): number[]
       if (p.special >= 0) cost *= liking(taste, nav.specials[p.special].way)
       // A little noise per trip, and old wounds.
       cost *= 0.85 + ((Math.imul(p.to ^ taste.salt, 0x9e3779b1) >>> 24) / 255) * 0.45
-      cost += taste.danger.get(p.to) ?? 0
+      cost += (taste.danger.get(p.to) ?? 0) + (taste.crowd.get(p.to) ?? 0) * 9
       if (taste.zone) { const m = nav.mid[p.to]; if (Math.hypot(m.x - taste.zone.x, m.z - taste.zone.z) > taste.zone.radius) cost += 25 }
       const sum = g[r] + cost
       if (done[p.to] === run || (seen[p.to] === run && g[p.to] <= sum)) continue
