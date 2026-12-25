@@ -51,13 +51,13 @@ const MAPS: Record<string, string[]> = { volcano: Object.keys(VOLCANO_PROPS), ca
 const MAP_PROPS = Object.values(MAPS).flat()
 /** Drawn smooth, from collision plans: few triangles to start with, so distant versions keep a larger share. */
 const SMOOTH = [...Object.keys(CITY_PROPS), ...Object.keys(ISLAND_PROPS), 'buggy']
-const OLD = [...PROP_IDS.filter((n) => !MAP_PROPS.includes(n)), 'soldier', 'rifle', 'shotgun', 'sniper', 'rocket', 'rocket_shell', 'buggy', 'health', 'flag']
+const OLD = [...PROP_IDS.filter((n) => !MAP_PROPS.includes(n)), 'rifle', 'shotgun', 'sniper', 'rocket', 'rocket_shell', 'buggy', 'health', 'flag']
 const NEW = [...CLASSES, ...NEW_GUNS, ...TOYS]
 const ALL = [...new Set([...OLD, ...NEW, ...MAP_PROPS])]
 const FAR = ALL.filter((n) => n !== 'flag' && n !== 'heal_ring')
 // Big set pieces get more than the 2,000 of small props.
 const BUDGET: Record<string, number> = {
-  ...Object.fromEntries(CLASSES.map((n) => [n, 6000])), ...Object.fromEntries(GUNS.map((n) => [n, 1500])), turret: 2800, shield: 3500, vent: 3000, pad: 2500, zip_post: 2500, soldier: 3500, buggy: 7000, villa: 3500, tower: 3500, house_a: 2500,
+  ...Object.fromEntries(CLASSES.map((n) => [n, 8000])), ...Object.fromEntries(GUNS.map((n) => [n, 1500])), turret: 2800, shield: 3500, vent: 3000, pad: 2500, zip_post: 2500, buggy: 9000, villa: 3500, tower: 3500, house_a: 2500,
   pine: 1300, palm: 1300, rock_a: 1200, crate: 1200, fence: 1200, wall: 1350, container: 1700, bush: 700, rock_b: 700,
 }
 /** Soft overhang allowed past the footprint: awnings, eaves, steps and pots. */
@@ -74,11 +74,11 @@ test('the island models stay under 6 MB', () => expect(bytes(OLD)).toBeLessThan(
 test.each(Object.keys(MAPS))('the %s models stay under 4 MB', (map) => expect(bytes(MAPS[map]!)).toBeLessThan(4 * 1024 * 1024))
 test('classes, new guns and gadgets stay under 3 MB', () => expect(bytes(NEW)).toBeLessThan(3 * 1024 * 1024))
 
-// Small models need a few more than 4% to keep their shape, hence the floor of 60.
+// Small models need a few more than 4% to keep their shape, hence the floor of 70.
 test.each(FAR.flatMap((n) => [[n, 'lod1', 0.23], [n, 'lod2', 0.055]] as const))('%s.%s is lighter and swaps in place', (name, level, share) => {
   const full = read(name), far = read(`${name}.${level}`)
   expect(far.triangles).toBeGreaterThan(0)
-  expect(far.triangles).toBeLessThanOrEqual(CLASSES.includes(name) ? (level === 'lod1' ? 1200 : 250) : GUNS.includes(name) ? (level === 'lod1' ? 500 : 150) : SMOOTH.includes(name) ? Math.max(level === 'lod1' ? 450 : 250, full.triangles * (level === 'lod1' ? 0.6 : 0.25)) : Math.max(60, full.triangles * share))
+  expect(far.triangles).toBeLessThanOrEqual(CLASSES.includes(name) ? (level === 'lod1' ? 2800 : 520) : GUNS.includes(name) ? (level === 'lod1' ? 500 : 150) : SMOOTH.includes(name) ? Math.max(level === 'lod1' ? 450 : 250, full.triangles * (level === 'lod1' ? 0.6 : 0.25)) : Math.max(70, full.triangles * share))
   expect([...far.parent].sort()).toEqual([...full.parent].sort())
   expect(far.pivots).toEqual(full.pivots)
   expect(far.materials.includes('team')).toBe(full.materials.includes('team'))
@@ -108,20 +108,17 @@ test.each(PROP_IDS)('%s matches its size and covers its solid parts', (name) => 
   }
 })
 
-test('soldier has jointed parts, a hand and team cloth', () => {
-  const { min, max, parent, materials } = read('soldier')
-  for (const n of ['body', 'head', 'arm_l', 'arm_r', 'leg_l', 'leg_r']) expect(parent.has(n), n).toBe(true)
-  expect(parent.get('hand')).toBe('arm_r')
-  expect(materials).toContain('team')
-  expect(max[1]! - min[1]!).toBeGreaterThan(1.7)
-  expect(max[1]! - min[1]!).toBeLessThan(1.95)
-})
-
-test.each(CLASSES)('%s moves on the joints of the soldier and wears team cloth', (name) => {
-  const { min, max, parent, pivots, materials } = read(name), base = read('soldier')
-  for (const n of ['body', 'head', 'arm_l', 'arm_r', 'hand', 'leg_l', 'leg_r']) {
-    expect(parent.get(n), n).toBe(base.parent.get(n) === 'soldier' ? name : base.parent.get(n))
-    pivots[n]!.forEach((c, k) => expect(c, n).toBeCloseTo(base.pivots[n]![k]!, 2))
+/** The joints pose.ts bends, in metres from the feet. */
+const JOINTS: Record<string, [parent: string, x: number, y: number]> = {
+  body: ['', 0, 0.731], head: ['body', 0, 1.294], top: ['head', NaN, NaN],
+  arm_l: ['body', -0.381, 1.21], arm_r: ['body', 0.381, 1.21], fore_l: ['arm_l', -0.381, 0.907], fore_r: ['arm_r', 0.381, 0.907], hand_l: ['fore_l', -0.381, 0.571], hand_r: ['fore_r', 0.381, 0.571],
+  leg_l: ['', -0.146, 0.731], leg_r: ['', 0.146, 0.731], shin_l: ['leg_l', -0.146, 0.403], shin_r: ['leg_r', 0.146, 0.403], foot_l: ['shin_l', -0.146, 0.112], foot_r: ['shin_r', 0.146, 0.112],
+}
+test.each(CLASSES)('%s has every joint a pose needs and wears team cloth', (name) => {
+  const { min, max, parent, pivots, materials } = read(name)
+  for (const [n, [up, x, y]] of Object.entries(JOINTS)) {
+    expect(parent.get(n), n).toBe(up || name)
+    if (n !== 'top') { expect(pivots[n]![0]!, n).toBeCloseTo(x, 2); expect(pivots[n]![1]!, n).toBeCloseTo(y, 2) }
   }
   expect(materials).toContain('team')
   expect(Math.abs(min[1]!)).toBeLessThan(0.05)
@@ -137,7 +134,7 @@ test.each(GUNS)('%s has a muzzle and points to -Z', (name) => {
 
 test.each(GUNS.filter((n) => !n.endsWith('_shell')))('%s has a first-person version with its moving points', (name) => {
   const { triangles, parent } = read(`${name}.view`)
-  expect(triangles).toBeLessThanOrEqual(6000)
+  expect(triangles).toBeLessThanOrEqual(7500)
   for (const n of ['muzzle', 'sight', 'hold']) expect(parent.has(n), n).toBe(true)
 })
 

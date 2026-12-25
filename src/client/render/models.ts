@@ -23,11 +23,11 @@ export const GUNS = Object.keys(WEAPONS) as WeaponId[]
 const SINGLE = new Set<ModelName>(['flag', 'heal_ring'])
 /** What to draw while a model has no file yet. */
 const ALIAS: Partial<Record<ModelName, ModelName>> = {
-  ...Object.fromEntries(CLASS_IDS.map((c) => [`soldier_${c}`, 'soldier'])),
   smg: 'rifle', lmg: 'rifle', burst: 'rifle', pistol: 'rifle', duck: 'rocket', blower: 'shotgun',
 }
 
-const BODY: [string, string][] = [['body', ''], ['head', 'body'], ['arm_l', 'body'], ['arm_r', 'body'], ['hand', 'arm_r'], ['leg_l', ''], ['leg_r', ''], ['shin_l', 'leg_l'], ['shin_r', 'leg_r']]
+const BODY: [string, string][] = [['body', ''], ['head', 'body'], ['arm_l', 'body'], ['arm_r', 'body'], ['leg_l', ''], ['leg_r', ''], ['shin_l', 'leg_l'], ['shin_r', 'leg_r'],
+  ['top', 'head'], ['fore_l', 'arm_l'], ['fore_r', 'arm_r'], ['hand_l', 'fore_l'], ['hand_r', 'fore_r'], ['foot_l', 'shin_l'], ['foot_r', 'shin_r']]
 const WHEELS: [string, string][] = [['wheel_fl', ''], ['wheel_fr', ''], ['wheel_rl', ''], ['wheel_rr', '']]
 /** Which named nodes matter, as [name, parent], parents first. */
 const rigOf = (name: ModelName): [string, string][] =>
@@ -38,7 +38,7 @@ const rigOf = (name: ModelName): [string, string][] =>
     : name.startsWith('foe_') ? FOE_PARTS.map((p) => [p, FOE_PARENT[p] ?? ''])
     : name.startsWith('hat_') ? [['hat', '']]
     : name === 'generator' ? [['key', '']]
-    : (GUNS as string[]).includes(name) ? [['muzzle', '']] : []
+    : (GUNS as string[]).includes(name) ? [['muzzle', ''], ['hold', '']] : []
 /** A detail file that lacks one of these cannot be posed, so it is not used. */
 const needsOf = (name: ModelName): string[] =>
   name.startsWith('soldier') ? ['body', 'head', 'arm_l', 'arm_r', 'leg_l', 'leg_r'] : name === 'buggy' ? ['chassis', ...WHEELS.map((w) => w[0])] : name === 'turret' ? ['head'] : []

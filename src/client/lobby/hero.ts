@@ -5,16 +5,16 @@ import { CLASSES } from '../../shared/constants.ts'
 import type { ClassId, MapId, Player } from '../../shared/types.ts'
 import { TEAM_COLOURS } from '../render/actors.ts'
 import { getMap } from '../../shared/maps.ts'
-import { flat, type Model } from '../render/models.ts'
+import { flat, joint, type Model } from '../render/models.ts'
 import { GLOW } from '../render/pool.ts'
-import { pose, type Angles, type Motion } from '../render/pose.ts'
-
-export type Part = 'body' | 'head' | 'arm_l' | 'arm_r' | 'hand' | 'leg_l' | 'leg_r' | 'shin_l' | 'shin_r'
+import { CUPPED, JOINTS, newRig, pose, rig, type JointName, type Motion } from '../render/pose.ts'
 
 export interface BuiltSoldier {
   root: THREE.Group
-  joints: Partial<Record<Part, THREE.Group>>
+  joints: Partial<Record<JointName, THREE.Group>>
   weaponPivot: THREE.Group
+  /** Where the left hand goes on the gun. */
+  hold: THREE.Vector3
   model: Model
   gun: THREE.Object3D | null
 }
@@ -89,28 +89,20 @@ export function buildPedestal(scale = 1): THREE.Group {
 /** Builds a soldier rig whose weapon lives directly in `root` space (identical to render/actors.ts). */
 export function buildSoldier(model: Model, gunModel: Model | null, mat: THREE.Material): BuiltSoldier {
   const root = new THREE.Group()
-  const byName = new Map<string, THREE.Group>()
-  const joints: Partial<Record<Part, THREE.Group>> = {}
-
-  const rootJoint = model.find((j) => j.name === '')
-  if (rootJoint?.geo) root.add(new THREE.Mesh(rootJoint.geo, mat))
-
+  const joints: Partial<Record<JointName, THREE.Group>> = {}
+  // Every joint sits in `root` with a matrix of its own, worked out by `rig` as in a match.
   for (const j of model) {
-    if (!j.name) continue
     const g = new THREE.Group()
     g.name = j.name
-    const parentJoint = model.find((p) => p.name === j.parent)
-    if (parentJoint) g.position.copy(j.pivot).sub(parentJoint.pivot)
-    else g.position.copy(j.pivot)
+    g.matrixAutoUpdate = false
     if (j.geo) g.add(new THREE.Mesh(j.geo, mat))
-    byName.set(j.name, g)
-    joints[j.name as Part] = g
-    const parentObj = j.parent ? byName.get(j.parent) : root
-    ;(parentObj ?? root).add(g)
+    if (j.name) joints[j.name as JointName] = g
+    root.add(g)
   }
 
-  // Attach weaponPivot to `root` (NOT `hand`) so orientation matches render/actors.ts exactly!
+  // Attach weaponPivot to `root` (NOT a hand) so orientation matches render/actors.ts exactly!
   const weaponPivot = new THREE.Group()
+  weaponPivot.matrixAutoUpdate = false
   let gun: THREE.Object3D | null = null
   const gunGeo = gunModel ? flat(gunModel) : null
   if (gunGeo) {
@@ -119,10 +111,11 @@ export function buildSoldier(model: Model, gunModel: Model | null, mat: THREE.Ma
   }
   root.add(weaponPivot)
 
-  return { root, joints, weaponPivot, model, gun }
+  const hold = gunModel ? joint(gunModel, 'hold').pivot : CUPPED
+  return { root, joints, weaponPivot, hold: hold.lengthSq() > 0 ? hold : CUPPED, model, gun }
 }
 
-const tmpHand = new THREE.Vector3()
+const tmpRig = newRig()
 const tmpFakePlayer: Player = {
   id: 1, name: '', bot: false, team: 1, cls: 'trooper',
   pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 },
@@ -230,40 +223,18 @@ export function applyClassIdle(
   const motion: Motion = {
     phase: 0, recoil: 0, flinch: 0,
     airborne: hopY > 0.02 ? 0.35 : 0,
-    ride: 0, land: Math.max(0, squash * 0.8 + dropExtra * 2),
+    land: Math.max(0, squash * 0.8 + dropExtra * 2),
   }
   const P = pose(tmpFakePlayer, motion, 0, gunPitch * 0.35, false, t)
 
-  // Override gun hold slightly into a proud showcase diagonal across the chest so the barrel clears the torso!
-  const setAngles = (part: Part, a: Angles) => {
-    const g = s.joints[part]
-    if (g) g.rotation.set(a[0], a[1], a[2], 'XYZ')
-  }
-
-  // Slight root vertical bob from idle knees
-  const body = s.joints.body
-  if (body) {
-    // Re-sync height from rest-pose bob subtly without losing pivot offset
-    body.rotation.set(P.body[0] * 0.4 + bodyPitchOff + bob, bodyYawOff, bodyRollOff, 'XYZ')
-  }
-  setAngles('head', [headPitchOff, headYawOff, headRollOff])
-
-  // Proud two-handed hold straight from pose.ts so hands meet cleanly on the grip & barrel!
-  setAngles('arm_l', P.arm_l)
-  setAngles('arm_r', P.arm_r)
-
-  setAngles('leg_l', [P.leg_l[0] + dropExtra * 1.4, 0, P.leg_l[2]])
-  setAngles('leg_r', [P.leg_r[0] + dropExtra * 1.4, 0, P.leg_r[2]])
-  setAngles('shin_l', [-P.knee_l - dropExtra * 2.2, 0, 0])
-  setAngles('shin_r', [-P.knee_r - dropExtra * 2.2, 0, 0])
-
-  if (s.gun && s.joints.hand) {
-    // Exact actors.ts placement: convert hand world position into root space and orient gun BROADSIDE
-    // (~60-75 deg off camera axis) so the full rifle/SMG/sniper/LMG/shotgun silhouette pops clearly!
-    s.root.updateMatrixWorld(true)
-    s.joints.hand.getWorldPosition(tmpHand)
-    s.root.worldToLocal(tmpHand)
-    s.weaponPivot.position.set(tmpHand.x, tmpHand.y + 0.04, tmpHand.z - 0.08)
-    s.weaponPivot.rotation.set(gunPitch, -0.95 + (gunYaw - 0.42) * 0.45, gunRoll, 'YXZ')
-  }
+  P.body = [P.body[0] + bodyPitchOff + bob, bodyYawOff - 0.12, bodyRollOff]
+  P.head = [headPitchOff, headYawOff + 0.12, headRollOff]
+  P.drop = dropExtra * 0.8
+  // Held across the chest, broadside to whoever looks, so that the whole gun shows.
+  P.at = [0.2, 0.2 + bob, P.at[2] - 0.03]
+  P.turn = [0.32 + gunPitch, 0.95 + (gunYaw - 0.42) * 0.45, gunRoll]
+  tmpRig.root.makeTranslation(0, -P.drop, 0)
+  rig(tmpRig, s.model, P, 0, s.hold)
+  for (const n of JOINTS) s.joints[n]?.matrix.copy(tmpRig[n])
+  s.weaponPivot.matrix.copy(tmpRig.gun)
 }
