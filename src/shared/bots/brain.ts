@@ -299,7 +299,9 @@ export class Brain implements Bot {
         // Gunfire gives away a rough place, and so do running feet close by. The infected have sharp ears.
         const before = this.heard.get(q.id), steps = d < (10 + 8 * this.skill.wits) * (beast ? 3 : 1) && !q.low && Math.hypot(q.vel.x, q.vel.z) > 7
         if (steps || (before !== undefined && q.ammo < before && d < 30 + 25 * this.skill.wits)) {
-          const blur = 3 + d * 0.15, pos = { x: q.pos.x + (this.random() - 0.5) * blur, y: q.pos.y, z: q.pos.z + (this.random() - 0.5) * blur }
+          const blur = 3 + d * 0.15
+          // A guess is kept until the noise plainly comes from elsewhere: a new one every look makes the eyes twitch.
+          const pos = known && far(known.pos, q.pos) < blur ? known.pos : { x: q.pos.x + (this.random() - 0.5) * blur, y: q.pos.y, z: q.pos.z + (this.random() - 0.5) * blur }
           this.memory.set(q.id, { id: q.id, pos, tick: w.tick, visible: false, ready: w.tick, since: w.tick })
         }
       }
@@ -772,15 +774,21 @@ export class Brain implements Bot {
           if (far(p.pos, v.pos) < 2.9 && legs.tap(w)) { move.buttons |= Button.Use; this.boarded = this.driveAt = w.tick; this.driveFrom = { ...p.pos }; this.driveStuck = 0 }
         } else { this.goal = null; this.noDriveUntil = w.tick + 8 * TICK_RATE }
       }
-      const d = flat(p.pos, goal)
-      if (trip(goal) && flat(p.pos, to) < 4 && Math.abs(to.y - p.pos.y) < 1.5 && legs.nav.straight(p.pos, legs.nav.nearest(to.x, to.z, to.y))) this.step(p, (to.x - p.pos.x) / 4, (to.z - p.pos.z) / 4, move)
+      const d = flat(p.pos, goal), ball = w.objective.ball
+      // A spot to wait at, well off the duck: ease onto it and pace. Sprinting at it overshoots and turns about for ever.
+      if (ball && goal.why === 'objective' && d < 2.5 && Math.abs(p.pos.y - goal.y) < 2 && flat(goal, ball.pos) > 8) {
+        this.holding = true
+        const x = ball.pos.x - p.pos.x, z = ball.pos.z - p.pos.z, pace = Math.sin(w.tick / 18 + p.id) * 1.2 / (Math.hypot(x, z) || 1)
+        const dx = (goal.x - z * pace - p.pos.x) / 2, dz = (goal.z + x * pace - p.pos.z) / 2
+        if (!this.deadly(p, dx, dz)) { move.dx = dx; move.dz = dz }
+      } else if (trip(goal) && flat(p.pos, to) < 4 && Math.abs(to.y - p.pos.y) < 1.5 && legs.nav.straight(p.pos, legs.nav.nearest(to.x, to.z, to.y))) this.step(p, (to.x - p.pos.x) / 4, (to.z - p.pos.z) / 4, move)
       else {
         legs.go(w, p, to, move)
         if (!legs.busy) this.flair(w, p, move, d)
       }
       move.sprint ||= goal.why !== 'objective' || d > 8
       // Circling the hill or the flag beats standing on the exact spot.
-      if (!move.dx && !move.dz && !legs.busy) this.step(p, Math.cos(w.tick / 25) * this.strafe, Math.sin(w.tick / 25) * this.strafe, move, true)
+      if (!this.holding && !move.dx && !move.dz && !legs.busy) this.step(p, Math.cos(w.tick / 25) * this.strafe, Math.sin(w.tick / 25) * this.strafe, move, true)
     }
     if (!p.grounded && !legs.busy) legs.catchFall(p, move)
 
@@ -1011,7 +1019,7 @@ export class Brain implements Bot {
 
   private aim(w: World, p: Player, move: Move) {
     const t = this.target
-    let yaw = this.heading, pitch = 0
+    let yaw = this.heading, pitch = 0, idle = false
     const eye = eyeOf(p), prey = this.prey, q = prey?.foe
     const shotBall = this.duckShot(w, p)
     if (move.gaze) ({ yaw, pitch } = move.gaze)
@@ -1046,21 +1054,44 @@ export class Brain implements Bot {
       yaw += this.errYaw
       pitch += this.errPitch
     } else if (t && w.tick - t.tick < 3 * TICK_RATE && p.vehicle === null && !this.running) {
+      idle = true
       yaw = yawTo(t.pos.x - eye.x, t.pos.z - eye.z)
       pitch = Math.atan2(t.pos.y + 1 - eye.y, Math.max(4, flat(eye, t.pos))) * 0.7
     } else if (w.tick < this.alarm) {
       // Hurt by someone unseen: swing round to look.
       yaw = this.yaw + 2 * this.strafe
+    } else if (this.holding && w.objective.ball) {
+      // Keeps an eye on the duck.
+      yaw = yawTo(w.objective.ball.pos.x - eye.x, w.objective.ball.pos.z - eye.z)
     } else if (this.holding && this.goal) {
+      idle = true
       // Scan the view from a post.
       yaw = this.goal.until + Math.sin(w.tick / 40) * 1.3
       pitch = -0.15
+    } else if (p.vehicle === null) {
+      idle = true
+      // Eyes wander on the way, not nailed to the next step.
+      yaw += Math.sin(w.tick / 33 + this.self * 2) * 0.35
     }
+    // Nobody stares at a wall: with nothing to shoot, look where there is something to see.
+    if (idle) ({ yaw, pitch } = this.open(w, eye, yaw, pitch))
     const max = move.gaze ? 9 : this.skill.turn
     this.spin = clamp(this.spin + (wrap(yaw - this.yaw) * STIFF - this.spin * DAMP) * DT, -max, max)
     this.tilt = clamp(this.tilt + ((pitch - this.pitch) * STIFF - this.tilt * DAMP) * DT, -max, max)
     this.yaw = wrap(this.yaw + this.spin * DT)
     this.pitch = clamp(this.pitch + this.tilt * DT, -1.5, 1.5)
+  }
+
+  /** The way it meant to look, or the nearest one to it that is not a wall in the face. */
+  private open(w: World, eye: Vec3, yaw: number, pitch: number): { yaw: number; pitch: number } {
+    if (rayWorld(w.map, eye, aimDir(yaw, pitch), 4) >= 4) return { yaw, pitch }
+    let best = yaw, most = 0
+    for (const off of [0, 0.7, -0.7, 1.4, -1.4, 2.2, -2.2, Math.PI]) {
+      const a = yaw + off * this.strafe, far = rayWorld(w.map, eye, aimDir(a, 0), 8)
+      if (far > most) { most = far; best = a }
+      if (far >= 6) break
+    }
+    return { yaw: best, pitch: 0 }
   }
 
   /** How much it likes each gun it holds, at some distance. */
