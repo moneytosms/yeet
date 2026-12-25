@@ -13,18 +13,14 @@ import { createKillTracker, type KillWeapon } from './banter.ts'
 import { add, h, text } from './dom.ts'
 import { pickupInReach } from '../../shared/guns.ts'
 import { createScope } from './scope.ts'
-import { CHAOS_SLAM_MS, CLASS_IDS, GADGET_NAMES, WEAPON_NAMES, bearing, buggyHint, clock, crosshairGap, markers, pickHint, ranked, speedStreakIntensity, teamName, verdict } from './logic.ts'
+import { CHAOS_SLAM_MS, CLASS_IDS, GADGET_NAMES, WEAPON_NAMES, bearing, buggyHint, clock, markers, pickHint, ranked, speedStreakIntensity, teamName, verdict } from './logic.ts'
 import { createMinimap } from './minimap.ts'
 import { createMission } from './mission.ts'
 
 const FEED_MS = 5500
 const SHOUT_MS = 4000
-const HIT_MS = 95
-const HEAD_HIT_MS = 120
 const CD_R = 24
 const CD_C = 2 * Math.PI * CD_R
-const ARC_R = 25
-const ARC_LEN = 2 * Math.PI * ARC_R * (78 / 360) // ~78 deg arc beside crosshair
 const KEY_FADE_USES = 3
 const USE_PICKUP_REACH = 4.6
 
@@ -186,35 +182,6 @@ function cdSlot(keycap: string, label: string, cls: string) {
   }
 }
 
-function buildCrosshairAmmoArc() {
-  const ns = 'http://www.w3.org/2000/svg'
-  const svg = document.createElementNS(ns, 'svg')
-  svg.setAttribute('viewBox', '0 0 64 64')
-  svg.setAttribute('class', 'ch-ammo')
-  svg.setAttribute('aria-hidden', 'true')
-  const make = (cls: string) => {
-    const c = document.createElementNS(ns, 'circle')
-    c.setAttribute('cx', '32'); c.setAttribute('cy', '32'); c.setAttribute('r', String(ARC_R))
-    c.setAttribute('class', cls)
-    c.setAttribute('stroke-dasharray', `${ARC_LEN.toFixed(2)} ${Math.ceil(2 * Math.PI * ARC_R)}`)
-    c.setAttribute('stroke-dashoffset', '0')
-    return c
-  }
-  const track = make('ch-arc-track')
-  const fill = make('ch-arc-fill')
-  svg.appendChild(track)
-  svg.appendChild(fill)
-  return {
-    el: svg,
-    update(frac: number, low: boolean, reloading: boolean) {
-      const clamped = Math.max(0, Math.min(1, frac))
-      svg.classList.toggle('low', low && !reloading)
-      svg.classList.toggle('reloading', reloading)
-      fill.setAttribute('stroke-dasharray', `${(ARC_LEN * clamped).toFixed(2)} ${Math.ceil(2 * Math.PI * ARC_R)}`)
-    },
-  }
-}
-
 function buildSpeedLines(): HTMLElement {
   const streaks = Array.from({ length: 20 }, (_, i) => {
     const side = i < 10 ? 'l' : 'r'
@@ -291,13 +258,6 @@ export function createHud(o: HudOptions) {
 
   // The view through a scope
   const scope = createScope()
-
-  // Crosshair + hit marker + subtle lower-right ammo arc.
-  const chAmmo = buildCrosshairAmmoArc()
-  const crosshair = div('crosshair', h('i'), h('i'), h('i'), h('i'), chAmmo.el)
-  const hitmark = div('hitmark', h('i'), h('i'), h('i'), h('i'))
-  const reloadFill = h('i'), reload = div('reload', reloadFill)
-  const hurt = div('hurt')
 
   // Hook target marker (where the grapple hook will bite when in reach).
   const hookTarget = div('hook-target',
@@ -402,8 +362,8 @@ export function createHud(o: HudOptions) {
     h('button', { type: 'button', class: 'btn', onclick: o.onPause }, 'Menu'))
 
   const el = h('section', { class: 'hud' },
-    speedLines, scope.el, hurt, minimap.el, ping, top, marks, duckArrow, chaosSlam, banner, feedWrap,
-    crosshair, hitmark, hookTarget, reload, hint, cooldowns, gadgets, vitals, ammoWrap, keyStrip,
+    speedLines, scope.el, minimap.el, ping, top, marks, duckArrow, chaosSlam, banner, feedWrap,
+    hookTarget, hint, cooldowns, gadgets, vitals, ammoWrap, keyStrip,
     down, tools, board, results)
 
   const kills = createKillTracker(now)
@@ -435,7 +395,6 @@ export function createHud(o: HudOptions) {
   let lastVehicle: number | null = null
   let held = false, toggled = false
   let boardAt = -1e9, resultsShown = false
-  let kick = 0, hitAt = -1e9, hitHead = false, hurtAt = -1e9, hurtFrom: { x: number; z: number } | null = null
   let bannerAt = -1e9, shoutAt = -1e9, reloadAt: number | null = null, diedAt: number | null = null
   let lastDeath: { killer: string; cause: string; shout: string | null } | null = null
   let markKey = ''
@@ -450,7 +409,7 @@ export function createHud(o: HudOptions) {
   const lines: { el: HTMLElement; at: number }[] = []
   const name = (id: number) => id === selfId ? 'You' : view?.players.find((p) => p.id === id)?.name ?? 'Someone'
   const show = (e: HTMLElement, on: boolean) => { if (e.hidden === on) e.hidden = !on }
-  for (const e of [board, results, down, reload, hint, chaosSlam, chaosDock, shout, gadgets, rBadge, ammoReloadBar]) e.hidden = true
+  for (const e of [board, results, down, hint, chaosSlam, chaosDock, shout, gadgets, rBadge, ammoReloadBar]) e.hidden = true
 
   function bumpKey(id: KeyId) {
     if (keyUses[id] >= KEY_FADE_USES) return
@@ -557,22 +516,12 @@ export function createHud(o: HudOptions) {
     const killLines = kills.feed(ev, view, name)
     let kIdx = 0
     for (const e of ev) {
-      if (e.t === 'shot' && e.by === self) kick = Math.min(0.05, kick + 0.012)
-      else if (e.t === 'hit' && e.by === self && e.to !== self) {
-        if (e.head || t - hitAt > 90 || !hitHead) {
-          hitHead = e.head
-          hitmark.classList.toggle('head', e.head)
-        }
-        hitAt = t
-      } else if (e.t === 'hook' && e.by === self) {
+      if (e.t === 'hook' && e.by === self) {
         markUsed('grapple')
         bumpKey('hook')
       } else if (e.t === 'ability' && e.by === self) {
         markUsed('ability')
         bumpKey('ability')
-      } else if (e.t === 'foehit' && e.by === self) {
-        if (e.head || t - hitAt > 90 || !hitHead) { hitHead = e.head; hitmark.classList.toggle('head', e.head) }
-        hitAt = t
       } else if (e.t === 'pickup' && e.by === self) {
         bumpKey('use')
       } else if (e.t === 'chaos') {
@@ -582,10 +531,7 @@ export function createHud(o: HudOptions) {
         awards.reset()
         kills.reset()
       }
-      if (e.t === 'hit' && e.to === self) {
-        hurtFrom = view?.players.find((p) => p.id === e.by)?.pos ?? null
-        hurtAt = t
-      } else if (e.t === 'kill') {
+      if (e.t === 'kill') {
         const k = killLines[kIdx++]
         const mine = k.by === self || k.to === self
         const line = div(mine ? 'line me' : 'line',
@@ -803,11 +749,8 @@ export function createHud(o: HudOptions) {
     }
 
     const alive = !!me?.alive && playing
-    const wDef = me ? WEAPONS[me.weapon] : null
     scope.update(alive ? me!.weapon : null, cam, scopeDistance)
     const scoped = alive && !!cam.scoped
-    // First person looks along the gun's own sights
-    const sighted = alive && cam.mode === 'first' && cam.aiming && !!wDef?.zoom && !me!.reloading && me!.vehicle === null
     el.classList.toggle('scoped', scoped)
 
     // Speed streaks around the screen edges (off under reduced motion).
@@ -820,8 +763,6 @@ export function createHud(o: HudOptions) {
     show(vitals, !!me?.alive)
     show(ammoWrap, !!me?.alive)
     show(cooldowns, alive && !o.touch)
-    const showCh = alive && !scoped && !sighted && cam.mode !== 'top' && !(me!.vehicle !== null && me!.seat === 0)
-    show(crosshair, showCh)
 
     // Hook target marker (where the hook will bite).
     const showHook = alive && !scoped && cam.mode !== 'top' && hookTx !== null && hookTy !== null
@@ -858,15 +799,10 @@ export function createHud(o: HudOptions) {
 
       reloadAt = me.reloading ? reloadAt ?? t : null
       const rFrac = reloadAt !== null ? Math.min(1, (t - reloadAt) / (def.reload * 1000)) : 0
-      show(reload, reloadAt !== null && alive && showCh)
       show(ammoReloadBar, reloadAt !== null && alive)
       if (reloadAt !== null) {
-        reloadFill.style.width = `${rFrac * 100}%`
         ammoReloadFill.style.width = `${rFrac * 100}%`
       }
-
-      chAmmo.el.style.display = melee ? 'none' : ''
-      chAmmo.update(reloadAt !== null ? rFrac : left / Math.max(1, def.mag), low, reloadAt !== null)
 
       // Update slots 1, 2, 3.
       const slots = me.guns
@@ -886,8 +822,6 @@ export function createHud(o: HudOptions) {
         })
       }
 
-      kick *= 0.9
-      crosshair.style.setProperty('--gap', `${crosshairGap(me.weapon, cam.aiming, kick, height)}px`)
       hookSlot.update(me.hookWait, HOOK.cooldown)
       abilitySlot.update(me.abilityWait, cDef.cooldown, cDef.ability)
 
@@ -935,24 +869,6 @@ export function createHud(o: HudOptions) {
         ;(row.lastElementChild!.firstElementChild as HTMLElement).style.width = `${Math.max(0, Math.min(100, g.hp / maxHp * 100))}%`
       })
     } else gadgetKey = ''
-
-    // Crisp, quick, compact hit marker that never covers the target.
-    const hitSpan = hitHead ? HEAD_HIT_MS : HIT_MS
-    const hitAge = t - hitAt
-    if (hitAge >= 0 && hitAge < hitSpan) {
-      const k = 1 - hitAge / hitSpan
-      hitmark.style.opacity = String((0.35 + k * 0.65).toFixed(2))
-      hitmark.style.transform = `scale(${(0.88 + k * 0.22).toFixed(2)})`
-    } else {
-      hitmark.style.opacity = '0'
-    }
-
-    const hurting = Math.max(0, 1 - (t - hurtAt) / 700)
-    hurt.style.opacity = String(hurting)
-    if (hurting && me) {
-      hurt.classList.toggle('all', !hurtFrom)
-      if (hurtFrom) hurt.style.setProperty('--angle', `${bearing(me.pos, cam.yaw, hurtFrom)}rad`)
-    }
 
     // Keep single center hint strictly for click-to-aim (desktop) or buggy on touch.
     const click = unlocked && playing && !!me?.alive && cam.mode !== 'top'

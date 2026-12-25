@@ -1,33 +1,14 @@
 // Pooled voxel particles, tracers and glows. Nothing is allocated per effect.
 import * as THREE from 'three'
 import type { ClassId, Vec3 } from '../../shared/types.ts'
+import { FLASH_SECONDS, flashCard, Marks, Tracers } from './gunfire.ts'
 import { Signs, type Sign } from './signs.ts'
+import type { Surface } from './surface.ts'
 
 interface Bit { life: number; max: number; size: number; grow: number; gravity: number; drag: number; flat: number; spin: number; pos: THREE.Vector3; vel: THREE.Vector3; color: THREE.Color }
-interface Tracer { life: number; from: THREE.Vector3; dir: THREE.Vector3; len: number }
 
 const PAPER = [0xf0643c, 0x35a7a0, 0xf7e9c8, 0xf58fa8, 0x8cc152, 0x6cc4e8]
 const tmp = new THREE.Object3D()
-
-/** Seconds a muzzle flash stays on screen. */
-export const FLASH_SECONDS = 0.04
-
-/** A flat five-pointed burst, 1 across, with a bright middle. */
-export function starFlash(): { geo: THREE.BufferGeometry; mat: THREE.MeshBasicMaterial } {
-  const pos: number[] = [], col: number[] = []
-  const tip = new THREE.Color(0xff8a24), core = new THREE.Color(0xfff0c4)
-  const at = (k: number, r: number) => [Math.cos((k * Math.PI) / 5) * r, Math.sin((k * Math.PI) / 5) * r, 0]
-  for (let k = 0; k < 10; k++) {
-    // Uneven spikes read as fire rather than a badge.
-    const r = (j: number) => (j % 2 ? 0.14 : [0.5, 0.34, 0.46, 0.3, 0.42][(j % 10) / 2])
-    pos.push(0, 0, 0, ...at(k, r(k)), ...at(k + 1, r((k + 1) % 10)))
-    for (const j of [-1, k, k + 1]) col.push(...(j >= 0 && j % 2 === 0 ? tip : core).toArray())
-  }
-  const geo = new THREE.BufferGeometry()
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
-  return { geo, mat: new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }) }
-}
 
 class Cubes {
   private bits: Bit[]
@@ -86,12 +67,8 @@ export class Effects {
   private puff: Cubes
   private glow: Cubes
   private brass: Cubes
-  /** Scorched dots where bullets went in, oldest first to go. */
-  private marks: THREE.InstancedMesh
-  private marked = 0
-  private tracerMesh: THREE.InstancedMesh
-  private tracers: Tracer[] = Array.from({ length: 64 }, () => ({ life: 0, from: new THREE.Vector3(), dir: new THREE.Vector3(), len: 0 }))
-  private nextTracer = 0
+  private marks: Marks
+  private tracers: Tracers
   private flashes = Array.from({ length: 8 }, () => ({ life: 0, at: new THREE.Vector3(), size: 0.25, roll: 0 }))
   private nextFlash = 0
   private flashMesh: THREE.InstancedMesh
@@ -113,20 +90,13 @@ export class Effects {
     this.puff.mesh.renderOrder = 2
     this.glow = new Cubes(scene, 200, additive(), new THREE.OctahedronGeometry(0.7, 1))
     this.brass = new Cubes(scene, 60, new THREE.MeshLambertMaterial(), new THREE.CylinderGeometry(0.5, 0.5, 2.4, 8))
-    this.marks = new THREE.InstancedMesh(new THREE.CircleGeometry(0.5, 7), new THREE.MeshBasicMaterial({ color: 0x1c1712, transparent: true, opacity: 0.62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), 120)
-    this.marks.frustumCulled = false
-    this.marks.count = 0
-    scene.add(this.marks)
-    const mat = additive()
-    mat.color.set(0xffc27a)
-    this.tracerMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), mat, this.tracers.length)
-    this.tracerMesh.frustumCulled = false
-    this.tracerMesh.count = 0
-    const star = starFlash()
-    this.flashMesh = new THREE.InstancedMesh(star.geo, star.mat, this.flashes.length)
+    this.marks = new Marks(scene)
+    this.tracers = new Tracers(scene)
+    const card = flashCard()
+    this.flashMesh = new THREE.InstancedMesh(card.geo, card.mat, this.flashes.length)
     this.flashMesh.frustumCulled = false
     this.flashMesh.count = 0
-    scene.add(this.tracerMesh, this.flashMesh, this.light)
+    scene.add(this.flashMesh, this.light)
   }
 
   muzzle(p: Vec3, size: number) {
@@ -136,40 +106,41 @@ export class Effects {
     f.roll = Math.random() * Math.PI * 2
     f.life = FLASH_SECONDS
     this.light.position.copy(f.at)
-    this.light.intensity = 4 + size * 8
+    this.light.intensity = 3 + size * 5
     this.light.distance = 5
     this.fade = 45
   }
-  tracer(from: Vec3, to: Vec3) {
-    const t = this.tracers[this.nextTracer = (this.nextTracer + 1) % this.tracers.length]
-    t.from.set(from.x, from.y, from.z)
-    t.dir.set(to.x - from.x, to.y - from.y, to.z - from.z)
-    t.len = t.dir.length()
-    t.dir.normalize()
-    t.life = 1
-  }
-  /** `normal` is the way the surface looks, if it can keep a mark. */
-  impact(p: Vec3, normal?: Vec3 | null, size = 0.07) {
-    if (normal) {
-      tmp.position.set(p.x + normal.x * 0.015, p.y + normal.y * 0.015, p.z + normal.z * 0.015)
-      tmp.lookAt(tmp.position.x + normal.x, tmp.position.y + normal.y, tmp.position.z + normal.z)
-      tmp.rotateZ(Math.random() * 6)
-      tmp.scale.setScalar(size)
-      tmp.updateMatrix()
-      const max = this.marks.instanceMatrix.count
-      this.marks.setMatrixAt(this.marked++ % max, tmp.matrix)
-      this.marks.count = Math.min(max, this.marked)
-      this.marks.instanceMatrix.needsUpdate = true
+  tracer(from: Vec3, to: Vec3) { this.tracers.add(from, to) }
+  /** A round goes in: each kind of surface answers in its own way. */
+  impact(p: Vec3, s: Surface, size: number) {
+    const n = s.normal ?? { x: 0, y: 0.6, z: 0 }, at = { x: p.x + n.x * 0.04, y: p.y + n.y * 0.04, z: p.z + n.z * 0.04 }
+    if (s.normal) this.marks.add(p, s.normal, s.colour, size)
+    /** Away from the wall. */
+    const off = (b: Bit, speed: number) => { b.vel.x += n.x * speed; b.vel.y += n.y * speed; b.vel.z += n.z * speed; return b }
+    if (s.stuff === 'metal') {
+      this.glow.emit(at, 0xffe2b0, 0.09, 0.06, 0, 0, 0)
+      for (let i = 0; i < 7; i++) off(this.glow.emit(at, i % 3 ? 0xffb35c : 0xffe9c0, 0.03, 0.2, 5, 1, 13), 2.4)
+      return
     }
-    this.glow.emit(p, 0xffd9a0, 0.16, 0.07, 0, 0, 0)
-    this.puff.emit(p, 0xcdbd9f, 0.12, 0.28, 0.5, 0.7, 0, 1.6, 3)
-    for (let i = 0; i < 4; i++) this.solid.emit(p, i % 2 ? 0xa98e6a : 0x8d877c, 0.045, 0.4, 4, 2, 14)
-    for (let i = 0; i < 2; i++) this.glow.emit(p, 0xffb35c, 0.05, 0.16, 6, 1.5, 10)
+    off(this.puff.emit(at, s.colour, 0.07, 0.34, 0.5, 0.2, -0.2, 2.2, 4), 1.4)
+    if (s.stuff === 'earth') {
+      off(this.puff.emit(at, s.colour, 0.06, 0.4, 0.4, 0.8, 0.4, 2, 3), 1.2)
+      for (let i = 0; i < 4; i++) off(this.solid.emit(at, s.colour, 0.035, 0.4, 2, 1, 13), 2.2)
+    } else if (s.stuff === 'wood') for (let i = 0; i < 6; i++) {
+      const b = off(this.solid.emit(at, i % 2 ? s.colour : 0xe0bd8a, 0.075, 0.45, 2.6, 0.7, 11), 2)
+      b.flat = 0.18; b.spin = 14
+    } else for (let i = 0; i < 4; i++) off(this.solid.emit(at, s.colour, 0.03, 0.38, 2.6, 0.6, 14), 2)
+  }
+  /** What hangs in the air after a big gun. */
+  wisp(p: Vec3, dir: THREE.Vector3) {
+    for (let i = 0; i < 3; i++) this.puff.emit(p, 0xe8e2d6, 0.016, 0.3, 0.3, 0.4, -0.5, 1.6, 4).vel.addScaledVector(dir, 1.5 + i)
   }
   hit(p: Vec3, head: boolean) {
+    // They light up for an instant, and a head rings like a bell.
     const at = new THREE.Vector3(p.x, p.y, p.z)
-    this.show({ shape: 'star', at, colour: head ? 0xfff1c9 : 0xff8a66, alpha: 0.95, turn: Math.random() * 6 }, 0.12, head ? 0.62 : 0.36, 0.11)
-    for (let i = 0; i < (head ? 9 : 5); i++) this.solid.emit(p, i % 3 ? 0xd4503c : 0xf7e9c8, 0.055, 0.36, 4, 1.6, 13)
+    this.show({ shape: 'glow', at, colour: head ? 0xffd9a0 : 0xffb48a, alpha: 0.75, light: true, back: -0.3 }, 0.5, 1.1, 0.09)
+    if (head) this.show({ shape: 'star', at, colour: 0xfff1c9, alpha: 0.9, turn: Math.random() * 6 }, 0.1, 0.42, 0.12)
+    for (let i = 0; i < (head ? 7 : 4); i++) this.solid.emit(p, i % 3 ? 0xe8674a : 0xf7e9c8, 0.04, 0.32, 3.4, 1.4, 13)
   }
   /** Somebody is out: one clean pop where they stood. */
   down(p: Vec3) {
@@ -278,7 +249,7 @@ export class Effects {
   }
 
   /** A new map has clean walls. */
-  wipe() { this.marks.count = this.marked = 0 }
+  wipe() { this.marks.wipe() }
 
   update(dt: number, camera: THREE.Camera) {
     let stars = 0
@@ -287,7 +258,7 @@ export class Effects {
       tmp.position.copy(f.at)
       tmp.quaternion.copy(camera.quaternion)
       tmp.rotateZ(f.roll)
-      tmp.scale.setScalar(f.size)
+      tmp.scale.setScalar(f.size * (0.6 + 0.4 * f.life / FLASH_SECONDS))
       tmp.updateMatrix()
       this.flashMesh.setMatrixAt(stars++, tmp.matrix)
       f.life -= dt
@@ -296,24 +267,8 @@ export class Effects {
     this.flashMesh.visible = stars > 0
     this.flashMesh.instanceMatrix.needsUpdate = true
     this.light.intensity = this.light.intensity < 0.05 ? 0 : this.light.intensity * Math.exp(-this.fade * dt)
-    let n = 0
-    for (const t of this.tracers) {
-      if (t.life <= 0) continue
-      // A short streak that flies from muzzle to target.
-      const head = (1 - t.life) * 260 + 2
-      const tail = Math.max(0, head - 7)
-      t.life -= dt
-      if (tail >= t.len) { t.life = 0; continue }
-      const end = Math.min(head, t.len), mid = (tail + end) / 2
-      tmp.position.copy(t.from).addScaledVector(t.dir, mid)
-      tmp.lookAt(tmp.position.x + t.dir.x, tmp.position.y + t.dir.y, tmp.position.z + t.dir.z)
-      tmp.scale.set(0.022, 0.022, Math.max(0.1, end - tail))
-      tmp.updateMatrix()
-      this.tracerMesh.setMatrixAt(n++, tmp.matrix)
-    }
-    this.tracerMesh.count = n
-    this.tracerMesh.visible = n > 0
-    this.tracerMesh.instanceMatrix.needsUpdate = true
+    this.tracers.update(dt)
+    this.marks.update(dt)
     this.solid.update(dt)
     this.puff.update(dt)
     this.glow.update(dt)

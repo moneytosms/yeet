@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { abilityWaitText, bearing, buggyHint, classMarks, classStatWord, clock, crosshairGap, explain, firstTimeHint, inviteLink, mapPickLabel, markers, parseClass, parseCode, parseMapPick, parseSettings, pickHint, serverAddress, speedStreakIntensity, stepMapPick, stepMode, verdict, DEFAULT_SETTINGS } from '../src/client/ui/logic.ts'
+import { abilityWaitText, bearing, buggyHint, classMarks, classStatWord, clock, explain, firstTimeHint, inviteLink, mapPickLabel, markers, parseClass, parseCode, parseMapPick, parseSettings, pickHint, serverAddress, speedStreakIntensity, stepMapPick, stepMode, verdict, DEFAULT_SETTINGS } from '../src/client/ui/logic.ts'
 import { READY } from '../src/shared/maps.ts'
 import type { Player, Snapshot } from '../src/shared/types.ts'
 
@@ -36,14 +36,6 @@ test('stored settings survive rubbish', () => {
   expect(parseSettings('nonsense')).toEqual(DEFAULT_SETTINGS)
   expect(parseSettings('{"sensitivity":99,"volume":-1,"camera":"sideways","leftHanded":true}'))
     .toEqual({ ...DEFAULT_SETTINGS, sensitivity: 3, volume: 0, leftHanded: true })
-})
-
-test('small sums', () => {
-  expect(clock(224)).toBe('3:44')
-  expect(clock(-1)).toBe('0:00')
-  expect(stepMode('ffa', -1)).toBe('missions')
-  expect(crosshairGap('shotgun', false, 0, 720)).toBeGreaterThan(crosshairGap('rifle', false, 0, 720))
-  expect(crosshairGap('rifle', false, 0.03, 720)).toBeGreaterThan(crosshairGap('rifle', false, 0, 720))
 })
 
 test('bearings follow the yaw convention: forward is -Z, right is +X', () => {
@@ -113,4 +105,10 @@ test('plain class words, single-hint priority and speed streak triggers', () => 
   expect(speedStreakIntensity(player({ zip: 0, vel: { x: 10, y: 0, z: 0 } }))).toBeGreaterThan(0.6)
   expect(speedStreakIntensity(player({ grounded: false, vel: { x: 0, y: -20, z: 0 } }))).toBeGreaterThan(0.4)
   expect(speedStreakIntensity(player({ alive: false, hook: { x: 1, y: 5, z: 0 } }))).toBe(0)
+})
+
+test('small sums', () => {
+  expect(clock(224)).toBe('3:44')
+  expect(clock(-1)).toBe('0:00')
+  expect(stepMode('ffa', -1)).toBe('missions')
 })

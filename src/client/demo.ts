@@ -16,6 +16,7 @@ import { propBoxes } from '../shared/props.ts'
 import { Button, type ChaosKind, type ClassId, type GadgetKind, type GameEvent, type MapDef, type MapId, type MapLook, type PieceKind, type Player, type PropId, type Snapshot, type Vec3, type WeaponId } from '../shared/types.ts'
 import { createControls } from './input/index.ts'
 import type { CameraMode } from './render/api.ts'
+import { createCrosshair } from './ui/crosshair.ts'
 import { createRenderer } from './render/index.ts'
 import { floorBelow } from './render/near.ts'
 
@@ -88,11 +89,8 @@ export async function run(canvas: HTMLCanvasElement, ui: HTMLElement, query: URL
   const cam = query.get('cam')
   const controls = createControls(canvas, ui, map, { mode: cam === 'first' || cam === 'top' ? (cam as CameraMode) : 'third', touch: has('touch') ? true : undefined })
   addEventListener('resize', () => renderer.resize())
-  if (!controls.touch && cam !== 'top' && scene !== 'menu') {
-    const cross = document.createElement('div')
-    cross.style.cssText = 'position:fixed;left:50%;top:50%;width:4px;height:4px;margin:-3px;border-radius:50%;background:#fff;border:1px solid #0008;pointer-events:none'
-    ui.appendChild(cross)
-  }
+  const cross = scene === 'menu' ? null : createCrosshair()
+  if (cross) ui.appendChild(cross.el)
 
   // Where the scene plays: on the test map the middle, elsewhere the first spawn unless told.
   const spawn = map.spawns[0], home = { x: num('x', spawn.pos.x), z: num('z', spawn.pos.z) }, yaw0 = num('yaw', spawn.yaw)
@@ -353,8 +351,10 @@ export async function run(canvas: HTMLCanvasElement, ui: HTMLElement, query: URL
       ev.push({ t: 'shot', by: self.id, weapon: self.weapon, from: chest(self), to: [{ x: from.x + dir.x * 24, y: from.y + dir.y * 24, z: from.z + dir.z * 24 }] })
     }
     renderer.events(ev, self.id)
+    cross?.events(ev, self.id)
     if (scene === 'menu') renderer.orbit(view, num('yaw', 0.6), dt)
     else renderer.frame(view, self.id, controls.camera, dt)
+    cross?.update(view, self.id, controls.camera, controls.cross, renderer)
     window.__stats = renderer.stats()
     if (++frames === 3) {
       const next = query.get('swap') as MapId | null
