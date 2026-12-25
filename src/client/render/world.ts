@@ -10,7 +10,7 @@ import type { Models } from './models.ts'
 import type { Pace } from './pace.ts'
 import { GLOW } from './pool.ts'
 import { Grass } from './grass.ts'
-import { HAZE, lightAt, lit, setShade, SHADE } from './shade.ts'
+import { HAZE, lightAt, lit, mistOf, setShade, SHADE } from './shade.ts'
 import { air, noise, sky, sunDirection, type Sky } from './sky.ts'
 import { drawSurfaces } from './surface.ts'
 import { extentOf, Terrain, type Reach } from './terrain.ts'
@@ -189,7 +189,7 @@ export const moodOf = (map: MapDef): MapLook => ({ ...map.look, ...MOODS[map.id]
 
 /** How each map is exposed and how strong its sun stands against the sky. */
 const GRADES: Partial<Record<MapDef['id'], { exposure: number; sun: number; sky: number }>> = {
-  island: { exposure: 1.05, sun: 1.1, sky: 1 }, volcano: { exposure: 1.06, sun: 1.12, sky: 1 },
+  island: { exposure: 1.05, sun: 1.1, sky: 1 }, volcano: { exposure: 1.06, sun: 1.12, sky: 1.4 },
   canyon: { exposure: 0.99, sun: 1.1, sky: 0.94 }, city: { exposure: 1.12, sun: 1, sky: 1.05 },
 }
 export const grade = (map: MapDef) => GRADES[map.id] ?? { exposure: 1.02, sun: 1, sky: 1 }
@@ -324,6 +324,7 @@ export class World {
     const { hazeFrom, hazeTo } = this.map.look, r = this.map.radius
     this.fog.near = SHADE.uAir.value.x = far ? Math.max(hazeFrom, r * 1.5) : hazeFrom
     this.fog.far = SHADE.uAir.value.y = far ? Math.max(hazeTo, r * 5) : hazeTo
+    SHADE.uAir.value.z = far ? 0 : mistOf(this.map)[0] / 100
   }
 
   /** load is the last picture's triangles over the budget. focus is the point shadows and fine detail follow. */

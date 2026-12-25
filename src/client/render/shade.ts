@@ -33,6 +33,7 @@ export const SHADE = {
 
 /** How each map breathes: low mist (share per 100 m), its depth in metres, and how much the sun colours the haze. */
 const MIST: Partial<Record<MapDef['id'], [number, number, number]>> = { island: [0.1, 7, 0.5], volcano: [0.24, 16, 0.75], canyon: [0.2, 14, 0.5], city: [0.45, 7, 0.0] }
+export const mistOf = (map: MapDef) => MIST[map.id] ?? [0.1, 8, 0.4]
 
 export function setShade(map: MapDef, baked: Baked) {
   const { look } = map, { nx, ny, nz } = baked
@@ -46,7 +47,7 @@ export function setShade(map: MapDef, baked: Baked) {
   SHADE.uCool.value.setRGB(0.3, 0.95, 0.8).multiplyScalar(look.night ? 7 : 3)
   SHADE.uGloom.value.set(look.night ? 0x8a8470 : 0xd2c2ae).multiplyScalar(look.night ? 0.9 : 1.9)
   SHADE.uSunDir.value.copy(sunDirection(look))
-  const [low, high, glow] = MIST[map.id] ?? [0.1, 8, 0.4]
+  const [low, high, glow] = mistOf(map)
   hazeOf(look, SHADE.uHaze.value)
   SHADE.uSunGlow.value.set(look.sunColour).multiplyScalar(look.night ? 0.25 : 1.15).lerp(SHADE.uHaze.value, 1 - glow)
   SHADE.uSkyGloss.value.set(look.skyLow).lerp(new THREE.Color(look.skyTop), 0.5)

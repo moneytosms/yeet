@@ -29,13 +29,14 @@ function paintClouds(gl: THREE.WebGLRenderer, look: MapLook): THREE.WebGLRenderT
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
     fragmentShader: `uniform vec4 puffs[${puffs.length}]; uniform vec2 uSun; varying vec2 vUv;
       float hash(vec2 p){ p.x = mod(p.x, 512.0); vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-      float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
-      float fbm(vec2 p){ float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * vnoise(p); p *= 2.0; a *= 0.5; } return s; }
+      // n is how many steps go round the sky, so that both ends meet.
+      float vnoise(vec2 p, float n){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); float a = mod(i.x, n), b = mod(i.x + 1.0, n); return mix(mix(hash(vec2(a, i.y)), hash(vec2(b, i.y)), f.x), mix(hash(vec2(a, i.y + 1.0)), hash(vec2(b, i.y + 1.0)), f.x), f.y); }
+      float fbm(vec2 p, float n){ float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * vnoise(p, n); p *= 2.0; n *= 2.0; a *= 0.5; } return s; }
       void main(){
         float az = vUv.x * 6.28319, el = vUv.y * ${RISE};
         vec2 at = vec2(vUv.x * 64.0, el * 10.0);
         // Ragged by a little noise, so the puffs are not balls.
-        vec2 w = (vec2(fbm(at), fbm(at + 71.0)) - 0.5) * 0.05 + (vec2(vnoise(at * 6.0), vnoise(at * 6.0 + 9.0)) - 0.5) * 0.008;
+        vec2 w = (vec2(fbm(at, 64.0), fbm(at + 71.0, 64.0)) - 0.5) * 0.05 + (vec2(vnoise(at * 6.0, 384.0), vnoise(at * 6.0 + 9.0, 384.0)) - 0.5) * 0.008;
         float body = 0.0, top = -1.0, light = 0.0, weight = 0.0;
         for (int i = 0; i < ${puffs.length}; i++) {
           vec4 p = puffs[i]; float dx = az + w.x - p.x; dx -= 6.28319 * floor(dx / 6.28319 + 0.5); dx *= cos(el);
@@ -47,7 +48,7 @@ function paintClouds(gl: THREE.WebGLRenderer, look: MapLook): THREE.WebGLRenderT
             light += k * (dot(vec3(d, h), l) * 0.5 + 0.5) * (0.62 + 0.38 * smoothstep(0.0, 0.09, el - p.w)); weight += k;
           }
         }
-        float wisp = smoothstep(0.5, 0.86, fbm(vec2(vUv.x * 16.0 + fbm(at * 0.5) * 1.4, el * 9.0)) ) * smoothstep(0.25, 0.6, el) * (1.0 - smoothstep(0.95, ${RISE}, el));
+        float wisp = smoothstep(0.5, 0.86, fbm(vec2(vUv.x * 16.0 + fbm(at * 0.5, 32.0) * 1.4, el * 9.0), 16.0) ) * smoothstep(0.25, 0.6, el) * (1.0 - smoothstep(0.95, ${RISE}, el));
         gl_FragColor = vec4(weight > 0.0 ? light / weight : 0.7, wisp, 0.0, body);
       }`,
   })
