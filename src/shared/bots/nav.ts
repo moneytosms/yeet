@@ -420,7 +420,7 @@ export class Nav {
             const clear = [0.4, TALL].every(up => canSee(this.map, { x, y: floor[b] + up, z }, { x: lip!.x + ux * 0.6, y: lip!.y - 1 + up, z: lip!.z + uz * 0.6 }))
             if (!clear) continue
             pairs.set(key, had + 1)
-            this.special('hook', b, a, len / HOOK.speed * 8 + 8, lip)
+            this.special('hook', b, a, len / HOOK.speed * 8 + 5, lip)
           }
         }
       }

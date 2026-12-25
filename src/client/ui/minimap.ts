@@ -1,6 +1,6 @@
 // Minimap: single-canvas heading-up radar (152 px laptop / 96 px phone) that expands to a half-screen north-up map on M or tap.
 // Redraws at 15 Hz with pre-cached map imagery and zero per-frame DOM allocations.
-import { MODES } from '../../shared/constants.ts'
+import { CLASSES, MODES } from '../../shared/constants.ts'
 import { getMap, MAPS } from '../../shared/maps.ts'
 import type { MapDef, MapId, Player, Snapshot, Team } from '../../shared/types.ts'
 import { h, text } from './dom.ts'
@@ -327,8 +327,10 @@ export function createMinimap(o: MinimapOptions): Minimap {
       ctx.strokeRect(1, 1, w - 2, ch - 2)
     }
 
-    // 2. Ziplines, jump pads, vents.
-    if (map.ziplines.length) {
+    const compactPhone = !large && o.touch
+
+    // 2. Ziplines, jump pads, vents (hidden on compact phone minimap to stay clean).
+    if (!compactPhone && map.ziplines.length) {
       ctx.save()
       ctx.strokeStyle = 'rgb(246 238 221 / .72)'
       ctx.lineWidth = large ? 1.8 : 1.2
@@ -343,7 +345,7 @@ export function createMinimap(o: MinimapOptions): Minimap {
       ctx.stroke()
       ctx.restore()
     }
-    for (const p of map.pads) {
+    if (!compactPhone) for (const p of map.pads) {
       const [sx, sy] = toScreen(p.pos.x, p.pos.z)
       if (!inside(sx, sy, -4)) continue
       ctx.fillStyle = C_TERRA_HI
@@ -354,7 +356,7 @@ export function createMinimap(o: MinimapOptions): Minimap {
       ctx.fill()
       ctx.stroke()
     }
-    for (const v of map.vents) {
+    if (!compactPhone) for (const v of map.vents) {
       const [sx, sy] = toScreen(v.pos.x, v.pos.z)
       if (!inside(sx, sy, -6)) continue
       ctx.strokeStyle = C_TEAL_HI
@@ -520,35 +522,37 @@ export function createMinimap(o: MinimapOptions): Minimap {
       }
     }
 
-    // 4. Pickups: available health packs and weapons lying around.
+    // 4. Pickups: guns on the ground, and health (only when hurt on compact phone minimap).
+    const hurt = !me || me.hp < CLASSES[me.cls].hp * 0.99
     for (const p of s.pickups) {
       if (!p.available) continue
+      if (compactPhone && p.kind === 'health' && !hurt) continue
       const [sx, sy] = toScreen(p.pos.x, p.pos.z)
       if (!inside(sx, sy, 2)) continue
       if (p.kind === 'health') {
-        const r = large ? 3.8 : 2.5
+        const r = large ? 3.8 : compactPhone ? 3.6 : 2.5
         ctx.fillStyle = C_HEALTH
         ctx.strokeStyle = C_INK
-        ctx.lineWidth = 1
-        ctx.fillRect(sx - r * 0.4, sy - r, r * 0.8, r * 2)
-        ctx.fillRect(sx - r, sy - r * 0.4, r * 2, r * 0.8)
+        ctx.lineWidth = compactPhone ? 1.2 : 1
+        ctx.fillRect(sx - r * 0.42, sy - r, r * 0.84, r * 2)
+        ctx.fillRect(sx - r, sy - r * 0.42, r * 2, r * 0.84)
       } else {
         const power = p.kind === 'rocket' || p.kind === 'duck' || p.kind === 'blower'
-        const r = large ? (power ? 4.4 : 3.2) : (power ? 3.0 : 2.1)
+        const r = large ? (power ? 4.4 : 3.2) : compactPhone ? (power ? 4.0 : 3.2) : (power ? 3.0 : 2.1)
         ctx.save()
         ctx.translate(sx, sy)
         ctx.rotate(Math.PI * 0.25)
         ctx.fillStyle = power ? C_TERRA_HI : C_POWER
         ctx.strokeStyle = C_INK
-        ctx.lineWidth = 1
+        ctx.lineWidth = compactPhone ? 1.4 : 1
         ctx.fillRect(-r, -r, r * 2, r * 2)
         ctx.strokeRect(-r, -r, r * 2, r * 2)
         ctx.restore()
       }
     }
 
-    // 5. Buggies (empty or carrying a teammate — never leak enemy-only occupied vehicles).
-    for (const v of s.vehicles) {
+    // 5. Buggies (empty or carrying a teammate; hidden on compact phone minimap to cut noise).
+    if (!compactPhone) for (const v of s.vehicles) {
       if (!v.alive) continue
       const occupiedEnemy = v.seats.some((pid) => {
         if (pid === null || pid === me?.id) return false
@@ -585,10 +589,10 @@ export function createMinimap(o: MinimapOptions): Minimap {
         if (p.id === me.id || !p.alive || p.team !== me.team) continue
         const [sx, sy] = toScreen(p.pos.x, p.pos.z)
         if (!edgeArrow(sx, sy, w, ch, col)) {
-          const r = large ? 4.8 : 3.4
+          const r = large ? 4.8 : compactPhone ? 4.6 : 3.4
           ctx.fillStyle = col
           ctx.strokeStyle = C_INK
-          ctx.lineWidth = 1.5
+          ctx.lineWidth = compactPhone ? 1.8 : 1.5
           ctx.beginPath()
           ctx.arc(sx, sy, r, 0, Math.PI * 2)
           ctx.fill()
@@ -699,7 +703,7 @@ export function createMinimap(o: MinimapOptions): Minimap {
       ctx.restore()
     }
 
-    // 10. Compass letters along the rim.
+    // 10. Compass letters along the rim (compact phone shows N only).
     ctx.save()
     const compFont = o.touch && !large ? 12 : (large ? 14 : 12)
     ctx.font = `800 ${compFont}px 'Shoulders', sans-serif`
@@ -707,9 +711,9 @@ export function createMinimap(o: MinimapOptions): Minimap {
     ctx.textBaseline = 'middle'
     const cPad = large ? 12 : 9
     const cR = w * 0.5 - cPad
-    const dirs: [string, number, number][] = [
-      ['N', 0, -1], ['E', 1, 0], ['S', 0, 1], ['W', -1, 0],
-    ]
+    const dirs: [string, number, number][] = compactPhone
+      ? [['N', 0, -1]]
+      : [['N', 0, -1], ['E', 1, 0], ['S', 0, 1], ['W', -1, 0]]
     for (const [ltr, dx, dz] of dirs) {
       const rx = large ? dx : dx * cosR - dz * sinR
       const ry = large ? dz : dx * sinR + dz * cosR

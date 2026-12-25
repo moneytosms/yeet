@@ -725,16 +725,7 @@ export class Brain implements Bot {
     if (c === 'showoff' && !p.grounded && p.vel.y > 1 && !this.target) move.gaze = { yaw: this.yaw + 2.6 * this.strafe, pitch: 0 }
     if (w.tick < this.stuntAt || d < 25 || p.hookWait > 0 || this.engaged || !p.grounded) return
     this.stuntAt = w.tick + (0.6 + this.random()) * this.me.stunts * (p.cls === 'scout' ? 0.5 : 1) * TICK_RATE
-    // Something high up ahead to swing from, with firm ground all along.
-    for (let n = 0; n < 5; n++) {
-      const yaw = yawTo(move.dx, move.dz) + (this.random() - 0.5) * 1.1, dir = aimDir(yaw, 0.3 + this.random() * 0.6), eye = eyeOf(p)
-      const reach = rayWorld(w.map, eye, dir, 40)
-      if (reach < 11 || reach > 37) continue
-      const at = { x: eye.x + dir.x * reach, y: eye.y + dir.y * reach, z: eye.z + dir.z * reach }
-      let firm = true
-      for (let k = 0.2; firm && k < 1.3; k += 0.18) firm = this.legs.nav.below(p.pos.x + dir.x * reach * k, p.pos.z + dir.z * reach * k, at.y + 3) !== null
-      if (firm) return this.legs.stunt(w, at)
-    }
+    if (this.goal) this.legs.soar(w, p, this.goal)
   }
 
   // ---- buggies ----

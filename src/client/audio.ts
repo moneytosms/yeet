@@ -928,6 +928,12 @@ export function createAudio() {
       const proximity = inside ? 1 : 1 - (horiz - vent.radius) / 9
       if (proximity > bestVent) bestVent = proximity
     }
+    // The same wind in your ears when you fly fast, rising with speed.
+    const flyer = view.players.find((p) => p.id === selfId)
+    if (flyer?.alive && !flyer.grounded && flyer.vehicle == null) {
+      const rush = Math.min(1, (Math.hypot(flyer.vel.x, flyer.vel.y, flyer.vel.z) - 13) / 17)
+      if (rush > bestVent) bestVent = rush
+    }
     if (bestVent > 0.02) {
       const gain = 0.34 * bestVent
       const rate = 0.88 + bestVent * 0.28

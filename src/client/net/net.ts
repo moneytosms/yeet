@@ -206,7 +206,7 @@ export class NetSession implements Session {
     const { player, buggy } = state
     if (!buggy) {
       const next: MovingPlayer = { ...player, pos: { ...player.pos }, vel: { ...player.vel }, hook: player.hook && { ...player.hook }, move: player.move && { ...player.move } }
-      this.sim.movePlayer(next, input, this.map(), this.snaps.at(-1)!.chaos?.kind)
+      this.sim.movePlayer(next, input, this.map(), this.snaps.at(-1)!.chaos?.kind, this.snaps.at(-1)!)
       return { player: next, buggy: null }
     }
     const next = { ...buggy, pos: { ...buggy.pos }, vel: { ...buggy.vel } }

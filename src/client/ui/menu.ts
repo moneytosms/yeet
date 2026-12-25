@@ -5,6 +5,8 @@ import { CLASSES, GAME_NAME, MAX_PLAYERS, MODES } from '../../shared/constants.t
 import { MAPS, READY, type MapPick } from '../../shared/maps.ts'
 import { NAME_MAX } from '../../shared/protocol.ts'
 import type { BotSkill, ClassId, MapId, ModeId, Player, Rules } from '../../shared/types.ts'
+import { ACTIONS, RESERVED, bindings, boundKey, keyLabel, type ActionId, type ControlSettings, type Keys } from '../input/keys.ts'
+import { touchLayout, type TouchButton } from '../input/logic.ts'
 import type { Settings } from './deps.ts'
 import { h, text } from './dom.ts'
 import {
@@ -861,106 +863,245 @@ export function pausePanel(o: PauseOptions) {
 }
 
 // ---------------------------------------------------------------------------
-// Settings (tabbed, declarative row list, laptop & phone control diagrams)
+// Settings (tabbed, declarative row list, interactive key remapper, live touch layout)
 // ---------------------------------------------------------------------------
 
 export type SettingsTab = 'controls' | 'video' | 'sound'
+export type ControlsSubTab = 'keys' | 'touch'
 
 /** Declarative row schema so controls/video/sound fields can be added in one line. */
+type SliderKey = 'sensitivity' | 'aimSensitivity' | 'assist' | 'buttonSize' | 'buttonOpacity' | 'volume'
+type BoolKey = 'leftHanded' | 'vibrate' | 'gyro'
 export type SettingRow =
-  | { tab: SettingsTab; kind: 'slider'; key: 'sensitivity' | 'volume'; label: string; min: number; max: number; step: number; format: (v: number) => string }
-  | { tab: SettingsTab; kind: 'choice'; key: 'quality'; label: string; options: [Settings['quality'], string][] }
-  | { tab: SettingsTab; kind: 'choice'; key: 'camera'; label: string; options: [Settings['camera'], string][] }
-  | { tab: SettingsTab; kind: 'bool'; key: 'leftHanded'; label: string; offLabel: string; onLabel: string }
+  | { tab: SettingsTab; sub?: ControlsSubTab; kind: 'slider'; key: SliderKey; label: string; min: number; max: number; step: number; format: (v: number) => string }
+  | { tab: SettingsTab; sub?: ControlsSubTab; kind: 'choice'; key: 'quality'; label: string; options: [Settings['quality'], string][] }
+  | { tab: SettingsTab; sub?: ControlsSubTab; kind: 'choice'; key: 'camera'; label: string; options: [Settings['camera'], string][] }
+  | { tab: SettingsTab; sub?: ControlsSubTab; kind: 'choice'; key: 'aimMode'; label: string; options: [ControlSettings['aimMode'], string][] }
+  | { tab: SettingsTab; sub?: ControlsSubTab; kind: 'bool'; key: BoolKey; label: string; offLabel: string; onLabel: string }
 
 const SETTING_ROWS: SettingRow[] = [
-  { tab: 'controls', kind: 'slider', key: 'sensitivity', label: 'Sensitivity', min: 0.2, max: 3, step: 0.05, format: (v) => v.toFixed(2) },
-  { tab: 'controls', kind: 'bool', key: 'leftHanded', label: 'Touch layout', offLabel: 'Right-handed', onLabel: 'Left-handed' },
+  // Controls — Keys & Aim (default on laptop)
+  { tab: 'controls', sub: 'keys', kind: 'slider', key: 'sensitivity', label: 'Look speed', min: 0.2, max: 3, step: 0.05, format: (v) => v.toFixed(2) },
+  { tab: 'controls', sub: 'keys', kind: 'choice', key: 'aimMode', label: 'Aim mode', options: [['hold', 'Hold'], ['toggle', 'Toggle']] },
+  { tab: 'controls', sub: 'keys', kind: 'slider', key: 'aimSensitivity', label: 'Aim speed', min: 0.2, max: 3, step: 0.05, format: (v) => v.toFixed(2) },
+  { tab: 'controls', sub: 'keys', kind: 'slider', key: 'assist', label: 'Aim assist', min: 0, max: 1.5, step: 0.05, format: (v) => `${Math.round(v * 100)}%` },
+  // Controls — Touch (default on phone)
+  { tab: 'controls', sub: 'touch', kind: 'slider', key: 'sensitivity', label: 'Look speed', min: 0.2, max: 3, step: 0.05, format: (v) => v.toFixed(2) },
+  { tab: 'controls', sub: 'touch', kind: 'slider', key: 'aimSensitivity', label: 'Aim speed', min: 0.2, max: 3, step: 0.05, format: (v) => v.toFixed(2) },
+  { tab: 'controls', sub: 'touch', kind: 'slider', key: 'assist', label: 'Aim assist', min: 0, max: 1.5, step: 0.05, format: (v) => `${Math.round(v * 100)}%` },
+  { tab: 'controls', sub: 'touch', kind: 'slider', key: 'buttonSize', label: 'Button size', min: 0.85, max: 1.3, step: 0.05, format: (v) => `${Math.round(v * 100)}%` },
+  { tab: 'controls', sub: 'touch', kind: 'slider', key: 'buttonOpacity', label: 'Opacity', min: 0.35, max: 1, step: 0.05, format: (v) => `${Math.round(v * 100)}%` },
+  { tab: 'controls', sub: 'touch', kind: 'bool', key: 'leftHanded', label: 'Handedness', offLabel: 'Right', onLabel: 'Left' },
+  { tab: 'controls', sub: 'touch', kind: 'bool', key: 'vibrate', label: 'Vibrate', offLabel: 'Off', onLabel: 'On' },
+  { tab: 'controls', sub: 'touch', kind: 'bool', key: 'gyro', label: 'Gyro aim', offLabel: 'Off', onLabel: 'On' },
+  // Video
   { tab: 'video', kind: 'choice', key: 'quality', label: 'Quality', options: [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']] },
   { tab: 'video', kind: 'choice', key: 'camera', label: 'Camera', options: [['third', 'Third person'], ['first', 'First person'], ['top', 'Top down']] },
+  // Sound
   { tab: 'sound', kind: 'slider', key: 'volume', label: 'Volume', min: 0, max: 1, step: 0.05, format: (v) => `${Math.round(v * 100)}%` },
 ]
 
-function keyDiagram(): HTMLElement {
-  const keys: [number, number, number, number, string, string?][] = [
-    // Row 1: utility + weapon slots
-    [10, 10, 32, 24, 'Q', 'terra'],
-    [46, 10, 32, 24, 'W'],
-    [82, 10, 32, 24, 'E', 'teal'],
-    [118, 10, 32, 24, 'R'],
-    [154, 10, 56, 24, '1 2 3'],
-    [214, 10, 32, 24, 'M'],
-    // Row 2: movement + interact
-    [10, 40, 32, 24, 'A'],
-    [46, 40, 32, 24, 'S'],
-    [82, 40, 32, 24, 'D'],
-    [118, 40, 32, 24, 'F'],
-    [154, 40, 32, 24, 'C'],
-    [190, 40, 32, 24, 'V'],
-    [226, 40, 38, 24, 'TAB'],
-    // Row 3: sprint + jump
-    [10, 70, 68, 24, 'SHIFT'],
-    [82, 70, 152, 24, 'SPACE'],
-    // Mouse on right
-    [276, 10, 36, 44, 'LMB', 'terra'],
-    [316, 10, 36, 44, 'RMB', 'teal'],
-    [276, 60, 76, 34, 'WHEEL'],
-  ]
-  const rects = keys.map(([x, y, w, hh, cap, tone]) => {
-    const fill = tone === 'terra' ? '#b0502f' : tone === 'teal' ? '#3c7871' : '#f6eedd'
-    const fg = tone ? '#f6eedd' : '#17261f'
-    return `<g>
-      <rect x="${x}" y="${y + 2}" width="${w}" height="${hh}" rx="3" fill="#17261f"/>
-      <rect x="${x}" y="${y}" width="${w}" height="${hh}" rx="3" fill="${fill}" stroke="#17261f" stroke-width="1.6"/>
-      <text x="${x + w / 2}" y="${y + hh / 2 + 4}" text-anchor="middle" font-family="Shoulders,sans-serif" font-weight="800" font-size="11" fill="${fg}">${cap}</text>
-    </g>`
-  }).join('')
-  const legend = [
-    ['WASD', 'Move'], ['Space', 'Jump'], ['Shift', 'Sprint'], ['C', 'Slide'],
-    ['LMB', 'Fire'], ['RMB', 'Aim'], ['E', 'Hook'], ['Q', 'Skill'],
-    ['F', 'Use/Gun'], ['R', 'Reload'], ['1-3/Wheel', 'Guns'], ['V', 'Cam'],
-    ['M', 'Map'], ['Tab', 'Scores'],
-  ]
-  const legendSvg = legend.map(([k, d], i) => {
-    const col = i % 5
-    const row = Math.floor(i / 5)
-    const lx = 10 + col * 69
-    const ly = 112 + row * 14
-    return `<text x="${lx}" y="${ly}" font-family="Shoulders,sans-serif" font-size="9.5" fill="#17261f"><tspan font-weight="800">${k}</tspan><tspan fill="#5b4b38" font-weight="600"> ${d}</tspan></text>`
-  }).join('')
-  const wrap = h('div', { class: 'm-diagram', 'aria-label': 'Keyboard and mouse layout' })
-  wrap.innerHTML = `<svg viewBox="0 0 362 150" role="img" aria-hidden="true">${rects}<line x1="10" y1="100" x2="352" y2="100" stroke="#17261f" stroke-opacity=".18" stroke-width="1.2"/>${legendSvg}</svg>`
-  return wrap
+const ACTION_GROUPS: { title: string; ids: ActionId[] }[] = [
+  { title: 'Movement', ids: ['forward', 'back', 'left', 'right', 'jump', 'sprint', 'slide'] },
+  { title: 'Action', ids: ['fire', 'aim', 'reload', 'hook', 'ability', 'use'] },
+  { title: 'Guns & view', ids: ['gun1', 'gun2', 'gun3', 'camera', 'shoulder'] },
+]
+
+const TOUCH_LABELS: Record<TouchButton, string> = {
+  fire: 'FIRE',
+  grapple: 'HOOK',
+  ability: 'SKILL',
+  aim: 'SCOPE',
+  jump: 'JUMP',
+  slide: 'SLIDE',
+  reload: 'RLD',
+  use: 'USE',
+  weapon: 'GUN',
 }
 
-function touchDiagram(leftHanded: boolean): HTMLElement {
-  const mx = (x: number) => leftHanded ? 362 - x : x
-  const btns: [number, number, number, string, string][] = [
-    [mx(312), 78, 22, 'FIRE', '#b0502f'],
-    [mx(308), 38, 15, 'HOOK', '#1f3b2f'],
-    [mx(264), 38, 15, 'SKILL', '#1f3b2f'],
-    [mx(264), 78, 13, 'AIM', '#3c7871'],
-    [mx(310), 114, 12, 'JMP', '#1f3b2f'],
-    [mx(276), 114, 11, 'RLD', '#1f3b2f'],
-    [mx(244), 114, 11, 'SLD', '#1f3b2f'],
-    [mx(228), 78, 11, 'USE', '#1f3b2f'],
-    [mx(226), 46, 11, 'GUN', '#1f3b2f'],
-    [mx(334), 18, 9.5, 'CAM', '#3c7871'],
-  ]
-  const stickX = mx(58)
-  const circles = btns.map(([cx, cy, r, lbl, fill]) =>
-    `<g><circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}" stroke="#17261f" stroke-width="1.8"/>
-    <text x="${cx}" y="${cy + 3.2}" text-anchor="middle" font-family="Shoulders,sans-serif" font-weight="800" font-size="${r > 16 ? 9 : 7}" fill="#f6eedd">${lbl}</text></g>`).join('')
-  const wrap = h('div', { class: 'm-diagram', 'aria-label': 'Phone touch layout' })
-  wrap.innerHTML = `<svg viewBox="0 0 362 136" role="img" aria-hidden="true">
-    <rect x="6" y="4" width="350" height="128" rx="8" fill="#e5d7bd" stroke="#17261f" stroke-width="2.2"/>
-    <circle cx="${stickX}" cy="76" r="28" fill="#17261f" fill-opacity=".18" stroke="#17261f" stroke-width="1.8" stroke-dasharray="4 3"/>
-    <circle cx="${stickX}" cy="76" r="12" fill="#f6eedd" stroke="#17261f" stroke-width="1.8"/>
-    <text x="${stickX}" y="117" text-anchor="middle" font-family="Shoulders,sans-serif" font-weight="800" font-size="9" fill="#5b4b38">MOVE</text>
-    <text x="${mx(168)}" y="24" text-anchor="middle" font-family="Shoulders,sans-serif" font-weight="600" font-size="9" fill="#5b4b38">DRAG TO LOOK</text>
+/** Real 844x390 phone layout diagram driven directly by input/logic.ts touchLayout(). */
+function touchDiagram(s: Settings): HTMLElement {
+  const W = 844
+  const H = 390
+  const { scale, buttons } = touchLayout(H, s.buttonSize)
+  const opacity = s.buttonOpacity
+  const lefty = s.leftHanded
+  const fillFor = (name: TouchButton) => name === 'fire' ? '#b0502f' : name === 'aim' ? '#3c7871' : '#1f3b2f'
+
+  const circles = (Object.entries(buttons) as [TouchButton, { x: number; y: number; size: number }][]).map(([name, at]) => {
+    const cx = lefty ? at.x : W - at.x
+    const cy = H - at.y
+    const r = at.size / 2
+    const fs = name === 'fire' ? 18 : r >= 29 ? 13 : 12
+    return `<g opacity="${opacity.toFixed(2)}">
+      <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="${fillFor(name)}" stroke="#17261f" stroke-width="3"/>
+      <text x="${cx.toFixed(1)}" y="${(cy + fs * 0.35).toFixed(1)}" text-anchor="middle" font-family="Shoulders,sans-serif" font-weight="800" font-size="${fs}" fill="#f6eedd">${TOUCH_LABELS[name]}</text>
+    </g>`
+  }).join('')
+
+  // Camera button sits at top corner (12 px inset + 62 px from top, 48x48) per touch.ts.
+  const camX = lefty ? 36 : W - 36
+  const camY = 86
+  const stickX = lefty ? W - 156 : 156
+  const stickY = 266
+  const stickR = 66 * scale
+
+  const wrap = h('div', { class: 'm-diagram m-touch-diagram', 'aria-label': 'Live phone touch layout' })
+  wrap.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-hidden="true">
+    <rect x="6" y="6" width="${W - 12}" height="${H - 12}" rx="20" fill="#e5d7bd" stroke="#17261f" stroke-width="5"/>
+    <text x="${lefty ? 260 : W - 260}" y="44" text-anchor="middle" font-family="Shoulders,sans-serif" font-weight="800" font-size="16" fill="#5b4b38" letter-spacing="1">DRAG TO LOOK</text>
+    <g opacity="${opacity.toFixed(2)}">
+      <circle cx="${stickX}" cy="${stickY}" r="${stickR.toFixed(1)}" fill="#17261f" fill-opacity=".16" stroke="#17261f" stroke-width="3" stroke-dasharray="8 6"/>
+      <circle cx="${stickX}" cy="${stickY}" r="27" fill="#f6eedd" stroke="#17261f" stroke-width="3"/>
+      <circle cx="${stickX}" cy="${(stickY - stickR * 1.38).toFixed(1)}" r="15" fill="#17261f" fill-opacity=".28" stroke="#17261f" stroke-width="2.5"/>
+      <text x="${stickX}" y="${(stickY + stickR + 22).toFixed(1)}" text-anchor="middle" font-family="Shoulders,sans-serif" font-weight="800" font-size="16" fill="#5b4b38">MOVE</text>
+      <circle cx="${camX}" cy="${camY}" r="24" fill="#3c7871" stroke="#17261f" stroke-width="3"/>
+      <text x="${camX}" y="${camY + 4.5}" text-anchor="middle" font-family="Shoulders,sans-serif" font-weight="800" font-size="12" fill="#f6eedd">CAM</text>
+    </g>
     ${circles}
   </svg>`
   return wrap
+}
+
+/** Find who stole an action's intended key when boundKey returns null. */
+function clashOwner(keys: Keys, id: ActionId): string | null {
+  const wanted = keys[id] ?? ACTIONS.find((a) => a.id === id)!.key
+  const owner = bindings(keys).get(wanted)
+  if (!owner || owner === id) return null
+  return ACTIONS.find((a) => a.id === owner)?.label ?? owner
+}
+
+/** Interactive key remapper backed directly by src/client/input/keys.ts. */
+function keyEditor(getKeys: () => Keys, onUpdate: (keys: Keys) => void) {
+  let listening: ActionId | null = null
+  let notice = ''
+  let noticeTone: 'plain' | 'bad' = 'plain'
+  const statusEl = h('p', { class: 'm-key-status', role: 'status', 'aria-live': 'polite' })
+  const gridHost = h('div', { class: 'm-key-groups' })
+
+  const stopListening = () => {
+    if (listening === null) return
+    listening = null
+    removeEventListener('keydown', onCapture, true)
+  }
+
+  const onCapture = (e: KeyboardEvent) => {
+    if (!root.isConnected) { stopListening(); return }
+    if (!listening) return
+    e.preventDefault()
+    e.stopPropagation()
+    const target = listening
+    if (e.code === 'Escape') {
+      notice = 'Cancelled.'
+      noticeTone = 'plain'
+      stopListening()
+      render()
+      return
+    }
+    if (RESERVED.includes(e.code)) {
+      notice = `${keyLabel(e.code)} is reserved by the game. Pick another key.`
+      noticeTone = 'bad'
+      render()
+      return
+    }
+    const def = ACTIONS.find((a) => a.id === target)!
+    const next: Keys = { ...getKeys() }
+    if (e.code === def.key) delete next[target]
+    else next[target] = e.code
+    notice = `${def.label} bound to ${keyLabel(e.code)}.`
+    noticeTone = 'plain'
+    stopListening()
+    onUpdate(next)
+    render()
+  }
+
+  const startListening = (id: ActionId) => {
+    if (listening === id) {
+      stopListening()
+      notice = ''
+      render()
+      return
+    }
+    stopListening()
+    listening = id
+    const def = ACTIONS.find((a) => a.id === id)!
+    notice = `Press a key for ${def.label} (Esc cancels).`
+    noticeTone = 'plain'
+    addEventListener('keydown', onCapture, true)
+    render()
+  }
+
+  const resetBtn = h('button', {
+    type: 'button',
+    class: 'btn quiet m-key-reset',
+    onclick: () => {
+      stopListening()
+      notice = 'Keys reset to defaults.'
+      noticeTone = 'plain'
+      onUpdate({})
+      render()
+    },
+  }, 'Reset keys')
+
+  const reservedChips = h('div', { class: 'm-reserved' },
+    h('span', { class: 'm-rule-lbl' }, 'Fixed'),
+    ...RESERVED.map((code) => {
+      const hint = code === 'Escape' ? 'Pause' : code === 'Tab' ? 'Scores' : 'Map'
+      return h('span', { class: 'm-fixed-chip' }, h('kbd', {}, keyLabel(code)), ` ${hint}`)
+    }),
+    h('span', { class: 'm-fixed-chip' }, h('kbd', {}, 'LMB'), ' Fire'),
+    h('span', { class: 'm-fixed-chip' }, h('kbd', {}, 'RMB'), ' Aim'),
+    h('span', { class: 'm-fixed-chip' }, h('kbd', {}, 'Wheel'), ' Guns'))
+
+  const root = h('div', { class: 'm-key-editor' },
+    h('div', { class: 'm-key-head' }, statusEl, resetBtn),
+    gridHost,
+    reservedChips)
+
+  const render = () => {
+    const keys = getKeys()
+    const clashes: string[] = []
+    const groups = ACTION_GROUPS.map((g) => {
+      const tiles = g.ids.map((id) => {
+        const def = ACTIONS.find((a) => a.id === id)!
+        const bound = boundKey(keys, id)
+        const taker = bound === null ? clashOwner(keys, id) : null
+        const active = listening === id
+        const custom = keys[id] !== undefined
+        if (taker) clashes.push(`${def.label} (taken by ${taker})`)
+        const keyText = active ? 'Press…' : keyLabel(bound)
+        return h('button', {
+          type: 'button',
+          class: `m-key-tile${active ? ' is-listening' : ''}${taker ? ' is-clash' : ''}${custom ? ' is-custom' : ''}`,
+          'data-action': id,
+          title: taker ? `${def.label}: taken by ${taker}` : `${def.label}: click to rebind`,
+          onclick: () => startListening(id),
+        },
+        h('kbd', { class: 'm-cap' }, keyText),
+        h('span', { class: 'm-key-lbl' }, def.label),
+        taker ? h('em', { class: 'm-clash-tag' }, `→ ${taker}`) : null)
+      })
+      return h('div', { class: 'm-key-group' },
+        h('span', { class: 'm-rule-lbl' }, g.title),
+        h('div', { class: 'm-key-row' }, ...tiles))
+    })
+    gridHost.replaceChildren(...groups)
+
+    if (notice) {
+      const clashSuffix = !listening && clashes.length ? ` Clash: ${clashes[0]}${clashes.length > 1 ? ` +${clashes.length - 1}` : ''} unbound.` : ''
+      text(statusEl, `${notice}${clashSuffix}`)
+      statusEl.classList.toggle('is-bad', noticeTone === 'bad' || (noticeTone === 'plain' && clashes.length > 0 && !listening))
+    } else if (clashes.length) {
+      text(statusEl, `Clash: ${clashes[0]}${clashes.length > 1 ? ` +${clashes.length - 1} more` : ''}. Click to rebind.`)
+      statusEl.classList.add('is-bad')
+    } else {
+      text(statusEl, 'Click an action, then press a key.')
+      statusEl.classList.remove('is-bad')
+    }
+  }
+  render()
+
+  return { el: root, cleanup: stopListening }
 }
 
 export function settingsPanel(
@@ -969,12 +1110,17 @@ export function settingsPanel(
   done: () => void,
   opts: { touch?: boolean } = {},
 ) {
+  const isTouch = opts.touch ?? (typeof document !== 'undefined' && document.body.classList.contains('is-touch'))
   let tab: SettingsTab = 'controls'
-  let showTouch = opts.touch ?? (typeof document !== 'undefined' && document.body.classList.contains('is-touch'))
+  let sub: ControlsSubTab = isTouch ? 'touch' : 'keys'
+  let cleanupKeys: (() => void) | null = null
+
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => {
     s = { ...s, [k]: v }
     change(s)
-    if (k === 'leftHanded') renderDiagram()
+    if (tab === 'controls' && sub === 'touch' && (k === 'buttonSize' || k === 'buttonOpacity' || k === 'leftHanded')) {
+      renderPreview()
+    }
   }
 
   const tabs: [SettingsTab, string][] = [['controls', 'Controls'], ['video', 'Video'], ['sound', 'Sound']]
@@ -987,16 +1133,17 @@ export function settingsPanel(
       onclick: () => { tab = id; render() },
     }, label))
 
+  const subHost = h('div', { class: 'm-subtabs', role: 'tablist', 'aria-label': 'Controls sections' })
   const rowsHost = h('div', { class: 'm-set-rows' })
-  const diagramHost = h('div', { class: 'm-set-diagram' })
+  const extraHost = h('div', { class: 'm-set-extra' })
+  const body = h('div', { class: 'm-set-body' }, rowsHost, extraHost)
 
-  const renderDiagram = () => {
-    const toggle = h('div', { class: 'm-diag-toggle' },
-      h('span', { class: 'm-rule-lbl' }, 'Layout'),
-      h('div', { class: 'm-mini-seg' },
-        h('button', { type: 'button', 'aria-pressed': String(!showTouch), onclick: () => { showTouch = false; renderDiagram() } }, 'Laptop'),
-        h('button', { type: 'button', 'aria-pressed': String(showTouch), onclick: () => { showTouch = true; renderDiagram() } }, 'Phone')))
-    diagramHost.replaceChildren(toggle, showTouch ? touchDiagram(s.leftHanded) : keyDiagram())
+  const renderPreview = () => {
+    extraHost.replaceChildren(
+      h('div', { class: 'm-preview-head' },
+        h('span', { class: 'm-rule-lbl' }, 'Live phone preview'),
+        h('em', { class: 'm-preview-note' }, `${Math.round(s.buttonSize * 100)}% · ${Math.round(s.buttonOpacity * 100)}% opacity`)),
+      touchDiagram(s))
   }
 
   const buildRow = (row: SettingRow): HTMLElement => {
@@ -1042,26 +1189,59 @@ export function settingsPanel(
     return h('div', { class: 'm-set-row' }, h('span', {}, row.label), h('div', { class: 'm-seg' }, ...btns))
   }
 
-  const body = h('div', { class: 'm-set-body' }, rowsHost, diagramHost)
-
   const render = () => {
+    cleanupKeys?.()
+    cleanupKeys = null
+
     tabBtns.forEach((b, i) => {
       const on = tabs[i][0] === tab
       b.classList.toggle('active', on)
       b.setAttribute('aria-selected', String(on))
     })
-    rowsHost.replaceChildren(...SETTING_ROWS.filter((r) => r.tab === tab).map(buildRow))
-    diagramHost.hidden = tab !== 'controls'
-    body.classList.toggle('has-diagram', tab === 'controls')
-    if (tab === 'controls') renderDiagram()
+
+    const isCtrl = tab === 'controls'
+    subHost.hidden = !isCtrl
+    if (isCtrl) {
+      const subItems: [ControlsSubTab, string][] = isTouch ? [['touch', 'Touch'], ['keys', 'Keys & Aim']] : [['keys', 'Keys & Aim'], ['touch', 'Touch']]
+      subHost.replaceChildren(...subItems.map(([id, label]) =>
+        h('button', {
+          type: 'button',
+          role: 'tab',
+          'aria-selected': String(id === sub),
+          class: `m-subtab${id === sub ? ' active' : ''}`,
+          onclick: () => { sub = id; render() },
+        }, label)))
+    }
+
+    const filtered = SETTING_ROWS.filter((r) => r.tab === tab && (!isCtrl || r.sub === sub))
+    rowsHost.replaceChildren(...filtered.map(buildRow))
+
+    extraHost.hidden = !isCtrl
+    body.classList.toggle('has-extra', isCtrl)
+    body.classList.toggle('is-keys', isCtrl && sub === 'keys')
+    body.classList.toggle('is-touch-sub', isCtrl && sub === 'touch')
+
+    if (isCtrl && sub === 'keys') {
+      const ed = keyEditor(() => s.keys, (nextKeys) => set('keys', nextKeys))
+      cleanupKeys = ed.cleanup
+      extraHost.replaceChildren(ed.el)
+    } else if (isCtrl && sub === 'touch') {
+      renderPreview()
+    }
   }
   render()
+
+  const finish = () => {
+    cleanupKeys?.()
+    cleanupKeys = null
+    done()
+  }
 
   return h('section', { class: 'screen sheet m-set-sheet' },
     h('div', { class: 'slab m-settings' },
       h('div', { class: 'm-set-head' },
-        h('h2', {}, 'Settings'),
+        h('div', { class: 'm-set-title' }, h('h2', {}, 'Settings'), subHost),
         h('div', { class: 'm-tabs', role: 'tablist', 'aria-label': 'Settings sections' }, ...tabBtns)),
       body,
-      h('div', { class: 'm-set-foot' }, button('Done', done, 'primary'))))
+      h('div', { class: 'm-set-foot' }, button('Done', finish, 'primary'))))
 }
