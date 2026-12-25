@@ -8,7 +8,7 @@ import { INFECTED_TEAM, lag } from '../modes/infection.ts'
 import { baseOf } from '../pitches.ts'
 import { random } from '../rng.ts'
 import { baseMap } from '../space.ts'
-import { aimDir, canSee, eyeOf, rayWorld, type Bot, type World } from '../sim.ts'
+import { aimDir, canSee, eyeOf, rayWorld, type Bot, type MovingPlayer, type World } from '../sim.ts'
 import { Button, type Input, type Player, type Vec3, type Vehicle, type WeaponId } from '../types.ts'
 import { Builder } from './builder.ts'
 import { flat, Legs, still, wrap, yawTo, type Move } from './legs.ts'
@@ -1151,7 +1151,9 @@ export class Brain implements Bot {
 
   /** The class ability, when it makes sense. */
   private ability(w: World, p: Player, out: Input) {
-    if (p.abilityWait > 0 || this.legs.busy || w.phase !== 'playing') return
+    // A scout still has its second dash while the wait shows.
+    const second = ((p as MovingPlayer).move?.dashOpen ?? 0) > 0
+    if ((p.abilityWait > 0 && !second) || this.legs.busy || w.phase !== 'playing') return
     const t = this.target, close = this.engaged && (t!.id > 0 || t!.id <= DUCKS), d = t ? far(p.pos, t.pos) : Infinity, hurt = w.tick < this.alarm
     const facing = close && Math.abs(wrap(yawTo(t!.pos.x - p.pos.x, t!.pos.z - p.pos.z) - this.yaw)) < 0.3
     const goal = this.goal, chaos = w.chaos?.kind, { gadget } = this.me
