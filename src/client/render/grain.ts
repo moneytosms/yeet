@@ -110,7 +110,7 @@ export function drawSurfaces(rest: () => Promise<void> | void, anisotropy: numbe
   })()
 }
 
-const GREEN = /palm|pine|bush|jungle|fern|sagebrush|cactus|tree|planter/, RUIN = /ruin|idol|mouth|temple|arch|statue|altar|totem/, ROCK = /rock|boulder|hoodoo|basalt|^cap|arch_half|mine_cap|goat/, BARE = /^soldier|^foe_|^hat_|:head|shell|bomb|flag|heal_ring|health|shield|hook|zip_handle|duck|key/
+const GREEN = /palm|pine|bush|jungle|fern|sagebrush|cactus|tree|planter/, RUIN = /ruin|pillar|idol|mouth|temple|arch|statue|altar|totem/, ROCK = /rock|boulder|hoodoo|basalt|^cap|arch_half|mine_cap|goat/, BARE = /^soldier|^foe_|^hat_|:head|shell|bomb|flag|heal_ring|health|shield|hook|zip_handle|duck|key/
 const HOUSE = /house|flat|shop|hotel|office|loft|hall|base|mass|edge|villa|cottage|barn|warehouse|tower|spa|station|lab|hut|temple|diner|garage|park|ruin|idol|mouth|windmill/
 const hsl = { h: 0, s: 0, l: 0 }, tint = new THREE.Color()
 

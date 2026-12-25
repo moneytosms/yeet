@@ -1,5 +1,5 @@
 // Gadgets and moving parts of the maps. Everything here was something else first.
-import { smooth, type Made, type Opt, type V3 } from '../smooth.ts'
+import { smooth, type Opt, type V3 } from '../smooth.ts'
 import { hash, Vox, type Mat, type Paint } from '../voxel.ts'
 import type { Part } from '../glb.ts'
 import { blend, type Block } from '../solids.ts'
@@ -23,8 +23,8 @@ const partyBomb = smooth('party_bomb', (b) => {
 /** Bar stool below, toaster above. Head turns on its own origin; looks to -Z. */
 const stool = smooth('base', (b) => {
   for (const x of [-1, 1]) for (const z of [-1, 1]) b.beam(p.woodGrip, [x * 0.32, 0.02, z * 0.32], [x * 0.14, 0.7, z * 0.14], 0.075, 0.075, { r: 0, keep: true }).box(p.rubber, x * 0.32, 0, z * 0.32, 0.1, 0.05, 0.1, { upto: 0 })
-  for (const k of [-0.25, 0.25]) b.rod(p.steel, [-0.25, 0.27, k], [0.25, 0.27, k], 0.018, { upto: 1 }).rod(p.steel, [k, 0.27, -0.25], [k, 0.27, 0.25], 0.018, { upto: 1 })
-  b.cyl(p.chrome, 'y', 0, 0.66, 0, 0.25, 0.06, { n: 14, r: 0.01, upto: 1 }).cyl(p.coralGun, 'y', 0, 0.71, 0, 0.29, 0.12, { n: 16, r: 0.04, keep: true }).cyl(p.chrome, 'y', 0, 0.82, 0, 0.09, 0.12, { n: 10, r: 0 })
+  for (const k of [-0.25, 0.25]) b.rod(p.steel, [-0.25, 0.27, k], [0.25, 0.27, k], 0.018, { upto: 0 }).rod(p.steel, [k, 0.27, -0.25], [k, 0.27, 0.25], 0.018, { upto: 0 })
+  b.cyl(p.chrome, 'y', 0, 0.66, 0, 0.25, 0.06, { n: 14, r: 0.01, upto: 1 }).cyl(p.coralGun, 'y', 0, 0.71, 0, 0.29, 0.12, { n: 18, r: 0.04, keep: true }).cyl(p.chrome, 'y', 0, 0.82, 0, 0.09, 0.12, { n: 10, r: 0 })
 })
 const toaster = smooth('head', (b) => {
   b.box(p.iron, 0, 0, 0, 0.56, 0.06, 0.8, { r: 0 }).box(p.chrome, 0, 0.04, 0, 0.64, 0.44, 0.88, { r: 0.1, keep: true }).box(p.team, 0, 0.16, 0, 0.66, 0.11, 0.9, { r: 0.02, keep: true })
@@ -38,7 +38,7 @@ const toaster = smooth('head', (b) => {
   const lead: V3[] = [[0, 0.06, 0.42], [0, 0.05, 0.52], [0, -0.04, 0.58], [0, -0.16, 0.58]]
   lead.slice(1).forEach((q, i) => b.rod(p.rubber, lead[i]!, q, 0.014, { upto: 0 })); b.box(p.linen, 0, -0.24, 0.58, 0.1, 0.09, 0.06, { r: 0, upto: 0 })
 }, { ground: false })
-const turret = (l: keyof Made): Part => ({ name: 'turret', children: [stool[l](), { ...toaster[l](), at: [0, 0.92, 0], children: [{ name: 'muzzle', at: [0, 0.12, -0.68] }] }] })
+const turret = (l: 'full' | 'lod1'): Part => ({ name: 'turret', children: [stool[l](), { ...toaster[l](), at: [0, 0.92, 0], children: [{ name: 'muzzle', at: [0, 0.12, -0.68] }] }] })
 
 /** Fridge door, washing machine, oven: a kitchen that has had enough. 3.2 m wide, 2.2 m high, faces -Z. */
 const shield = smooth('shield', (b) => {
@@ -179,7 +179,12 @@ export const TOYS: Record<string, () => Part> = { party_bomb: partyBomb.full, tu
 
 const plain = (name: string, unit: number, origin: [number, number, number], blocks: Block[], children?: Part[]): Part => ({ name, solids: { unit, origin, blocks }, ...(children && { children }) })
 export const TOYS_FAR: Record<string, { lod1?: () => Part; lod2: () => Part }> = {
-  party_bomb: partyBomb, turret: { lod1: () => turret('lod1'), lod2: () => turret('lod2') }, shield,
+  party_bomb: partyBomb, turret: { lod1: () => turret('lod1'), lod2: () => ({
+    name: 'turret', children: [
+      plain('base', 0.04, [10, 0, 10], [[1, 0, 1, 18, 1, 18, p.woodGrip, 'xXzZ'], [6, 0, 6, 8, 18, 8, p.woodGrip, 'yY'], [3.4, 17, 3.4, 13.2, 3, 13.2, p.coralGun], [8, 20, 8, 4, 3, 4, p.chrome, 'yY']]),
+      { ...plain('head', 0.04, [8, 0, 11], [[0, 0, 0, 16, 12, 22, blend([p.chrome])], [-0.1, 4, -0.1, 16.2, 3, 22.2, p.team, 'yY'], [4, 11, 6, 2, 6, 11, p.toast, 'y'], [10, 11, 6, 2, 6, 11, p.toast, 'y'], [3, 2, -6, 10, 2, 6, p.gunmetal, 'Z']]), at: [0, 0.92, 0], children: [{ name: 'muzzle', at: [0, 0.12, -0.68] }] },
+    ],
+  }) }, shield,
   hook: { lod2: () => plain('hook', 0.022, [8, 8, 23], [[4.6, 4.6, 0, 6.8, 6.8, 10, p.coralGun], [4.8, 4.8, 10, 6.4, 6.4, 8, p.linen, 'z'], [7, 7, 18, 2, 2, 6, p.steel, 'z'], [0, 2.6, 11, 16, 1.6, 8, p.steelPale], [7.2, 9, 11, 1.6, 7, 8, p.steelPale]]) },
   pad: {
     lod1: () => plain('pad', 0.05, [20, 0, 20], [
