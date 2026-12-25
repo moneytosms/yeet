@@ -5,14 +5,9 @@ import type { Part as Solid } from '../../../src/shared/props/def.ts'
 import { block, drawWalls } from '../../plan.ts'
 import { smooth, type Smooth } from '../../smooth.ts'
 import { hash } from '../../voxel.ts'
-import { basaltDark, hot, mossy, ruin, ruinBig, ruinPale } from './kit.ts'
+import { basaltDark, hot, laid, mossy, ruin, ruinBig, ruinJoint, ruinPale, STONES } from './kit.ts'
 
-/** A solid part laid in big courses with staggered blocks proud of it here and there. */
-const masonry = (b: Smooth, s: Solid, seed: number, course = 0.7) => {
-  const [x, y, z, w, h, d] = s, along = w >= d, l = along ? w : d
-  block(b, ruin, s, { r: 0.06, boards: ['y', course], keep: true })
-  for (let i = 0; i < Math.floor(l * h / 3); i++) { const u = (hash(i, 1, seed) - 0.5) * (l - 1), v = Math.floor(hash(i, 2, seed) * (h / course)) * course, q = hash(i, 3, seed) > 0.5 ? 1 : -1; if (v + course < h) b.box(i % 3 ? ruinPale : ruinBig, along ? x + u : x + q * w / 2, y + v + 0.03, along ? z + q * d / 2 : z + u, along ? 0.9 : 0.1, course - 0.06, along ? 0.1 : 0.9, { r: 0.03, upto: 0 }) }
-}
+const masonry = (b: Smooth, s: Solid, seed: number, course = 0.7) => laid(b, s, seed, course, 1.2, { stones: STONES, joint: ruinJoint, plain: ruin })
 /** Clumps of moss on a level top. */
 const moss = (b: Smooth, [x, y, z, w, h, d]: Solid, n: number, seed: number) => { for (let i = 0; i < n; i++) b.ball(i % 3 ? mossy : p.leafPale, x + (hash(i, 1, seed) - 0.5) * (w - 0.9), y + h, z + (hash(i, 2, seed) - 0.5) * (d - 0.4), 0.3 + hash(i, 3, seed) * 0.2, 0.08, 0.2 + hash(i, 4, seed) * 0.14, { n: 1, upto: 0, thin: true }) }
 /** Creeper hanging down a face at z. */
@@ -37,7 +32,7 @@ const pillar = (b: Smooth) => {
 const temple = (b: Smooth) => {
   const F = TEMPLE.floors
   drawWalls(b, TEMPLE, { wall: ruin, boards: ['y', 0.7], trim: ruinPale, corner: ruinBig })
-  F.forEach((f, i) => { block(b, ruin, f, { r: 0.05, boards: ['y', 0.65], keep: true }); b.box(ruinPale, f[0], f[1] + f[4] - 0.24, f[2], f[3] + 0.18, 0.26, f[5] + 0.18, { r: 0.06, upto: 1 }); moss(b, [f[0], f[1], f[2], f[3], f[4] + 0.02, f[5]], 10 - i * 2, i + 20) })
+  F.forEach((f, i) => { block(b, ruin, f, { r: 0.12, boards: ['y', 0.65], keep: true }); b.box(ruinPale, f[0], f[1] + f[4] - 0.24, f[2], f[3] + 0.18, 0.26, f[5] + 0.18, { r: 0.06, upto: 1 }); moss(b, [f[0], f[1], f[2], f[3], f[4] + 0.02, f[5]], 10 - i * 2, i + 20) })
   TEMPLE.stairs.forEach(([x, y, z, w, h, d]) => b.box(ruinPale, x, y, z, w, h, d, { r: 0.03, skip: x > 0 ? 'x' : 'X', upto: 1 })); for (const s of [-1, 1]) b.prism(ruinPale, 'z', -1.5, 1.5, [[s * 11, 0], [s * 3, 8], [s * 3, 6], [s * 7, 0]], { far: true })
   for (const s of [-1, 1]) {
     const z = s * 6
@@ -52,9 +47,9 @@ const temple = (b: Smooth) => {
 }
 /** The Loud God, who cannot stand the noise either. */
 const idol = (b: Smooth) => {
-  b.box(ruin, 0, 0, 0, 3.8, 0.7, 3.6, { r: 0.08, keep: true }).box(ruinBig, 0, 0.7, 0, 2.9, 4.1, 2.7, { r: 0.16, keep: true }).box(ruinPale, 0, 4.6, 0, 3.04, 0.32, 2.84, { r: 0.08, upto: 1 }).box(ruin, 0, 4.85, 0, 2.2, 0.95, 2, { r: 0.12 })
+  b.box(ruin, 0, 0, 0, 3.8, 0.7, 3.6, { r: 0.13, keep: true }).box(ruinBig, 0, 0.7, 0, 2.9, 4.1, 2.7, { r: 0.24, keep: true, whole: true }).box(ruinPale, 0, 4.6, 0, 3.04, 0.32, 2.84, { r: 0.12, upto: 1 }).box(ruin, 0, 4.85, 0, 2.2, 0.95, 2, { r: 0.26 })
   // Hands clapped over both ears, brows down, shouting.
-  for (const s of [-1, 1]) { b.box(ruinPale, s * 1.64, 2.3, 0, 0.5, 1.5, 1.2, { r: 0.1 }).box(ruin, s * 1.66, 1.4, 0, 0.44, 1, 0.8, { r: 0.08, upto: 1 }); for (let i = 0; i < 3; i++) b.box(ruin, s * 1.9, 2.5, -0.36 + i * 0.36, 0.04, 1.1, 0.06, { r: 0, upto: 0 })
+  for (const s of [-1, 1]) { b.box(ruinPale, s * 1.64, 2.3, 0, 0.5, 1.5, 1.2, { r: 0.17 }).box(ruin, s * 1.66, 1.4, 0, 0.44, 1, 0.8, { r: 0.08, upto: 1 }); for (let i = 0; i < 3; i++) b.box(ruin, s * 1.9, 2.5, -0.36 + i * 0.36, 0.04, 1.1, 0.06, { r: 0, upto: 0 })
     b.box(basaltDark, s * 0.68, 3.3, 1.36, 0.8, 0.62, 0.05, { r: 0, upto: 1 }).box(hot, s * 0.6, 3.4, 1.4, 0.34, 0.32, 0.04, { r: 0, upto: 1 }).beam(ruinPale, [s * 1.3, 4.35, 1.4], [s * 0.2, 3.9, 1.44], 0.34, 0.2, { r: 0.05, upto: 1 }) }
   b.box(ruinPale, 0, 2.9, 1.42, 0.6, 1, 0.24, { r: 0.08, upto: 0 }).box(ruinPale, 0, 1, 1.36, 2.2, 1.75, 0.1, { r: 0.04, upto: 1 }).box(hot, 0, 1.2, 1.42, 1.7, 1.35, 0.04, { r: 0, upto: 1 }).box(p.coral, 0, 1.2, 1.46, 1, 0.35, 0.06, { r: 0, upto: 0 }); for (let i = 0; i < 4; i++) b.box(p.linen, -0.6 + i * 0.4, 2.28, 1.46, 0.26, 0.28, 0.06, { r: 0, upto: 0 })
   moss(b, [0, 0, 0, 2, 5.82, 1.9], 4, 6); moss(b, [0, 0, 0, 3.6, 0.72, 3.4], 5, 9)

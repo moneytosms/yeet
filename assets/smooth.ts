@@ -29,6 +29,10 @@ export interface Opt {
   keep?: boolean
   /** Highest level it shows at: 0 only close by. */
   upto?: Level
+  /** Lowest level it shows at: 1 only from some way off. */
+  from?: Level
+  /** Seen through gaps between other pieces, so never left out as covered. */
+  whole?: boolean
   /** Only for the farthest version. */
   far?: boolean
   /** Casts no baked shade: cloth, leaves, thin wire. */
@@ -271,15 +275,16 @@ export class Smooth {
   }
 
   paint(out: Meshes, level: Level, tol: number, limit = Infinity): number {
-    let shapes = this.shapes.filter((s) => (level === 2 ? s.o.upto === undefined || s.o.upto === 2 : !s.o.far && (s.o.upto ?? 2) >= level))
+    let shapes = this.shapes.filter((s) => (s.o.from ?? 0) <= level && (level === 2 ? s.o.upto === undefined || s.o.upto === 2 : !s.o.far && (s.o.upto ?? 2) >= level))
     const top = Math.max(...this.shapes.map((s) => s.hi[1])), low = this.ground ? 0 : Math.min(...this.shapes.map((s) => s.lo[1]))
     const solid = shapes.filter((s) => !s.o.thin), touch = (s: Shape, lo: V3, hi: V3, by: number) => [0, 1, 2].every((k) => s.lo[k]! < hi[k]! + by && s.hi[k]! > lo[k]! - by)
     const hidden = (q: Poly, s: Shape, near: Shape[]) => {
+      if (s.o.whole) return false
       if (this.ground && q.pts.every((p) => p[1] < 0.025) && q.nor[0]![1] < -0.5) return true
-      const [a, b, c, d = c] = q.pts as [V3, V3, V3, V3], n = unit(add(add(q.nor[0]!, q.nor[1]!), q.nor[2]!)), k = Math.min(7, Math.max(2, Math.ceil(Math.max(len(sub(b, a)), len(sub(c, b))) / 0.35)))
+      const [a, b, c, d = c] = q.pts as [V3, V3, V3, V3], n = unit(add(add(q.nor[0]!, q.nor[1]!), q.nor[2]!)), cells = (l: number) => Math.min(48, Math.max(2, Math.ceil(l / 0.2))), ku = cells(len(sub(b, a))), kv = cells(len(sub(c, b)))
       if (q.pts.length > 4) return q.pts.every((p) => { const e = add(add(p, sub(mix(s.lo, s.hi, 0.5), p), 0.06), n, 0.02); return near.some((o) => o !== s && o.inside(e)) })
-      for (let i = 0; i < k; i++) for (let j = 0; j < k; j++) {
-        const p = add(mix(mix(a, b, (i + 0.5) / k), mix(d, c, (i + 0.5) / k), (j + 0.5) / k), n, 0.012)
+      for (let i = 0; i < ku; i++) for (let j = 0; j < kv; j++) {
+        const p = add(mix(mix(a, b, (i + 0.5) / ku), mix(d, c, (i + 0.5) / ku), (j + 0.5) / kv), n, 0.012)
         if (this.ground && p[1] < 0) continue
         if (!near.some((o) => o !== s && o.inside(p))) return false
       }
