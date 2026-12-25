@@ -81,10 +81,24 @@ const spa = (b: Smooth) => {
   block(b, p.warmX, S[15]!, { r: 0.05, boards: ['z', 0.2], upto: 1 }); hang(b, -5, 4.4, 0); hang(b, 5, 4.4, 0)
 }
 const tub = (b: Smooth) => {
-  for (let i = 0; i < 12; i++) { const a = (i + 0.5) * Math.PI / 6; b.box(p.warmY, Math.cos(a) * 1.5, 0, Math.sin(a) * 1.5, 0.22, 0.95, 0.84, { r: 0.03, turn: [0, -a, 0], keep: true, tone: hash(i) }); for (const y of [0.16, 0.68]) b.box(p.iron, Math.cos(a) * 1.62, y, Math.sin(a) * 1.62, 0.05, 0.1, 0.88, { r: 0, turn: [0, -a, 0], upto: 0 }) }
-  b.cyl(spring, 'y', 0, 0.3, 0, 1.42, 0.52, { n: 12, r: 0 })
-  // Occupied.
-  b.ball(p.lemon, 0.45, 0.94, -0.25, 0.26, 0.17, 0.32, { n: 1, upto: 1 }).ball(p.lemon, 0.45, 1.08, -0.05, 0.12, 0.12, 0.12, { n: 1, upto: 0 }).box(p.bill, 0.45, 1.05, 0.09, 0.1, 0.05, 0.1, { r: 0, upto: 0 }); for (const [x, z] of [[-0.5, 0.4], [-0.3, -0.6], [0.6, 0.6]] as const) b.ball(p.linen, x, 0.83, z, 0.12, 0.07, 0.12, { n: 0, upto: 0 })
+  // Smooth round cedar stave hot tub with continuous curved iron hoops and OPEN water inside the rim!
+  b.cyl(p.warmY, 'y', 0, 0, 0, 1.54, 0.96, { n: 24, r: 0.03, keep: true })
+  // Top rim lip ring (outer overhang 1.62, recessed cleanly around water disc)
+  b.cyl(p.warmX, 'y', 0, 0.91, 0, 1.62, 0.08, { n: 24, r: 0.025, keep: true })
+  // Dark inner rim ring + bright steaming teal water proud of the rim lid!
+  b.cyl(p.woodDark, 'y', 0, 0.92, 0, 1.44, 0.075, { n: 24, r: 0, upto: 1 })
+  b.cyl(spring, 'y', 0, 0.94, 0, 1.38, 0.068, { n: 24, r: 0, keep: true })
+  // Continuous round iron barrel hoops flush around the cedar wall
+  for (const y of [0.22, 0.72]) b.cyl(p.iron, 'y', 0, y, 0, 1.57, 0.085, { n: 24, r: 0.015, upto: 1 })
+  // Occupied: cute sculpted rubber ducky with eyes, tail & bill + foam bubbles
+  b.ball(p.lemon, 0.42, 1.07, -0.22, 0.25, 0.16, 0.3, { n: 2, upto: 1 })
+  b.ball(p.lemon, 0.42, 1.24, -0.02, 0.135, 0.135, 0.135, { n: 2, upto: 0 })
+  b.ball(p.lemonDeep, 0.42, 1.13, -0.5, 0.1, 0.09, 0.12, { n: 1, upto: 0 })
+  b.box(p.bill, 0.42, 1.2, 0.13, 0.12, 0.045, 0.11, { r: 0.015, upto: 0 })
+  for (const s of [-1, 1]) b.ball(p.eye, 0.42 + s * 0.075, 1.27, 0.095, 0.024, 0.026, 0.02, { n: 0, upto: 0 })
+  for (const [x, z, r] of [[-0.55, 0.42, 0.13], [-0.32, -0.62, 0.11], [0.62, 0.58, 0.12], [-0.12, 0.18, 0.09]] as const) {
+    b.ball(p.linen, x, 1.015, z, r, 0.05, r, { n: 1, upto: 0 })
+  }
 }
 const parasol = (b: Smooth) => {
   b.cyl(p.beamPale, 'y', 0, 0, 0, 0.06, 2.8, { n: 7, keep: true }).cyl(p.stone, 'y', 0, 0, 0, 0.15, 0.2, { n: 10, upto: 0 }).cyl(p.beamPale, 'y', 0, 0.2, 0, 0.13, 1.8, { n: 8, upto: 1 })

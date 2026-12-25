@@ -1,31 +1,126 @@
-// Jungle and what the last eruption left of it.
+// Jungle and what the last eruption left of it: soft layered crowns, gnarled charred trees and lush arched ferns.
 import * as p from '../../palette.ts'
 import { smooth, type Smooth, type V3 } from '../../smooth.ts'
 import { hash } from '../../voxel.ts'
 import { char } from './kit.ts'
 
-/** Broad flat crowns on a buttressed trunk, with creepers. */
+/** Soft, layered rounded jungle crowns on a gently flared, branched buttress trunk with hanging vines. */
 const tree = (b: Smooth) => {
-  b.cyl(p.bark, 'y', 0, 0, 0, 0.5, 7.6, { n: 9, r2: 0.3, keep: true, skip: 'yY' }); for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.4; b.beam(p.barkDark, [Math.cos(a) * 0.62, 0, Math.sin(a) * 0.62], [Math.cos(a) * 0.3, 1.7, Math.sin(a) * 0.3], 0.2, 0.2, { r: 0, upto: 0 }) }
-  const crown = (x: number, y: number, z: number, r: number, h: number, i: number, keep = false) => b.rock([p.leaf, p.leafDark, p.leafPale][i % 3]!, x, y, z, r * 2, h, r * 2, { n: 2, seed: i + 40, square: 0.2, rough: 0.3, band: 0.7, keep, upto: 1, thin: true })
-  crown(0, 7.4, 0, 2.5, 2.6, 0, true); crown(1.5, 6.4, 0.9, 1.65, 1.6, 1, true); crown(-1.5, 6.8, -0.8, 1.6, 1.6, 0, true); crown(-0.7, 5.7, 1.6, 1.4, 1.2, 1); crown(0.8, 5.9, -1.7, 1.4, 1.2, 2)
-  b.ball(p.leaf, 0, 7.1, 0.1, 3.6, 1.5, 3.4, { n: 2, far: true, thin: true }).ball(p.leafPale, 0, 8.7, 0, 2.2, 1.4, 2.2, { n: 2, far: true, thin: true })
-  for (const [x, z] of [[1.3, 0.8], [-1.4, -0.7]] as const) b.rod(p.bark, [0, 5.4, 0], [x, 6.9, z], 0.13, { upto: 0, n: 5 }); for (const [x, z] of [[1.9, 1.3], [-0.9, 2]] as const) b.rod(p.frondDark, [x, 6.4, z], [x, 5.1, z], 0.03, { upto: 0, n: 3, thin: true })
-}
-/** Fronds that rise out of one crown and bow over, folded along the rib. */
-const fern = (b: Smooth) => {
-  for (let i = 0; i < 9; i++) {
-    const a = i * 0.698 + hash(i) * 0.3, h = 0.62 + hash(i, 2) * 0.35, c = Math.cos(a), s = Math.sin(a), m = [p.frond, p.frondPale, p.frondDark][i % 3]!
-    const at = (t: number, e: number): V3 => { const r = 0.04 + t * 1.02, w = e * Math.sin(Math.min(1, 0.12 + t * 0.9) * Math.PI) ** 0.8 * 0.21; return [c * r - s * w, 0.05 + h * Math.sin(t * 2.45) - Math.abs(w) * 0.5, s * r + c * w] }
-    const look = (t: number, e: number): V3 => { const slope = h * 2.45 * Math.cos(t * 2.45); return [-c * slope * 0.7 - s * e * 0.45, 1, -s * slope * 0.7 + c * e * 0.45] }
-    for (const [t, u] of [[0, 0.32], [0.32, 0.66], [0.66, 1]] as const) for (const e of [-1, 1]) b.sheet(m, [at(t, 0), at(u, 0), at(u, e), at(t, e)], { nor: [look(t, 0), look(u, 0), look(u, e), look(t, e)], tone: hash(i, 9), upto: 1 })
-    // From afar a leaf is one bent strip.
-    b.sheet(m, [at(0, 0), at(0.5, -1), at(1, 0), at(0.5, 1)], { far: true, keep: i < 6 })
+  // Gently curved tapered trunk with smooth joint sphere
+  b.rod(p.bark, [0, 0, 0], [0.1, 3.6, 0.05], 0.38, { n: 10, keep: true })
+  b.ball(p.bark, 0.1, 3.55, 0.05, 0.37, 0.37, 0.37, { n: 1, upto: 1 })
+  b.rod(p.bark, [0.1, 3.5, 0.05], [-0.04, 6.9, -0.05], 0.34, { n: 10, keep: true })
+  // Flared organic buttress roots hugging the ground
+  for (let i = 0; i < 5; i++) {
+    const a = i * 1.257 + 0.3
+    b.rod(p.barkDark, [Math.cos(a) * 0.78, 0.02, Math.sin(a) * 0.78], [Math.cos(a) * 0.22, 1.85, Math.sin(a) * 0.22], 0.16, { n: 6, upto: 0 })
+  }
+  // Curved branch forks connecting trunk to sub-crowns
+  const forks: [V3, V3, number][] = [
+    [[0.02, 5.2, 0.0], [1.65, 6.55, 0.85], 0.14],
+    [[0.02, 5.4, 0.0], [-1.55, 6.75, -0.75], 0.14],
+    [[0.0, 5.6, 0.0], [-0.85, 6.2, 1.45], 0.11],
+    [[0.0, 5.5, 0.0], [0.95, 6.1, -1.55], 0.11],
+  ]
+  for (const [a, c, r] of forks) b.rod(p.bark, a, c, r, { n: 6, upto: 0 })
+
+  // Soft layered leaf clusters: dark underside pillows, lush mid crowns, sunlit pale domes on top.
+  const puff = (x: number, y: number, z: number, rx: number, ry: number, rz: number, m: typeof p.leaf, n = 2, keep = false, upto?: 0 | 1) =>
+    b.ball(m, x, y, z, rx, ry, rz, { n, keep, thin: true, ...(upto !== undefined && { upto }) })
+  // Central lush domed canopy (offset sunlit domes avoid sharp sphere-slice lines)
+  puff(0, 7.35, 0, 2.38, 1.38, 2.28, p.leafDark, 2, true, 1)
+  puff(0.45, 8.0, -0.35, 1.92, 1.22, 1.85, p.leaf, 2, true, 1)
+  puff(-0.75, 8.15, 0.55, 1.52, 1.02, 1.48, p.leafPale, 2, false, 1)
+  // Secondary spreading crowns
+  puff(1.75, 6.9, 0.95, 1.58, 0.96, 1.5, p.leafDark, 2, true, 1)
+  puff(1.88, 7.38, 0.85, 1.15, 0.72, 1.1, p.leafPale, 1, false, 0)
+  puff(-1.68, 7.1, -0.82, 1.55, 0.94, 1.48, p.leaf, 2, true, 1)
+  puff(-1.55, 7.62, -0.78, 1.02, 0.65, 1.0, p.leafPale, 1, false, 0)
+  puff(-0.88, 6.45, 1.62, 1.28, 0.78, 1.22, p.leaf, 1, false, 1)
+  puff(1.02, 6.48, -1.68, 1.25, 0.76, 1.22, p.leafDark, 1, false, 1)
+  // Far simplified smooth canopy
+  b.ball(p.leaf, 0, 7.6, 0, 3.25, 1.65, 3.15, { n: 1, far: true, thin: true })
+  b.ball(p.leafPale, 0, 8.55, 0, 1.95, 1.05, 1.9, { n: 1, far: true, thin: true })
+  // Subtle hanging lianas
+  for (const [x, y, z, l] of [[1.95, 6.5, 1.25, 1.5], [-1.35, 6.7, 1.35, 1.25], [0.8, 6.1, -1.9, 1.1]] as const) {
+    b.rod(p.frondDark, [x, y, z], [x + 0.06, y - l, z - 0.04], 0.025, { n: 4, upto: 0, thin: true })
   }
 }
-const deadTree = (b: Smooth) => {
-  b.cyl(char, 'y', 0, 0, 0, 0.32, 5.3, { n: 7, skip: 'yY', r2: 0.14, keep: true }); const arm = (a: V3, c: V3, r: number, upto?: 0 | 1) => b.rod(char, a, c, r, { n: 4, keep: true, ...(upto !== undefined && { upto }) })
-  arm([0, 3, 0], [1.3, 3.75, 0], 0.13); arm([1.25, 3.7, 0], [1.55, 5, 0.2], 0.08, 1); arm([0, 3.9, 0], [-1.2, 4.5, 0], 0.12); arm([-1.15, 4.45, 0], [-1.4, 5.5, -0.3], 0.07, 1); arm([0, 4.9, 0], [0.4, 5.95, 0.6], 0.08, 1); arm([0, 4.6, 0], [-0.3, 5.5, -0.9], 0.07, 0)
-  for (let i = 0; i < 4; i++) b.box(p.ember, Math.cos(i * 1.6) * 0.27, 0.5 + i * 0.7, Math.sin(i * 1.6) * 0.27, 0.09, 0.32, 0.09, { r: 0, upto: 0 }); for (let i = 0; i < 4; i++) { const a = i * 1.57; b.rod(char, [0, 0.3, 0], [Math.cos(a) * 0.7, 0, Math.sin(a) * 0.7], 0.1, { upto: 0, n: 5 }) }
+
+/** Lush multi-tiered arched fern rosette with outer drooping fronds and inner upright shoots. */
+const fern = (b: Smooth) => {
+  const drawFrond = (a: number, len: number, rise: number, width: number, m: typeof p.frond, segs: number, upto?: 0 | 1) => {
+    const c = Math.cos(a), s = Math.sin(a)
+    const at = (t: number, e: number): V3 => {
+      const r = 0.03 + t * len
+      const w = e * Math.sin(Math.min(1, 0.08 + t * 0.92) * Math.PI) ** 0.72 * width
+      const droop = t * t * rise * 0.85
+      return [c * r - s * w, 0.03 + rise * Math.sin(t * 2.1) - droop * 0.48 - Math.abs(w) * 0.38, s * r + c * w]
+    }
+    const look = (t: number, e: number): V3 => {
+      const slope = rise * 2.1 * Math.cos(t * 2.1)
+      return [-c * slope * 0.55 - s * e * 0.4, 1, -s * slope * 0.55 + c * e * 0.4]
+    }
+    for (let k = 0; k < segs; k++) {
+      const t = k / segs, u = (k + 1) / segs
+      for (const e of [-1, 1]) {
+        b.sheet(m, [at(t, 0), at(u, 0), at(u, e), at(t, e)], {
+          nor: [look(t, 0), look(u, 0), look(u, e), look(t, e)],
+          tone: hash(Math.round(a * 10), k, 9),
+          ...(upto !== undefined && { upto }),
+        })
+      }
+    }
+    return at
+  }
+  // Outer sweeping mature fronds
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2 + hash(i, 1) * 0.25
+    const m = i % 2 ? p.frond : p.frondDark
+    const at = drawFrond(a, 1.05 + hash(i, 2) * 0.22, 0.62 + hash(i, 3) * 0.2, 0.22, m, 3, 1)
+    b.sheet(m, [at(0, 0), at(0.5, -1), at(1, 0), at(0.5, 1)], { far: true, keep: i < 5 })
+  }
+  // Inner younger upright pale shoots
+  for (let i = 0; i < 5; i++) {
+    const a = ((i + 0.5) / 5) * Math.PI * 2 + 0.2
+    drawFrond(a, 0.68 + hash(i, 5) * 0.14, 0.78 + hash(i, 6) * 0.16, 0.15, p.frondPale, 2, 0)
+  }
 }
-export const PLANTS = { jungle_tree: smooth('jungle_tree', tree), fern: smooth('fern', fern), dead_tree: smooth('dead_tree', deadTree) }
+
+/** Gnarled, leaning charred tree with twisted tapering limbs, broken snags, root spurs and recessed glowing embers. */
+const deadTree = (b: Smooth) => {
+  const seg = (a: V3, c: V3, r: number, n = 6, upto?: 0 | 1) =>
+    b.rod(char, a, c, r, { n, keep: true, ...(upto !== undefined && { upto }) })
+  // Leaning twisted trunk with smooth rounded knee joints (no radius steps!)
+  seg([0, 0, 0], [0.16, 1.9, -0.08], 0.26, 8)
+  b.ball(char, 0.16, 1.86, -0.08, 0.255, 0.255, 0.255, { n: 1, upto: 1 })
+  seg([0.16, 1.82, -0.08], [-0.08, 3.65, 0.12], 0.22, 7)
+  b.ball(char, -0.08, 3.6, 0.12, 0.215, 0.215, 0.215, { n: 1, upto: 1 })
+  seg([-0.08, 3.55, 0.12], [0.18, 5.15, 0.22], 0.16, 6)
+  // Sweeping gnarled dead roots
+  for (let i = 0; i < 5; i++) {
+    const a = i * 1.25 + 0.2
+    b.rod(char, [Math.cos(a) * 0.85, 0.0, Math.sin(a) * 0.85], [Math.cos(a) * 0.2, 0.65, Math.sin(a) * 0.2], 0.12 - (i % 2) * 0.02, { n: 5, upto: 0 })
+  }
+  // Characterful bent reaching limbs + broken secondary twigs
+  seg([0.05, 2.75, 0.02], [1.05, 3.35, -0.25], 0.13, 6)
+  seg([1.0, 3.32, -0.24], [1.58, 4.45, 0.12], 0.085, 5, 1)
+  seg([1.02, 3.35, -0.24], [1.65, 3.65, -0.68], 0.055, 4, 0)
+
+  seg([-0.04, 3.6, 0.1], [-1.05, 4.25, -0.18], 0.12, 6)
+  seg([-1.0, 4.22, -0.17], [-1.42, 5.28, -0.52], 0.075, 5, 1)
+  seg([-1.0, 4.22, -0.17], [-1.52, 4.55, 0.35], 0.055, 4, 0)
+
+  seg([0.1, 4.5, 0.18], [0.62, 5.75, 0.72], 0.08, 5, 1)
+  seg([0.12, 4.95, 0.2], [-0.28, 5.85, -0.65], 0.068, 5, 0)
+  // Subtle recessed ember flecks nestled flush inside the charred bark
+  b.ball(p.ember, 0.26, 0.95, 0.15, 0.045, 0.14, 0.045, { n: 1, upto: 0 })
+  b.ball(p.ember, -0.16, 1.9, 0.08, 0.04, 0.11, 0.04, { n: 1, upto: 0 })
+  b.ball(p.ember, 0.14, 2.55, -0.14, 0.035, 0.09, 0.035, { n: 1, upto: 0 })
+}
+
+export const PLANTS = {
+  jungle_tree: smooth('jungle_tree', tree),
+  fern: smooth('fern', fern),
+  dead_tree: smooth('dead_tree', deadTree),
+}

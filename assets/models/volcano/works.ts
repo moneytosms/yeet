@@ -39,9 +39,31 @@ const lab = (b: Smooth) => {
   hang(b, 0, 3.3, 0)
 }
 const mast = (b: Smooth) => {
-  b.box(p.steel, 0, 0, 0, 0.6, 0.3, 0.6, { r: 0.04 }).cyl(p.steelPale, 'y', 0, 0.2, 0, 0.26, 9.4, { n: 10, r2: 0.16, keep: true }); for (const y of [2.5, 5, 7.5]) b.cyl(p.redPaint, 'y', 0, y, 0, 0.27, 0.8, { n: 10, r2: 0.25, upto: 1 })
-  for (let i = 0; i < 4; i++) b.cyl(i % 2 ? p.linen : cloth, 'x', 0.18 + i * 0.25, 8.9 - i * 0.05, 0, 0.3 - i * 0.045, 0.25, { n: 10, r2: 0.26 - i * 0.045, r: 0, thin: true, upto: 1 })
-  b.ball(p.redGlass, 0, 9.76, 0, 0.16, 0.18, 0.16, { n: 1, thin: true })
+  // Bolted steel base flange + tapered painted beacon mast
+  b.cyl(p.steel, 'y', 0, 0, 0, 0.42, 0.16, { n: 12, r: 0.03, keep: true })
+  b.cyl(p.iron, 'y', 0, 0.14, 0, 0.32, 0.24, { n: 12, r: 0.02, upto: 1 })
+  b.cyl(p.steelPale, 'y', 0, 0.3, 0, 0.24, 9.25, { n: 14, r2: 0.13, keep: true })
+  for (const y of [2.4, 4.9, 7.4]) b.cyl(p.redPaint, 'y', 0, y, 0, 0.24 - y * 0.009, 0.85, { n: 14, r2: 0.23 - y * 0.009, r: 0.015, upto: 1 })
+  // Climbing rungs + guy-wire collar ring
+  for (let i = 0; i < 8; i++) {
+    const side = i % 2 ? 1 : -1
+    b.rod(p.iron, [side * 0.18, 1.3 + i * 0.8, 0], [side * 0.42, 1.3 + i * 0.8, 0], 0.022, { n: 5, upto: 0 })
+  }
+  b.cyl(p.iron, 'y', 0, 6.2, 0, 0.26, 0.12, { n: 12, r: 0.015, upto: 0 })
+  // Hoop-mounted sagging curved striped windsock
+  b.rod(p.iron, [0.12, 8.92, 0], [0.46, 8.92, 0], 0.028, { n: 5, upto: 1 })
+  const sock: [number, number, number, number, number][] = [
+    [0.42, 8.92, 0.26, 0.22, 0.28],
+    [0.7, 8.84, 0.22, 0.18, 0.28],
+    [0.98, 8.72, 0.18, 0.14, 0.28],
+    [1.26, 8.58, 0.14, 0.10, 0.26],
+  ]
+  sock.forEach(([x, y, r0, r1, len], i) => {
+    b.cyl(i % 2 ? p.linen : cloth, 'x', x, y, 0, r0, len, { n: 12, r2: r1, r: 0, thin: true, upto: 1 })
+  })
+  // Top warning beacon cap & glowing red dome
+  b.cyl(p.iron, 'y', 0, 9.48, 0, 0.18, 0.16, { n: 12, r: 0.02, upto: 1 })
+  b.ball(p.redGlass, 0, 9.74, 0, 0.16, 0.18, 0.16, { n: 2, thin: true })
 }
 /** Bottom of the ticket: no refunds. */
 const station = (b: Smooth) => {
