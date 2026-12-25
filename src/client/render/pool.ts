@@ -220,7 +220,7 @@ export class Pool {
       this.bounds.set(kind, box)
       cast.set(`${kind}/1`, g[1])
       cast.set(`${kind}/2`, g[2])
-      if (outlined(kind) || (GUNS as readonly string[]).includes(kind) || FADES.has(kind as PropId)) for (const i of [0, 1]) faded.set(`${kind}/${i}`, g[i])
+      if (outlined(kind) || (GUNS as readonly string[]).includes(kind) || kind === 'shield' || FADES.has(kind as PropId)) for (const i of [0, 1]) faded.set(`${kind}/${i}`, g[i])
       if (outlined(kind)) for (const i of [0, 1, 2]) rim.set(`${kind}/${i}`, shell(g[i]))
     }
     this.main = new Fill(this.scene, this.max, this.material, main, true)

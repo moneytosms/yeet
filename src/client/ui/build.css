@@ -21,6 +21,8 @@
 }
 .bb-kind svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linejoin: round; stroke-linecap: round; }
 .bb-kind kbd { position: absolute; top: 4px; left: 4px; }
+/* The piece count sits where hints go. */
+.hud:has(.bb-bar:not([hidden])) .hint { display: none !important; }
 /* Its own line says what the keys do now. */
 .hud:has(.bb-bar:not([hidden])) .key-strip { display: none; }
 .bb-kind.on { text-shadow: none; background: var(--plaster-light); color: var(--ink); transform: translateY(-6px); box-shadow: inset 0 -4px 0 var(--teal), 0 4px 0 rgb(23 38 31 / .5); }
