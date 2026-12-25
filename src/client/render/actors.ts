@@ -15,6 +15,8 @@ import { Ropes } from './rope.ts'
 import { bounce, sunTint } from './world.ts'
 
 export const TEAM_COLOURS = [new THREE.Color(0xe9e4d6), new THREE.Color(0xd4503c), new THREE.Color(0x1f97a2)]
+/** Distinct moss-lime tint so infected stand out at a distance on every map. */
+const INFECTED_COLOUR = new THREE.Color(0x7fb02e)
 const LONERS = [0xc85a3a, 0x3d8f86, 0x7d8f3f, 0xb4607a, 0xe3d7bd, 0x5c7182, 0x8c4a3c, 0x4e9a64].map((c) => new THREE.Color(c))
 export const colourOf = (p: { id: number; team: number }) => (p.team ? TEAM_COLOURS[p.team] : LONERS[p.id % LONERS.length])
 
@@ -253,7 +255,8 @@ export class Actors {
     a.level = levelOf(a.level, f.camera.position.distanceTo(v.set(x, y + 1, z)) - 1, d)
     const casts = Math.hypot(x - focus.x, z - focus.z) < d.shadows
     if (!casts && p.vehicle === null && p.grounded) pool.blob(x, y, z, 0.65)
-    this.figure(p.cls, P, a, p.weapon, yaw, p.reloading ? 0.5 : 0, { colour: colourOf(p), shadow: casts ? casterOf(a.level) : 0, outline: enemy, faded: p.id === f.selfId && !enemy && f.pool.shown.value < 0.98 }, pool)
+    const infected = f.view.mode === 'infection' && p.team === 1
+    this.figure(p.cls, P, a, p.weapon, yaw, p.reloading ? 0.5 : 0, { colour: infected ? INFECTED_COLOUR : colourOf(p), shadow: casts ? casterOf(a.level) : 0, outline: enemy || (infected && p.id !== f.selfId), faded: p.id === f.selfId && !enemy && f.pool.shown.value < 0.98 }, pool)
   }
 
   update(f: Frame) {
@@ -276,10 +279,11 @@ export class Actors {
       // Your own stays small enough to see past.
       this.swell(a, view.chaos?.kind !== 'bigheads' || !p.alive ? 1 : self ? 1.5 : BIG_HEAD, dt, f.calm)
       const tagged = !self && p.alive && me !== undefined && MODES[view.mode].teams && me.team !== 0 && p.team === me.team
-      const tagKey = `${p.name}:${p.team}`
+      const isInfected = view.mode === 'infection' && p.team === 1
+      const tagKey = `${p.name}:${p.team}:${isInfected ? 1 : 0}`
       if (tagged && a.tagKey !== tagKey) {
         this.dropTag(a)
-        this.scene.add((a.tag = nameTag(p.name, colourOf(p))))
+        this.scene.add((a.tag = nameTag(p.name, isInfected ? INFECTED_COLOUR : colourOf(p))))
         a.tagKey = tagKey
       }
       if (a.tag) { a.tag.visible = tagged; a.tag.position.set(p.pos.x, p.pos.y + 1.5 + a.head * 1.15, p.pos.z) }

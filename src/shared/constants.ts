@@ -70,7 +70,7 @@ export const MODES: Record<ModeId, { name: string; teams: boolean; target: numbe
   missions: { name: 'Missions', teams: true, target: 1, seconds: 900 },
 }
 /** Modes fit to play, in menu order. Add one when it is merged. */
-export const OPEN_MODES: ModeId[] = ['ffa', 'tdm', 'koth', 'ctf', 'zone']
+export const OPEN_MODES: ModeId[] = ['ffa', 'tdm', 'koth', 'ctf', 'zone', 'gungame', 'infection']
 /** Health of each foe, and its size as a standing cylinder. The boss gets more health per player. */
 export const FOES: Record<FoeKind, { hp: number; radius: number; height: number }> = {
   nipper: { hp: 40, radius: 0.45, height: 1.1 }, gunner: { hp: 90, radius: 0.5, height: 1.7 }, roller: { hp: 320, radius: 1.2, height: 2.4 },

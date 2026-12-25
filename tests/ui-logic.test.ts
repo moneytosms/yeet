@@ -41,7 +41,7 @@ test('stored settings survive rubbish', () => {
 test('small sums', () => {
   expect(clock(224)).toBe('3:44')
   expect(clock(-1)).toBe('0:00')
-  expect(stepMode('ffa', -1)).toBe('zone')
+  expect(stepMode('ffa', -1)).toBe('infection')
   expect(crosshairGap('shotgun', false, 0, 720)).toBeGreaterThan(crosshairGap('rifle', false, 0, 720))
   expect(crosshairGap('rifle', false, 0.03, 720)).toBeGreaterThan(crosshairGap('rifle', false, 0, 720))
 })
