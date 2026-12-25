@@ -16,6 +16,8 @@ export interface Ride {
   least: number; last: number
   /** Largest change of velocity in one tick that no launch explains, and of the way really travelled. */
   kick: number; jerk: number
+  /** The same as `kick`, only while on the rope. */
+  yank: number
   /** Largest change of height in one tick. */
   lift: number
   did: number
@@ -24,11 +26,11 @@ export interface Ride {
 const drawn = (p: Mover) => ({ ...p.pos, y: p.pos.y - (p.move?.rise ?? 0) })
 /** Plays an input until `until`. `skip` ticks at the start are not measured. */
 export function ride(p: Mover, map: MapDef, i: (n: number, p: Mover) => Partial<Input>, max: number, o: { skip?: number; until?: (p: Mover) => boolean } = {}): Ride {
-  const r: Ride = { p, ticks: 0, least: Infinity, last: 0, kick: 0, jerk: 0, lift: 0, did: 0 }
+  const r: Ride = { p, ticks: 0, least: Infinity, last: 0, kick: 0, jerk: 0, yank: 0, lift: 0, did: 0 }
   let air = false
   let went: { x: number; y: number; z: number } | null = null
   for (let n = 0; n < max; n++) {
-    const pos = drawn(p), vel = { ...p.vel }, did = movePlayer(p, input(i(n, p)), map), now = drawn(p), down = !p.grounded || air === false
+    const hung = p.hook, pos = drawn(p), vel = { ...p.vel }, did = movePlayer(p, input(i(n, p)), map), now = drawn(p), down = !p.grounded || air === false
     air = !p.grounded
     r.did |= did
     r.ticks++
@@ -39,6 +41,7 @@ export function ride(p: Mover, map: MapDef, i: (n: number, p: Mover) => Partial<
       r.lift = Math.max(r.lift, Math.abs(now.y - pos.y))
       if (!(did & (Moved.Jump | Moved.Pad | Moved.Dash | Moved.Hook))) {
         r.kick = Math.max(r.kick, Math.hypot(p.vel.x - vel.x, down ? p.vel.y - vel.y : 0, p.vel.z - vel.z))
+        if (hung && p.hook) r.yank = Math.max(r.yank, Math.hypot(p.vel.x - vel.x, p.vel.y - vel.y, p.vel.z - vel.z))
         if (went) r.jerk = Math.max(r.jerk, Math.hypot(go.x - went.x, down ? go.y - went.y : 0, go.z - went.z))
       }
     }
@@ -76,7 +79,7 @@ export const zip = () => ride(mover(0, 0, 0), field({ boxes: [solid(0, 0, -20, 2
 export const smack = () => ride(mover(0, 0, 0), field({ boxes: [solid(0, 0, -34, 40, 40, 4), solid(-9, 0, -16, 6, 24, 6)] }), () => ({ moveZ: 1, pitch: 0.3, buttons: Button.Sprint | Button.Grapple }), 120, { skip: 2 })
 /** Slides chained into jumps for thirteen seconds: `timed` presses Slide just before every landing instead of holding it. */
 export const hops = (timed: boolean) => ride(mover(0, 0, 0), field({}), (n, p) => ({
-  moveZ: 1, buttons: Button.Sprint | (!timed || p.sliding || (!p.grounded && p.vel.y < 0 && p.pos.y < 0.8) ? Button.Slide : 0) | (n > 14 && p.sliding ? Button.Jump : 0),
+  moveZ: 1, buttons: Button.Sprint | (!timed || n === 12 || (n > 14 && (p.grounded || (p.vel.y < 0 && p.pos.y < 0.8))) ? Button.Slide : 0) | (n > 14 && p.sliding ? Button.Jump : 0),
 }), 400, { skip: 60 })
 export const jump = () => {
   const p = mover(0, 0, 0), map = field()
@@ -88,7 +91,7 @@ export const jump = () => {
 if (process.argv[1]?.endsWith('motion-play.ts')) {
   const only = process.argv[2]
   if (only) { const [k, ...a] = only.split(':'), all: Record<string, (n: number) => Ride> = { ledge, corner, street, zip, smack, drop, door, wall }; all[k](Number(a[0])); process.exit() }
-  const say = (name: string, r: Ride) => console.log(`${name.padEnd(22)} ${String(r.ticks).padStart(4)} ticks  slowest ${r.least.toFixed(1).padStart(5)}  end ${r.last.toFixed(1).padStart(5)}  kick ${r.kick.toFixed(1).padStart(5)}  jerk ${r.jerk.toFixed(1).padStart(5)}  lift ${r.lift.toFixed(2)}  at ${[r.p.pos.x, r.p.pos.y, r.p.pos.z].map(v => v.toFixed(1)).join(' ')}`)
+  const say = (name: string, r: Ride) => console.log(`${name.padEnd(22)} ${String(r.ticks).padStart(4)} ticks  slowest ${r.least.toFixed(1).padStart(5)}  end ${r.last.toFixed(1).padStart(5)}  kick ${r.kick.toFixed(1).padStart(5)}  yank ${r.yank.toFixed(1).padStart(5)}  jerk ${r.jerk.toFixed(1).padStart(5)}  lift ${r.lift.toFixed(2)}  at ${[r.p.pos.x, r.p.pos.y, r.p.pos.z].map(v => v.toFixed(1)).join(' ')}`)
   for (const t of [0.4, 0.8, 1.2]) say(`wall ${t} rad`, wall(t))
   for (const o of [0.05, 0.15, 0.25, 0.35]) say(`corner ${o}`, corner(o))
   for (const o of [0, 0.25, 0.4]) say(`door ${o} off`, door(o))

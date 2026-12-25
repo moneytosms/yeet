@@ -374,7 +374,8 @@ function checkZip(m: Mover, s: MoveState, map: MapDef, holding: boolean, jump: b
   const there = left < ARRIVE && (top !== null || crest !== null || pos.y > s.hookY - 0.6)
   if (s.hookAuto && left < ARRIVE + 0.3) s.hookLeft = Math.min(s.hookLeft, 8)
   s.hookLeft--
-  if (left < s.hookLen - 0.05) { s.hookLen = left; s.stall = 0 } else s.stall++
+  // A fall being caught is no hold-up.
+  if (left < s.hookLen - 0.05 || vel.y < -2) { s.hookLen = left; s.stall = 0 } else s.stall++
   // Caught on something on the way: drop off with a hop, and ready to throw again.
   const caught = s.stall > 9 && (left > ARRIVE || m.grounded)
   if (caught && !jump) {
@@ -606,7 +607,7 @@ function rideZip(m: Mover, s: MoveState, map: MapDef) {
   vel.x = x * speed + px; vel.y = y * speed + py; vel.z = z * speed + pz
   if (at > 0 && at < len) return
   // The end: step off running.
-  const keep = Math.min(1, PLAYER.sprint / Math.max(EPS, Math.hypot(vel.x, vel.z)))
+  const flat = Math.max(EPS, Math.hypot(vel.x, vel.z)), keep = Math.min(1, Math.max(PLAYER.sprint, flat - 5) / flat)
   vel.x *= keep; vel.z *= keep; vel.y = 0
   offZip(m, s)
 }
@@ -706,7 +707,7 @@ export function movePlayer(p: { pos: Vec3 }, raw: Input, map: MapDef, chaos: Cha
   if (s.dash > 0) s.dash--
   else if (s.dashKeep > 0) {
     // The rest of a dash runs out over a few ticks.
-    const to = Math.max(s.dashKeep, speed - 5.5)
+    const to = Math.max(s.dashKeep, speed - 4.5)
     if (speed > to && !roped) { vel.x *= to / speed; vel.z *= to / speed; speed = to }
     if (speed <= s.dashKeep || roped) s.dashKeep = 0
   }
@@ -715,7 +716,7 @@ export function movePlayer(p: { pos: Vec3 }, raw: Input, map: MapDef, chaos: Cha
   if (m.grounded && !m.sliding && !wading && !roped && s.dash === 0 && has(Button.Slide) && s.slideWait === 0 && speed >= SLIDE_FROM) {
     // Pressed just before touching down, a slide out of a jump gains a little every time.
     const most = HOP.most * run, gain = landed && s.hop > 0 && speed < most ? Math.min(most, speed + HOP.gain) : speed
-    const boost = Math.max(gain, PLAYER.slide * run) / speed
+    const boost = Math.max(gain, Math.min(speed + 4.5, PLAYER.slide * run)) / speed
     vel.x *= boost; vel.z *= boost; speed *= boost
     m.sliding = true; s.slideWait = SLIDE_WAIT_TICKS
   }
