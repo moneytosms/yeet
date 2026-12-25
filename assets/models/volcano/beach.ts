@@ -1,13 +1,15 @@
 // Villages, the hot-spring hotel and everything its guests left behind.
 import * as p from '../../palette.ts'
 import { BAR, HUT, STILTS, VOLCANO_PROPS as V } from '../../../src/shared/props/volcano.ts'
-import { block, drawFloor, drawGable, drawStairs, drawWalls, sign, type Skin } from '../../plan.ts'
+import { block, drawFloor, drawGable, drawStairs, drawWalls, type Skin } from '../../plan.ts'
 import { smooth, type Smooth, type V3 } from '../../smooth.ts'
 import { hash, type Mat } from '../../voxel.ts'
 import { bamboo, bambooFlat, basaltDark, cloth, clothFlat, hot, hotter, spring, thatch, thatchDark } from './kit.ts'
-import { hang, letters, textWidth } from './more.ts'
+import { hang } from './more.ts'
 
-const words = (b: Smooth, m: Mat, t: string, x: number, y: number, z: number, k: number, face: 'x' | 'X' | 'z' | 'Z' = 'Z') => sign(b, m, letters(t), textWidth(t), x, y, z, k, face, { keep: true })
+import { signText } from '../canyon/type.ts'
+
+const words = (b: Smooth, m: Mat, t: string, x: number, y: number, z: number, k: number, face: 'x' | 'X' | 'z' | 'Z' = 'Z') => signText(b, m, t, x, y, z, k * 5.1, face, { upto: 1 }, 0.19)
 const REED: Skin = { wall: bamboo, boards: ['u', 0.36], trim: p.beam, corner: p.beam }
 /** Pole laid along a wall top, ends showing. */
 const pole = (b: Smooth, axis: 'x' | 'z', x: number, y: number, z: number, l: number) => axis === 'x' ? b.cyl(bambooFlat, 'x', x - l / 2, y, z, 0.1, l, { n: 7, upto: 0 }) : b.cyl(bambooFlat, 'z', x, y, z - l / 2, 0.1, l, { n: 7, upto: 0 })
@@ -79,10 +81,25 @@ const spa = (b: Smooth) => {
   block(b, p.warmX, S[15]!, { r: 0.05, boards: ['z', 0.2], upto: 1 }); hang(b, -5, 4.4, 0); hang(b, 5, 4.4, 0)
 }
 const tub = (b: Smooth) => {
-  for (let i = 0; i < 12; i++) { const a = (i + 0.5) * Math.PI / 6; b.box(p.warmY, Math.cos(a) * 1.5, 0, Math.sin(a) * 1.5, 0.22, 0.95, 0.84, { r: 0.03, turn: [0, -a, 0], keep: true, tone: hash(i) }); for (const y of [0.16, 0.68]) b.box(p.iron, Math.cos(a) * 1.62, y, Math.sin(a) * 1.62, 0.05, 0.1, 0.88, { r: 0, turn: [0, -a, 0], upto: 0 }) }
-  b.cyl(spring, 'y', 0, 0.3, 0, 1.42, 0.52, { n: 12, r: 0 })
-  // Occupied.
-  b.ball(p.lemon, 0.45, 0.94, -0.25, 0.26, 0.17, 0.32, { n: 1, upto: 1 }).ball(p.lemon, 0.45, 1.08, -0.05, 0.12, 0.12, 0.12, { n: 1, upto: 0 }).box(p.bill, 0.45, 1.05, 0.09, 0.1, 0.05, 0.1, { r: 0, upto: 0 }); for (const [x, z] of [[-0.5, 0.4], [-0.3, -0.6], [0.6, 0.6]] as const) b.ball(p.linen, x, 0.83, z, 0.12, 0.07, 0.12, { n: 0, upto: 0 })
+  // Smooth round hollow cedar stave hot tub matching outer (r=1.63) and inner (r=1.18) solid rings
+  for (let i = 0; i < 16; i++) {
+    const a = (i + 0.5) * Math.PI / 8
+    b.box(p.warmY, Math.cos(a) * 1.39, 0, Math.sin(a) * 1.39, 0.42, 0.94, 0.65, { r: 0.025, turn: [0, -a, 0], whole: true, keep: true, upto: 1, tone: hash(i) })
+  }
+  b.cyl(p.warmY, 'y', 0, 0, 0, 1.63, 0.94, { n: 24, r: 0.02, far: true, keep: true })
+  b.cyl(p.warmX, 'y', 0, 0.9, 0, 1.66, 0.08, { n: 24, r: 0.025, keep: true })
+  b.cyl(p.woodDark, 'y', 0, 0.91, 0, 1.48, 0.075, { n: 24, r: 0, upto: 1 })
+  b.cyl(spring, 'y', 0, 0.93, 0, 1.42, 0.068, { n: 24, r: 0, keep: true })
+  for (const y of [0.22, 0.72]) b.cyl(p.iron, 'y', 0, y, 0, 1.65, 0.085, { n: 24, r: 0.015, upto: 1 })
+  // Occupied: cute sculpted rubber ducky (head <= 1.28m) + foam bubbles
+  b.ball(p.lemon, 0.42, 1.05, -0.22, 0.25, 0.15, 0.3, { n: 2, upto: 1 })
+  b.ball(p.lemon, 0.42, 1.18, -0.02, 0.12, 0.12, 0.12, { n: 2, upto: 0 })
+  b.ball(p.lemonDeep, 0.42, 1.11, -0.5, 0.1, 0.09, 0.12, { n: 1, upto: 0 })
+  b.box(p.bill, 0.42, 1.15, 0.12, 0.12, 0.04, 0.11, { r: 0.015, upto: 0 })
+  for (const s of [-1, 1]) b.ball(p.eye, 0.42 + s * 0.072, 1.21, 0.085, 0.022, 0.024, 0.02, { n: 0, upto: 0 })
+  for (const [x, z, r] of [[-0.55, 0.42, 0.13], [-0.32, -0.62, 0.11], [0.62, 0.58, 0.12], [-0.12, 0.18, 0.09]] as const) {
+    b.ball(p.linen, x, 1.01, z, r, 0.05, r, { n: 1, upto: 0 })
+  }
 }
 const parasol = (b: Smooth) => {
   b.cyl(p.beamPale, 'y', 0, 0, 0, 0.06, 2.8, { n: 7, keep: true }).cyl(p.stone, 'y', 0, 0, 0, 0.15, 0.2, { n: 10, upto: 0 }).cyl(p.beamPale, 'y', 0, 0.2, 0, 0.13, 1.8, { n: 8, upto: 1 })
@@ -98,9 +115,9 @@ const torch = (b: Smooth) => {
 }
 const warning = (b: Smooth) => {
   for (const s of [-1, 1]) b.box(p.beam, s * 0.9, 0, -0.1, 0.18, 2.25, 0.12, { r: 0.02, keep: true })
-  b.box(p.redPaint, 0, 0.74, 0.03, 2.5, 1.5, 0.14, { r: 0.03, keep: true }).box(p.linen, 0, 0.86, 0.1, 2.26, 1.26, 0.06, { r: 0, upto: 1 })
+  b.box(p.redPaint, 0, 0.74, 0.03, 2.5, 1.5, 0.14, { r: 0.03, keep: true }).box(p.linen, 0, 0.86, 0.1, 2.26, 1.26, 0.06, { r: 0, keep: true, upto: 1 })
   // The smaller print: somebody has corrected it by hand.
-  words(b, p.redPaint, 'NO LAVA', 0, 1.87, 0.15, 0.07); words(b, p.redPaint, 'DIVING', 0, 1.47, 0.15, 0.07); words(b, p.tealDark, 'OK ONCE', 0, 1.08, 0.15, 0.055)
+  words(b, p.redPaint, 'NO LAVA', 0, 1.87, 0.145, 0.066); words(b, p.redPaint, 'DIVING', 0, 1.47, 0.145, 0.066); words(b, p.tealDark, 'OK ONCE', 0, 1.08, 0.145, 0.052)
 }
 /** The Duck of Destiny. It has seen things. It wears shades. */
 const duck = (b: Smooth) => {

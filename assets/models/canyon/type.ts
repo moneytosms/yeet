@@ -73,33 +73,72 @@ export function signText(
     isZ ? [x + sign * u, y + v, z + sign * d] : [x + sign * d, y + v, z - sign * u]
   let cur = -total / 2
   const opt: Opt = { thin: true, upto: 1, ...o }
+  const lod1Polys: { pts: V3[]; nor: V3[]; m: Mat; tone: number }[] = []
+  let lo1: V3 = [Infinity, Infinity, Infinity], hi1: V3 = [-Infinity, -Infinity, -Infinity]
+  const wantLod1 = (opt.upto ?? 2) >= 1 && !opt.far
+  // Keep exact corners for angular letters (E, N, M, W, K); only thin dense circular arcs (> 6 pts) for lod1.
+  const simplify = (pts2: Pt2[]): Pt2[] => {
+    if (pts2.length <= 6) return pts2
+    const step = 2, out: Pt2[] = [pts2[0]!]
+    for (let k = step; k < pts2.length - 1; k += step) out.push(pts2[k]!)
+    out.push(pts2[pts2.length - 1]!)
+    return out
+  }
+  const nor: V3 = isZ ? [0, 0, sign] : [sign, 0, 0]
+  const fixWinding = (pts: V3[]): V3[] => {
+    const e1 = [pts[1]![0] - pts[0]![0], pts[1]![1] - pts[0]![1], pts[1]![2] - pts[0]![2]]
+    const e2 = [pts[2]![0] - pts[0]![0], pts[2]![1] - pts[0]![1], pts[2]![2] - pts[0]![2]]
+    const cx = e1[1]! * e2[2]! - e1[2]! * e2[1]!, cy = e1[2]! * e2[0]! - e1[0]! * e2[2]!, cz = e1[0]! * e2[1]! - e1[1]! * e2[0]!
+    return cx * nor[0] + cy * nor[1] + cz * nor[2] < 0 ? [...pts].reverse() : pts
+  }
   for (const ch of up) {
     const g = G[ch]
     if (!g) { cur += 0.5 * h; continue }
     for (const poly of g.s) {
-      for (let i = 0; i < poly.length - 1; i++) {
-        const a = poly[i]!, c = poly[i + 1]!
-        const u0 = cur + a[0] * h, v0 = (a[1] - 0.5) * h
-        const u1 = cur + c[0] * h, v1 = (c[1] - 0.5) * h
-        const du = u1 - u0, dv = v1 - v0, l = Math.hypot(du, dv)
-        if (l < 1e-4) continue
-        const nu = (-dv / l) * r, nv = (du / l) * r
-        const q: V3[] = [
-          toWorld(u0 - nu, v0 - nv, 0.01),
-          toWorld(u1 - nu, v1 - nv, 0.01),
-          toWorld(u1 + nu, v1 + nv, 0.01),
-          toWorld(u0 + nu, v0 + nv, 0.01),
-        ]
-        // Place directly as a thin smooth quad via sheet (both sides lit cleanly, zero box bloat)
-        // Wait: use only the outward-facing quad so zero back-face cost.
-        const nor: V3 = isZ ? [0, 0, sign] : [sign, 0, 0]
-        pushFace(b, m, q, nor, opt)
-        // Rounded disc joint at start/end so curves look truly smooth and rounded
-        if (i === 0) pushDisc(b, m, u0, v0, r, toWorld, nor, opt)
-        pushDisc(b, m, u1, v1, r, toWorld, nor, opt)
+      const emit = (pts2: Pt2[], o2: Opt, discs: boolean, batch?: typeof lod1Polys) => {
+        for (let i = 0; i < pts2.length - 1; i++) {
+          const a = pts2[i]!, c = pts2[i + 1]!
+          const u0 = cur + a[0] * h, v0 = (a[1] - 0.5) * h
+          const u1 = cur + c[0] * h, v1 = (c[1] - 0.5) * h
+          const du = u1 - u0, dv = v1 - v0, l = Math.hypot(du, dv)
+          if (l < 1e-4) continue
+          const nu = (-dv / l) * r, nv = (du / l) * r
+          const q: V3[] = [
+            toWorld(u0 - nu, v0 - nv, 0.018),
+            toWorld(u1 - nu, v1 - nv, 0.018),
+            toWorld(u1 + nu, v1 + nv, 0.018),
+            toWorld(u0 + nu, v0 + nv, 0.018),
+          ]
+          if (batch) {
+            const fixed = fixWinding(q)
+            batch.push({ pts: fixed, nor: fixed.map(() => nor), m, tone: 0.5 })
+            for (const pt of fixed) for (let k = 0; k < 3; k++) { lo1[k] = Math.min(lo1[k]!, pt[k]!); hi1[k] = Math.max(hi1[k]!, pt[k]!) }
+          } else {
+            pushFace(b, m, q, nor, o2)
+            if (discs) {
+              if (i === 0) pushDisc(b, m, u0, v0, r, toWorld, nor, o2)
+              pushDisc(b, m, u1, v1, r, toWorld, nor, o2)
+            }
+          }
+        }
+      }
+      if (wantLod1) {
+        emit(poly, { ...opt, upto: 0 }, true)
+        emit(simplify(poly), opt, false, lod1Polys)
+      } else {
+        emit(poly, opt, !opt.far && (opt.upto ?? 2) === 0)
       }
     }
     cur += (g.w + GAP) * h
+  }
+  // Emit the whole lod1 line as ONE atomic shape: either the complete readable word appears, or none of it does.
+  if (lod1Polys.length) {
+    const d = [hi1[0] - lo1[0], hi1[1] - lo1[1], hi1[2] - lo1[2]].sort((a, z) => z - a)
+    b.shapes.push({
+      polys: () => lod1Polys,
+      inside: () => false,
+      lo: lo1, hi: hi1, m, o: { ...opt, thin: true, from: 1, upto: 1 }, area: d[0]! * d[1]! + 0.01,
+    })
   }
 }
 
@@ -123,7 +162,7 @@ function pushDisc(b: Smooth, m: Mat, u: number, v: number, r: number, toWorld: (
   const n = 6
   const pts: V3[] = Array.from({ length: n }, (_, i) => {
     const a = (i / n) * PI * 2
-    return toWorld(u + Math.cos(a) * r, v + Math.sin(a) * r, 0.01)
+    return toWorld(u + Math.cos(a) * r, v + Math.sin(a) * r, 0.018)
   })
   pushFace(b, m, pts, nor, o)
 }

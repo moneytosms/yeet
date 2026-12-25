@@ -7,11 +7,26 @@ import { smooth, type Smooth } from '../../smooth.ts'
 import { hash } from '../../voxel.ts'
 import { basaltDark, hot, laid, mossy, ruin, ruinBig, ruinJoint, ruinPale, STONES } from './kit.ts'
 
-const masonry = (b: Smooth, s: Solid, seed: number, course = 0.7) => laid(b, s, seed, course, 1.2, { stones: STONES, joint: ruinJoint, plain: ruin })
-/** Clumps of moss on a level top. */
-const moss = (b: Smooth, [x, y, z, w, h, d]: Solid, n: number, seed: number) => { for (let i = 0; i < n; i++) b.ball(i % 3 ? mossy : p.leafPale, x + (hash(i, 1, seed) - 0.5) * (w - 0.9), y + h, z + (hash(i, 2, seed) - 0.5) * (d - 0.4), 0.3 + hash(i, 3, seed) * 0.2, 0.08, 0.2 + hash(i, 4, seed) * 0.14, { n: 1, upto: 0, thin: true }) }
-/** Creeper hanging down a face at z. */
-const vine = (b: Smooth, x: number, top: number, z: number, l: number, seed: number) => { for (let i = 0; i < l / 0.22; i++) { const u = x + Math.sin(i * 1.3 + seed) * 0.12, y = top - i * 0.22; b.sheet(i % 2 ? p.frond : p.frondPale, [[u, y, z], [u + 0.16, y - 0.08, z + 0.05], [u, y - 0.26, z + 0.02], [u - 0.16, y - 0.08, z + 0.05]], { upto: 0 }) } }
+const masonry = (b: Smooth, s: Solid, seed: number, course = 0.7) => laid(b, s, seed, course, 1.2, { stones: STONES, joint: ruinJoint, plain: ruin }, 0.1)
+/** Soft rounded cushions of moss nestled on a worn stone top. */
+const moss = (b: Smooth, [x, y, z, w, h, d]: Solid, n: number, seed: number) => {
+  for (let i = 0; i < n; i++) {
+    const px = x + (hash(i, 1, seed) - 0.5) * (w - 0.9), pz = z + (hash(i, 2, seed) - 0.5) * (d - 0.45)
+    const rx = 0.24 + hash(i, 3, seed) * 0.22, rz = 0.18 + hash(i, 4, seed) * 0.16
+    b.ball(i % 3 ? mossy : p.leafPale, px, y + h - 0.02, pz, rx, 0.11, rz, { n: 1, upto: 0, thin: true })
+  }
+}
+/** Organic trailing ivy stem with layered overlapping rounded leaf clusters (no flat diamonds!). */
+const vine = (b: Smooth, x: number, top: number, z: number, l: number, seed: number) => {
+  const steps = Math.max(4, Math.round(l / 0.28))
+  for (let i = 0; i < steps; i++) {
+    const t = i / steps, y = top - i * (l / steps), sway = Math.sin(i * 1.15 + seed) * 0.14
+    const nextY = top - (i + 1) * (l / steps), nextSway = Math.sin((i + 1) * 1.15 + seed) * 0.14
+    b.rod(p.frondDark, [x + sway, y, z + 0.005], [x + nextSway, nextY, z + 0.005], 0.018, { n: 4, upto: 0, thin: true })
+    const side = i % 2 ? 1 : -1
+    b.ball(i % 3 ? p.leaf : p.leafPale, x + sway + side * 0.075, y - 0.04, z + 0.015, 0.12 - t * 0.035, 0.09, 0.038, { n: 1, upto: 0, thin: true })
+  }
+}
 
 const ruinWall = (b: Smooth) => {
   const S = V.ruin_wall.solid.slice(1); S.forEach((s, i) => { masonry(b, s, i + 3, 0.65); moss(b, s, 5, i) })

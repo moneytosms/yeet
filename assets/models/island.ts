@@ -31,8 +31,16 @@ const eaves = (s: Smooth, w: number, d: number, y: number, z = 0) => { for (cons
 const vines = (s: Smooth, x: number, y: number, z: number, n: number) => s.near(() => { for (let k = 0; k < n; k++) s.ball(k % 3 ? m.leafB : m.bloom, x + (hash(k, 3) - 0.5) * 0.5, y - k * 0.3, z, 0.17, 0.17, 6) })
 const house = (id: 'house_a' | 'house_c', coat: Coat) => draw(id, (s) => { building(s, ISLAND_PLANS[id], coat); eaves(s, 9, 8, 4.1); light(s, 0, 4, 1); vines(s, 4.2, 3.8, 3.95, 9) })
 const boards = (s: Smooth, x: number, y: number, w: number, h: number, seed: number) => {
+  if (s.level === 2) {
+    s.face(m.wood, [[x - w / 2 - 0.05, y + 0.08, 0.04], [x + w / 2 + 0.05, y + 0.08, 0.04], [x + w / 2 + 0.05, y + h - 0.06, 0.04], [x - w / 2 - 0.05, y + h - 0.06, 0.04]])
+    return
+  }
   s.box(m.dark, x, y, 0.01, w, h, 0.03, 0, { skip: 'z' })
-  s.mid(() => { for (let i = 0; i < 4; i += s.level * 2 + 1) s.at(x, y + (i + 0.5) * h / 4, 0.06, 0, () => s.box(i % 2 ? m.wood : m.woodPale, 0, -h * 0.1, 0, w + 0.3, h * 0.2, 0.06, 0, { skip: 'z' }), 0, (hash(seed, i) - 0.5) * 8) })
+  if (s.level === 1) {
+    for (const f of [0.18, 0.62]) s.box(f < 0.5 ? m.wood : m.woodPale, x, y + f * h - h * 0.16, 0.055, w + 0.24, h * 0.34, 0.05, 0, { skip: 'z' })
+  } else {
+    for (let i = 0; i < 4; i++) s.at(x, y + (i + 0.5) * h / 4, 0.06, 0, () => s.box(i % 2 ? m.wood : m.woodPale, 0, -h * 0.1, 0, w + 0.3, h * 0.2, 0.06, 0, { skip: 'z' }), 0, (hash(seed, i) - 0.5) * 8)
+  }
 }
 const rock = (id: 'rock_a' | 'rock_b', w: number, h: number, d: number, seed: number) => draw(id, (s) => {
   s.stone(m.rock, 0, 0, 0, w, h, d, seed, 0.12)
@@ -74,17 +82,28 @@ export const ISLAND_MODELS: Record<string, Drawn> = {
   }),
   tower: draw('tower', (s) => {
     const p = ISLAND_PLANS.tower, [core, ...posts] = p.posts
-    s.box(m.cream, ...core!, 0).mid(() => { for (const y of [0, 2.4, 4.9, 7.4]) s.box(m.coral, 0, y + 0.02, 0, 2.66, 0.5, 2.66) })
+    s.box(m.cream, ...core!, 0)
+    for (const y of [0, 2.4, 4.9, 7.4]) s.box(m.coral, 0, y + 0.02, 0, 2.66, 0.5, 2.66, 0, { skip: 'yY' })
     for (const q of posts) s.box(m.woodDark, ...q, 0)
-    for (const [x, y, z, w, h, d] of p.steps) s.box(m.woodPale, x, y + h - 0.16, z, w, 0.16, d, bev(s, 0.02)).box(m.woodDark, x, y, z, w - 0.1, h - 0.16, d - 0.1, 0, { skip: 'Y' })
+    for (const [x, y, z, w, h, d] of p.steps) s.box(m.woodPale, x, y + h - 0.16, z, w, 0.16, d, bev(s, 0.02)).box(m.woodDark, x, y, z, w - 0.1, h - 0.16, d - 0.1, 0, { skip: s.level === 2 ? 'yY' : 'Y' })
     for (const [x, y, z, w, h, d] of p.floors.slice(0, 2)) s.box({ all: m.white, Y: m.woodPale, y: m.wood }, x, y, z, w, h, d, bev(s))
     s.box({ all: m.tile, y: m.cream }, 0, 12.6, 0, 7.1, 0.25, 7.1, bev(s)).box(m.tileDark, 0, 12.85, 0, 5.2, 0.15, 5.2, bev(s))
     for (const q of p.rails) rail(s, q, m.white)
-    light(s, 0, 12.6, 0); s.mid(() => s.box(m.teal, 0, 12.58, 3.52, 3, 0.42, 0.06).text(m.white, 'LOOKOUT', 0, 12.64, 3.55, 0.06))
+    s.mid(() => light(s, 0, 12.6, 0))
+    s.box(m.teal, 0, 12.58, 3.52, 3, 0.42, 0.06, 0, { skip: 'yYz' }).mid(() => s.text(m.white, 'LOOKOUT', 0, 12.64, 3.55, 0.06))
   }),
   warehouse: draw('warehouse', (s, solid) => {
-    if (s.level === 2) for (const x of [-5.75, 5.75]) s.box(m.teal, x, 0, 0, 0.5, 5.5, 16)
-    else for (const x of [-1, 1] as const) planWall(s, { x: 5.75 * x, from: -8, to: 8, h: 5.5, t: 0.5, out: x, gaps: [{ at: -5, w: 2.4, sill: 1.2, top: 2.9 }, { at: 0, w: 2.4 }, { at: 5, w: 2.4, sill: 1.2, top: 2.9 }] }, COATS.steel)
+    for (const x of [-1, 1] as const) {
+      if (s.level === 2) {
+        const w = 0.5, wx = 5.75 * x
+        s.box(m.teal, wx, 0, -7.1, w, 5.5, 1.8, 0, { skip: 'yYz' }).box(m.teal, wx, 0, -2.5, w, 5.5, 2.6, 0, { skip: 'yY' })
+        s.box(m.teal, wx, 0, 2.5, w, 5.5, 2.6, 0, { skip: 'yY' }).box(m.teal, wx, 0, 7.1, w, 5.5, 1.8, 0, { skip: 'yYZ' })
+        for (const z of [-5, 5]) s.box(m.teal, wx, 0, z, w, 1.2, 2.4, 0, { skip: 'yzZ' }).box(m.teal, wx, 2.9, z, w, 2.6, 2.4, 0, { skip: 'yYzZ' })
+        s.box(m.teal, wx, 2.9, 0, w, 2.6, 2.4, 0, { skip: 'yYzZ' })
+      } else {
+        planWall(s, { x: 5.75 * x, from: -8, to: 8, h: 5.5, t: 0.5, out: x, gaps: [{ at: -5, w: 2.4, sill: 1.2, top: 2.9 }, { at: 0, w: 2.4 }, { at: 5, w: 2.4, sill: 1.2, top: 2.9 }] }, COATS.steel)
+      }
+    }
     s.box({ all: m.steel, Y: m.coral, y: m.steel }, 0, 5.5, 0, 12.1, 0.6, 16.1, bev(s))
     for (const [k, q] of solid.slice(-2).entries()) { s.box(m.white, ...q, 0); s.at(0, 0, k ? -8 : 8, k * 180, () => s.text(m.tealDark, 'FRAGILE-ISH', 0, 4.58, 0.02, 0.15)) }
     s.mid(() => { for (const z of [-4.5, 0, 4.5]) light(s, 0, 5.5, z, 5, 0.5) })
@@ -170,6 +189,7 @@ export const ISLAND_MODELS: Record<string, Drawn> = {
     s.at(0, 0, 2.46, 0, () => boards(s, 0, 0.1, 1.2, 2.2, 3))
     s.box(m.woodDark, 0, 8.55, 2.3, 0.45, 0.45, 1.4, 0)
     for (const a of [12, 102, 192, 282]) sail(s, a)
-    s.near(() => { for (const y of [5.6, 7.2]) s.at(0, y, 2.02, 0, () => s.box(m.white, 0, 0, 0, 0.9, 0.9, 0.1).box(f.glass, 0, 0.1, 0.02, 0.7, 0.7, 0.1)) })
+    // Align upper windows cleanly on the outside face of the tapered wall (radius ~2.16 at y=5.6, ~2.10 at y=7.2).
+    s.mid(() => { for (const [y, z] of [[5.6, 2.16], [7.2, 2.1]] as const) s.at(0, y, z, 0, () => s.box(m.white, 0, 0, 0, 0.96, 0.96, 0.12, bev(s, 0.02)).box(f.glass, 0, 0.1, 0.035, 0.72, 0.72, 0.08)) })
   }),
 }

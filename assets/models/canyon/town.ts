@@ -12,7 +12,7 @@ const POSH: Style = { posh: true, wall: tealFaded, second: sageWall, trim: bone,
 const RUST: Style = { posh: false, wall: plankDry, second: sheetPale, trim: timber, roof: sheet, floor: plankDry, stair: timber, ink: soot, board: sheetPale, cloth: rust }
 const skin = (o: Style, wall = o.wall): Skin => ({ wall, boards: o.posh ? ['y', 0.42] : ['u', 0.55], trim: o.trim, ...(o.posh && { shutter: o.board, plinth: p.stone }), corner: o.trim })
 const words = (b: Smooth, m: Mat, t: string, x: number, y: number, z: number, h: number, face: 'x' | 'X' | 'z' | 'Z' = 'Z', far = false) =>
-  signText(b, m, t, x, y, z, h, face, far ? { keep: true, upto: 1 } : { upto: 1 }, 0.17)
+  signText(b, m, t, x, y, z, h, face, far ? { upto: 1 } : { upto: 0 }, 0.18)
 
 /** Lantern on a bracket with iron cone cap, wire guard bars and warm bulb. */
 export function hang(b: Smooth, x: number, y: number, z: number, drop = 0.5) {
@@ -147,7 +147,8 @@ const barn = (o: Style) => (b: Smooth) => {
   }
   for (const k of ['hay', 'hay2', 'hay3']) { const [x, y, z, w, h, d] = T[k]!; b.box(p.canvas, x, y, z, w, h, d, { r: 0.1, boards: ['y', 0.22] }); for (const s of [-1, 1]) b.box(p.ropeFlat, x + s * w * 0.25, y, z, 0.06, h + 0.015, d + 0.03, { r: 0.01, upto: 0 }) }
   { const [x, , z, w, h] = T.stall!; for (const y of [0.25, 0.7, 1.15]) b.box(o.stair, x, y, z, w, 0.24, 0.1, { r: 0.03, upto: 1 }); for (const s of [-1, 0, 1]) b.box(timber, x + s * (w / 2 - 0.1), 0, z, 0.18, h, 0.2, { r: 0.03, upto: 0 }) }
-  words(b, o.posh ? tealDeep : soot, o.posh ? 'PONIES' : 'NO PONIES', 0, 4.75, 6.06, 0.72, 'Z', true)
+  b.box(o.posh ? enamel : sheetPale, 0, 4.22, 6.08, 4.6, 1.0, 0.12, { r: 0.03, keep: true })
+  words(b, o.posh ? tealDeep : soot, o.posh ? 'PONIES' : 'NO PONIES', 0, 4.72, 6.14, 0.66, 'Z', true)
   hang(b, 0, 5.6, 3, 0.9); hang(b, 0, 5.6, -3, 0.9)
 }
 
@@ -155,7 +156,7 @@ const TOWER = CANYON_PROPS.tank_posh.solid
 const tank = (o: Style) => (b: Smooth) => {
   const body = o.posh ? bone : sheet, leg = o.posh ? timberPale : iron
   TOWER.slice(0, 4).forEach((l) => block(b, leg, l, { r: 0.05, keep: true }))
-  TOWER.slice(4, 28).forEach(([x, y, z, w, h, d], i) => { b.box(o.stair, x, y, z, w, h, d, { r: 0.04, boards: [w > d ? 'z' : 'x', 0.3] }); if (i % 8 === 7) b.box(leg, x, y + h, z, 0.12, 0.1, 0.12, { upto: 0 }) })
+  TOWER.slice(4, 28).forEach(([x, y, z, w, h, d], i) => { b.box(o.stair, x, y, z, w, h, d, { r: 0.04, keep: true, boards: [w > d ? 'z' : 'x', 0.3] }); if (i % 8 === 7) b.box(leg, x, y + h, z, 0.12, 0.1, 0.12, { upto: 0 }) })
   drawFloor(b, o.floor, TOWER[28]!)
   for (const i of [35, 36, 37]) block(b, o.trim, TOWER[i]!, { r: 0.04 })
   TOWER.slice(38, 46).forEach((g) => block(b, leg, g, { r: 0.03 }))

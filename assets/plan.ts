@@ -24,7 +24,7 @@ export const pin = (b: Smooth, m: Mat, w: Wall, u: number, y: number, d: number,
 
 export function drawWall(b: Smooth, w: Wall, s: Skin): void {
   const out = Math.sign(w.at) || 1
-  for (const [x, y, z, a, h, c] of wallParts(w)) b.box(s.wall, x, y, z, a, h, c, { ...flat, upto: 1, ...(s.boards && { boards: s.boards }) })
+  for (const [x, y, z, a, h, c] of wallParts(w)) b.box(s.wall, x, y, z, a, h, c, { ...flat, keep: true, upto: 1, ...(s.boards && { boards: s.boards }) })
   // From far away: one plain wall with dark patches.
   pin(b, s.wall, w, (w.from + w.to) / 2, w.y, 0, w.to - w.from, w.h, w.t, { ...flat, far: true })
   for (const o of w.holes ?? []) {
