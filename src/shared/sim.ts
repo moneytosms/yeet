@@ -1,7 +1,7 @@
 import { clearPieces, stepPieces, useBuild } from './build.ts'
 import { armRockets, endChaos, stepChaos } from './chaos.ts'
 import { damage, damageVehicle, record, stepProjectiles, unseat, useWeapon, type Track } from './combat.ts'
-import { BUGGY, CHAOS, CLASSES, DT, MATCH_SECONDS, MAX_PLAYERS, MODES, PLAYER, RESULTS_SECONDS, TICK_RATE, WEAPONS } from './constants.ts'
+import { BUGGY, CHAOS, CLASSES, DT, goalOf, MATCH_SECONDS, MAX_PLAYERS, MODES, PLAYER, RESULTS_SECONDS, TICK_RATE, WEAPONS } from './constants.ts'
 import { stepFoes, type LiveFoe } from './foes.ts'
 import { stepPickups, swapGun } from './guns.ts'
 import { removeGadgets, stepGadgets, useAbility, type LiveGadget } from './gadgets.ts'
@@ -9,7 +9,7 @@ import { RULES, type ModeState } from './modes/index.ts'
 import { cleanInput, letGo, Moved, movePlayer, ZERO_MOVE, type MoveState } from './movement.ts'
 import { random } from './rng.ts'
 import { startTug, stepTugs } from './tug.ts'
-import { Button, type BotSkill, type ChaosKind, type ClassId, type GameEvent, type Input, type MapDef, type ModeId, type Pickup, type Player, type Projectile, type Snapshot, type Team, type Vehicle, type WeaponId } from './types.ts'
+import { Button, type BotSkill, MatchLength, type ChaosKind, type ClassId, type GameEvent, type Input, type MapDef, type ModeId, type Pickup, type Player, type Projectile, type Snapshot, type Team, type Vehicle, type WeaponId } from './types.ts'
 import { resetVehicle, stepVehicles, useBuggy } from './vehicles.ts'
 
 export { aimDir, canSee, eyeOf, rayWorld } from './combat.ts'
@@ -91,10 +91,10 @@ const LAVA = { damage: 28, toss: 14, gap: 10 }
 /** What a player keeps doing when their input is late. */
 const REPEATED = Button.Sprint | Button.Slide | Button.Aim | Button.Grapple
 
-export function createWorld(o: { mode: ModeId; seed: number; map: MapDef; build?: boolean; skill?: BotSkill }): World {
+export function createWorld(o: { mode: ModeId; seed: number; map: MapDef; build?: boolean; skill?: BotSkill; length?: MatchLength }): World {
   const w: World = {
     tick: 0, mapId: o.map.id, mode: o.mode, phase: 'playing', timeLeft: MATCH_SECONDS, teamScores: [0, 0, 0], winner: null,
-    players: [], projectiles: [], gadgets: [], foes: [], build: o.build ?? false, pieces: [], chaos: null, objective: {}, vehicles: [], pickups: [],
+    players: [], projectiles: [], gadgets: [], foes: [], build: o.build ?? false, length: o.length ?? 'normal', pieces: [], chaos: null, objective: {}, vehicles: [], pickups: [],
     nextFoe: 1, nextPiece: 1, piecesRev: 0, skill: o.skill ?? 'normal',
     map: o.map, nextMap: o.map, rng: o.seed | 0, phaseEnds: 0, nextPlayer: 1, nextProjectile: 1, nextGadget: 1, nextDrop: 0, chaosAt: 0, lastChaos: null, secrets: new Map(),
     tracks: { players: new Map(), vehicles: new Map(), gadgets: new Map(), foes: new Map() }, vehicleBack: new Map(), pickupBack: new Map(), pending: [], modeState: {},
@@ -106,8 +106,8 @@ export function createWorld(o: { mode: ModeId; seed: number; map: MapDef; build?
 
 /** The public part of the world. Shares objects with it, so encode or copy before the next step. */
 export function snapshot(w: World): Snapshot {
-  const { tick, mapId, gadgets, foes, build, pieces, chaos, mode, phase, timeLeft, teamScores, winner, players, vehicles, projectiles, pickups, objective } = w
-  return { tick, mapId, gadgets, foes, build, pieces, chaos, mode, phase, timeLeft, teamScores, winner, players, vehicles, projectiles, pickups, objective }
+  const { tick, mapId, gadgets, foes, build, length, pieces, chaos, mode, phase, timeLeft, teamScores, winner, players, vehicles, projectiles, pickups, objective } = w
+  return { tick, mapId, gadgets, foes, build, length, pieces, chaos, mode, phase, timeLeft, teamScores, winner, players, vehicles, projectiles, pickups, objective }
 }
 
 export function addPlayer(w: World, o: { name: string; bot: boolean; cls?: ClassId }): number {
@@ -218,7 +218,7 @@ function balanceTeams(w: World) {
 function startMatch(w: World) {
   if (w.nextMap) { enterMap(w, w.nextMap); w.nextMap = null }
   w.phase = 'playing'
-  const seconds = MODES[w.mode].seconds ?? MATCH_SECONDS
+  const { seconds } = goalOf(w.mode, w.length)
   w.phaseEnds = w.tick + seconds * TICK_RATE
   w.timeLeft = seconds
   w.teamScores = [0, 0, 0]

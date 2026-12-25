@@ -1,9 +1,10 @@
 // The parts of the interface that need no page.
 import { BOSS_NAMES } from '../../shared/boss.ts'
-import { CLASSES, MODES, OPEN_MODES, WEAPONS } from '../../shared/constants.ts'
+import { CLASSES, goalOf, LENGTH_MODES, MODES, OPEN_MODES, WEAPONS } from '../../shared/constants.ts'
 import { MAPS, READY, type MapPick } from '../../shared/maps.ts'
 import { CODE_RE, NAME_MAX } from '../../shared/protocol.ts'
-import type { ClassId, GadgetKind, MapId, ModeId, Player, Rules, Snapshot, Team, Vec3, WeaponId } from '../../shared/types.ts'
+import { cleanRules, DEFAULT_RULES } from '../../server/sim.ts'
+import type { ClassId, GadgetKind, MapId, MatchLength, ModeId, Player, Rules, Snapshot, Team, Vec3, WeaponId } from '../../shared/types.ts'
 import { CONTROL_DEFAULTS, parseControls } from '../input/keys.ts'
 import type { Settings } from './deps.ts'
 
@@ -57,13 +58,45 @@ export function randomName(rand: () => number = Math.random): string {
   return 'BonkDuck'
 }
 
-export const DEFAULT_RULES: Rules = { build: false, skill: 'normal' }
+export { DEFAULT_RULES }
 
 export function parseRules(raw: string | null): Rules {
-  let v: Partial<Rules> = {}
-  try { v = JSON.parse(raw ?? '{}') ?? {} } catch { /* start from defaults */ }
-  const skill = v.skill === 'easy' || v.skill === 'normal' || v.skill === 'hard' ? v.skill : DEFAULT_RULES.skill
-  return { build: v.build === true, skill }
+  let v: unknown = {}
+  try { v = JSON.parse(raw ?? '{}') } catch { /* start from defaults */ }
+  return { ...DEFAULT_RULES, ...cleanRules(v) }
+}
+
+export function parseMode(raw: string | null): ModeId {
+  return raw && MODE_IDS.includes(raw as ModeId) ? raw as ModeId : 'ffa'
+}
+
+/** Concise plain-English goal text for a mode and match length, e.g. "First to 25, 6 min". */
+export function lengthSummary(mode: ModeId, length: MatchLength): string {
+  const { target, seconds } = goalOf(mode, length)
+  const mins = Math.max(1, Math.round(seconds / 60))
+  const time = `${mins} min`
+  if (mode === 'zone') return `Last standing, ${time}`
+  if (mode === 'infection') return `Survive ${time}`
+  if (mode === 'missions') return `5 stages, ${time}`
+  if (mode === 'koth') return `First to ${target} s, ${time}`
+  if (mode === 'ctf' || mode === 'duckball') return `First to ${target}, ${time}`
+  if (mode === 'gungame') return `${target} guns, ${time}`
+  return `First to ${target}, ${time}`
+}
+
+/** Plain-English count of players/bots in a lobby of `count` total slots. */
+export function playersSummary(count: number, humans = 1): string {
+  const bots = Math.max(0, count - humans)
+  if (count <= 1) return 'Just you, no bots'
+  if (bots === 0) return `${count} players, no bots`
+  return `${count} total · ${bots} ${bots === 1 ? 'bot' : 'bots'}`
+}
+
+/** Full one-line explanation of what the selected mode + rules mean. */
+export function rulesSummary(mode: ModeId, rules: Rules, humans = 1): string {
+  const goal = lengthSummary(mode, LENGTH_MODES.includes(mode) ? rules.length : 'normal')
+  const crew = playersSummary(rules.players, humans)
+  return `${goal} · ${crew}`
 }
 
 export const mapPickLabel = (pick: MapPick) => pick === 'shuffle' ? 'Shuffle' : MAPS[pick].name

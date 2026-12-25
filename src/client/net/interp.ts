@@ -32,7 +32,7 @@ export function lerpSnapshot(a: Snapshot, b: Snapshot, t: number): Snapshot {
   const ball = to && from && distance(from.pos, to.pos) <= JUMP ? { ...to, pos: lerpVec(from.pos, to.pos, t) } : to
   return {
     tick: b.tick, mapId: b.mapId, chaos: b.chaos, mode: b.mode, phase: b.phase, timeLeft: b.timeLeft, teamScores: b.teamScores, winner: b.winner,
-    pickups: b.pickups, objective: ball ? { ...b.objective, ball } : b.objective, build: b.build, pieces: b.pieces,
+    pickups: b.pickups, objective: ball ? { ...b.objective, ball } : b.objective, build: b.build, length: b.length, pieces: b.pieces,
     foes: blend(a.foes, b.foes, t),
     players: blend(a.players, b.players, t),
     vehicles: blend(a.vehicles, b.vehicles, t),

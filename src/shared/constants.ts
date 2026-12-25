@@ -1,7 +1,7 @@
-import type { ChaosKind, ClassId, FoeKind, ModeId, PieceKind, WeaponId } from './types.ts'
+import type { ChaosKind, ClassId, FoeKind, ModeId, PieceKind, WeaponId, MatchLength } from './types.ts'
 
 /** What the game is called, everywhere it says so. */
-export const GAME_NAME = 'Island Shooter'
+export const GAME_NAME = 'Yeet'
 
 export const TICK_RATE = 30
 export const DT = 1 / TICK_RATE
@@ -76,6 +76,14 @@ export const MODES: Record<ModeId, { name: string; teams: boolean; target: numbe
   infection: { name: 'Infection', teams: true, target: 1, seconds: 180 },
   duckball: { name: 'Duck ball', teams: true, target: 5, seconds: 240 },
   missions: { name: 'Missions', teams: true, target: 1, seconds: 900 },
+}
+/** Modes played to a score, whose matches can be short or long. */
+export const LENGTH_MODES: ModeId[] = ['ffa', 'tdm', 'koth', 'ctf', 'duckball']
+const SCALE: Record<MatchLength, number> = { short: 0.5, normal: 1, long: 2 }
+/** What it takes to win, and seconds until time is up. */
+export function goalOf(mode: ModeId, length: MatchLength): { target: number; seconds: number } {
+  const { target, seconds = MATCH_SECONDS } = MODES[mode], k = LENGTH_MODES.includes(mode) ? SCALE[length] : 1
+  return { target: Math.ceil(target * k), seconds: seconds * k }
 }
 /** Modes fit to play, in menu order. Add one when it is merged. */
 export const OPEN_MODES: ModeId[] = ['ffa', 'tdm', 'koth', 'ctf', 'zone', 'gungame', 'infection', 'duckball', 'missions']

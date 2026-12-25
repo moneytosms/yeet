@@ -13,6 +13,10 @@ export interface Taste {
   hook: number
   /** Extra metres for regions it has bad memories of. */
   danger: Map<number, number>
+  /** How many mates go through each region: better to come from two sides. */
+  crowd?: Map<number, number>
+  /** Extra metres for steps that bots got stuck at in this match, shared by all of them. */
+  snags?: Map<number, number>
   /** Changes with every trip, so that nobody takes the same way each time. */
   salt: number
   /** In a buggy: wide level ground only. */
@@ -102,7 +106,7 @@ export function overview(nav: Nav, a: number, b: number, taste: Taste): number[]
       if (p.special >= 0) cost *= liking(taste, nav.specials[p.special].way)
       // A little noise per trip, and old wounds.
       cost *= 0.85 + ((Math.imul(p.to ^ taste.salt, 0x9e3779b1) >>> 24) / 255) * 0.45
-      cost += taste.danger.get(p.to) ?? 0
+      cost += (taste.danger.get(p.to) ?? 0) + (taste.crowd?.get(p.to) ?? 0) * 9
       if (taste.zone) { const m = nav.mid[p.to]; if (Math.hypot(m.x - taste.zone.x, m.z - taste.zone.z) > taste.zone.radius) cost += 25 }
       const sum = g[r] + cost
       if (done[p.to] === run || (seen[p.to] === run && g[p.to] <= sum)) continue
@@ -152,7 +156,7 @@ export function stretch(nav: Nav, a: number, b: number, route: number[], taste: 
       const hop = nav.hops[c] >> d & 1, fall = nav.floor[c] - nav.floor[e]
       let cost = (d === 1 || d === 3 || d === 4 || d === 6 ? 1 : 1.414) * nav.weight[e] + (hop ? 1.5 : 0) + (fall > 2 ? 2 : 0)
       if (taste.drive) cost = nav.wide(e) ? nav.road(e) ? cost * 0.6 : cost : cost * 6 + (hop || fall > 1 ? 30 : 0)
-      cost += nav.snags.get(e) ?? 0
+      cost += taste.snags?.get(e) ?? 0
       visit(e, c, g[c] + cost, hop ? -2 : -1)
     }
     if (!taste.drive) for (let k = nav.ways(c); k >= 0; k = nav.specials[k].next) {

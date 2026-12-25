@@ -41,12 +41,12 @@ const LABELS: Partial<Record<Name, string>> = {
 }
 
 const CSS = `
-.touch{position:fixed;inset:0;touch-action:none;user-select:none;-webkit-user-select:none;pointer-events:auto;color:#f6eedd;font-family:'Shoulders',sans-serif}
+.touch{position:fixed;inset:0;z-index:3;touch-action:none;user-select:none;-webkit-user-select:none;pointer-events:auto;color:#f6eedd;font-family:'Shoulders',sans-serif}
 .touch button{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:0;border-radius:50%;border:2px solid #17261f;background:rgb(23 38 31 / .68);color:#f6eedd;touch-action:none;box-shadow:0 3px 0 rgb(23 38 31 / .55)}
 .touch button[data-b=fire]{background:rgb(176 80 47 / .88);border-color:#17261f}
 .touch button[data-b=grapple],.touch button[data-b=ability]{background:rgb(31 59 47 / .86);border-width:0;box-shadow:0 3px 0 rgb(23 38 31 / .6),0 0 0 2px #17261f}
 .touch button[data-b=grapple].cooling,.touch button[data-b=ability].cooling{background:rgb(23 38 31 / .62)}
-.touch button.on{background:#f6eedd;color:#17261f}
+.touch button.on,#ui .touch button.on{background:#f6eedd;color:#17261f}
 .touch button[hidden]{display:none}
 .touch button[data-b=wall],.touch button[data-b=floor],.touch button[data-b=ramp]{background:rgb(60 120 113 / .9)}
 .touch.building [data-b=build]{background:#b0502f}
@@ -58,7 +58,7 @@ const CSS = `
 .touch button[data-b=fire] .ico{width:54%;height:54%}
 .touch button[data-b=grapple] .ico,.touch button[data-b=ability] .ico{width:40%;height:40%}
 .touch button.has-lbl .ico{width:38%;height:38%}
-.touch button .lbl{font-size:11px;font-weight:800;line-height:1;letter-spacing:.05em;text-transform:uppercase;pointer-events:none}
+.touch button .lbl{font-size:12px;font-weight:800;line-height:1;letter-spacing:.04em;text-transform:uppercase;pointer-events:none}
 .touch button.cooling .ico,.touch button.cooling .lbl{visibility:hidden}
 .touch svg.cd{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg);pointer-events:none}
 .touch svg.cd circle{fill:none;stroke-width:5}

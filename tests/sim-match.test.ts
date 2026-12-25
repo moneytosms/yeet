@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { startChaos } from '../src/shared/chaos.ts'
-import { CHAOS, CLASSES, MATCH_SECONDS, MODES, RESULTS_SECONDS, TICK_RATE } from '../src/shared/constants.ts'
+import { CHAOS, CLASSES, MATCH_SECONDS, goalOf, MODES, RESULTS_SECONDS, TICK_RATE } from '../src/shared/constants.ts'
 import { addPlayer, createWorld, removePlayer, setClass, setMode, snapshot, step, type World } from '../src/shared/sim.ts'
 import { Button, type ChaosKind, type ClassId, type GameEvent, type Input, type MapDef } from '../src/shared/types.ts'
 import { TEST_MAP, aimAt, input, only, put, run, setup } from './helpers.ts'
@@ -192,4 +192,9 @@ test('lava hurts fast and tosses you up, and running gets you out', () => {
   expect(dead).toBeLessThan(5)
   expect(b.alive).toBe(true)
   expect(b.pos.x).toBeGreaterThan(-28)
+})
+test('a short match halves score and time where a mode has a score', () => {
+  expect(goalOf('tdm', 'short')).toEqual({ target: 15, seconds: 180 })
+  expect(goalOf('ctf', 'short').target).toBe(2)
+  expect(goalOf('infection', 'long')).toEqual({ target: 1, seconds: 180 })
 })

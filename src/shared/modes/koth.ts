@@ -1,4 +1,4 @@
-import { MODES, TICK_RATE } from '../constants.ts'
+import { goalOf, TICK_RATE } from '../constants.ts'
 import type { World } from '../sim.ts'
 import type { Team } from '../types.ts'
 import type { ModeRules } from './index.ts'
@@ -62,6 +62,6 @@ export const koth: ModeRules = {
     show(w)
   },
   onKill(_w, killer) { if (killer) killer.score++ },
-  finished: w => Math.max(w.teamScores[1], w.teamScores[2]) >= MODES.koth.target,
+  finished: w => Math.max(w.teamScores[1], w.teamScores[2]) >= goalOf('koth', w.length).target,
   winner({ teamScores: [, a, b] }) { return a === b ? null : { team: a > b ? 1 : 2 } },
 }

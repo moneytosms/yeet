@@ -28,6 +28,9 @@ export const lookAt = (p: Player, at: Vec3) => {
   return { yaw: yawTo(x, z), pitch: Math.atan2(y, Math.hypot(x, z)) }
 }
 
+/** Where bots got stuck, per room and map: the grid itself is shared by all rooms and outlives them. */
+const snags = new WeakMap<World, { nav: Nav; nodes: Map<number, number> }>()
+
 /** One bot plans per tick in each world, so that costs never pile up. */
 const turns = new WeakMap<World, number>()
 function myTurn(w: World): boolean {
@@ -42,7 +45,7 @@ export function works(nav: Nav, map: MapDef, k: number): boolean {
   if (special.works !== undefined || special.way === 'hop' || special.way === 'zip') return special.works ?? true
   const w = { map, tick: 0 } as World, start = nav.point(special.from), end = nav.point(special.to)
   const body: Mover = { pos: start, vel: { x: 0, y: 0, z: 0 }, yaw: yawTo(end.x - start.x, end.z - start.z), pitch: 0, grounded: true, sliding: false, cls: 'heavy', hook: null, zip: null, hookWait: 0 }
-  const legs = new Legs(w, { ways: {} as Taste['ways'], hook: 1, danger: new Map(), salt: 0, drive: false, zone: null }, () => 0.5), p = body as Player
+  const legs = new Legs(w, { ways: {} as Taste['ways'], hook: 1, danger: new Map(), crowd: new Map(), salt: 0, drive: false, zone: null }, () => 0.5), p = body as Player
   legs.ride = { special, index: k, stage: 0, since: 0, begun: 0 }
   while (legs.ride && w.tick < 7 * TICK_RATE) {
     w.tick++
@@ -73,7 +76,7 @@ export class Legs {
   private driving = false
   ride: Ride | null = null
   /** A hook thrown for speed or show, not as part of a path. */
-  private swing: { at: Vec3; until: number; bit: boolean; calm: boolean; to: Vec3 } | null = null
+  private swing: { at: Vec3; until: number; bit: boolean; calm: boolean; to: Vec3; moved?: number } | null = null
   private anchor: Vec3 = { x: 0, y: 0, z: 0 }
   private anchorTick = 0
   /** The spot before this one: it got here from there, so it can go back. */
@@ -101,7 +104,13 @@ export class Legs {
   /** Tick it trusts the hook again after a miss. */
   private noHook = 0
 
-  constructor(w: World, readonly taste: Taste, private readonly random: () => number) { this.nav = navFor(w.map) }
+  constructor(w: World, readonly taste: Taste, private readonly random: () => number) {
+    this.nav = navFor(w.map)
+    let known = snags.get(w)
+    if (known?.nav !== this.nav) snags.set(w, known = { nav: this.nav, nodes: new Map() })
+    taste.snags = known.nodes
+  }
+  private snag(node: number) { const known = this.taste.snags!; known.set(node, Math.min(60, (known.get(node) ?? 0) + 12)) }
 
   reset(w: World, p: Player) {
     this.forget()
@@ -109,6 +118,8 @@ export class Legs {
     this.still(w, p)
     this.shoveUntil = 0
   }
+  /** The regions still ahead, without the ends, which cannot be chosen. */
+  get lane() { return this.route.slice(2, -2) }
   /** Drops the plan. */
   forget() { this.path = []; this.route = []; this.goal = null; this.end = -1; this.ride = null; this.swing = null; this.replanAt = 0 }
   /** Standing here is fine. */
@@ -204,7 +215,7 @@ export class Legs {
     if (w.tick - this.wentAt > 5 || Math.hypot(pos.x - this.from.x, pos.y - this.from.y, pos.z - this.from.z) > 6 || flat(pos, to) < 8) { this.from = { ...pos }; this.fromTick = w.tick }
     else if (w.tick - this.fromTick > 6 * TICK_RATE) {
       // Everyone learns from it, for good: not from things that will be shot down in a minute.
-      if (!w.pieces.length) for (const s of this.path.slice(0, 3)) if (this.plain(s)) nav.snag(s.node)
+      if (!w.pieces.length) for (const s of this.path.slice(0, 3)) if (this.plain(s)) this.snag(s.node)
       this.path = []
       this.fromTick = w.tick
     }
@@ -236,7 +247,13 @@ export class Legs {
         const { way, at, to: end, works } = nav.specials[index]
         if (way !== 'vent' || at !== vent.pos) continue
         const far = flat(nav.point(end), to) + (works === false || this.avoid.has(-index - 1) ? 1000 : 0)
-        if (far < short) { short = far; best = index }
+        if (far < 1000 && far < short) { short = far; best = index }
+      }
+      // Bobbing in the air with no landing left to try: out, whichever way is open.
+      if (best < 0) {
+        const a = Math.floor(w.tick / 45) * 2.4
+        this.path = []
+        return this.head(p, { x: p.pos.x + Math.cos(a) * 5, z: p.pos.z + Math.sin(a) * 5 }, move)
       }
       if (best >= 0) {
         this.path = []
@@ -354,7 +371,7 @@ export class Legs {
       // Up with the air, then over to the landing, also when the lift ends a little below it.
       if (p.pos.y < to.y + 0.3 && (r.stage === 0 || p.vel.y > 1.5 || p.pos.y < start.y + 3)) this.head(p, s.at, move)
       if (r.stage === 0 && !p.grounded && p.pos.y > start.y + 1.5) stage(1)
-      if (r.stage === 0 ? spent > 3 : spent > 9) this.finish(false)
+      if (r.stage === 0 ? spent > 3 : spent > (to.y - start.y) / 8 + 3) this.finish(false)
       else if (r.stage === 1 && p.grounded) this.finish(p.pos.y > to.y - 1.5)
     } else if (s.way === 'zip') {
       if (r.stage === 0) {
@@ -397,7 +414,8 @@ export class Legs {
     const x = to.x - p.pos.x, z = to.z - p.pos.z, d = Math.hypot(x, z)
     if (d < 25 || !this.firm(p, x / d, z / d)) return false
     const t = hookTarget(w.map, { ...p, yaw: yawTo(x, z), pitch: 0.3 })
-    if (t?.kind !== 'swing') return false
+    // A low ceiling is no sky.
+    if (t?.kind !== 'swing' || t.pos.y - p.pos.y < 5) return false
     this.swing = { at: t.pos, until: w.tick + 1.5 * TICK_RATE, bit: false, calm: false, to: { ...to } }
     return true
   }
@@ -418,6 +436,9 @@ export class Legs {
     if (p.hook) {
       // Lets go by itself at the far side; the button stays down for the next one.
       if (!s.bit) { s.bit = true; s.until = w.tick + 10 * TICK_RATE }
+      // Hanging there like a lamp.
+      if (Math.hypot(p.vel.x, p.vel.y, p.vel.z) > 2.5) s.moved = w.tick
+      else if (w.tick - (s.moved ??= w.tick) > TICK_RATE / 2) return end()
       move.buttons |= Button.Grapple
       return
     }
@@ -429,7 +450,7 @@ export class Legs {
   }
 
   /** Throws the hook at something well off, mostly up, to be pulled out of a tight spot. */
-  private yank(w: World, p: Player): boolean {
+  yank(w: World, p: Player): boolean {
     if ((p.hookWait ?? 0) > 0 || this.swing) return false
     const o = { x: p.pos.x, y: p.pos.y + PLAYER.eye, z: p.pos.z }
     let top = 0, at: Vec3 | null = null
@@ -440,6 +461,13 @@ export class Legs {
     }
     if (at) { this.ride = null; this.swing = { at, until: w.tick + 2.6 * TICK_RATE, bit: false, calm: true, to: at } }
     return at !== null
+  }
+
+  /** Nothing worked: this ride, this path and these steps are no good. */
+  giveUp() {
+    if (this.ride) this.avoid.add(-this.ride.index - 1)
+    for (const s of this.path.slice(0, 2)) this.snag(s.node)
+    this.forget()
   }
 
   /** On land too steep to stand on or climb: stop pushing uphill and slide down, or along when lava waits below. */
@@ -480,7 +508,8 @@ export class Legs {
   unstick(w: World, p: Player, move: Move): boolean {
     let hopeless = this.dead > 3
     if (hopeless) this.dead = 0
-    if (Math.hypot(this.anchor.x - p.pos.x, this.anchor.y - p.pos.y, this.anchor.z - p.pos.z) > 1.2) { this.last = this.anchor; this.still(w, p) }
+    // Hopping on the spot is not getting anywhere either.
+    if (Math.hypot(this.anchor.x - p.pos.x, (this.anchor.y - p.pos.y) * 0.3, this.anchor.z - p.pos.z) > 1.2) { this.last = this.anchor; this.still(w, p) }
     else if (w.tick - this.anchorTick > TICK_RATE) {
       this.anchorTick = w.tick
       this.stuck++
@@ -492,7 +521,7 @@ export class Legs {
       }
       this.hopping = this.stuck % 2 === 1 || flat(p.pos, this.last) > 6
       if (!this.hopping) this.shoveYaw = Math.atan2(this.last.z - p.pos.z, this.last.x - p.pos.x)
-      if (this.path.length && !w.pieces.length) this.nav.snag(this.path[0].node)
+      if (this.path.length && !w.pieces.length) this.snag(this.path[0].node)
       this.path = []
       hopeless = this.stuck > 1
       if (this.stuck === 2 && this.yank(w, p)) return true

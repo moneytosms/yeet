@@ -14,6 +14,7 @@ import type { ClassId, MapId, ModeId, Rules } from '../shared/types.ts'
 import { createAudio } from './audio.ts'
 import { createControls } from './input/index.ts'
 import { LocalSession } from './net/local.ts'
+import { DEFAULT_RULES } from '../server/sim.ts'
 import { createRenderer } from './render/index.ts'
 import { createHud } from './ui/hud.ts'
 import { parseSettings } from './ui/logic.ts'
@@ -28,7 +29,7 @@ export async function run(canvas: HTMLCanvasElement, ui: HTMLElement, query: URL
   const audio = createAudio()
   addEventListener('pointerdown', () => audio.unlock())
   addEventListener('resize', () => renderer.resize())
-  const session = new LocalSession({ name: 'You', mode: (query.get('mode') ?? 'missions') as ModeId, map: id, seed: num('seed', 5), cls: (query.get('cls') ?? 'trooper') as ClassId, rules: { build: false, skill: (query.get('skill') ?? 'normal') as Rules['skill'] } })
+  const session = new LocalSession({ name: 'You', mode: (query.get('mode') ?? 'missions') as ModeId, map: id, seed: num('seed', 5), cls: (query.get('cls') ?? 'trooper') as ClassId, rules: { ...DEFAULT_RULES, skill: (query.get('skill') ?? 'normal') as Rules['skill'] } })
   const world = (session as unknown as { world: World }).world, self = session.selfId, bot = createBot(77, 'normal')
   if (query.has('stage')) skipTo(world, num('stage', 1))
   const hud = createHud({ touch, keys: parseSettings(null).keys, device: input.device, hints: { grapple: true, ability: true }, onHintUsed() {}, onPause() {}, onScores: () => hud.toggle(), onPickClass: (c) => session.setClass(c), onPickSlot: (n) => input.slot?.(n) })

@@ -26,7 +26,7 @@ const snap: Snapshot = {
     mission: { stage: 2, stages: 5, text: 'Hold the bridge', goal: { pos: v(3, 4, 5), radius: 8 }, done: 0.5, lives: 6, boss: { name: 'Big Duck', hp: 0.75 } },
   },
   foes: (['nipper', 'gunner', 'roller', 'flyer', 'boss'] as const).map((kind, id) => ({ id: id + 40, kind, pos: v(6, 7, -8), yaw: 1.25, hp: 1, act: (['walk', 'wind', 'hit', 'stun', 'walk'] as const)[id] })),
-  build: true,
+  build: true, length: 'normal',
   pieces: (['wall', 'floor', 'ramp'] as const).map((kind, id) => ({ id: id + 1, kind, pos: v(3, 6, -9), rot: (id + 1) as 1 | 2 | 3, owner: 4, team: 1 as const, hp: 1 })),
 }
 const events: GameEvent[] = [
