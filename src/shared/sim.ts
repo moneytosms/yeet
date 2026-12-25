@@ -8,6 +8,7 @@ import { removeGadgets, stepGadgets, useAbility, type LiveGadget } from './gadge
 import { RULES, type ModeState } from './modes/index.ts'
 import { cleanInput, letGo, Moved, movePlayer, ZERO_MOVE, type MoveState } from './movement.ts'
 import { random } from './rng.ts'
+import { startTug, stepTugs } from './tug.ts'
 import { Button, type BotSkill, type ChaosKind, type ClassId, type GameEvent, type Input, type MapDef, type ModeId, type Pickup, type Player, type Projectile, type Snapshot, type Team, type Vehicle, type WeaponId } from './types.ts'
 import { resetVehicle, stepVehicles, useBuggy } from './vehicles.ts'
 
@@ -322,9 +323,10 @@ export function step(w: World, inputs: Map<number, Input>): GameEvent[] {
       else useBuggy(w, p)
     }
     if (p.vehicle !== null) { p.yaw = s.input.yaw; p.pitch = s.input.pitch; rest(p); continue }
-    const did = movePlayer(p, s.input, w.map, w.chaos?.kind), at = { by: p.id, pos: { ...p.pos } }
+    const did = movePlayer(p, s.input, w.map, w.chaos?.kind, w), at = { by: p.id, pos: { ...p.pos } }
     if (did & Moved.Jump) ev.push({ t: 'jump', by: p.id })
     if (did & Moved.Hook) ev.push({ t: 'hook', by: p.id, pos: { ...(p.hook ?? p.pos) } })
+    if (did & Moved.Tug) startTug(w, p, (p as MovingPlayer).move!.hookLen)
     if (did & Moved.Pad) ev.push({ t: 'pad', ...at })
     if (did & Moved.Zip) ev.push({ t: 'zip', by: p.id })
     if (did & Moved.Dash) ev.push({ t: 'ability', cls: 'scout', ...at })
@@ -345,6 +347,7 @@ export function step(w: World, inputs: Map<number, Input>): GameEvent[] {
   stepPieces(w, ev)
   stepGadgets(w, ev)
   stepProjectiles(w, ev)
+  stepTugs(w)
   stepPickups(w, ev)
   stepLava(w, ev)
 

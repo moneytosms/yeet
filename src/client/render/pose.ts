@@ -10,6 +10,8 @@ export interface Pose {
   drop: number
   /** Tilt of the whole figure round its middle. */
   lean: number
+  /** Tilt to the side, for hanging from a rope. */
+  roll?: number
   gunPitch: number; gunYaw: number; gun: boolean
 }
 export interface Motion { phase: number; recoil: number; flinch: number; airborne: number; ride: number }
@@ -33,17 +35,21 @@ export function pose(p: Player, a: Motion, yaw: number, pitch: number, aiming: b
     P.leg_r = [1.45, 0, 0.08]
     if (p.seat === 0) { P.arm_l = [1.15, 0, 0.12]; P.arm_r = [1.15, 0, -0.12]; P.gun = false; P.body = [0.05, 0, 0]; P.head = [0, 0, 0] }
   } else if (p.hook) {
-    // Hangs from the left hand and streams out behind the pull.
-    const d = new THREE.Vector3(p.hook.x - p.pos.x, p.hook.y - p.pos.y - 1.4, p.hook.z - p.pos.z).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), -yaw)
-    const flying = Math.min(1, a.airborne * 5)
-    P.lean = -0.55 * flying * Math.max(0, -d.z) * (1 - Math.max(0, d.y) * 0.6)
-    P.body = [-0.1 * flying, d.x * -0.25, 0]
-    d.applyAxisAngle(new THREE.Vector3(1, 0, 0), -P.lean - P.body[0])
+    // Hangs from the left hand in line with the rope, legs trailing on the way down and kicking up on the way out.
+    const turn = new THREE.Vector3(0, 1, 0), d = new THREE.Vector3(p.hook.x - p.pos.x, p.hook.y - p.pos.y - 1.4, p.hook.z - p.pos.z).normalize().applyAxisAngle(turn, -yaw)
+    const v = new THREE.Vector3(p.vel.x, p.vel.y, p.vel.z).applyAxisAngle(turn, -yaw), flying = Math.min(1, a.airborne * 5), clamp = THREE.MathUtils.clamp
+    const forward = clamp(-v.z / 24, -1, 1), rising = clamp(v.y / 16, -1, 1)
+    P.lean = clamp(Math.atan2(d.z, Math.max(0.35, d.y)), -1.05, 0.95) * 0.8 * flying
+    P.roll = clamp(Math.atan2(-d.x, Math.max(0.35, d.y)), -0.8, 0.8) * 0.75 * flying
+    P.body = [-0.12 * flying, d.x * -0.25, 0]
+    d.applyEuler(new THREE.Euler(-P.lean - P.body[0], 0, -P.roll, 'ZXY'))
     P.arm_l = reach(d)
-    P.head = [pitch * 0.5 - P.lean * 0.7, 0, 0]
+    P.head = [pitch * 0.5 - P.lean * 0.75, 0, -P.roll * 0.5]
     P.arm_r = [0.95 + pitch * 0.85 - P.lean, 0, -0.3]
-    P.leg_l = [(-0.55 + swing * 0.16) * flying, 0, -0.1]
-    P.leg_r = [(0.35 - swing * 0.2) * flying, 0, 0.12]
+    // Together while fast, pedalling a little while slow.
+    const legs = (-0.75 * forward * (1 - Math.max(0, rising)) + 0.95 * Math.max(0, rising) * Math.abs(forward)) * flying, loose = (1 - Math.abs(forward)) * 0.3 + 0.08
+    P.leg_l = [legs + (0.12 + swing * loose) * flying, 0, -0.1]
+    P.leg_r = [legs * 0.7 - (0.12 + swing * loose) * flying, 0, 0.12]
   } else if (p.zip !== null) {
     // One hand on the bar, legs dangling and swinging.
     P.lean = 0.16 + Math.sin(time * 3.1 + p.id) * 0.13

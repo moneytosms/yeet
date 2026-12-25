@@ -97,8 +97,12 @@ export const CLASSES: Record<ClassId, ClassDef> = {
   engineer: { name: 'Engineer', line: 'Lets the furniture do the shooting', guns: ['shotgun', 'pistol'], ability: 'Turret', abilityLine: 'Builds a small gun that watches your back', hp: 105, speed: 1, cooldown: 20 },
   medic: { name: 'Medic', line: 'Patches friends, bothers everyone else', guns: ['burst', 'pistol'], ability: 'Heal field', abilityLine: 'Heals you and your team inside the ring', hp: 100, speed: 1.05, cooldown: 16 },
 }
-/** `cooldown` starts on letting go, `miss` is the wait after hitting nothing, `hold` the longest pull. Seconds. */
-export const HOOK = { range: 42, pull: 60, speed: 26, cooldown: 3, miss: 0.5, hold: 2.2 }
+/**
+ * The grapple. Seconds: `cooldown` after a zip, `chain` after a good swing, `miss` after hitting nothing, `hold` the longest zip.
+ * `pull` and `speed` belong to the zip; `top` is the fastest a swing gets. `tug` and `yank` are the reach for found guns and
+ * for enemies, `yankWait` the wait after pulling an enemy.
+ */
+export const HOOK = { range: 42, pull: 60, speed: 26, cooldown: 1.2, chain: 0.2, miss: 0.3, hold: 2.2, top: 30, tug: 24, yank: 18, yankWait: 5 }
 /** `hang` is from the cable down to the feet. */
 export const ZIP = { speed: 17, reach: 2.4, hang: 2.1, accel: 30, hop: 8 }
 /** First event after `first` seconds, then one every `every`. */

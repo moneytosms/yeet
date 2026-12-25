@@ -1,7 +1,9 @@
 // Everything shown during a match: minimap, ammo + gun slots, key strip, cooldowns, hook marker,
 // scope, chaos banner, feed + shouts, speed streaks, death screen with portraits, scoreboard and results.
 import { CHAOS, CHAOS_NAMES, CLASSES, HOOK, RESPAWN_SECONDS, WEAPONS, MODES } from '../../shared/constants.ts'
+import { getMap } from '../../shared/maps.ts'
 import type { ClassId, GameEvent, PickupKind, Player, Snapshot, WeaponId } from '../../shared/types.ts'
+import { boundKey, keyLabel, type Keys } from '../input/keys.ts'
 import type { CameraMode, CameraState } from '../render/api.ts'
 import { createAwardTracker, type Award } from './awards.ts'
 import { createKillTracker, type KillWeapon } from './banter.ts'
@@ -33,6 +35,30 @@ const CAUSE_LABELS: Record<KillWeapon, string> = {
   duck: 'Duck launcher', blower: 'Air cannon', buggy: 'Buggy', zone: 'The zone',
   fall: 'A long drop', lava: 'Lava', bomb: 'Party bomb', turret: 'Turret',
   claws: 'Claws', foe: 'Wind-up ducks', ball: 'Giant duck',
+}
+
+function deathSummary(weapon: KillWeapon, by: number | null, self: number, view: Snapshot | null, nameOf: (id: number) => string): { killer: string; cause: string } {
+  if (by !== null && by !== self) return { killer: nameOf(by), cause: CAUSE_LABELS[weapon] }
+  if (weapon === 'fall') {
+    const me = view?.players.find((p) => p.id === self)
+    const waterY = view ? getMap(view.mapId).waterY : -1
+    return { killer: me && me.pos.y <= waterY + 1.5 ? 'The sea' : 'A long drop', cause: '' }
+  }
+  if (weapon === 'lava') return { killer: 'Lava', cause: '' }
+  if (weapon === 'zone') return { killer: 'The zone', cause: '' }
+  if (by === self) {
+    if (weapon === 'rocket') return { killer: 'Your own rocket', cause: '' }
+    if (weapon === 'duck') return { killer: 'Your own duck', cause: '' }
+    if (weapon === 'bomb') return { killer: 'Your own party bomb', cause: '' }
+    if (weapon === 'buggy') return { killer: 'Your own buggy', cause: '' }
+    return { killer: `Your own ${CAUSE_LABELS[weapon].toLowerCase()}`, cause: '' }
+  }
+  if (weapon === 'ball') return { killer: 'Giant duck', cause: '' }
+  if (weapon === 'foe') return { killer: 'Wind-up ducks', cause: '' }
+  if (weapon === 'buggy') return { killer: 'A buggy', cause: '' }
+  if (weapon === 'bomb') return { killer: 'Party bomb', cause: '' }
+  if (weapon === 'turret') return { killer: 'Turret', cause: '' }
+  return { killer: CAUSE_LABELS[weapon], cause: '' }
 }
 
 /** Crisp side-profile silhouettes for all 11 weapons (viewBox 0 0 64 24). */
@@ -85,6 +111,10 @@ export interface HudOptions {
   touch: boolean
   /** Milliseconds. */
   now?: () => number
+  /** Active key bindings from settings.keys. */
+  keys?: Keys
+  /** Active input device, for keycap / gamepad labels. */
+  device?: 'mouse' | 'touch' | 'pad'
   onPause(): void
   onScores(): void
   onPickClass?(cls: ClassId): void
@@ -130,6 +160,10 @@ function cdSlot(keycap: string, label: string, cls: string) {
     h('div', { class: 'cd-meta' }, lblEl, readyEl))
   return {
     el,
+    setKey(k: string) {
+      text(keyEl, k)
+      keyEl.classList.toggle('wide', k.length >= 2)
+    },
     update(wait: number, max: number, nextLabel?: string) {
       const cooling = wait > 0.05 && max > 0
       el.classList.toggle('cooling', cooling)
@@ -269,7 +303,7 @@ export function createHud(o: HudOptions) {
   const abilitySlot = cdSlot('Q', 'Ability', 'ability')
   const cooldowns = div('cooldowns', hookSlot.el, abilitySlot.el)
 
-  // Bottom-right (desktop) / compact bar beside health (phone): weapon slots 1 2 3 + ammo block.
+  // Bottom-right (desktop) / compact bar bottom-center (phone): weapon slots 1 2 3 + ammo block.
   const slotEls = ([0, 1, 2] as const).map((idx) => {
     const svg = gunSvg('rifle', 'slot-ico')
     const key = h('kbd', { class: 'slot-k' }, String(idx + 1))
@@ -278,7 +312,7 @@ export function createHud(o: HudOptions) {
       class: 'w-slot',
       onclick: () => o.onPickSlot?.((idx + 1) as 1 | 2 | 3),
     }, !o.touch && key, svg)
-    return { btn, svg }
+    return { btn, svg, key }
   })
   const slotsWrap = div('w-slots', ...slotEls.map((s) => s.btn))
 
@@ -297,8 +331,8 @@ export function createHud(o: HudOptions) {
     ammoReloadBar)
   const ammoWrap = div('ammo-wrap', slotsWrap, ammoCard)
 
-  // Slim key strip on laptop: RMB Aim, E Hook, Q Ability, F contextual, V Camera, M Map.
-  const ksItems: Record<KeyId, { el: HTMLElement; lbl: HTMLElement }> = {} as Record<KeyId, { el: HTMLElement; lbl: HTMLElement }>
+  // Slim key strip on laptop: follows remapped keys and gamepad buttons when device === 'pad'.
+  const ksItems: Record<KeyId, { el: HTMLElement; kbd: HTMLElement; lbl: HTMLElement }> = {} as Record<KeyId, { el: HTMLElement; kbd: HTMLElement; lbl: HTMLElement }>
   const keyDefs: [KeyId, string, string][] = [
     ['aim', 'RMB', 'Aim'],
     ['hook', 'E', 'Hook'],
@@ -308,9 +342,10 @@ export function createHud(o: HudOptions) {
     ['map', 'M', 'Map'],
   ]
   const keyStrip = div('key-strip', ...keyDefs.map(([id, k, label]) => {
+    const kbd = h('kbd', {}, k)
     const lbl = h('span', {}, label)
-    const item = div('ks-it', h('kbd', {}, k), lbl)
-    ksItems[id] = { el: item, lbl }
+    const item = div('ks-it', kbd, lbl)
+    ksItems[id] = { el: item, kbd, lbl }
     return item
   }))
 
@@ -328,15 +363,20 @@ export function createHud(o: HudOptions) {
   const downFill = h('i')
   const downBar = div('down-bar', downFill)
 
-  const respawnButtons = CLASS_IDS.map((id, n) =>
-    h('button', {
+  const respawnTags: HTMLElement[] = []
+  const respawnButtons = CLASS_IDS.map((id, n) => {
+    const tag = h('em', { class: 'rc-tag', hidden: true })
+    respawnTags.push(tag)
+    return h('button', {
       type: 'button',
       class: 'respawn-cls',
-      onclick: () => { pendingClass = id; o.onPickClass?.(id); syncRespawnCls() },
+      onclick: () => { pendingClass = id; o.onPickClass?.(id); syncRespawnCls(lastActiveClass) },
     },
     h('img', { class: 'rc-img', src: `${import.meta.env.BASE_URL}portraits/${id}.webp`, alt: '' }),
     !o.touch && h('kbd', { class: 'rc-k' }, String(n + 1)),
-    h('span', { class: 'rc-name' }, CLASSES[id].name)))
+    tag,
+    h('span', { class: 'rc-name' }, CLASSES[id].name))
+  })
   const respawnPick = div('respawn-pick',
     h('span', { class: 'respawn-lbl' }, 'Pick next class'),
     div('respawn-row', ...respawnButtons))
@@ -365,6 +405,10 @@ export function createHud(o: HudOptions) {
   let chaosKindShown: string | null = null
   let chaosStartedAt = -1e9
   let paused = false
+  let curKeys: Keys = o.keys ?? {}
+  let curDevice: 'mouse' | 'touch' | 'pad' = o.device ?? (o.touch ? 'touch' : 'mouse')
+  let lastActiveClass: ClassId | undefined
+  let lastBindKey = ''
 
   let view: Snapshot | null = null
   let selfId = -1
@@ -414,13 +458,57 @@ export function createHud(o: HudOptions) {
   }
   addEventListener('keydown', onKeyDown)
 
+  function applyBindings() {
+    const pad = curDevice === 'pad'
+    const bindKey = `${curDevice}|${JSON.stringify(curKeys)}`
+    if (bindKey === lastBindKey) return
+    lastBindKey = bindKey
+    const aimK = pad ? 'LT' : curKeys.aim ? keyLabel(boundKey(curKeys, 'aim')) : 'RMB'
+    const hookK = pad ? 'LB' : keyLabel(boundKey(curKeys, 'hook'))
+    const abK = pad ? 'RB' : keyLabel(boundKey(curKeys, 'ability'))
+    const useK = pad ? 'X' : keyLabel(boundKey(curKeys, 'use'))
+    const relK = pad ? 'X' : keyLabel(boundKey(curKeys, 'reload'))
+    const camK = keyLabel(boundKey(curKeys, 'camera'))
+    text(ksItems.aim.kbd, aimK)
+    text(ksItems.hook.kbd, hookK)
+    text(ksItems.ability.kbd, abK)
+    text(ksItems.use.kbd, useK)
+    text(ksItems.camera.kbd, camK)
+    text(ksItems.map.kbd, 'M')
+    hookSlot.setKey(hookK)
+    abilitySlot.setKey(abK)
+    text(rBadge, o.touch && !pad ? 'RELOAD' : relK)
+    const slotLabels = pad
+      ? ['◀', '▲', '▶']
+      : [keyLabel(boundKey(curKeys, 'gun1')), keyLabel(boundKey(curKeys, 'gun2')), keyLabel(boundKey(curKeys, 'gun3'))]
+    slotEls.forEach((s, i) => text(s.key, slotLabels[i]))
+  }
+  applyBindings()
+
   function syncRespawnCls(active?: ClassId) {
-    const pick = pendingClass ?? active
+    if (active) lastActiveClass = active
+    const cur = active ?? lastActiveClass
+    const queued = pendingClass && pendingClass !== cur ? pendingClass : null
     respawnButtons.forEach((btn, i) => {
       const id = CLASS_IDS[i]
-      const on = id === pick
-      btn.classList.toggle('active', on)
-      btn.setAttribute('aria-pressed', String(on))
+      const isNow = id === cur
+      const isNext = id === queued
+      btn.classList.toggle('active', isNow)
+      btn.classList.toggle('current', isNow)
+      btn.classList.toggle('next', isNext)
+      btn.setAttribute('aria-pressed', String(isNext || (isNow && !queued)))
+      const tag = respawnTags[i]
+      if (isNext) {
+        tag.hidden = false
+        tag.className = 'rc-tag is-next'
+        text(tag, 'NEXT')
+      } else if (isNow) {
+        tag.hidden = false
+        tag.className = 'rc-tag is-now'
+        text(tag, 'NOW')
+      } else {
+        tag.hidden = true
+      }
     })
   }
 
@@ -498,11 +586,8 @@ export function createHud(o: HudOptions) {
           diedAt = t
           const killerPlayer = k.by !== null && k.by !== self ? view?.players.find((p) => p.id === k.by) : undefined
           if (killerPlayer) minimap.setKiller(killerPlayer.pos)
-          lastDeath = {
-            killer: k.by === self ? 'You got yourself' : k.by !== null ? name(k.by) : 'Environment',
-            cause: CAUSE_LABELS[e.weapon] ?? k.cause,
-            shout: k.shout,
-          }
+          const sum = deathSummary(e.weapon, k.by, self, view, name)
+          lastDeath = { ...sum, shout: k.shout }
         }
       } else if (e.t === 'objective') {
         text(banner, e.text)
@@ -722,22 +807,27 @@ export function createHud(o: HudOptions) {
       hookSlot.update(me.hookWait, HOOK.cooldown)
       abilitySlot.update(me.abilityWait, cDef.cooldown, cDef.ability)
 
-      // Key strip on laptop: fades each key after 3 uses; contextual F always shows when usable; all return in pause.
+      // Key strip on laptop/pad: fades each action after 3 uses; contextual Use always shows when usable; all return in pause.
+      applyBindings()
       usable = alive && (buggy === 'exit' || buggy === 'enter' || (!!pickup && pickup.kind !== 'health'))
-      show(keyStrip, !o.touch && (alive || paused) && !scoped)
-      if (!o.touch) {
+      const showStrip = (!o.touch || curDevice === 'pad') && (alive || paused) && !scoped
+      show(keyStrip, showStrip)
+      if (showStrip) {
         text(ksItems.ability.lbl, cDef.ability)
         const fText = buggy === 'exit' ? 'Exit buggy' : buggy === 'enter' ? 'Drive buggy' : pickup ? (pickup.kind === 'health' ? 'Health' : `Pick up ${PICKUP_NAMES[pickup.kind]}`) : null
         text(ksItems.use.lbl, fText ?? 'Use')
+        const padHide = curDevice === 'pad'
         let anyVisible = false
         for (const id of KEY_IDS) {
           const isContext = id === 'use' && fText !== null
           const faded = !paused && !isContext && keyUses[id] >= KEY_FADE_USES
           const hideUnusedF = id === 'use' && !paused && fText === null
-          ksItems[id].el.hidden = hideUnusedF
+          const hidePad = padHide && (id === 'camera' || id === 'map')
+          const hidden = hideUnusedF || hidePad
+          ksItems[id].el.hidden = hidden
           ksItems[id].el.classList.toggle('used', faded)
           ksItems[id].el.classList.toggle('hot', isContext)
-          if (!hideUnusedF && !faded) anyVisible = true
+          if (!hidden && !faded) anyVisible = true
         }
         keyStrip.classList.toggle('all-used', !anyVisible && !paused)
       }
@@ -806,6 +896,7 @@ export function createHud(o: HudOptions) {
       if (lastDeath) {
         text(downKiller, lastDeath.killer)
         text(downCause, lastDeath.cause)
+        show(downCause, !!lastDeath.cause)
         show(downShout, !!lastDeath.shout)
         if (lastDeath.shout) text(downShout, lastDeath.shout)
       }
@@ -859,6 +950,10 @@ export function createHud(o: HudOptions) {
     get usable() { return usable },
     /** Returns faded key hints while paused. */
     setPaused(on: boolean) { paused = on },
+    /** Updates remapped key labels dynamically from settings.keys. */
+    setKeys(keys: Keys) { curKeys = keys; applyBindings() },
+    /** Switches displayed prompts between keyboard/mouse, touch and gamepad buttons. */
+    setDevice(device: 'mouse' | 'touch' | 'pad') { curDevice = device; applyBindings() },
     /** Distance under the crosshair for the scope readout. */
     setScopeDistance(dist: number | null) { scopeDistance = dist },
     /** Shows a queued class change until the next spawn applies it. */

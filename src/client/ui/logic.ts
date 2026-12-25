@@ -242,7 +242,7 @@ export function markers(s: Snapshot, me: Player): Marker[] {
 
 /** First-time hint strings, one for grapple and one for class ability. */
 export function firstTimeHint(kind: 'grapple' | 'ability', cls: ClassId, touch: boolean): string {
-  if (kind === 'grapple') return touch ? 'Tap Hook to grapple any ledge' : 'E or side mouse: grapple any ledge'
+  if (kind === 'grapple') return touch ? 'Hook: hold to swing, tap to zip' : 'E: hold to swing, tap to zip'
   const ability = CLASSES[cls].ability
   return touch ? `Tap Skill for ${ability}` : `Q: ${ability}`
 }

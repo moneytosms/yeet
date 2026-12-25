@@ -225,8 +225,9 @@ export class Actors {
 
   private upright(P: Pose, x: number, y: number, z: number, yaw: number) {
     // Leans round the middle, so the feet swing the other way.
-    const lift = MIDDLE * (1 - Math.cos(P.lean)), shift = MIDDLE * Math.sin(P.lean)
-    this.m.root.compose(v.set(x - Math.sin(yaw) * shift * -1, y - P.drop + lift, z + Math.cos(yaw) * shift * -1), q.setFromEuler(e.set(P.lean, yaw, 0, 'YXZ')), one)
+    q.setFromEuler(e.set(P.lean, yaw, P.roll ?? 0, 'YXZ'))
+    v.set(0, MIDDLE, 0).applyQuaternion(q)
+    this.m.root.compose(v.set(x - v.x, y - P.drop + MIDDLE - v.y, z - v.z), q, one)
   }
 
   /** Decoys run about looking exactly like whoever sent them. */
@@ -297,7 +298,7 @@ export class Actors {
         const from = v.set(p.pos.x, p.pos.y + PLAYER.eye, p.pos.z)
         a.muzzle.set(0.16, -0.14, -0.9).applyEuler(e.set(cam.pitch, cam.yaw, 0, 'YXZ')).add(from)
         a.hand.set(-0.3, -0.28, -0.55).applyEuler(e).add(from)
-        this.ropes.update(p.id, a.hand, p.hook, f.camera, dt, pool, 0)
+        this.ropes.update(p.id, a.hand, p.hook, f.camera, dt, pool, 0, a.vel.length())
         continue
       }
       const P = pose(p, a, yaw, pitch, self && cam.aiming, time)
@@ -310,7 +311,7 @@ export class Actors {
         this.dress(p, P, a, f, yaw, !self && me !== undefined && (me.team === 0 || p.team !== me.team))
         if (p.zip !== null) this.handle(p, f, a.level!)
       } else a.hand.set(p.pos.x, p.pos.y + 1.5, p.pos.z)
-      this.ropes.update(p.id, a.hand, p.hook, f.camera, dt, pool, a.level ?? 2)
+      this.ropes.update(p.id, a.hand, p.hook, f.camera, dt, pool, a.level ?? 2, a.vel.length())
     }
     for (const [id, a] of this.actors) if (!seen.has(id)) {
       this.dropTag(a)
@@ -318,6 +319,7 @@ export class Actors {
     }
     for (const g of view.gadgets) if (g.kind === 'decoy') this.decoy(g, f)
     for (const id of this.decoys.keys()) if (!view.gadgets.some((g) => g.id === id)) this.decoys.delete(id)
+    this.ropes.mark(me, view, this.map, cam.yaw, cam.pitch, f.camera, dt, cam.mode !== 'top' && !cam.aiming)
     this.ropes.end()
   }
 

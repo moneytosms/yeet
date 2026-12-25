@@ -1,5 +1,6 @@
 // Gets a bot from where it is to where it wants to be: plans, follows the path, takes rides, and gets unstuck.
 import { HOOK, PLAYER, TICK_RATE, ZIP } from '../constants.ts'
+import { hookTarget } from '../anchor.ts'
 import { movePlayer, type Mover } from '../movement.ts'
 import { rayWorld } from '../space.ts'
 import type { World } from '../sim.ts'
@@ -72,7 +73,7 @@ export class Legs {
   private driving = false
   ride: Ride | null = null
   /** A hook thrown for speed or show, not as part of a path. */
-  private swing: { at: Vec3; until: number; bit: boolean; calm: boolean } | null = null
+  private swing: { at: Vec3; until: number; bit: boolean; calm: boolean; to: Vec3 } | null = null
   private anchor: Vec3 = { x: 0, y: 0, z: 0 }
   private anchorTick = 0
   /** The spot before this one: it got here from there, so it can go back. */
@@ -146,7 +147,7 @@ export class Legs {
       if (from === this.end && !drive) { this.path = flat(p.pos, nav.point(from)) > 0.4 && flat(p.pos, to) > 1 ? [{ node: from, via: -1 }] : []; return }
       if ((!p.grounded && p.vehicle === null && path.length) || !myTurn(w)) return
       this.taste.drive = this.driving = drive
-      this.taste.hook = w.tick < this.noHook || p.hookWait > 2 ? 30 : 1
+      this.taste.hook = w.tick < this.noHook ? 30 : 1
       this.route = overview(nav, from, this.end, this.taste)
       this.path = stretch(nav, from, this.end, this.route, this.taste, this.avoid)
       this.replanAt = w.tick + 8 * TICK_RATE
@@ -261,8 +262,6 @@ export class Legs {
       if (!this.plain(first)) {
         const special = nav.specials[first.via], start = nav.point(special.from), off = flat(p.pos, start)
         if (off < 0.8 && Math.abs(start.y - p.pos.y) < 1 && p.grounded) {
-          // The hook is still winding in: find another way.
-          if (special.way === 'hook' && p.hookWait > 0.7) { this.avoid.add(-first.via - 1); this.path = []; return }
           // Third time lucky, but not a fourth.
           this.rides.push(first.via)
           if (this.rides.length > 8) this.rides.shift()
@@ -377,13 +376,8 @@ export class Legs {
       else if (spent > 2.2 || (r.fired && p.hookWait > 0)) { this.noHook = w.tick + 5 * TICK_RATE; return this.finish(false) }
       else if (p.hookWait <= 0 && spent > 0.15 && this.aimed(p, move.gaze!, r.special.at) && this.tap(w)) { move.buttons |= Button.Grapple; r.fired = true }
     }
-    // Held to the end, the pull lands us over the edge.
-    if (r.stage === 1 && p.hook) {
-      // Dangling under the ledge: that is as far as it goes.
-      if (spent > 0.6 && Math.hypot(p.vel.x, p.vel.y, p.vel.z) < 1.5) return this.finish(false)
-      move.buttons |= Button.Grapple
-    }
-    else if (r.stage === 1) { r.stage = 2; r.since = w.tick }
+    // A tap is enough: it lands us over the edge by itself.
+    if (r.stage === 1 && !p.hook) { r.stage = 2; r.since = w.tick }
     if (r.stage === 2 && p.grounded) this.finish(p.pos.y > to.y - 1.5)
     else if (r.stage === 2 && spent > 3) this.finish(false)
   }
@@ -392,24 +386,45 @@ export class Legs {
     return Math.abs(wrap(p.yaw - gaze.yaw)) < slack * 2 && Math.abs(p.pitch - gaze.pitch) < slack
   }
 
-  /** Throws the hook at a point and swings off it. */
-  stunt(w: World, at: Vec3, calm = false) { this.swing = { at, until: w.tick + 2.6 * TICK_RATE, bit: false, calm } }
+  /** Is there firm ground all along the next stretch? */
+  private firm(p: Player, dx: number, dz: number) {
+    for (let k = 3; k < 40; k += 3) if (this.nav.below(p.pos.x + dx * k, p.pos.z + dz * k, p.pos.y + 14) === null) return false
+    return true
+  }
+  /** Swings towards a place, line after line, when there is something to swing from. */
+  soar(w: World, p: Player, to: Vec3): boolean {
+    const x = to.x - p.pos.x, z = to.z - p.pos.z, d = Math.hypot(x, z)
+    if (d < 25 || !this.firm(p, x / d, z / d)) return false
+    const t = hookTarget(w.map, { ...p, yaw: yawTo(x, z), pitch: 0.3 })
+    if (t?.kind !== 'swing') return false
+    this.swing = { at: t.pos, until: w.tick + 1.5 * TICK_RATE, bit: false, calm: false, to: { ...to } }
+    return true
+  }
   private swinging(w: World, p: Player, move: Move) {
-    const s = this.swing!
-    move.gaze = lookAt(p, s.at)
-    move.sprint = true
-    // Taking aim from a tight spot means not walking off it.
-    if (!s.calm || p.hook) this.head(p, s.at, move)
-    const near = Math.hypot(s.at.x - p.pos.x, s.at.y - p.pos.y - 1, s.at.z - p.pos.z)
-    if (p.hook) {
-      if (!s.bit) { s.bit = true; s.until = w.tick + 1.6 * TICK_RATE }
-      // Let go in full flight, not dangling at the end of the rope.
-      const speed = Math.hypot(p.vel.x, p.vel.y, p.vel.z)
-      if (near > 5 && (speed > 6 || s.until - w.tick > 1.2 * TICK_RATE)) move.buttons |= Button.Grapple
+    const s = this.swing!, end = () => { this.swing = null; this.path = [] }
+    if (w.tick > s.until) return end()
+    if (s.calm) {
+      // Taking aim from a tight spot means not walking off it.
+      move.gaze = lookAt(p, s.at)
+      if (p.hook) { s.bit = true; this.head(p, s.at, move) }
+      else if (s.bit) end()
+      else if (this.aimed(p, move.gaze, s.at) && p.hookWait <= 0 && this.tap(w)) move.buttons |= Button.Grapple
+      return
     }
-    else if (s.bit) { this.swing = null; this.path = []; return }
-    else if (this.aimed(p, move.gaze, s.at) && p.hookWait <= 0 && this.tap(w)) move.buttons |= Button.Grapple
-    if (w.tick > s.until) { this.swing = null; this.path = [] }
+    const x = s.to.x - p.pos.x, z = s.to.z - p.pos.z, d = Math.max(0.1, Math.hypot(x, z)), yaw = yawTo(x, z)
+    move.sprint = true
+    this.head(p, s.to, move)
+    if (p.hook) {
+      // Lets go by itself at the far side; the button stays down for the next one.
+      if (!s.bit) { s.bit = true; s.until = w.tick + 10 * TICK_RATE }
+      move.buttons |= Button.Grapple
+      return
+    }
+    move.gaze = { yaw, pitch: 0.3 }
+    if (s.bit) {
+      if (p.grounded || d < 22 || !this.firm(p, x / d, z / d)) return end()
+      move.buttons |= Button.Grapple
+    } else if (Math.abs(wrap(p.yaw - yaw)) < 0.2 && p.hookWait <= 0 && this.tap(w)) move.buttons |= Button.Grapple
   }
 
   /** Throws the hook at something well off, mostly up, to be pulled out of a tight spot. */
@@ -422,7 +437,7 @@ export class Legs {
       const score = (t + d.y * t) * (0.4 + this.random())
       if (t < HOOK.range - 1 && t > 3 && score > top) { top = score; at = { x: o.x + d.x * t, y: o.y + d.y * t, z: o.z + d.z * t } }
     }
-    if (at) { this.ride = null; this.stunt(w, at, true) }
+    if (at) { this.ride = null; this.swing = { at, until: w.tick + 2.6 * TICK_RATE, bit: false, calm: true, to: at } }
     return at !== null
   }
 

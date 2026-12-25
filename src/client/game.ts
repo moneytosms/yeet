@@ -81,6 +81,7 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
     input.camera.mode = s.camera
     input.leftHanded = s.leftHanded
     input.configure?.(s)
+    match?.hud.setKeys(s.keys)
     audio.setVolume(s.volume)
     audio.setMuted(s.volume === 0)
     renderer.setQuality?.(s.quality)
@@ -313,6 +314,8 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
     start = null
     const hud = createHud({
       touch,
+      keys: settings.keys,
+      device: input.device,
       hints: { grapple: usedGrapple, ability: usedAbility },
       onHintUsed: (kind) => {
         if (kind === 'grapple') { usedGrapple = true; write(local, 'hint:grapple', '1') }
@@ -428,6 +431,7 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
       hud.setScopeDistance(null)
     }
 
+    if (input.device) hud.setDevice(input.device)
     hud.update(view, session.selfId, cam, session.ping(), innerHeight, !touch && !down && input.device !== 'pad' && !document.pointerLockElement && overlay === 'none')
     input.usable = hud.usable
     room?.update(view.mode, session.mapPick, view.players, session.selfId, session.host, session.rules)
