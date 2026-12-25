@@ -3,7 +3,7 @@
 import { Document, Logger, NodeIO, type Node } from '@gltf-transform/core'
 import { quantize, weld } from '@gltf-transform/functions'
 import { solidMesh, type Solids } from './solids.ts'
-import { emptyMeshes, matById, mesh, type Mesh, type MeshOpts, type Vox } from './voxel.ts'
+import { emptyMeshes, matById, mesh, type Mesh, type Meshes, type MeshOpts, type Vox } from './voxel.ts'
 
 export interface Grid {
   vox: Vox
@@ -19,7 +19,18 @@ export interface Part {
   grids?: Grid[]
   /** Plain blocks for distant versions. */
   solids?: Solids
+  /** Ready triangles, from smooth.ts. */
+  mesh?: Meshes
   children?: Part[]
+}
+
+/** Adds the triangles of one set of meshes to another. */
+export function append(from: Meshes, to: Meshes): void {
+  for (const k of ['voxel', 'team'] as const) {
+    const a = from[k], b = to[k], first = b.pos.length / 3
+    for (const list of ['pos', 'nor', 'col'] as const) for (const v of a[list]) b[list].push(v)
+    for (const i of a.idx) b.idx.push(i + first)
+  }
 }
 
 /** Colour multipliers per material, used to match a distant version to its full model. */
@@ -71,10 +82,11 @@ export async function writeGlb(root: Part, path: string, tint: Tint = PLAIN): Pr
   let triangles = 0
   const add = (part: Part): Node => {
     const node = doc.createNode(part.name).setTranslation(part.at ?? [0, 0, 0])
-    if (part.grids || part.solids) {
+    if (part.grids || part.solids || part.mesh) {
       const out = emptyMeshes()
       for (const g of part.grids ?? []) mesh(g.vox, g.opts, out)
       if (part.solids) solidMesh(part.solids, out)
+      if (part.mesh) append(part.mesh, out)
       const gm = doc.createMesh(part.name)
       const glow = takeGlow(out.voxel)
       if (out.voxel.idx.length) gm.addPrimitive(prim(out.voxel, 'voxel'))

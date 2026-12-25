@@ -1,5 +1,5 @@
 // Distant versions: the same grids resampled to coarser cells that still span the exact original bounds.
-import type { Grid, Part, Tint } from './glb.ts'
+import { append, type Grid, type Part, type Tint } from './glb.ts'
 import { blend, solidMesh } from './solids.ts'
 import { emptyMeshes, matById, mesh, openAir, Vox, type Mat, type Mesh, type Meshes } from './voxel.ts'
 
@@ -46,6 +46,7 @@ const each = (p: Part, f: (g: Grid[]) => Grid[]): Part => ({ ...p, ...(p.grids &
 export function measure(p: Part, into: Meshes = emptyMeshes()): Meshes {
   for (const g of p.grids ?? []) mesh(g.vox, g.opts, into)
   if (p.solids) solidMesh(p.solids, into)
+  if (p.mesh) append(p.mesh, into)
   p.children?.forEach((c) => measure(c, into))
   return into
 }

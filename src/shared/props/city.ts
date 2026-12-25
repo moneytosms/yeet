@@ -1,48 +1,28 @@
 // Props made for the city map. Buildings are stacks of 4 m storeys: each has walls, a slab on top and stairs along its back wall.
+import { CITY_PLANS } from './city-plans.ts'
 import type { Part, PropDef } from './def.ts'
+import { planDef } from './plan.ts'
 
 const SLAB = 0.4
 /** Seven thin treads from `from`, rising 4 m along +X (or -Z). The slab at the top is the eighth. */
 const treads = (from: number, at: number, run: number, width: number, along: 'x' | 'z' = 'x'): Part[] =>
   Array.from({ length: 7 }, (_, n) => along === 'x' ? [from + run * (n + 0.5), n * 0.5, at, run, 0.5, width] : [at, n * 0.5, from - run * (n + 0.5), width, 0.5, run])
 
-const storey = (...walls: Part[]): PropDef => ({
-  size: [14, 4, 14], stand: true, solid: [[0, 0, -6.8, 14, 4, 0.4], ...walls, ...treads(-4.5, -5.6, 0.9, 2), [0, 4 - SLAB, 1.2, 14, SLAB, 11.6], [-5.45, 4 - SLAB, -5.7, 3.1, SLAB, 2.2], [4.4, 4 - SLAB, -5.7, 5.2, SLAB, 2.2]],
-})
-const X = 6.8, W = 0.4, H = 3.6
+const H = 3.6
 const mass = (h: number): PropDef => ({ size: [14, h, 14], stand: true, solid: [[0, 0, 0, 14, h, 14]] })
 const board: PropDef = { size: [14, 7, 2.4], stand: true, solid: [[0, 1.4, -0.6, 14, 5.6, 0.8], [0, 1.4, 0.5, 14, 0.4, 1.4], [-5, 0, -0.6, 0.6, 1.4, 0.8], [5, 0, -0.6, 0.6, 1.4, 0.8]] }
 const stall: PropDef = { size: [4, 3.4, 3], stand: true, solid: [[0, 0, 1.1, 4, 1.1, 0.6], [0, 0, -1.3, 4, 2.6, 0.4], [0, 2.6, 0, 4, 0.4, 3]] }
 const neon: PropDef = { size: [0.6, 7, 2.6], stand: false, solid: [[0, 0, 0, 0.6, 7, 2.6]] }
 
 export const CITY_PROPS = {
-  // Ground floor: wide shop front, doors on both sides.
-  city_shop: storey([-5.5, 0, X, 3, H, W], [5.5, 0, X, 3, H, W], [-X, 0, -3.3, W, H, 6.6], [X, 0, -3.3, W, H, 6.6]),
-  // Flats: low sills, so every window is a way out.
-  city_flat_a: storey([0, 0, X, 14, 0.5, W], [-6, 0.5, X, 2, H - 0.5, W], [0, 0.5, X, 2, H - 0.5, W], [6, 0.5, X, 2, H - 0.5, W], [-X, 0, -2.8, W, H, 7.6], [X, 0, 0, W, H, 13.2]),
-  city_flat_b: storey([-5.5, 0, X, 3, H, W], [5.5, 0, X, 3, H, W], [X, 0, -2.8, W, H, 7.6], [-X, 0, 0, W, H, 13.2]),
-  // Something large came through here: no front wall to speak of and a hole in the floor above.
-  city_flat_x: {
-    size: [14, 4, 14], stand: true, solid: [
-      [0, 0, -6.8, 14, 4, 0.4], [-4.5, 0, X, 5, H, W], [-X, 0, -3.8, W, H, 5.6], [X, 0, -1, W, H, 11.2], ...treads(-4.5, -5.6, 0.9, 2),
-      [-5.45, H, -5.7, 3.1, SLAB, 2.2], [4.4, H, -5.7, 5.2, SLAB, 2.2], [0, H, -2.8, 14, SLAB, 3.6], [-3.5, H, 1.5, 7, SLAB, 5], [6, H, 1.5, 2, SLAB, 5], [0, H, 5.5, 14, SLAB, 3],
-    ],
-  },
+  ...Object.fromEntries(Object.entries(CITY_PLANS).map(([id, plan]) => [id, planDef(plan)])) as Record<keyof typeof CITY_PLANS, PropDef>,
+  // The few that stay shut: shutters and boards from top to bottom.
   city_base: mass(4), city_mass_a: mass(8), city_mass_b: mass(8),
   // One floor of the tower that will be finished someday: open sides, wide stairs and a lift shaft without a lift.
   city_frame: {
     size: [20, 4, 20], stand: true, solid: [
       ...[-9.5, 9.5].flatMap(x => [-9.5, 9.5].map(z => [x, 0, z, 1, H, 1] as Part)), ...treads(0, -8, 0.9, 4),
       [0, H, 2, 20, SLAB, 16], [-9.5, H, -8, 1, SLAB, 4], [-2.15, H, -8, 5.7, SLAB, 4], [8.15, H, -8, 3.7, SLAB, 4],
-    ],
-  },
-  // A whole block under one roof, with doors on three sides.
-  city_hall: {
-    size: [32, 4, 32], stand: true, solid: [
-      [0, 0, -15.75, 32, 4, 0.5], ...[-13, 0, 13].map(x => [x, 0, 15.75, 6, H, 0.5] as Part),
-      ...[-15.75, 15.75].flatMap(x => [[x, 0, -9.75, 0.5, H, 11.5], [x, 0, 9.75, 0.5, H, 11.5]] as Part[]),
-      [-6, 0, 1, 0.8, H, 0.8], [6, 0, 1, 0.8, H, 0.8], ...treads(-4, -14, 0.9, 3),
-      [0, H, 1.75, 32, SLAB, 28.5], [-9.7, H, -14.25, 12.6, SLAB, 3.5], [9.15, H, -14.25, 13.7, SLAB, 3.5],
     ],
   },
   // Car park floor. The ramp climbs along the front, wide enough for a buggy.

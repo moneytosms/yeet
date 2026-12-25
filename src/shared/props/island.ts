@@ -1,7 +1,9 @@
 // Props of the first island, also used by the other maps.
 import type { PropDef } from './def.ts'
+import { ROOM_PROPS } from './plan.ts'
 
 export const ISLAND_PROPS = {
+  ...ROOM_PROPS,
   // Walk-in ground floor with a door gap in front, and a flat walkable roof.
   house_a: { size: [9, 5, 8], stand: true, solid: [[0, 0, -3.8, 9, 4, 0.4], [-4.3, 0, 0, 0.4, 4, 8], [4.3, 0, 0, 0.4, 4, 8], [-2.9, 0, 3.8, 3.2, 4, 0.4], [2.9, 0, 3.8, 3.2, 4, 0.4], [0, 2.8, 3.8, 2.6, 1.2, 0.4], [0, 4, 0, 9, 0.5, 8]] },
   house_b: { size: [7, 7.5, 7], stand: true, solid: [[0, 0, 0, 7, 6.5, 7]] },

@@ -2,6 +2,7 @@ import * as canyon from './canyon.ts'
 import * as city from './city.ts'
 import * as volcano from './volcano.ts'
 import type { Part } from '../glb.ts'
+import { FURNITURE_MODELS } from './rooms.ts'
 import { houseA, houseB, tower, warehouse } from './buildings.ts'
 import { boat, bridge, dock } from './shore.ts'
 import { barrel, bush, container, crate, fence, lamp, palm, pine, ramp, rockA, rockB, sandbags, wall } from './props.ts'
@@ -14,6 +15,7 @@ import { buggy, flag, health } from './gear.ts'
 export const MODELS: Record<string, () => Part> = {
   house_a: houseA, house_b: houseB, tower, warehouse, dock, boat, bridge, container, crate, barrel, wall, fence, sandbags,
   palm, pine, bush, rock_a: rockA, rock_b: rockB, lamp, ramp,
+  ...Object.fromEntries(Object.entries(FURNITURE_MODELS).map(([n, d]) => [n, d.full])),
   soldier, ...CLASSES, rifle, shotgun, sniper, rocket, rocket_shell: rocketShell, smg, lmg, burst, pistol, duck, blower, duck_shell: duckShell, ...TOYS, buggy, health, flag,
   ...volcano.MODELS, ...canyon.MODELS, ...city.MODELS,
 }
