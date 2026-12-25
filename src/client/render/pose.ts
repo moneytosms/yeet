@@ -220,9 +220,9 @@ export function pose(p: Player, a: Motion, yaw: number, pitch: number, aiming: b
   const w = a.swung ?? 9
   if (w < SWING.seconds) {
     // Up behind the ear, down on somebody's head, and back.
-    const up = ramp(w, 0, 0.1) * (1 - ramp(w, 0.11, SWING.lands)), over = ramp(w, 0.11, SWING.lands) * (1 - ramp(w, 0.28, 0.5))
-    P.at = [P.at[0] + up * 0.16 - over * 0.12, P.at[1] + up * 0.42 - over * 0.02, P.at[2] + up * 0.26 - over * 0.2]
-    P.turn = [P.turn[0] + up * 1.1 - over * 1.35, P.turn[1] * (1 - over), P.turn[2] - up * 0.3 + over * 0.35]
+    const up = ramp(w, 0, 0.09) * (1 - ramp(w, 0.12, 0.2)), over = ramp(w, 0.12, 0.2) * (1 - ramp(w, 0.3, 0.5))
+    P.at = [mix(P.at[0] + up * 0.34, -0.12, over), mix(P.at[1] + up * 0.62, 0.42, over), mix(P.at[2] + up * 0.2, -0.56, over)]
+    P.turn = [P.turn[0] + up * 0.7 - over * 0.9, P.turn[1] * (1 - over), P.turn[2] - up * 0.7 + over * 0.95]
     P.body = [P.body[0] + up * 0.16 - over * 0.34, P.body[1] - up * 0.4 + over * 0.55, P.body[2]]
     if (!p.hook && p.zip === null) { P.left = swung(-1, [0.5 + up * 0.5, 0, -0.5]); P.on_l = 0 }
   }

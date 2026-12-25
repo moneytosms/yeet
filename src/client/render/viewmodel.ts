@@ -369,9 +369,10 @@ export class ViewModel {
     if (id === 'bonk' && bonking) {
       // Back over the shoulder, across the picture, and home.
       const w = this.swung, up = smoothstep(w, 0, 0.09) * (1 - smoothstep(w, 0.1, SWING.lands)), over = smoothstep(w, 0.1, SWING.lands) * (1 - smoothstep(w, 0.26, 0.5))
-      this.hold.position.add(new THREE.Vector3(up * 0.1 - over * 0.3, up * 0.16 + over * 0.07, up * 0.12 - over * 0.16))
-      this.hold.rotation.x += up * 0.75 - over * 1.05
-      this.hold.rotation.z += -up * 0.45 + over * 0.95
+      this.hold.position.add(new THREE.Vector3(up * 0.08 - over * 0.2, up * 0.12 + over * 0.05, up * 0.08 - over * 0.2))
+      this.hold.rotation.x += up * 0.5 - over * 0.3
+      this.hold.rotation.y += over * 0.35
+      this.hold.rotation.z += -up * 0.5 + over * 1
     }
     this.camera.fov = 58 - ads * 6
     this.camera.updateProjectionMatrix()
