@@ -347,3 +347,35 @@ test('lag: corrections stay small while running and building', async () => {
   expect(match.world.pieces.length).toBeGreaterThan(2)
   expect(seen.worst).toBeLessThan(0.5)
 })
+
+test('lag: we and everyone else are drawn without jolts', async () => {
+  // Bots that run in circles.
+  const runners: Sim = { ...sim, createBot: () => ({ think: (w) => ({ seq: 0, moveX: 0, moveZ: 1, yaw: w.tick / 40, pitch: 0, buttons: Button.Sprint, viewTick: w.tick }) }) }
+  match.stop()
+  match = new Match(runners, { code: 'ABCDE', mode: 'ffa', seed: 1, pick: 'island', onEmpty: () => {} })
+  line = { delay: 50, jitter: 20, loss: 0.02 }
+  const s = await connect(), other = match.world.players.find((p) => p.bot)!
+  match.world.vehicles = []
+  match.world.players.forEach((p, n) => { p.pos = { x: n * 6 - 70, y: 0, z: n % 2 ? 45 : -20 } })
+  field(player(s.selfId))
+  s.beat = { now: performance.now(), part: 0 }
+  const last = new Map<number, { x: number; z: number; vx: number; vz: number }>(), worst = new Map([[s.selfId, 0], [other.id, 0]])
+  for (let n = 0; n < 900; n++) {
+    // Pictures at 60 a second whose callbacks come up to 6 ms late.
+    const late = chance() * 6
+    await vi.advanceTimersByTimeAsync(late)
+    s.beat.now += 1000 / 60
+    if (n % 2 === 0) s.sendInput({ ...forward, yaw: n / 80, buttons: Button.Sprint })
+    s.beat.part = n % 2 / 2
+    for (const p of s.view()!.players) {
+      const a = last.get(p.id), vx = a ? (p.pos.x - a.x) * 60 : 0, vz = a ? (p.pos.z - a.z) * 60 : 0
+      if (a && n > 240 && worst.has(p.id)) worst.set(p.id, Math.max(worst.get(p.id)!, Math.hypot(vx - a.vx, vz - a.vz)))
+      last.set(p.id, { x: p.pos.x, z: p.pos.z, vx, vz })
+    }
+    await vi.advanceTimersByTimeAsync(1000 / 60 - late)
+  }
+  console.log(`jolts online: ours ${worst.get(s.selfId)!.toFixed(2)}, another's ${worst.get(other.id)!.toFixed(2)} m/s`)
+  expect(worst.get(s.selfId)!).toBeLessThan(3)
+  expect(worst.get(other.id)!).toBeLessThan(5)
+  s.close()
+})
