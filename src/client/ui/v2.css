@@ -1290,7 +1290,7 @@
   .results .tables table { font-size: 13px; }
   .results .tables .th-title { font-size: 13px; gap: 6px; }
   .results .tables .th-title b { font-size: 16px; }
-  .results .tables thead th, .results .tables thead td { padding: 2px 4px; font-size: 10px; }
+  .results .tables thead th, .results .tables thead td { padding: 2px 4px; font-size: 11px; letter-spacing: .02em; }
   .results .tables tbody th, .results .tables tbody td { height: 21px; padding: 0 4px; }
   .results .tables tbody .face, .results .tables tbody small { display: none; }
   .results .tables td.sc { font-size: 14px; }
