@@ -3,7 +3,6 @@ import { createServer } from 'vite'
 import { chromium } from 'playwright'
 import { mkdirSync } from 'node:fs'
 const [map = 'island', cls = 'Scout', seconds = '24', url] = process.argv.slice(2)
-const NAMES = { island: 'Harbour Isle', volcano: 'Mount Grumble', canyon: 'Twin Gulch', city: 'Neon Heights' }
 mkdirSync('shots', { recursive: true })
 let server
 if (!url) { server = await createServer({ server: { port: 0, host: '127.0.0.1', hmr: false }, logLevel: 'error' }); await server.listen() }
@@ -18,10 +17,9 @@ try {
   await page.goto(url ?? `http://127.0.0.1:${server.httpServer.address().port}`)
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 30000 })
   await page.locator('input').first().fill('Tester')
-  const name = page.getByText(NAMES[map], { exact: true })
-  for (let k = 0; k < 6 && !(await name.isVisible()); k++) await page.getByRole('button', { name: 'Next map' }).click()
+  await page.locator(`[data-map=${map}]`).first().click()
   const start = Date.now()
-  await page.getByRole('button', { name: /solo/i }).click()
+  await page.getByRole('button', { name: /play now/i }).click()
   await page.getByRole('button', { name: new RegExp(cls, 'i') }).first().click({ timeout: 20000 })
   await page.waitForFunction(() => /\d:\d\d/.test(document.querySelector('#ui').innerText), null, { timeout: 20000 })
   console.log(`playing after ${((Date.now() - start) / 1000).toFixed(1)} s`)

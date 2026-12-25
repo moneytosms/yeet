@@ -1,8 +1,9 @@
 // The parts of the interface that need no page.
-import { CLASSES, OPEN_MODES, WEAPONS } from '../../shared/constants.ts'
+import { CLASSES, MODES, OPEN_MODES, WEAPONS } from '../../shared/constants.ts'
 import { MAPS, READY, type MapPick } from '../../shared/maps.ts'
 import { CODE_RE, NAME_MAX } from '../../shared/protocol.ts'
-import type { ClassId, GadgetKind, MapId, ModeId, Player, Snapshot, Team, Vec3, WeaponId } from '../../shared/types.ts'
+import type { ClassId, GadgetKind, MapId, ModeId, Player, Rules, Snapshot, Team, Vec3, WeaponId } from '../../shared/types.ts'
+import { CONTROL_DEFAULTS, parseControls } from '../input/keys.ts'
 import type { Settings } from './deps.ts'
 
 export const MODE_IDS = OPEN_MODES
@@ -20,8 +21,49 @@ export const GADGET_NAMES: Record<GadgetKind, string> = {
 
 export const stepMode = (mode: ModeId, by: number) => MODE_IDS[(MODE_IDS.indexOf(mode) + by + MODE_IDS.length) % MODE_IDS.length]
 export const stepMapPick = (pick: MapPick, by: number) => MAP_PICKS[(MAP_PICKS.indexOf(pick) + by + MAP_PICKS.length) % MAP_PICKS.length]
-/** Optional per-map preview images. Empty until public/maps/<id>.webp assets land. */
-export const MAP_THUMBS: Partial<Record<MapId, string>> = {}
+/** Per-map preview card images under public/maps/<id>.webp. */
+export const MAP_THUMBS: Partial<Record<MapId, string>> = {
+  island: 'maps/island.webp',
+  volcano: 'maps/volcano.webp',
+  canyon: 'maps/canyon.webp',
+  city: 'maps/city.webp',
+}
+
+/** Short punchy line (<= 6 words) for every mode card, ready for all nine modes. */
+export const MODE_LINES: Record<ModeId, string> = {
+  ffa: 'Everyone out for themselves',
+  tdm: `Two teams, first to ${MODES.tdm.target}`,
+  koth: 'Hold the hill to score',
+  ctf: 'Steal the flag, run home',
+  zone: 'One life, shrinking circle',
+  gungame: 'New gun every single kill',
+  infection: 'Run fast or join them',
+  duckball: 'Launch the giant rubber duck',
+  missions: 'Beat waves of wind-up ducks',
+}
+
+const NAME_A = ['Soggy', 'Turbo', 'Bouncy', 'Crispy', 'Wobble', 'Bonk', 'Grumpy', 'Spicy', 'Sneaky', 'Peppy', 'Clunky', 'Toasty', 'Dizzy', 'Brisk', 'Plucky', 'Zippy']
+const NAME_B = ['Duck', 'Goose', 'Turnip', 'Badger', 'Pigeon', 'Sprout', 'Pretzel', 'Biscuit', 'Ferret', 'Waffle', 'Noodle', 'Crab', 'Walrus', 'Muffin', 'Otter', 'Taco']
+
+/** Fun arcade name within NAME_MAX so first-time players can click Play immediately. */
+export function randomName(rand: () => number = Math.random): string {
+  for (let i = 0; i < 8; i++) {
+    const a = NAME_A[Math.floor(rand() * NAME_A.length) % NAME_A.length]
+    const b = NAME_B[Math.floor(rand() * NAME_B.length) % NAME_B.length]
+    const full = `${a}${b}`
+    if (full.length <= NAME_MAX) return full
+  }
+  return 'BonkDuck'
+}
+
+export const DEFAULT_RULES: Rules = { build: false, skill: 'normal' }
+
+export function parseRules(raw: string | null): Rules {
+  let v: Partial<Rules> = {}
+  try { v = JSON.parse(raw ?? '{}') ?? {} } catch { /* start from defaults */ }
+  const skill = v.skill === 'easy' || v.skill === 'normal' || v.skill === 'hard' ? v.skill : DEFAULT_RULES.skill
+  return { build: v.build === true, skill }
+}
 
 export const mapPickLabel = (pick: MapPick) => pick === 'shuffle' ? 'Shuffle' : MAPS[pick].name
 export const mapPickLine = (pick: MapPick) => pick === 'shuffle' ? 'Every map in turn' : MAPS[pick].line
@@ -104,7 +146,7 @@ export function explain(reason: string): string {
   return reason
 }
 
-export const DEFAULT_SETTINGS: Settings = { sensitivity: 1, volume: 0.8, quality: 'auto', camera: 'third', leftHanded: false }
+export const DEFAULT_SETTINGS: Settings = { sensitivity: 1, volume: 0.8, quality: 'auto', camera: 'third', leftHanded: false, ...CONTROL_DEFAULTS }
 
 export function parseSettings(raw: string | null): Settings {
   let v: Partial<Settings> = {}
@@ -118,6 +160,7 @@ export function parseSettings(raw: string | null): Settings {
     quality: one(v.quality, ['auto', 'low', 'medium', 'high'], d.quality),
     camera: one(v.camera, ['third', 'first', 'top'], d.camera),
     leftHanded: v.leftHanded === true,
+    ...parseControls(v),
   }
 }
 

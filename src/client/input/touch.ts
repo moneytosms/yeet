@@ -1,8 +1,8 @@
-// Touch: floating stick on the left, drag to look on the right, and action buttons with cooldown rings.
+// Touch: a stick that follows the thumb on the left, drag to look on the right, and action buttons with cooldown rings.
 import { Button } from '../../shared/types.ts'
-import { stick } from './logic.ts'
+import { stick, touchLayout, type TouchButton } from './logic.ts'
 
-const RADIUS = 54
+const RADIUS = 66
 const RING_R = 28
 const RING_C = 2 * Math.PI * RING_R
 
@@ -13,7 +13,7 @@ const cdRing = () =>
 const ICONS = {
   fire: svg('<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>'),
   jump: svg('<path d="M6 12l6-6 6 6M6 18l6-6 6 6"/>'),
-  aim: svg('<circle cx="12" cy="12" r="8"/><path d="M12 4v16M4 12h16"/>'),
+  aim: svg('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 1v7M12 16v7M1 12h7M16 12h7"/>'),
   reload: svg('<path d="M19 12a7 7 0 1 1-2.1-5"/><path d="M19 3v5h-5"/>'),
   use: svg('<path d="M9 12V5a1.5 1.5 0 0 1 3 0v6-2a1.5 1.5 0 0 1 3 0v2a1.5 1.5 0 0 1 3 0v4a6 6 0 0 1-6 6c-3 0-4-1.5-7-7a1.5 1.5 0 0 1 2.6-1.4z"/>'),
   weapon: svg('<path d="M3 8h18v4h-8l-2 2H9l-1 4H4l1.5-6H3z"/>'),
@@ -25,36 +25,11 @@ const ICONS = {
 type Name = keyof typeof ICONS
 
 const LABELS: Partial<Record<Name, string>> = {
+  aim: 'Scope',
   grapple: 'Hook',
   ability: 'Skill',
   use: 'Use',
 }
-
-/**
- * [distance from button side, distance from bottom (or top for camera), size].
- * Designed so every target >= 46 px, safe areas apply on all 4 edges,
- * Grapple (64 px) and Ability (64 px) sit in the thumb arc above Fire (80 px),
- * and nothing overlaps at 667x375 or 932x430.
- */
-const PLACE: Record<Name, [number, number, number]> = {
-  fire: [16, 66, 78],
-  jump: [22, 8, 48],
-  reload: [84, 8, 46],
-  slide: [142, 8, 46],
-  aim: [108, 72, 48],
-  use: [168, 72, 46],
-  grapple: [16, 156, 62],
-  ability: [102, 150, 62],
-  weapon: [176, 134, 46],
-  camera: [12, 62, 46],
-}
-
-const PLACES = Object.entries(PLACE).map(([name, [x, y, size]]) =>
-  ['right', 'left'].map((side) => {
-    const vert = name === 'camera' ? `top:calc(${y}px + env(safe-area-inset-top));` : `bottom:calc(${y}px + env(safe-area-inset-bottom));`
-    const horiz = side === 'left' ? `right:auto;left:calc(${x}px + env(safe-area-inset-left));` : `left:auto;right:calc(${x}px + env(safe-area-inset-right));`
-    return `.touch${side === 'left' ? '.lefty' : ''} [data-b=${name}]{${horiz}${vert}width:${size}px;height:${size}px}`
-  }).join('')).join('')
 
 const CSS = `
 .touch{position:fixed;inset:0;touch-action:none;user-select:none;-webkit-user-select:none;pointer-events:auto;color:#f6eedd;font-family:'Shoulders',sans-serif}
@@ -63,6 +38,10 @@ const CSS = `
 .touch button[data-b=grapple],.touch button[data-b=ability]{background:rgb(31 59 47 / .86);border-width:0;box-shadow:0 3px 0 rgb(23 38 31 / .6),0 0 0 2px #17261f}
 .touch button[data-b=grapple].cooling,.touch button[data-b=ability].cooling{background:rgb(23 38 31 / .62)}
 .touch button.on{background:#f6eedd;color:#17261f}
+.touch button[hidden]{display:none}
+.touch button,.touch i{opacity:var(--o,1)}
+.touch.pad button{opacity:.15}
+.touch [data-b=camera]{right:calc(12px + env(safe-area-inset-right));top:calc(62px + env(safe-area-inset-top));width:48px;height:48px}
 .touch button[data-b=fire].on{background:#d9542c;color:#f6eedd}
 .touch button .ico{width:50%;height:50%;pointer-events:none;flex:none}
 .touch button[data-b=fire] .ico{width:54%;height:54%}
@@ -80,10 +59,18 @@ const CSS = `
 .touch .cd-num[hidden]{display:none}
 .touch i{position:absolute;border-radius:50%;pointer-events:none;transform:translate(-50%,-50%);display:none}
 .touch i.ring{width:${RADIUS * 2}px;height:${RADIUS * 2}px;border:2px solid rgb(246 238 221 / .55);background:rgb(23 38 31 / .25)}
-.touch i.knob{width:46px;height:46px;background:rgb(246 238 221 / .82);border:2px solid #17261f}
+.touch i.knob{width:54px;height:54px;background:rgb(246 238 221 / .82);border:2px solid #17261f}
+.touch i.knob.locked{background:#d9542c}
+.touch i.lock{width:34px;height:34px;border:2px solid rgb(246 238 221 / .7);background:rgb(23 38 31 / .5)}
+.touch i.lock::after{content:'';position:absolute;left:11px;top:12px;width:9px;height:9px;border:solid #f6eedd;border-width:3px 0 0 3px;transform:rotate(45deg)}
+.touch i.lock.locked{background:#d9542c;border-color:#17261f}
 .touch.lefty [data-b=camera]{left:calc(12px + env(safe-area-inset-left));right:auto}
-${PLACES}
 `
+
+const BITS = {
+  fire: Button.Fire, jump: Button.Jump, slide: Button.Slide, reload: Button.Reload,
+  use: Button.Use, weapon: Button.Next, grapple: Button.Grapple, ability: Button.Ability,
+}
 
 interface Finger { kind: 'move' | 'look' | 'button'; name?: Name; x: number; y: number; startX: number; startY: number }
 
@@ -104,16 +91,24 @@ export class TouchControls {
   private root = document.createElement('div')
   private ring = document.createElement('i')
   private knob = document.createElement('i')
+  private lock = document.createElement('i')
+  private buttons = new Map<Name, HTMLButtonElement>()
+  private radius = RADIUS
+  private size = 1
+  /** Running on by itself after a push past the top of the stick. */
+  private locked = false
+  private off = new AbortController()
   private fingers = new Map<number, Finger>()
   private cdNodes = new Map<'grapple' | 'ability', { btn: HTMLButtonElement; fill: SVGCircleElement; num: HTMLElement; lbl: HTMLElement }>()
 
-  constructor(parent: HTMLElement, private on: { look(dx: number, dy: number): void; tap(button: number): void; camera(): void }) {
+  constructor(parent: HTMLElement, private on: { look(dx: number, dy: number): void; tap(button: number): void; camera(): void; used?(): void }) {
     this.root.className = 'touch'
     this.ring.className = 'ring'
     this.knob.className = 'knob'
+    this.lock.className = 'lock'
     const style = document.createElement('style')
     style.textContent = CSS
-    for (const el of [style, this.ring, this.knob]) this.root.appendChild(el)
+    for (const el of [style, this.ring, this.knob, this.lock]) this.root.appendChild(el)
     for (const name of Object.keys(ICONS) as Name[]) {
       const b = document.createElement('button')
       b.type = 'button'
@@ -132,16 +127,61 @@ export class TouchControls {
         })
       }
       this.root.appendChild(b)
+      this.buttons.set(name, b)
     }
     this.root.addEventListener('pointerdown', (e) => this.down(e))
-    this.root.addEventListener('pointermove', (e) => this.drag(e))
-    for (const t of ['pointerup', 'pointercancel'] as const) this.root.addEventListener(t, (e) => this.up(e))
+    // On the window: a finger still comes up if the controls were hidden under it.
+    const signal = this.off.signal
+    addEventListener('pointermove', (e) => this.drag(e), { signal })
+    for (const t of ['pointerup', 'pointercancel'] as const) addEventListener(t, (e) => this.up(e), { signal })
+    addEventListener('resize', () => this.arrange(), { signal })
     this.root.addEventListener('contextmenu', (e) => e.preventDefault())
     parent.appendChild(this.root)
+    this.arrange()
   }
 
+  style(size: number, opacity: number) {
+    this.size = size
+    this.root.style.setProperty('--o', String(opacity))
+    this.arrange()
+  }
+
+  private arrange() {
+    const { scale, buttons } = touchLayout(innerHeight, this.size)
+    this.radius = RADIUS * scale
+    this.ring.style.width = this.ring.style.height = `${this.radius * 2}px`
+    const lefty = this.lefty, side = lefty ? 'left' : 'right', other = lefty ? 'right' : 'left'
+    for (const [name, at] of Object.entries(buttons)) {
+      const css = this.buttons.get(name as TouchButton)!.style
+      css[side] = `calc(${(at.x - at.size / 2).toFixed(1)}px + env(safe-area-inset-${side}))`
+      css[other] = 'auto'
+      css.bottom = `calc(${(at.y - at.size / 2).toFixed(1)}px + env(safe-area-inset-bottom))`
+      css.width = css.height = `${at.size.toFixed(1)}px`
+    }
+  }
+
+  /** Down: the sight comes off and a locked run ends. */
+  calm() {
+    this.aiming = false
+    this.buttons.get('aim' as Name)!.classList.remove('on')
+    if (this.locked) this.unlock()
+  }
+
+  /** Lets go of everything: focus left, or the player went down. */
+  release() {
+    for (const id of [...this.fingers.keys()]) this.up({ pointerId: id } as PointerEvent)
+    this.calm()
+    this.unlock()
+    for (const b of this.buttons.values()) b.classList.remove('on')
+  }
+
+  /** False hides the Use button; unknown leaves it up. */
+  set usable(on: boolean | undefined) { this.buttons.get('use' as Name)!.hidden = on === false }
+  /** Fades the buttons while a gamepad is in hand. */
+  set faded(on: boolean) { this.root.classList.toggle('pad', on) }
+
   /** Buttons and look on the left, stick on the right. */
-  set lefty(on: boolean) { this.root.classList.toggle('lefty', on) }
+  set lefty(on: boolean) { this.root.classList.toggle('lefty', on); this.arrange() }
   get lefty() { return this.root.classList.contains('lefty') }
 
   updateCooldowns(cd: CooldownState) {
@@ -161,27 +201,44 @@ export class TouchControls {
     if (label && node.lbl.textContent !== label) node.lbl.textContent = label
   }
 
+  private unlock() {
+    this.locked = false
+    this.move = { x: 0, y: 0, sprint: false }
+    this.showStick(false)
+  }
+
+  private showStick(on: boolean) {
+    for (const el of [this.ring, this.knob, this.lock]) el.style.display = on ? 'block' : 'none'
+    this.knob.classList.remove('locked')
+    this.lock.classList.remove('locked')
+  }
+
+  private place(el: HTMLElement, x: number, y: number) {
+    el.style.left = `${x}px`
+    el.style.top = `${y}px`
+  }
+
   private down(e: PointerEvent) {
     e.preventDefault()
-    this.root.setPointerCapture(e.pointerId)
+    this.on.used?.()
     const button = (e.target as HTMLElement).closest('button')
     const name = button?.dataset.b as Name | undefined
     const kind = name ? 'button' : (e.clientX < innerWidth / 2) !== this.lefty ? 'move' : 'look'
     this.fingers.set(e.pointerId, { kind, name, x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY })
     if (kind === 'move') {
-      for (const el of [this.ring, this.knob]) { el.style.display = 'block'; el.style.left = `${e.clientX}px`; el.style.top = `${e.clientY}px` }
+      this.unlock()
+      this.showStick(true)
+      this.place(this.ring, e.clientX, e.clientY)
+      this.place(this.knob, e.clientX, e.clientY)
+      this.place(this.lock, e.clientX, e.clientY - this.radius * 1.65)
     }
     if (!name) return
     if (name === 'camera') this.on.camera()
-    else if (name === 'aim') { this.aiming = !this.aiming; button!.classList.toggle('on', this.aiming) }
+    else if (name === 'aim') { this.aiming = !this.aiming; button!.classList.toggle('on', this.aiming); this.on.tap(0) }
     else {
       button!.classList.add('on')
-      const bit = {
-        fire: Button.Fire, jump: Button.Jump, slide: Button.Slide, reload: Button.Reload,
-        use: Button.Use, weapon: Button.Next, grapple: Button.Grapple, ability: Button.Ability,
-      }[name]
-      this.on.tap(bit)
-      if (name === 'fire' || name === 'jump' || name === 'slide' || name === 'use' || name === 'grapple' || name === 'ability') this.held |= bit
+      this.on.tap(BITS[name])
+      if (name !== 'reload' && name !== 'weapon') this.held |= BITS[name]
     }
   }
 
@@ -192,13 +249,28 @@ export class TouchControls {
     f.x = e.clientX
     f.y = e.clientY
     if (f.kind === 'move') {
-      const ox = f.x - f.startX, oy = f.y - f.startY
-      this.move = stick(ox, oy, RADIUS)
-      const k = Math.min(1, RADIUS / (Math.hypot(ox, oy) || 1))
-      this.knob.style.left = `${f.startX + ox * k}px`
-      this.knob.style.top = `${f.startY + oy * k}px`
-    } else if (f.kind === 'look' || f.name === 'fire') {
-      // Dragging off the fire button still turns, so you can track while shooting.
+      const r = this.radius
+      let ox = f.x - f.startX, oy = f.y - f.startY
+      // The base comes after a thumb that runs far past it.
+      const far = Math.hypot(ox, oy), most = r * 1.9
+      if (far > most) {
+        f.startX += ox * (1 - most / far)
+        f.startY += oy * (1 - most / far)
+        ox = f.x - f.startX
+        oy = f.y - f.startY
+        this.place(this.ring, f.startX, f.startY)
+        this.place(this.lock, f.startX, f.startY - r * 1.65)
+      }
+      // Well past the top locks the run; pulling back under the centre undoes it.
+      if (oy < -r * 1.5 && Math.abs(ox) < -oy * 0.6) this.locked = true
+      else if (oy > 0) this.locked = false
+      this.move = this.locked && oy < -r * 0.5 ? { x: 0, y: 1, sprint: true } : stick(ox, oy, r)
+      this.knob.classList.toggle('locked', this.locked)
+      this.lock.classList.toggle('locked', this.locked)
+      const k = Math.min(1, r / (Math.hypot(ox, oy) || 1))
+      this.place(this.knob, f.startX + ox * k, f.startY + oy * k)
+    } else if (f.kind === 'look' || f.name === 'fire' || f.name === 'aim') {
+      // Dragging off the fire or scope button still turns, so one thumb aims and shoots.
       this.on.look(dx, dy)
       const ox = f.x - f.startX, oy = f.y - f.startY
       if (Math.hypot(ox, oy) > 18) this.aimDir = { x: ox, y: oy }
@@ -210,17 +282,21 @@ export class TouchControls {
     if (!f) return
     this.fingers.delete(e.pointerId)
     if (f.kind === 'move') {
-      this.move = { x: 0, y: 0, sprint: false }
-      this.ring.style.display = this.knob.style.display = 'none'
-    } else if (f.name && f.name !== 'aim') {
-      this.root.querySelector(`[data-b=${f.name}]`)?.classList.remove('on')
-      const bit = {
-        fire: Button.Fire, jump: Button.Jump, slide: Button.Slide,
-        use: Button.Use, grapple: Button.Grapple, ability: Button.Ability,
-      }[f.name as 'fire']
-      if (bit) this.held &= ~bit
+      if (this.locked) {
+        // Lifted while locked: keep running, with the lock left on screen to show it.
+        this.move = { x: 0, y: 1, sprint: true }
+        this.ring.style.display = this.knob.style.display = 'none'
+      } else this.unlock()
+    } else if (f.name && f.name !== 'aim' && f.name !== 'camera') {
+      // Another finger may still be on the same button.
+      if ([...this.fingers.values()].some((o) => o.name === f.name)) return
+      this.buttons.get(f.name)?.classList.remove('on')
+      this.held &= ~BITS[f.name]
     }
   }
 
-  dispose() { this.root.remove() }
+  dispose() {
+    this.off.abort()
+    this.root.remove()
+  }
 }
