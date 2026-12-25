@@ -1,10 +1,12 @@
 // Menus, display and game loop. main.ts calls startGame once with the renderer, input and sound.
 import './ui.css'
 import './ui/v2.css'
+import './ui/intro.css'
 import { WEAPONS } from '../shared/constants.ts'
 import { getMap, type MapPick } from '../shared/maps.ts'
 import type { ClassId, MapId, ModeId, Rules } from '../shared/types.ts'
 import { aimDistance, eyeOf } from './input/logic.ts'
+import { createIntroController, INTRO_AFTER_KEY, INTRO_STORAGE_KEY, IntroSession, parseIntroState, type IntroController, type IntroState } from './intro.ts'
 import type { Session } from './session.ts'
 import { LocalSession } from './net/local.ts'
 import { createRoom, NetSession } from './net/net.ts'
@@ -51,11 +53,16 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
   let chosenClass: ClassId = parseClass(read(local, 'cls'))
   let usedGrapple = read(local, 'hint:grapple') === '1'
   let usedAbility = read(local, 'hint:ability') === '1'
+  let introState: IntroState = parseIntroState(read(local, INTRO_STORAGE_KEY))
+  let offerAfterInvite = read(tab, INTRO_AFTER_KEY) === '1'
+  const setIntroState = (s: IntroState) => { introState = s; write(local, INTRO_STORAGE_KEY, s) }
+  const setOfferAfterInvite = (on: boolean) => { offerAfterInvite = on; write(tab, INTRO_AFTER_KEY, on ? '1' : null) }
 
   interface Match {
     session: Session & { token?: string }
     loop: ReturnType<typeof createLoop>
     hud: ReturnType<typeof createHud>
+    intro: IntroController | null
     /** Null until this match has asked for its map, because the menu shows another one. */
     loadedMap: MapId | null
     loadingMap: MapId | null
@@ -138,6 +145,7 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
       onResume: resume,
       onClass: () => showClasses(false, showPause),
       onInvite: showRoom,
+      onPractice: match.intro ? undefined : () => startIntro(),
       onSettings: () => showSettings(showPause),
       onLeave: () => leave(),
     }))
@@ -168,7 +176,7 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
   }
 
   function showSettings(back: () => void) {
-    open('settings', settingsPanel(settings, apply, back, { touch }))
+    open('settings', settingsPanel(settings, apply, back, { touch, onPractice: () => startIntro() }))
   }
 
   function swapBackdrop(pick: MapPick) {
@@ -185,12 +193,18 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
     } catch (e) { console.error(e) }
   }
 
-  function showMenu(error = '', rejoin: string | null = null) {
+  function showMenu(error = '', rejoin: string | null = null, openFriends = false) {
     open('none', null)
     start?.el.remove()
+    const inviteCode = rejoin ? null : parseCode(new URLSearchParams(location.search).get('room') ?? '')
+    if (inviteCode && introState === 'unseen') setOfferAfterInvite(true)
+    const shouldOfferIntro = !inviteCode && introState === 'unseen' && (offerAfterInvite || !rejoin)
     start = startScreen({
       name, mode, map: mapPick, rules, touch, error, rejoin,
-      invite: rejoin ? null : parseCode(new URLSearchParams(location.search).get('room') ?? ''),
+      invite: inviteCode,
+      intro: shouldOfferIntro,
+      onIntro: () => { setOfferAfterInvite(false); startIntro() },
+      onIntroDismiss: () => { setOfferAfterInvite(false); if (introState === 'unseen') setIntroState('skipped') },
       onMapChange: (mp) => { mapPick = mp; write(local, 'map', mp); swapBackdrop(mp) },
       onModeChange: (m) => { mode = m },
       onRulesChange: (r) => { rules = r; write(local, 'rules', JSON.stringify(r)) },
@@ -216,6 +230,7 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
       },
     })
     add(root, start.el)
+    if (openFriends) start.openFriends()
     // The chosen map drifting past behind the menu.
     const initial: MapId = mapPick === 'shuffle' ? 'island' : mapPick
     if (!backdrop) {
@@ -284,7 +299,7 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
       add(root, m.loadEl.el)
     }
     m.loadEl.set(mapId, 0.05)
-    const nextMap = getMap(mapId)
+    const nextMap = m.session instanceof IntroSession ? m.session.map : getMap(mapId)
     void renderer.setMap(nextMap, (done) => {
       if (match !== m || m.loadGen !== gen) return
       m.loadEl?.set(mapId, done)
@@ -305,6 +320,40 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
       m.loadEl = null
       setActive(overlay === 'none')
     })
+  }
+
+  function startIntro() {
+    close()
+    setOfferAfterInvite(false)
+    if (introState === 'unseen') setIntroState('left')
+    setUrl(null)
+    const session = new IntroSession({ name: name || 'Rookie', baseMap: getMap('island'), cls: 'trooper' })
+    play(session, false)
+    const current = match!
+    const intro = createIntroController({
+      root,
+      session,
+      touch,
+      getKeys: () => settings.keys,
+      getDevice: () => input.device ?? (touch ? 'touch' : 'mouse'),
+      project: renderer.project ? (pos) => renderer.project!(pos) : undefined,
+      setAimCamera: (yaw, pitch) => { input.camera.yaw = yaw; input.camera.pitch = pitch },
+      onExit: (state, next) => {
+        if (state === 'done') setIntroState('done')
+        else if (introState !== 'done') setIntroState(state)
+        close()
+        if (next === 'play') {
+          try {
+            play(sessions.solo(name, mode, 'island', chosenClass, rules), true)
+          } catch (e) { console.error(e); showMenu('The match could not start.') }
+        } else if (next === 'friends') {
+          showMenu('', null, true)
+        } else {
+          showMenu()
+        }
+      },
+    })
+    current.intro = intro
   }
 
   function play(session: Session & { token?: string }, askClass: boolean) {
@@ -329,10 +378,13 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
     const loop = createLoop(
       { renderer, input, audio },
       session,
-      () => ({ menu: overlay !== 'none', hidden: document.hidden, loading: !!match?.loadingMap }),
-      (ev) => hud.events(ev, session.selfId),
+      () => ({ menu: overlay !== 'none' || !!match?.intro?.finished, hidden: document.hidden, loading: !!match?.loadingMap }),
+      (ev) => {
+        hud.events(ev, session.selfId)
+        match?.intro?.events(ev, session.selfId)
+      },
     )
-    match = { session, loop, hud, loadedMap: null, loadingMap: null, loadGen: 0, loadEl: null }
+    match = { session, loop, hud, intro: null, loadedMap: null, loadingMap: null, loadGen: 0, loadEl: null }
     session.onClose((reason) => {
       if (match?.session !== session) return
       const code = session.code
@@ -346,6 +398,8 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
   }
 
   function close() {
+    if (match?.intro && !match.intro.finished && introState !== 'done') setIntroState('left')
+    match?.intro?.dispose()
     match?.loadEl?.el.remove()
     match?.session.close()
     match?.hud.el.remove()
@@ -379,7 +433,7 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
   document.addEventListener('pointerlockchange', () => { // The top-down camera frees the pointer on purpose.
     // A click beside the class buttons must not take the mouse away again.
     if (document.pointerLockElement && down) return document.exitPointerLock()
-    if (!document.pointerLockElement && !down && match && !match.loadingMap && overlay === 'none' && input.camera.mode !== 'top') showPause()
+    if (!document.pointerLockElement && !down && match && !match.loadingMap && overlay === 'none' && !match.intro?.finished && input.camera.mode !== 'top') showPause()
   })
   input.onPause = () => { if (match && !match.loadingMap) overlay === 'none' ? showPause() : resume() }
   const unlock = () => audio.unlock()
@@ -432,8 +486,11 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
     }
 
     if (input.device) hud.setDevice(input.device)
-    hud.update(view, session.selfId, cam, session.ping(), innerHeight, !touch && !down && input.device !== 'pad' && !document.pointerLockElement && overlay === 'none')
-    input.usable = hud.usable
+    const introOn = !!match.intro
+    hud.update(view, session.selfId, cam, session.ping(), innerHeight, !touch && !down && input.device !== 'pad' && !document.pointerLockElement && overlay === 'none' && !match.intro?.finished)
+    if (introOn && match.intro?.stepId === 'pickup_aim') input.usable = true
+    else input.usable = hud.usable
+    match.intro?.update(view, cam, dt)
     room?.update(view.mode, session.mapPick, view.players, session.selfId, session.host, session.rules)
     // The camera can also be switched from the keyboard: keep the choice.
     if (cam.mode !== settings.camera && overlay === 'none') { settings = { ...settings, camera: cam.mode }; write(local, 'prefs', JSON.stringify(settings)) }
