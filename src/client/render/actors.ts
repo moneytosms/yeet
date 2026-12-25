@@ -9,6 +9,7 @@ import { casterOf, levelOf, type Detail } from './items.ts'
 import type { Level } from './lod.ts'
 import { CLASS_IDS, flat, GUNS, joint, type Model, type Models } from './models.ts'
 import { floorBelow, type Near } from './near.ts'
+import type { Occluders } from './occlude.ts'
 import type { Pool } from './pool.ts'
 import { cadence, pose, THROWN, type Angles, type Motion, type Pose } from './pose.ts'
 import { Ropes } from './rope.ts'
@@ -107,6 +108,8 @@ export interface Frame {
   view: Snapshot; selfId: number; cam: CameraState; time: number; dt: number
   camera: THREE.Camera; frustum: THREE.Frustum; focus: THREE.Vector3; detail: Detail
   pool: Pool; fx: Effects; near: Near; calm: boolean
+  /** Big walls, and what they hide. */
+  walls: Occluders
   /** Your own model and gun are not drawn: first person, or looking through a scope. */
   hidden: boolean
 }

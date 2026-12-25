@@ -142,6 +142,7 @@ export class Pool {
   private material = paintMaterial()
   private outline = outlineMaterial()
   private counts = new Map<string, number>()
+  private bounds = new Map<string, THREE.Box3>()
   private hidden = new THREE.MeshBasicMaterial()
   private blobs: THREE.InstancedMesh
   private blobCount = 0
@@ -171,8 +172,12 @@ export class Pool {
     this.faded?.dispose()
     const main = new Map<string, THREE.BufferGeometry>(), cast = new Map<string, THREE.BufferGeometry>(), rim = new Map<string, THREE.BufferGeometry>(), faded = new Map<string, THREE.BufferGeometry>()
     this.counts.clear()
+    this.bounds.clear()
     for (const [kind, g] of levels) {
       g.forEach((geo, i) => { main.set(`${kind}/${i}`, geo); this.counts.set(`${kind}/${i}`, geo.index!.count / 3) })
+      const box = new THREE.Box3()
+      for (const geo of g) { geo.computeBoundingBox(); box.union(geo.boundingBox!) }
+      this.bounds.set(kind, box)
       cast.set(`${kind}/1`, g[1])
       cast.set(`${kind}/2`, g[2])
       if (outlined(kind) || (GUNS as readonly string[]).includes(kind)) faded.set(kind, g[1])
@@ -197,6 +202,9 @@ export class Pool {
 
   /** Triangles in one level of a kind. */
   tris(kind: string, level: Level): number { return this.counts.get(`${kind}/${level}`) ?? 0 }
+
+  /** Room a kind takes up at any level, before it is placed. */
+  box(kind: string): THREE.Box3 | undefined { return this.bounds.get(kind) }
 
   dispose() {
     for (const f of [this.main, this.casters, this.outlines, this.faded]) f.dispose()

@@ -5,6 +5,8 @@ import type { MapDef, PropId } from '../../shared/types.ts'
 import { TEAM_COLOURS, type Frame } from './actors.ts'
 import { DuckView } from './duck.ts'
 import { apparent, pickLevel, type Level } from './lod.ts'
+import type { Pool } from './pool.ts'
+import { sunDirection } from './sky.ts'
 import { release } from './world.ts'
 
 const UP = new THREE.Vector3(0, 1, 0)
@@ -61,7 +63,7 @@ const BUILDINGS: string[] = ['house_a', 'house_b', 'tower', 'warehouse']
 /** Props that hang over water or lie flat get no blob. */
 const NO_BLOB: string[] = ['dock', 'bridge', 'boat', 'ramp', 'fence']
 
-interface Placed { model: PropId; matrix: THREE.Matrix4; pos: THREE.Vector3; sphere: THREE.Sphere; radius: number; blob: number; lamp: boolean; away: number; casts: boolean; level?: Level }
+interface Placed { model: PropId; matrix: THREE.Matrix4; pos: THREE.Vector3; box: THREE.Box3; /** The box and where its shadow falls. */ shade: THREE.Box3; radius: number; blob: number; lamp: boolean; away: number; casts: boolean; seen: boolean; level?: Level }
 /** Remembers a duck between frames, to squash it when it bounces. */
 interface Hop { vy: number; squash: number; speed: number }
 
@@ -86,13 +88,24 @@ export class Items {
       const [w, h, d] = PROPS[p.model].size
       const pos = new THREE.Vector3(p.pos.x, p.pos.y + h / 2, p.pos.z), radius = Math.hypot(w, h, d) / 2
       return {
-        model: p.model, pos, radius, lamp: /lamp|lantern|torch/.test(p.model), away: 0, casts: false, sphere: new THREE.Sphere(pos, radius + 1),
+        model: p.model, pos, radius, lamp: /lamp|lantern|torch/.test(p.model), away: 0, casts: false, seen: false, box: new THREE.Box3(), shade: new THREE.Box3(),
         matrix: new THREE.Matrix4().makeRotationAxis(UP, (p.rot * Math.PI) / 2).setPosition(p.pos.x, p.pos.y, p.pos.z),
         blob: NO_BLOB.includes(p.model) ? 0 : Math.min(9, Math.max(w, d) * 0.68),
       }
     })
     this.group.add(this.hill, this.zone)
     scene.add(this.group)
+  }
+
+  /** Learns how big the models are. Call when they change. */
+  fit(pool: Pool) {
+    const sun = sunDirection(this.map.look)
+    for (const p of this.props) {
+      p.box.copy(pool.box(p.model)!).applyMatrix4(p.matrix)
+      // Down to a little below its foot, as the ground may fall away.
+      const long = Math.min(45, (p.box.max.y - p.box.min.y + 3) / Math.max(0.15, sun.y))
+      p.shade.copy(p.box).union(p.box.clone().translate(sun.clone().multiplyScalar(-long)))
+    }
   }
 
   dispose() {
@@ -112,19 +125,19 @@ export class Items {
    * Draws every prop in view, near ones in full. When that would not fit what is left of the
    * triangle budget, detail comes nearer and the smallest distant things go.
    */
-  private drawProps({ camera, frustum, focus, detail: d, pool, fx }: Frame) {
+  private drawProps({ camera, frustum, focus, detail: d, pool, fx, walls }: Frame) {
     const lens = apparent(1, d.fov), room = Math.max(d.budget * 0.35, d.budget - (d.used - this.spent))
     const seen = this.props.filter((p) => {
-      const casts = d.shadows > 0 && Math.hypot(p.pos.x - focus.x, p.pos.z - focus.z) - p.radius < d.shadows
-      p.casts = casts
+      p.casts = d.shadows > 0 && Math.hypot(p.pos.x - focus.x, p.pos.z - focus.z) - p.radius < d.shadows && frustum.intersectsBox(p.shade)
       p.away = p.pos.distanceTo(camera.position)
-      return casts || frustum.intersectsSphere(p.sphere)
+      p.seen = frustum.intersectsBox(p.box) && !walls.hides(p.box)
+      return p.casts || p.seen
     })
     const plan = (thrift: number, commit: boolean) => {
       let total = 0
       const scaled = { ...d, lodScale: d.lodScale * thrift }
       for (const p of seen) {
-        const inView = frustum.intersectsSphere(p.sphere)
+        const inView = p.seen
         if (p.radius / Math.max(1, (p.away - p.radius) * lens) < d.smallest / thrift) continue
         const level = d.overview && BUILDINGS.includes(p.model) && thrift > 0.9 ? 1 : levelOf(p.level, p.away - p.radius, scaled)
         if (inView) total += pool.tris(p.model, level)
@@ -156,9 +169,11 @@ export class Items {
     const { view, camera, detail: d, pool, time, dt, fx } = f
     this.drawProps(f)
 
-    const o = new THREE.Object3D()
+    const o = new THREE.Object3D(), room = new THREE.Box3(), wide = new THREE.Vector3(2.4, 2.8, 2.4)
     for (const p of view.pickups) {
       if (!p.available) continue
+      room.setFromCenterAndSize(o.position.set(p.pos.x, p.pos.y + 0.7, p.pos.z), wide)
+      if (!f.frustum.intersectsBox(room) || f.walls.hides(room)) continue
       if (p.rounds !== undefined && p.kind !== 'health') {
         // Dropped by somebody: it falls out of their hands and lies there on its side.
         const age = this.fell.get(p.id) ?? 0, t = Math.min(1, age / 0.4), up = 0.09 + (1 - t * t) * 0.9

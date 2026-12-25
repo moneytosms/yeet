@@ -10,6 +10,8 @@ export interface Level {
   /** Finest terrain within this many metres, then middle, then coarse. */
   near: number
   mid: number
+  /** Beyond this the land is coarser still. */
+  far: number
   /** Radius of grass, pebbles and flowers; 0 for none. */
   tufts: number
   /** Props that look smaller than this are not drawn: radius over distance. */
@@ -19,9 +21,9 @@ export interface Level {
 }
 
 export const LEVELS: Level[] = [
-  { name: 'low', pixelRatio: 0.8, shadowSize: 0, shadowReach: 0, lodScale: 0.75, near: 8, mid: 36, tufts: 0, smallest: 0.012, triangles: 62_000 },
-  { name: 'medium', pixelRatio: 1.25, shadowSize: 1024, shadowReach: 24, lodScale: 0.85, near: 10, mid: 42, tufts: 14, smallest: 0.007, triangles: 95_000 },
-  { name: 'high', pixelRatio: 2, shadowSize: 2048, shadowReach: 35, lodScale: 1.1, near: 19, mid: 66, tufts: 26, smallest: 0.0035, triangles: 190_000 },
+  { name: 'low', pixelRatio: 0.8, shadowSize: 0, shadowReach: 0, lodScale: 0.75, near: 8, mid: 36, far: 70, tufts: 0, smallest: 0.012, triangles: 62_000 },
+  { name: 'medium', pixelRatio: 1.25, shadowSize: 1024, shadowReach: 24, lodScale: 0.85, near: 10, mid: 42, far: 90, tufts: 14, smallest: 0.007, triangles: 95_000 },
+  { name: 'high', pixelRatio: 2, shadowSize: 2048, shadowReach: 35, lodScale: 1.1, near: 19, mid: 66, far: 190, tufts: 26, smallest: 0.0035, triangles: 190_000 },
 ]
 
 export class Quality {

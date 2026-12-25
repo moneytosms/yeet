@@ -44,32 +44,47 @@ export function sky(look: MapLook): THREE.Mesh<THREE.SphereGeometry, THREE.Shade
   return m
 }
 
-export function clouds(look: MapLook, radius: number): THREE.InstancedMesh {
-  const colour = new THREE.Color(look.skyLow).lerp(new THREE.Color(look.night ? look.skyTop : 0xffffff), look.night ? 0.55 : look.air === 'ash' || look.air === 'rain' ? 0.1 : 0.55)
-  // Round puffs with a flat, shaded underside.
-  const puff = new THREE.IcosahedronGeometry(0.5, 2), P = puff.attributes.position, tone: number[] = []
-  for (let i = 0; i < P.count; i++) {
-    const y = P.getY(i), l = look.night ? 1 : THREE.MathUtils.lerp(0.8, 1.04, THREE.MathUtils.smoothstep(y, -0.3, 0.3))
-    P.setY(i, Math.max(-0.16, y))
-    tone.push(l, l, Math.min(1.04, l * 1.03))
-  }
-  puff.setAttribute('color', new THREE.Float32BufferAttribute(tone, 3))
-  const mesh = new THREE.InstancedMesh(puff, new THREE.MeshBasicMaterial({ color: colour, fog: false, vertexColors: true }), 70)
-  const o = new THREE.Object3D()
-  let k = 0
-  for (let c = 0; c < 10; c++) {
-    const a = c * 0.63 + noise(c, 1), r = Math.max(230, radius + 110) + noise(c, 2) * 120, y = 62 + radius * 0.12 + noise(c, 3) * 60
-    for (let p = 0; p < 7; p++) {
-      const t = p - 3, big = 13 + (3 - Math.abs(t)) * 5 + noise(p, c) * 7
-      o.position.set(Math.cos(a) * r - Math.sin(a) * t * 9, y, Math.sin(a) * r + Math.cos(a) * t * 9)
-      o.rotation.y = -a
-      o.scale.set(big, big * (0.55 + noise(c, p) * 0.3), big * 1.25)
-      o.updateMatrix()
-      mesh.setMatrixAt(k++, o.matrix)
+/** Ten banks of round puffs. Only those in view are drawn. */
+export class Clouds {
+  readonly mesh: THREE.InstancedMesh
+  private banks: { sphere: THREE.Sphere; puffs: THREE.Matrix4[] }[] = []
+  private shown = ''
+  constructor(look: MapLook, radius: number) {
+    const colour = new THREE.Color(look.skyLow).lerp(new THREE.Color(look.night ? look.skyTop : 0xffffff), look.night ? 0.55 : look.air === 'ash' || look.air === 'rain' ? 0.1 : 0.55)
+    // Round puffs with a flat, shaded underside.
+    const puff = new THREE.IcosahedronGeometry(0.5, 2), P = puff.attributes.position, tone: number[] = []
+    for (let i = 0; i < P.count; i++) {
+      const y = P.getY(i), l = look.night ? 1 : THREE.MathUtils.lerp(0.8, 1.04, THREE.MathUtils.smoothstep(y, -0.3, 0.3))
+      P.setY(i, Math.max(-0.16, y))
+      tone.push(l, l, Math.min(1.04, l * 1.03))
     }
+    puff.setAttribute('color', new THREE.Float32BufferAttribute(tone, 3))
+    this.mesh = new THREE.InstancedMesh(puff, new THREE.MeshBasicMaterial({ color: colour, fog: false, vertexColors: true }), 70)
+    const o = new THREE.Object3D()
+    for (let c = 0; c < 10; c++) {
+      const a = c * 0.63 + noise(c, 1), r = Math.max(230, radius + 110) + noise(c, 2) * 120, y = 62 + radius * 0.12 + noise(c, 3) * 60
+      const puffs: THREE.Matrix4[] = []
+      for (let p = 0; p < 7; p++) {
+        const t = p - 3, big = 13 + (3 - Math.abs(t)) * 5 + noise(p, c) * 7
+        o.position.set(Math.cos(a) * r - Math.sin(a) * t * 9, y, Math.sin(a) * r + Math.cos(a) * t * 9)
+        o.rotation.y = -a
+        o.scale.set(big, big * (0.55 + noise(c, p) * 0.3), big * 1.25)
+        o.updateMatrix()
+        puffs.push(o.matrix.clone())
+      }
+      this.banks.push({ sphere: new THREE.Sphere(new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r), 62), puffs })
+    }
+    this.mesh.frustumCulled = false
   }
-  mesh.frustumCulled = false
-  return mesh
+
+  update(frustum: THREE.Frustum) {
+    const seen = this.banks.filter((b) => frustum.intersectsSphere(b.sphere)), key = seen.map((b) => this.banks.indexOf(b)).join()
+    if (key === this.shown) return
+    this.shown = key
+    seen.flatMap((b) => b.puffs).forEach((m, i) => this.mesh.setMatrixAt(i, m))
+    this.mesh.count = seen.length * 7
+    this.mesh.instanceMatrix.needsUpdate = true
+  }
 }
 
 /** Metres of the box of air round the camera that the specks fill. */
