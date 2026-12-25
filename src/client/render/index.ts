@@ -1,6 +1,5 @@
 import * as THREE from 'three'
 import { rayWorld } from '../input/logic.ts'
-import { WEAPONS } from '../../shared/constants.ts'
 import type { GameEvent, MapDef, Snapshot, Vec3, WeaponId } from '../../shared/types.ts'
 import type { CameraState, CreateRenderer, GameRenderer } from './api.ts'
 import { Actors, kinds, type Frame } from './actors.ts'
@@ -261,7 +260,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
           if (!turret) actors.kick(e.by)
           if (!turret && e.by === selfId) {
             viewModel.kick()
-            rig.recoil += KICK[e.weapon] / Math.sqrt(rig.scoped ? WEAPONS[e.weapon].zoom ?? 1 : 1)
+            rig.recoil += KICK[e.weapon] / Math.sqrt(rig.zoom)
           }
           if (!turret) eject(from, e.to[0], e.weapon)
           if (!NO_TRACER.includes(e.weapon)) for (const to of e.to) {

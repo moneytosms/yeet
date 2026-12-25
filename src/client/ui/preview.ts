@@ -98,7 +98,7 @@ if (which === 'menu' || which === 'settings') {
   })
   add(root, hud.el)
 
-  const cam = { mode: 'third' as const, yaw: 0, pitch: 0, aiming: !!scopeWeapon }
+  const cam = { mode: 'third' as const, yaw: 0, pitch: 0, aiming: !!scopeWeapon, scoped: !!scopeWeapon }
   if (scopeWeapon) hud.setScopeDistance(146)
   if (chaosAgeParam !== null) hud.setChaosAge(Number(chaosAgeParam) * 1000)
   if (showSpeed) hud.setSpeedStreaks(0.92)

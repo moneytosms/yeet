@@ -6,6 +6,7 @@ import type { CameraMode, CameraState } from '../render/api.ts'
 import { createAwardTracker, type Award } from './awards.ts'
 import { createKillTracker, type KillWeapon } from './banter.ts'
 import { add, h, text } from './dom.ts'
+import { createScope } from './scope.ts'
 import { CHAOS_SLAM_MS, CLASS_IDS, GADGET_NAMES, WEAPON_NAMES, bearing, buggyHint, clock, crosshairGap, markers, pickHint, ranked, speedStreakIntensity, teamName, verdict } from './logic.ts'
 import { createMinimap } from './minimap.ts'
 
@@ -266,16 +267,8 @@ export function createHud(o: HudOptions) {
   const topRow = div('top-row', timer, chaosDock)
   const top = div('top', topRow, score)
 
-  // Scope overlay for guns with zoom.
-  const scopeDist = h('b'), scopeZoom = h('em')
-  const scope = div('scope',
-    div('scope-ring',
-      div('scope-cross-h'),
-      div('scope-cross-v'),
-      div('scope-mil-h', h('i'), h('i'), h('i'), h('i')),
-      div('scope-mil-v', h('i'), h('i'), h('i'), h('i')),
-      div('scope-dot'),
-      div('scope-readout', scopeZoom, scopeDist)))
+  // The view through a scope
+  const scope = createScope()
 
   // Crosshair + hit marker + subtle lower-right ammo arc.
   const chAmmo = buildCrosshairAmmoArc()
@@ -381,7 +374,7 @@ export function createHud(o: HudOptions) {
     h('button', { type: 'button', class: 'btn', onclick: o.onPause }, 'Menu'))
 
   const el = h('section', { class: 'hud' },
-    speedLines, scope, hurt, minimap.el, ping, top, marks, chaosSlam, banner, feedWrap,
+    speedLines, scope.el, hurt, minimap.el, ping, top, marks, chaosSlam, banner, feedWrap,
     crosshair, hitmark, hookTarget, reload, hint, cooldowns, gadgets, vitals, ammoWrap, keyStrip,
     down, tools, board, results)
 
@@ -424,7 +417,7 @@ export function createHud(o: HudOptions) {
   const lines: { el: HTMLElement; at: number }[] = []
   const name = (id: number) => id === selfId ? 'You' : view?.players.find((p) => p.id === id)?.name ?? 'Someone'
   const show = (e: HTMLElement, on: boolean) => { if (e.hidden === on) e.hidden = !on }
-  for (const e of [board, results, down, reload, hint, chaosSlam, chaosDock, scope, shout, gadgets, rBadge, ammoReloadBar]) e.hidden = true
+  for (const e of [board, results, down, reload, hint, chaosSlam, chaosDock, shout, gadgets, rBadge, ammoReloadBar]) e.hidden = true
 
   function bumpKey(id: KeyId) {
     if (keyUses[id] >= KEY_FADE_USES) return
@@ -668,13 +661,11 @@ export function createHud(o: HudOptions) {
 
     const alive = !!me?.alive && playing
     const wDef = me ? WEAPONS[me.weapon] : null
-    const scoped = alive && cam.mode !== 'top' && cam.aiming && !!(wDef?.zoom) && !(me!.vehicle !== null && me!.seat === 0)
-    show(scope, scoped)
+    scope.update(alive ? me!.weapon : null, cam, scopeDistance)
+    const scoped = alive && !!cam.scoped
+    // First person looks along the gun's own sights
+    const sighted = alive && cam.mode === 'first' && cam.aiming && !!wDef?.zoom && !me!.reloading && me!.vehicle === null
     el.classList.toggle('scoped', scoped)
-    if (scoped && wDef?.zoom) {
-      text(scopeZoom, `${wDef.zoom}x`)
-      text(scopeDist, scopeDistance !== null ? (scopeDistance >= 319 ? '>320 m' : `${Math.round(scopeDistance)} m`) : '-- m')
-    }
 
     // Speed streaks around the screen edges (off under reduced motion).
     const wantSpeed = !alive || scoped || reducedMotion ? 0 : (forcedSpeed !== null ? forcedSpeed : speedStreakIntensity(me))
@@ -686,7 +677,7 @@ export function createHud(o: HudOptions) {
     show(vitals, !!me?.alive)
     show(ammoWrap, !!me?.alive)
     show(cooldowns, alive && !o.touch)
-    const showCh = alive && !scoped && cam.mode !== 'top' && !(me!.vehicle !== null && me!.seat === 0)
+    const showCh = alive && !scoped && !sighted && cam.mode !== 'top' && !(me!.vehicle !== null && me!.seat === 0)
     show(crosshair, showCh)
 
     // Hook target marker (where the hook will bite).

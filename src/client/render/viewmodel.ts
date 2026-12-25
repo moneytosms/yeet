@@ -18,9 +18,9 @@ interface Gun { group: THREE.Group; pieces: Partial<Record<(typeof PIECES)[numbe
 
 /** Where the grip sits from the hip, how far the sight is from the eye when raised, how far the bolt kicks back, size of the flash. */
 const FEEL: Record<WeaponId, { hip: [number, number, number]; relief: number; bolt: number; flash: number; kick: number }> = {
-  rifle: { hip: [0.15, -0.19, -0.33], relief: 0.2, bolt: 0.05, flash: 0.2, kick: 0.6 },
-  smg: { hip: [0.14, -0.18, -0.33], relief: 0.2, bolt: 0.035, flash: 0.15, kick: 0.45 },
-  lmg: { hip: [0.16, -0.21, -0.34], relief: 0.22, bolt: 0.04, flash: 0.28, kick: 0.6 },
+  rifle: { hip: [0.15, -0.19, -0.33], relief: 0.13, bolt: 0.05, flash: 0.2, kick: 0.6 },
+  smg: { hip: [0.14, -0.18, -0.33], relief: 0.12, bolt: 0.035, flash: 0.15, kick: 0.45 },
+  lmg: { hip: [0.16, -0.21, -0.34], relief: 0.13, bolt: 0.04, flash: 0.28, kick: 0.6 },
   burst: { hip: [0.15, -0.21, -0.36], relief: 0.2, bolt: 0.045, flash: 0.18, kick: 0.6 },
   shotgun: { hip: [0.15, -0.19, -0.34], relief: 0.26, bolt: 0.1, flash: 0.42, kick: 1.9 },
   sniper: { hip: [0.16, -0.22, -0.36], relief: 0.1, bolt: 0.08, flash: 0.34, kick: 2 },
@@ -149,7 +149,7 @@ export class ViewModel {
     const star = starFlash()
     this.flash = new THREE.Mesh(star.geo, star.mat)
     this.flash.visible = false
-    this.dot = new THREE.Mesh(new THREE.CircleGeometry(0.0016, 16), new THREE.MeshBasicMaterial({ color: 0xff3a22, toneMapped: false, depthTest: false, transparent: true }))
+    this.dot = new THREE.Mesh(new THREE.CircleGeometry(0.0011, 16), new THREE.MeshBasicMaterial({ color: 0xff3a22, toneMapped: false, depthTest: false, transparent: true }))
     this.dot.renderOrder = 5
     this.scene.add(fill, sun, sky, this.hold)
     this.hold.add(this.rig, this.flash, this.dot, this.spill)
@@ -292,7 +292,7 @@ export class ViewModel {
     const narrow = Math.min(1, 0.45 + this.camera.aspect * 0.32)
     this.hold.position.set(
       lerp(feel.hip[0] * narrow, -s.x, ads) + Math.cos(this.bob) * 0.009 * sway + l.x * (1 - ads * 0.8) - swing * 0.22 - run * 0.03,
-      lerp(feel.hip[1], -s.y, ads) + Math.abs(Math.sin(this.bob)) * 0.011 * sway + l.y * (1 - ads * 0.8) - swap * 0.32 - load * 0.03 - run * 0.05 + swing * 0.06,
+      lerp(feel.hip[1], -s.y, ads) + Math.abs(Math.sin(this.bob)) * 0.011 * sway + l.y * (1 - ads * 0.8) - swap * 0.32 + load * 0.045 - run * 0.05 + swing * 0.06,
       lerp(feel.hip[2], -feel.relief - s.z, ads) + k * (0.03 + 0.012 * (1 - ads)) - swing * 0.24,
     )
     this.hold.rotation.set(

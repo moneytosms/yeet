@@ -51,8 +51,7 @@ function irons(g: Forge, back: number, front: number, base: number, y: number) {
 }
 /** A tube with a dot floating in it. */
 function redDot(g: Forge, f: number, base: number, y: number) {
-  g.box(f - 0.4, f + 4.4, base, y - 1.9, 2.3, black).turn([[f + 5.6, 1.8], [f + 5.6, 2.2], [f + 5.3, 2.35], [f - 1.3, 2.35], [f - 1.6, 2.2], [f - 1.6, 1.8], [f + 5.6, 1.8]], y, black)
-  g.turn([[f - 0.2, 0.75], [f - 0.2, 0.9], [f + 1.8, 0.9], [f + 1.8, 0.75]], y, black, { x: 0 })
+  g.box(f - 0.4, f + 2.6, base, y - 2.2, 2.3, black).turn([[f + 3.6, 2.15], [f + 3.6, 2.35], [f + 3.3, 2.5], [f - 1.3, 2.5], [f - 1.6, 2.35], [f - 1.6, 2.15], [f + 3.6, 2.15]], y, black)
 }
 const hold = (g: Forge, at: V3) => { g.mark('hold', at) }
 const screws = (g: Forge, x: number, at: P2[], r = 0.32) => { if (g.d === 3) for (const [f, y] of at) for (const s of [-1, 1]) g.rod([s * (x - 0.1), y, f], [s * (x + 0.09), y, f], r, steel) }
@@ -157,7 +156,7 @@ const sniper: Draw = (g) => {
   g.turn([[-14, 1.4], [-14, 2.1], [-13.6, 2.3], [-8, 2.3], [-6.4, 1.55], [15, 1.55], [20, 2.9], [28.4, 2.9], [28.8, 2.7], [28.8, 2.45], [27.4, 2.45]], E, black)
   g.turn([[27.4, 0], [27.5, 2.45]], E, glass).turn([[-13.4, 1.4], [-13.5, 0]], E, glass)
   if (g.d >= 2) { g.rod([0, E, 4], [0, E + 3, 4], 1.1, black).rod([0, E, 4], [3, E, 4], 1.1, black); if (g.d === 3) for (const f of [-3.6, 11]) g.box(f - 0.9, f + 0.9, 10.9, E + 0.2, 2.4, black).turn([[f - 0.8, 1.6], [f - 0.8, 2], [f + 0.8, 2], [f + 0.8, 1.6]], E, black) }
-  if (g.d === 3) { g.turn([[-12, 2.32], [-11.8, 2.5], [-9.6, 2.5], [-9.4, 2.32]], E, rubber); for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2; g.rod([Math.cos(a) * 1.1, E + 2, 4 + Math.sin(a) * 1.1], [Math.cos(a) * 1.1, E + 3, 4 + Math.sin(a) * 1.1], 0.14, black) } g.turn([[21, 2.94], [21.2, 3.04], [21.8, 3.04], [22, 2.94]], E, red) }
+  if (g.d === 3) { g.turn([[-12, 2.32], [-11.8, 2.5], [-9.6, 2.5], [-9.4, 2.32]], E, rubber); for (let i = 0; i < 2; i++) { const a = (i / 2) * Math.PI * 2; g.rod([Math.cos(a) * 1.1, E + 2, 4 + Math.sin(a) * 1.1], [Math.cos(a) * 1.1, E + 3, 4 + Math.sin(a) * 1.1], 0.14, black) } g.turn([[21, 2.94], [21.2, 3.04], [21.8, 3.04], [22, 2.94]], E, red) }
   g.mark('sight', [0, E, -14])
   // Bipod folded forward
   if (g.d >= 2) { g.box(32, 35, 3.6, 5.2, 3, black); for (const x of [-1, 1]) g.rod([x * 1.7, 4.2, 33], [x * 1.9, 4.8, 52], 0.5, black); if (g.d === 3) for (const x of [-1, 1]) g.rod([x * 1.9, 4.8, 52], [x * 1.9, 4.9, 56], 0.7, rubber) }
