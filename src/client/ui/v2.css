@@ -1316,3 +1316,24 @@
   .res-head { padding-right: 100px; }
   .step { max-width: 290px; }
 }
+
+/* The art is full length: cards and faces want head and shoulders. */
+.face-img { scale: 1.9; transform-origin: 50% 8%; }
+.rc-img { flex: 1; scale: 1.4; transform-origin: 50% 0; padding-top: 2px; }
+#ui .respawn-cls .rc-name { position: relative; z-index: 1; }
+/* Nail heads in the plank sit badly under small words: those go on paper. */
+#ui .hud .tools .btn { background: var(--plaster) var(--paper); }
+.hud > .chaos-slam { background: var(--plaster) var(--paper); }
+.board-head { background: var(--plaster) var(--paper); margin-bottom: 8px; padding: 2px 10px 4px; }
+.step-block b { color: var(--plaster-light); text-shadow: 0 3px 0 rgb(23 38 31 / .8); }
+/* The prize picture is a crowd of its own: step it back so the winners stand out. */
+.res-bg { filter: brightness(.66) saturate(.85) blur(2px); scale: 1.02; }
+.results[data-end='lose'] .res-bg { filter: brightness(.6) saturate(.7) blur(2px); }
+.step-art { flex-basis: 68%; }
+.step-art { scale: 1.3; transform-origin: 50% 100%; }
+@media (max-width: 760px) {
+  .results .tables table { flex: 1 1 0; width: 0; min-width: 0; table-layout: fixed; }
+  .results .tables thead td, .results .tables tbody td { width: 34px; }
+  .results .tables .who-name { overflow: hidden; text-overflow: ellipsis; }
+  .results .tables .th-title { overflow: hidden; }
+}

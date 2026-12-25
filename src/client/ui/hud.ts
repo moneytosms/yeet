@@ -743,6 +743,8 @@ export function createHud(o: HudOptions) {
         text(startGoal, goal)
       }
     }
+    // Its two seconds begin once the map is up.
+    if (startAt > -1e9 && el.parentElement?.querySelector(':scope > .load')) startAt = t
     show(roundStart, playing && t - startAt < 2400)
 
     if (s.mode === 'gungame') {
@@ -1114,12 +1116,15 @@ export function createHud(o: HudOptions) {
     const won = !!s.winner && (s.winner.team !== undefined ? s.winner.team === me?.team : s.winner.player === self)
     const lost = !!s.winner && !won
     results.dataset.end = won ? 'win' : lost ? 'lose' : 'draw'
-    // Yours first; three in all, so there is still someone to laugh at.
-    const list = fixedAwards ?? awards.pick(s.players, 20)
-    const shown = [...list].sort((a, b) => Number(b.playerId === self) - Number(a.playerId === self)).slice(0, 3)
-    // Podium: the best side first, so second | first | third.
-    const order = ranked(s.players)
-    if (s.winner?.team !== undefined) order.sort((a, b) => Number(b.team === s.winner!.team) - Number(a.team === s.winner!.team))
+    // Two of yours at most, then the rest of the room, so there is still someone to laugh at.
+    let shown = fixedAwards
+    if (!shown) {
+      const mine = awards.pick(s.players, 20).filter((a) => a.playerId === self && !a.id.startsWith('fb-')).slice(0, 2)
+      shown = [...mine, ...awards.pick(s.players, 5).filter((a) => !mine.some((m) => m.id === a.id))].slice(0, 3)
+    }
+    // Podium: whoever won, or the winning side, then the best of the rest; drawn second | first | third.
+    const top = (p: Player) => Number(s.winner?.team !== undefined ? p.team === s.winner.team : p.id === s.winner?.player)
+    const order = ranked(s.players).sort((a, b) => top(b) - top(a))
     const steps = [order[1], order[0], order[2]].flatMap((p) => p ? [h('div', { class: `step place-${order.indexOf(p) + 1} team${MODES[s.mode].teams ? p.team : 0}${p.id === self ? ' me' : ''}` },
       classArt(p.cls, 'step-art'),
       h('div', { class: 'step-block' }, h('b', {}, String(order.indexOf(p) + 1)), h('strong', {}, p.name)))] : [])

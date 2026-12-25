@@ -526,7 +526,7 @@
 }
 
 /* Field day: the task is a printed card taped up, praise is a stamp, and the end is a poster. */
-.intro-card, .m-intro-offer {
+.intro-card {
   background: var(--plaster, #efe3cc) var(--paper); border: 0; border-radius: 2px;
   box-shadow: 0 6px 0 var(--terracotta, #b0502f), 0 12px 28px rgb(10 18 14 / .4);
 }
@@ -541,3 +541,6 @@
   .intro-happy span { animation: stampIn .24s cubic-bezier(.2, 1.4, .4, 1) both; }
   .intro-ready { animation: riseIn .28s cubic-bezier(.2, 1.2, .4, 1) both; }
 }
+
+/* Practice has no clock and no score to chase. */
+#ui:has(.intro-layer) .hud > .top { display: none; }
