@@ -224,7 +224,7 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
         setUrl(null)
         try {
           const session = sessions.solo(n, m, mp, chosenClass, r)
-          play(session, true)
+          play(session, false)
         } catch (e) { console.error(e); start!.error('The match could not start.') }
       },
       onCreate: (n, m, mp, r) => {
