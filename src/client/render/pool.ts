@@ -12,8 +12,18 @@ export const CASTER_LAYER = 1
 /** How strongly windows, lamps and signs shine by themselves. Set by the map's look. */
 export const GLOW = { value: 0.3 }
 
+/** Where your head is, as the camera sees it, and how far round the line to it `cutting` paint leaves everything out, in metres. */
+const CUT = { value: new THREE.Vector4() }
+/** Makes a material leave that out. */
+export function cutOpen(s: THREE.WebGLProgramParametersWithUniforms) {
+  s.uniforms.uCut = CUT
+  s.fragmentShader = 'uniform vec4 uCut;\n' + s.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+    float far = length( uCut.xyz ), along = dot( -vViewPosition, uCut.xyz / far );
+    if ( along < far - 0.5 && distance( -vViewPosition, uCut.xyz / far * along ) < uCut.w ) discard;`)
+}
+
 /** Lambert with vertex colours; the instance colour paints only the team parts, and glowing parts light themselves. */
-export function paintMaterial(team?: { value: THREE.Color }, glass = false): THREE.MeshLambertMaterial {
+export function paintMaterial(team?: { value: THREE.Color }, glass = false, cutting = false): THREE.MeshLambertMaterial {
   // Both sides are drawn: models leave out faces they do not expect to be seen, and a wall with a hole in it is worse than a dark one.
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, ...(glass && { transparent: true, depthWrite: false, forceSinglePass: true }) })
   m.onBeforeCompile = (s) => {
@@ -34,8 +44,9 @@ export function paintMaterial(team?: { value: THREE.Color }, glass = false): THR
     `)
     s.fragmentShader = 'varying float vGlow;\nuniform float uGlow;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>',
       '#include <emissivemap_fragment>\n totalEmissiveRadiance += vColor.rgb * vGlow * uGlow;')
+    if (cutting) cutOpen(s)
   }
-  m.customProgramCacheKey = () => (team ? 'paint-uniform' : 'paint-batch')
+  m.customProgramCacheKey = () => (team ? 'paint-uniform' : 'paint-batch') + cutting
   return m
 }
 
@@ -144,6 +155,9 @@ export class Pool {
   private fading = [new THREE.MeshBasicMaterial({ transparent: true, colorWrite: false, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }), paintMaterial(undefined, true)]
   private tint = new THREE.Vector4()
   private material = paintMaterial()
+  /** The same with a hole in it, for the moments a wall is between you and the camera. Apart, since a shader that can leave things out is slower on phones. */
+  private holed = paintMaterial(undefined, false, true)
+  private at = new THREE.Vector3()
   private outline = outlineMaterial()
   private counts = new Map<string, number>()
   private bounds = new Map<string, THREE.Box3>()
@@ -213,13 +227,21 @@ export class Pool {
 
   dispose() {
     for (const f of [this.main, this.casters, this.outlines, this.faded]) f.dispose()
-    for (const m of [this.material, this.outline, this.hidden, ...this.fading]) m.dispose()
+    for (const m of [this.material, this.holed, this.outline, this.hidden, ...this.fading]) m.dispose()
     this.blobs.removeFromParent()
     this.blobs.geometry.dispose()
     const mat = this.blobs.material as THREE.MeshBasicMaterial
     mat.map!.dispose()
     mat.dispose()
     this.blobs.dispose()
+  }
+
+  /** Leaves out whatever is between the camera and `head`, this far round the line. 0 for nothing. */
+  cut(camera: THREE.Camera, head: THREE.Vector3, radius: number) {
+    this.main.mesh.material = radius ? this.holed : this.material
+    if (!radius) return
+    const { x, y, z } = this.at.copy(head).applyMatrix4(camera.matrixWorldInverse)
+    CUT.value.set(x, y, z, radius)
   }
 
   begin() {

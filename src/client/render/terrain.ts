@@ -1,4 +1,5 @@
 // The ground: a smooth surface in tiles, coarser with distance, all distant ones in one batch.
+import { cutOpen } from './pool.ts'
 import * as THREE from 'three'
 import type { MapDef } from '../../shared/types.ts'
 import type { Occluders } from './occlude.ts'
@@ -126,8 +127,9 @@ async function groundMask(map: MapDef, pace: Pace): Promise<{ tex: THREE.DataTex
   return { tex, data, size, extent }
 }
 
-function groundMaterial(map: MapDef, mask: THREE.Texture, extent: number, time: { value: number }): THREE.MeshLambertMaterial {
-  const m = new THREE.MeshLambertMaterial({ vertexColors: true })
+function groundMaterial(map: MapDef, mask: THREE.Texture, extent: number, time: { value: number }, cutting = false): THREE.MeshLambertMaterial {
+  // Cut open it may be seen from below for a moment, and must not be a window there.
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: cutting ? THREE.DoubleSide : THREE.FrontSide })
   const { ground, shore, road, cliff } = map.look
   const colour = (c: number) => ({ value: new THREE.Color(c) })
   m.onBeforeCompile = (s) => {
@@ -191,7 +193,9 @@ function groundMaterial(map: MapDef, mask: THREE.Texture, extent: number, time: 
         totalEmissiveRadiance += gWet * (uSky * shine * 0.6 + uGlint * pow(max(dot(reflect(-uSun, wn), eye), 0.0), 70.0) * 0.5);
         ${map.look.night ? 'totalEmissiveRadiance += road * mask.r * (0.12 + gWet * (0.3 + shine * 0.6));\n        // Signs and windows, smeared in the wet.\n        float smear = vnoise(vW.xz * 0.16 + wn.xz * 2.0);\n        totalEmissiveRadiance += gWet * (0.02 + shine) * mix(vec3(0.05, 0.3, 0.24), vec3(0.62, 0.24, 0.12), smoothstep(0.35, 0.65, smear)) * 0.55;' : ''}
       }`)
+    if (cutting) cutOpen(s)
   }
+  m.customProgramCacheKey = () => `ground-${map.id}-${cutting}`
   return m
 }
 
@@ -202,6 +206,8 @@ export interface Reach { near: number; mid: number; far: number }
 export class Terrain {
   private blocks: Block[] = []
   private batch!: THREE.BatchedMesh
+  private whole!: THREE.MeshLambertMaterial
+  private holed!: THREE.MeshLambertMaterial
   private material!: THREE.MeshLambertMaterial
   private mask!: Awaited<ReturnType<typeof groundMask>>
   private close = new Set<Tile>()
@@ -214,7 +220,8 @@ export class Terrain {
   static async create(scene: THREE.Scene, map: MapDef, pace: Pace, progress: (done: number) => void): Promise<Terrain> {
     const t = new Terrain(scene, map), extent = extentOf(map)
     t.mask = await groundMask(map, pace)
-    t.material = groundMaterial(map, t.mask.tex, extent, t.time)
+    t.material = t.whole = groundMaterial(map, t.mask.tex, extent, t.time)
+    t.holed = groundMaterial(map, t.mask.tex, extent, t.time, true)
     progress(0.35)
     const made: { geo: THREE.BufferGeometry; put: (id: number) => void }[] = []
     let verts = 0, index = 0
@@ -264,6 +271,12 @@ export class Terrain {
     return (data[(j * size + i) * 4] ?? 0) / 255
   }
 
+  /** Whether what is between the camera and your head is left out. */
+  cut(on: boolean) {
+    this.batch.material = this.material = on ? this.holed : this.whole
+    for (const t of this.close) t.near!.material = this.material
+  }
+
   private build(t: Tile) {
     const geo = tileGeometry(this.map, t.x - TILE / 2, t.z - TILE / 2, TILE, NEAR)
     if (!geo) return
@@ -309,7 +322,8 @@ export class Terrain {
     for (const t of [...this.close]) this.drop(t)
     this.batch.removeFromParent()
     this.batch.dispose()
-    this.material.dispose()
+    this.whole.dispose()
+    this.holed.dispose()
     this.mask.tex.dispose()
   }
 }

@@ -30,6 +30,8 @@ interface Actor extends Motion {
   /** Head size, and how fast it is changing: a spring. */
   head: number; headSpeed: number
   body?: Body
+  /** Getting in or out of a buggy: which, where from, and seconds since. */
+  ride?: number | null; from?: THREE.Vector3; riding?: number
   /** What the killing blow added, if it came before the body did. */
   blow: THREE.Vector3
   /** Last movement while alive. */
@@ -286,6 +288,17 @@ export class Actors {
     a.head = Math.max(0.5, a.head + a.headSpeed * h)
   }
 
+  /** Climbs in and out of a buggy in a quarter of a second instead of being there at once. */
+  private board(p: Player, a: Actor, dt: number) {
+    const { elements: at } = this.m.root, was = (a.from ??= new THREE.Vector3())
+    if (a.ride !== undefined && a.ride !== p.vehicle) a.riding = 0
+    a.ride = p.vehicle
+    if (a.riding !== undefined && (a.riding += dt) < 0.25) {
+      const t = THREE.MathUtils.smoothstep(a.riding / 0.25, 0, 1)
+      at[12] = was.x + (at[12] - was.x) * t; at[13] = was.y + (at[13] - was.y) * t; at[14] = was.z + (at[14] - was.z) * t
+    } else { a.riding = undefined; was.set(at[12], at[13], at[14]) }
+  }
+
   private upright(P: Pose, a: Actor, x: number, y: number, z: number, yaw: number) {
     // Leans round the middle, so the feet swing the other way.
     q.setFromEuler(e.set(P.lean, yaw, P.roll, 'YXZ'))
@@ -360,13 +373,15 @@ export class Actors {
       if (a.tag) { a.tag.visible = tagged; a.tag.position.set(p.pos.x, p.pos.y + 1.5 + a.head * 1.15, p.pos.z) }
       a.muzzle.set(p.pos.x, p.pos.y + 1.2, p.pos.z)
       const yaw = self && cam.mode !== 'top' ? cam.yaw : p.yaw, pitch = self ? cam.pitch : p.pitch
-      if (!p.alive) { this.dead(p, a, f, yaw); continue }
+      if (!p.alive) { a.ride = undefined; this.dead(p, a, f, yaw); continue }
       a.body = undefined
       this.weigh(p, a, f, yaw, speed)
       this.streak(p, a, f, speed)
       const car = p.vehicle === null ? undefined : this.cars.get(p.vehicle)
       // In first person your own body is replaced by the view model.
       if (self && f.hidden && !car) {
+        a.ride = null
+        ;(a.from ??= new THREE.Vector3()).set(p.pos.x, p.pos.y, p.pos.z)
         const from = v.set(p.pos.x, p.pos.y + PLAYER.eye, p.pos.z)
         a.muzzle.set(0.16, -0.14, -0.9).applyEuler(e.set(cam.pitch, cam.yaw, 0, 'YXZ')).add(from)
         // In the palm of the view model, which is drawn through a 58 degree lens of its own.
@@ -380,6 +395,7 @@ export class Actors {
         const seat = joint(this.buggy, p.seat === 0 ? 'seat_0' : 'seat_1').pivot
         this.m.root.compose(new THREE.Vector3(seat.x, seat.y - 0.78, seat.z).applyMatrix4(car.matrix), q.setFromEuler(e.set(0, p.seat === 0 ? car.yaw : yaw, 0)), one)
       } else this.upright(P, a, p.pos.x, p.pos.y, p.pos.z, yaw)
+      this.board(p, a, dt)
       const wide = 2 * a.head
       if (f.frustum.intersectsSphere(new THREE.Sphere(new THREE.Vector3(p.pos.x, p.pos.y + 1, p.pos.z), wide))) {
         this.dress(p, P, a, f, yaw, !self && me !== undefined && (me.team === 0 || p.team !== me.team))

@@ -343,6 +343,9 @@ export class World {
     this.fog.far = far ? Math.max(hazeTo, r * 5) : hazeTo
   }
 
+  /** Whether the ground between the camera and your head is left out. */
+  cut(on: boolean) { this.terrain.cut(on) }
+
   /** load is the last picture's triangles over the budget. focus is the point shadows and fine detail follow. */
   update(camera: THREE.Camera, frustum: THREE.Frustum, walls: Occluders, focus: THREE.Vector3, zoom: number, dt: number, load: number) {
     this.time += dt
