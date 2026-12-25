@@ -336,7 +336,7 @@ export class Actors {
     const casts = Math.hypot(x - focus.x, z - focus.z) < d.shadows
     if (p.vehicle === null && p.grounded) pool.blob(x, y, z, casts ? 0.42 : 0.65)
     const infected = f.view.mode === 'infection' && p.team === 1
-    this.figure(p.cls, P, a, a.weapon ?? p.weapon, p.guns, yaw, p.alive && !(p.vehicle !== null && p.seat === 0), { colour: infected ? INFECTED_COLOUR : colourOf(p), shadow: casts ? casterOf(a.level) : 0, outline: enemy || (infected && p.id !== f.selfId), solid: p.id === f.selfId && !enemy ? f.shown : 1 }, pool)
+    this.figure(p.cls, P, a, a.weapon ?? p.weapon, p.guns, yaw, p.alive && !(p.vehicle !== null && p.seat === 0), { colour: infected ? INFECTED_COLOUR : colourOf(p), shadow: casts ? casterOf(a.level) : 0, outline: enemy || (infected && p.id !== f.selfId), solid: p.id === f.selfId && !enemy ? f.shown : 1, lit: a.flinch ** 2 * 0.55 }, pool)
   }
 
   update(f: Frame) {
