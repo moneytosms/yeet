@@ -15,10 +15,10 @@ export interface Spot {
   duck: [number, number]; yeet: [number, number]
 }
 export const SPOTS: Record<MapId, Spot> = {
-  island: { x: 6, z: 84, y: 60, yaw: 0.15, duck: [3.2, 19], yeet: [-12, 30] },
-  volcano: { x: -116, z: 28, y: 60, yaw: 0, duck: [2.2, 19], yeet: [-12, 30] },
+  island: { x: 6, z: 84, y: 60, yaw: 0.15, duck: [1.7, 19], yeet: [-12, 30] },
+  volcano: { x: -116, z: 28, y: 60, yaw: 0, duck: [-3.4, 24], yeet: [-12, 30] },
   canyon: { x: -20, z: 100, y: 60, yaw: -0.2, duck: [2.7, 17], yeet: [-12, 26] },
-  city: { x: -60, z: -24, y: 7, yaw: 0, duck: [-3.6, 17], yeet: [-8, 34] },
+  city: { x: -60, z: -24, y: 7, yaw: 0, duck: [-5, 19], yeet: [-8, 34] },
 }
 
 /** Degrees the lens sees from top to bottom, its height over the hero's feet, metres from it to the hero, and where the hero stands across the picture, -1 to 1. */

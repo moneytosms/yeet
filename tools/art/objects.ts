@@ -106,10 +106,10 @@ export async function ability(canvas: HTMLCanvasElement, cls: ClassId) {
 const outline = (points: [number, number][]) => new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, -y)))
 const E: [number, number][] = [[4, 8], [79, 8], [77, 31], [34, 31], [33, 43], [69, 43], [67, 63], [32, 63], [31, 76], [79, 76], [77, 99], [4, 99]]
 const LETTERS: { points: [number, number][]; at: [number, number, number]; turn: [number, number, number]; size: number; face: number; side: number }[] = [
-  { points: [[4, 8], [38, 8], [52, 40], [68, 8], [102, 8], [67, 66], [67, 99], [35, 99], [35, 66]], at: [-196, 40, 0], turn: [0, 0.16, -0.07], size: 1.05, face: 0xf0e2c6, side: 0x1f5b57 },
-  { points: E, at: [-97, 44, 6], turn: [0, 0.1, 0.02], size: 1.05, face: 0xf0e2c6, side: 0x1f5b57 },
-  { points: E, at: [-15, 55, 12], turn: [0, 0.02, 0.09], size: 1.08, face: 0xf0e2c6, side: 0x1f5b57 },
-  { points: [[0, 8], [92, 8], [90, 36], [61, 36], [61, 99], [30, 99], [30, 36], [0, 36]], at: [84, 84, 34], turn: [-0.12, -0.2, -0.32], size: 1.16, face: 0xd4503c, side: 0x7c2c20 },
+  { points: [[4, 8], [38, 8], [52, 40], [68, 8], [102, 8], [67, 66], [67, 99], [35, 99], [35, 66]], at: [-212, 36, 0], turn: [0, 0.16, -0.07], size: 1.05, face: 0xf0e2c6, side: 0x1f5b57 },
+  { points: E, at: [-103, 42, 4], turn: [0, 0.1, 0.02], size: 1.05, face: 0xf0e2c6, side: 0x1f5b57 },
+  { points: E, at: [-12, 55, 10], turn: [0, 0.02, 0.09], size: 1.08, face: 0xf0e2c6, side: 0x1f5b57 },
+  { points: [[0, 8], [92, 8], [90, 36], [61, 36], [61, 99], [30, 99], [30, 36], [0, 36]], at: [96, 98, 46], turn: [-0.1, -0.18, -0.3], size: 1.22, face: 0xd4503c, side: 0x7c2c20 },
 ]
 /** Thick paint on wood: brush marks, and bare patches along the edges. */
 function chipped(face: number): THREE.CanvasTexture {
@@ -119,12 +119,12 @@ function chipped(face: number): THREE.CanvasTexture {
   let seed = 7
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
   for (let i = 0; i < 900; i++) { g.fillStyle = rnd() < 0.5 ? 'rgb(255 250 235 / .05)' : 'rgb(60 30 10 / .045)'; g.fillRect(rnd() * n, rnd() * n, 60 + rnd() * 160, 1 + rnd() * 3) }
-  for (let i = 0; i < 46; i++) {
-    const x = rnd() * n, y = rnd() * n, r = 2 + rnd() ** 3 * 13
-    for (const [grow, colour] of [[1.35, 'rgb(255 248 230 / .55)'], [1, '#8d6240']] as const) {
+  for (let i = 0; i < 26; i++) {
+    const x = rnd() * n, y = rnd() * n, r = 1.5 + rnd() ** 4 * 11
+    for (const [grow, colour] of [[1.3, 'rgb(40 24 14 / .28)'], [1, '#8d6240']] as const) {
       g.fillStyle = colour
       g.beginPath()
-      for (let k = 0; k < 9; k++) { const a = (k / 9) * PI * 2, d = r * grow * (0.6 + 0.6 * Math.abs(Math.sin(k * 3.1 + i))); g.lineTo(x + Math.cos(a) * d * 1.5, y + Math.sin(a) * d) }
+      for (let k = 0; k < 9; k++) { const a = (k / 9) * PI * 2, d = r * grow * (0.6 + 0.6 * Math.abs(Math.sin(k * 3.1 + i))); g.lineTo(x + Math.cos(a) * d * 2.6, y + Math.sin(a) * d * 0.7) }
       g.fill()
     }
   }
@@ -138,7 +138,9 @@ function chipped(face: number): THREE.CanvasTexture {
 export async function logo(canvas: HTMLCanvasElement) {
   const { gl, scene, sun } = studio(canvas, 3), all = new THREE.Group()
   scene.environment = new THREE.PMREMGenerator(gl).fromScene(new RoomEnvironment(), 0.04).texture
-  scene.environmentIntensity = 0.45
+  gl.toneMapping = THREE.NeutralToneMapping
+  gl.toneMappingExposure = 0.82
+  scene.environmentIntensity = 0.4
   sun.position.set(-3, 5, 6)
   const ink = new THREE.MeshBasicMaterial({ color: 0x17261f, side: THREE.BackSide })
   for (const l of LETTERS) {
@@ -146,7 +148,7 @@ export async function logo(canvas: HTMLCanvasElement) {
     const skin = [new THREE.MeshStandardMaterial({ map: chipped(l.face), roughness: 0.55 }), new THREE.MeshStandardMaterial({ map: chipped(l.side), roughness: 0.6 })], m = new THREE.Mesh(geo, skin)
     m.castShadow = m.receiveShadow = true
     // A dark line round everything, so that it reads on any background.
-    const line = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 34, bevelEnabled: true, bevelThickness: 12, bevelSize: 10.5, bevelSegments: 2 }), ink)
+    const line = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: 34, bevelEnabled: true, bevelThickness: 10, bevelSize: 8, bevelSegments: 2 }), ink)
     line.position.z = -4
     letter.add(m, line)
     letter.position.set(...l.at)
@@ -155,14 +157,23 @@ export async function logo(canvas: HTMLCanvasElement) {
     all.add(letter)
   }
   await fetchModels(['duck_shell'])
-  const duck = new THREE.Mesh(flat(modelOf('duck_shell'))!, rimPaint(0xffffff)), box = new THREE.Box3().setFromObject(duck), k = 58 / (box.max.y - box.min.y)
+  const duck = new THREE.Mesh(flat(modelOf('duck_shell'))!, rimPaint(0xffffff)), box = new THREE.Box3().setFromObject(duck), k = 74 / (box.max.y - box.min.y)
   duck.scale.setScalar(k)
-  duck.position.set(166, 66 - box.min.y * k, 58)
+  duck.position.set(170, 80 - box.min.y * k, 78)
   duck.rotation.set(0.1, PI - 0.7, -0.3)
   duck.castShadow = true
   all.add(duck)
   all.scale.setScalar(0.01)
   scene.add(all)
   scene.updateMatrixWorld(true)
-  gl.render(scene, frame(all, new THREE.Vector3(-0.06, -0.1, 1), 24, 0.02))
+  gl.render(scene, frame(all, new THREE.Vector3(-0.06, -0.1, 1), 24, 0.05))
+  // One dark line round the whole sign, duck included: its shadow in ink, drawn all the way round.
+  const flatOut = (tint?: string) => { const c = document.createElement('canvas'), g = c.getContext('2d')!; c.width = canvas.width; c.height = canvas.height; g.drawImage(canvas, 0, 0); if (tint) { g.globalCompositeOperation = 'source-in'; g.fillStyle = tint; g.fillRect(0, 0, c.width, c.height) } return c }
+  const shape = flatOut('#17261f'), top = document.createElement('canvas'), g = top.getContext('2d')!
+  top.width = canvas.width
+  top.height = canvas.height
+  for (let r = 3; r <= 9; r += 3) for (let k = 0; k < 40; k++) g.drawImage(shape, Math.cos((k / 40) * PI * 2) * r, Math.sin((k / 40) * PI * 2) * r)
+  g.drawImage(canvas, 0, 0)
+  top.style.cssText = canvas.style.cssText
+  canvas.replaceWith(top)
 }

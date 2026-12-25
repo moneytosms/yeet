@@ -43,6 +43,7 @@ export interface Shot {
   view?(s: Stage): Partial<Snapshot>
   /** Effects, and how many seconds before the picture they go off. */
   events?(s: Stage): [number, GameEvent][]
+  /** The shrinking zone's wall, this far ahead, stronger than the game's. */ wall?: number
   rim?: number; /** Metres round the eye with fine detail and shadows. */ focus?: number
 }
 
@@ -109,6 +110,22 @@ export async function fetchModels(names: ModelName[]): Promise<void> {
 }
 export const modelOf = (name: ModelName) => models.get(name)!
 
+/** A tall striped curtain of light, seen from inside. */
+function ring(radius: number): THREE.Mesh {
+  const c = document.createElement('canvas'), g = c.getContext('2d')!
+  c.width = 8; c.height = 512
+  const fade = g.createLinearGradient(0, 512, 0, 0)
+  fade.addColorStop(0, 'rgb(255 196 120 / .95)'); fade.addColorStop(0.1, 'rgb(240 84 44 / .88)'); fade.addColorStop(0.55, 'rgb(214 52 30 / .68)'); fade.addColorStop(1, 'rgb(190 40 30 / 0)')
+  g.fillStyle = fade
+  g.fillRect(0, 0, 8, 512)
+  g.globalCompositeOperation = 'source-atop'
+  g.fillStyle = 'rgb(255 214 150 / .4)'
+  for (let y = 40; y < 512; y += 52) g.fillRect(0, y, 8, 9)
+  const map = new THREE.CanvasTexture(c)
+  map.colorSpace = THREE.SRGBColorSpace
+  return new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 15, 96, 1, true).translate(0, 7.5, 0), new THREE.MeshBasicMaterial({ map, transparent: true, side: THREE.DoubleSide, depthWrite: false }))
+}
+
 export class Stage {
   private made: THREE.Object3D[] = []
   shot!: Shot
@@ -157,6 +174,7 @@ export class Stage {
       scene.add(mesh)
       this.made.push(mesh)
     }
+    if (shot.wall !== undefined) { const w = ring(26); w.position.copy(this.spot([0, -2, shot.wall - 26], true)); scene.add(w); this.made.push(w) }
     const eye = this.spot(shot.eye, true), to = this.spot(shot.to, true)
     cam.fov = shot.fov
     cam.position.copy(eye)

@@ -17,7 +17,7 @@ const jobs: Job[] = [
   ...(Object.keys(WEAPONS) as WeaponId[]).map((id) => ({ name: `gun-${id}`, rw: 1280, rh: 640, w: 640, h: 320, max: 16 })),
   ...(Object.keys(CLASSES) as ClassId[]).map((id) => ({ name: `ability-${id}`, rw: 768, rh: 768, w: 256, h: 256, max: 12 })),
   ...['paper', 'crate', 'canvas'].map((name) => ({ name, rw: 512, rh: 512, w: 512, h: 512, max: 22 })),
-  { name: 'logo', rw: 1400, rh: 560, w: 1400, h: 560, max: 90 },
+  { name: 'logo', rw: 1400, rh: 740, w: 1400, h: 740, max: 90 },
 ]
 
 let stage: Stage | null = null, canvas: HTMLCanvasElement | null = null
