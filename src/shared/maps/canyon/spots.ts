@@ -8,19 +8,21 @@ const S = 21, M = 11, L = 4
 
 /** Team 1 in Upper Crust; team 2 gets these turned round. */
 export const TEAM_SPAWNS: Spot[] = [
-  [-65, 19, S, -62, 26], [-74, 7, S, -67, 10], [-57, 26, S, -49, 26], [-77, -31, S, -84, -28], [-84, -23, S, -76, -23],
-  [-79, -15, S, -85, -21], [-60, -55, S, -54, -49], [-42, -53, S, -39, -46], [-68, 41, S, -60, 41], [-49, 59, S, -49, 67],
+  [-65, 19, S, -62, 26], [-74, 7, S, -67, 10], [-57, 26, S, -49, 26], [-77, -31, S, -72, -30], [-90, -17, S, -90, -8],
+  [-82, -20, S, -82, -8], [-60, -55, S, -54, -49], [-88, -31, S, -80, -30], [-68, 41, S, -60, 41], [-49, 59, S, -49, 67],
 ]
 /** Everyone for themselves. Each has a twin on the other side. */
 export const FREE_SPAWNS: Spot[] = [
   [-33, 60, S, -25, 60], [-70, -48, S, -63, -45], [-100, 12, M, -106, 18], [-50, -7, M, -42, -7], [-44, 33, M, -36, 33],
-  [-97, -32, M, -100, -25], [-52, 91, M, -44, 91], [-16, -74, M, -8, -74], [-112, 12, L + 5, -115, 19], [-17, 9, L, -9, 9],
+  [-97, -32, M, -100, -25], [-52, 91, M, -44, 91], [-16, -74, M, -8, -74], [-110, -44, L + 4, -110, -36], [-17, 9, L, -9, 9],
 ]
 export const BUGGIES: [x: number, z: number, y: number, tx: number, tz: number][] = [[-80, 7, S, -70, 9], [-128, 24, L + 4, -131, 34], [-88, -91, M, -70, -90]]
 
 export const PICKUPS: [PickupKind, number, number, number][] = [
-  ['health', -50, 8, M], ['health', -30, -14, S], ['health', -9, 36, L], ['health', -56, 22, S], ['health', -99, 5, M], ['health', -58, -90, M],
-  ['shotgun', -36.5, -8, M], ['shotgun', -52, 44, S],
+  ['health', -50, 8, M], ['health', -30, -14, S], ['health', -78, 21.6, S], ['health', -99, 5, M], ['health', -58, -90, M],
+  ['shotgun', -36.5, -8, M], ['shotgun', -56, 46, S],
+  // Upstairs, and up in the hay: worth climbing for.
+  ['health', -57, 21, S + 5], ['shotgun', -29.5, 44.5, S + 5], ['health', -85.5, -16, S + 4],
   ['sniper', -73, -18, 33],
   // Out at the end of the boom, over a very long drop.
   ['blower', -5, -6.2, 30],
@@ -38,7 +40,7 @@ export const ZIPLINES: [a: [number, number, number], b: [number, number, number]
   // Tank deck, over the hotel and the canyon, into the other town.
   [[-66.6, -18.4, 33], [25.5, -37, S]],
   // Top of the arch, down the middle of the canyon to the river bank.
-  [[2, -60.5, 30], [8, -12, L]],
+  [[2, -60.5, 30], [8, -14, L]],
   // Hotel roof to the far ledge.
   [[-24.5, -18.5, 30], [16.6, -39, M]],
   // Out of the back of town to the buggies.

@@ -157,8 +157,8 @@ const tank = (o: Style) => (b: Smooth) => {
   b.cyl(o.posh ? tealDeep : rust, 'y', 0, 16.1, 0.8, 2.6, 0.75, { n: 20, r2: 0.3, keep: true }).cyl(iron, 'y', 0, 8, 0.8, 0.25, 4, { n: 8 })
   for (const [face, x, z] of [['Z', 0, 3.18], ['z', 0, -1.58], ['X', 2.38, 0.8], ['x', -2.38, 0.8]] as const) {
     const wide = face.toLowerCase() === 'z', out = face < 'a' ? 0.1 : -0.1
-    b.box(o.posh ? enamel : sheetPale, x, 13.55, z, wide ? 3.5 : 0.16, 2, wide ? 0.16 : 3.5, { r: 0.04, keep: true })
-    for (const [t, y] of o.posh ? [['UPPER', 15.05], ['CRUST', 14.05]] as const : [['RUST', 15.05], ['BOTTOM', 14.05]] as const) words(b, o.posh ? tealDeep : soot, t, x + (wide ? 0 : out), y, z + (wide ? out : 0), 0.145, face, true)
+    b.box(o.posh ? enamel : sheetPale, x, 13.55, z, wide ? 3.1 : 0.16, 2, wide ? 0.16 : 3.1, { r: 0.04, keep: true })
+    for (const [t, y] of o.posh ? [['UPPER', 15.05], ['CRUST', 14.05]] as const : [['RUST', 15.05], ['BOTTOM', 14.05]] as const) words(b, o.posh ? tealDeep : soot, t, x + (wide ? 0 : out), y, z + (wide ? out : 0), 0.125, face, true)
   }
 }
 
