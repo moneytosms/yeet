@@ -34,10 +34,10 @@ Ports: TCP 7777, or the next free one up to 7786. UDP 47777 for announcing.
 
 | Command | Makes | Builds on |
 | --- | --- | --- |
-| `npm run app:android` | `Yeet-1.2.0.apk` | Linux, Mac or Windows with Java 21 and Android SDK platform 37 (`JAVA_HOME`, `ANDROID_HOME`) |
-| `npm run app:linux` | `Yeet-1.2.0-linux-x86_64.AppImage` | Linux |
-| `npm run app:win` | `Yeet-1.2.0-win-x64-setup.exe`, `-portable.exe` | Linux, Mac or Windows, no Wine needed |
-| `npm run app:mac` | `Yeet-1.2.0-mac-arm64.dmg`, `-x64.dmg` | a Mac only, either kind |
+| `npm run app:android` | `Yeet-1.2.1.apk` | Linux, Mac or Windows with Java 21 and Android SDK platform 37 (`JAVA_HOME`, `ANDROID_HOME`) |
+| `npm run app:linux` | `Yeet-1.2.1-linux-x86_64.AppImage` | Linux |
+| `npm run app:win` | `Yeet-1.2.1-win-x64-setup.exe`, `-portable.exe` | Linux, Mac or Windows, no Wine needed |
+| `npm run app:mac` | `Yeet-1.2.1-mac-arm64.dmg`, `-x64.dmg` | a Mac only, either kind |
 
 ### The Android key
 
