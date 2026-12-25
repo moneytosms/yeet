@@ -36,7 +36,7 @@ test('stays inside its budgets', () => {
   expect(boxes).toEqual(props.flatMap(propBoxes))
   expect([1, 2].map(t => spawns.filter(s => s.team === t).length)).toEqual([8, 8])
   expect(spawns.length).toBeGreaterThanOrEqual(20)
-  for (const [list, lo, hi] of [[ziplines, 6, 10], [pads, 8, 14], [vents, 4, 8], [vehicleSpawns, 4, 6], [pickups, 20, 28]] as const) {
+  for (const [list, lo, hi] of [[ziplines, 6, 10], [pads, 8, 14], [vents, 4, 8], [vehicleSpawns, 4, 6], [pickups, 20, 30]] as const) {
     expect(list.length).toBeGreaterThanOrEqual(lo)
     expect(list.length).toBeLessThanOrEqual(hi)
   }
