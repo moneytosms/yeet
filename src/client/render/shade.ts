@@ -44,7 +44,7 @@ export function setShade(map: MapDef, baked: Baked) {
   SHADE.uCells.value.set(nx, ny, nz)
   SHADE.uWarm.value.setRGB(1, 0.62, 0.32).multiplyScalar(look.night ? 9 : 4)
   SHADE.uCool.value.setRGB(0.3, 0.95, 0.8).multiplyScalar(look.night ? 7 : 3)
-  SHADE.uGloom.value.set(look.night ? 0x8a8470 : 0xd2c2ae).multiplyScalar(look.night ? 0.9 : 1.15)
+  SHADE.uGloom.value.set(look.night ? 0x8a8470 : 0xd2c2ae).multiplyScalar(look.night ? 0.9 : 1.9)
   SHADE.uSunDir.value.copy(sunDirection(look))
   const [low, high, glow] = MIST[map.id] ?? [0.1, 8, 0.4]
   hazeOf(look, SHADE.uHaze.value)

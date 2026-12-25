@@ -110,7 +110,7 @@ export function drawSurfaces(rest: () => Promise<void> | void, anisotropy: numbe
   })()
 }
 
-const GREEN = /palm|pine|bush|jungle|fern|sagebrush|cactus|tree|planter/, ROCK = /rock|boulder|hoodoo|basalt|^cap|arch_half|mine_cap|goat/, BARE = /^soldier|^foe_|^hat_|:head|shell|bomb|flag|heal_ring|health|shield|hook|zip_handle|duck|key/
+const GREEN = /palm|pine|bush|jungle|fern|sagebrush|cactus|tree|planter/, RUIN = /ruin|idol|mouth|temple|arch|statue|altar|totem/, ROCK = /rock|boulder|hoodoo|basalt|^cap|arch_half|mine_cap|goat/, BARE = /^soldier|^foe_|^hat_|:head|shell|bomb|flag|heal_ring|health|shield|hook|zip_handle|duck|key/
 const HOUSE = /house|flat|shop|hotel|office|loft|hall|base|mass|edge|villa|cottage|barn|warehouse|tower|spa|station|lab|hut|temple|diner|garage|park|ruin|idol|mouth|windmill/
 const hsl = { h: 0, s: 0, l: 0 }, tint = new THREE.Color()
 
@@ -143,6 +143,7 @@ export function classify(kind: string, geo: THREE.BufferGeometry) {
     let layer: number = LAYER.plaster, show = 0.5, gloss = 0
     if (hue > 60 && hue < 170 && GREEN.test(kind)) { layer = LAYER.leaves; show = 0.55 }
     else if (ROCK.test(kind) && !(hue > 8 && s > 0.75)) { layer = LAYER.rock; show = 0.75 }
+    else if (RUIN.test(kind) && s < 0.5) { layer = LAYER.stone; show = 0.8 }
     else if (gun) { layer = LAYER.metal; show = 0.5; gloss = 0.35 }
     else if (hue > 160 && hue < 190 && l > 0.17 && l < 0.4 && s > 0.17 && s < 0.36) { layer = LAYER.metal; show = 0.2; gloss = 0.9 }
     else if (s < 0.13) { layer = l < 0.42 ? LAYER.metal : LAYER.stone; show = 0.7; gloss = l < 0.42 ? 0.35 : 0 }

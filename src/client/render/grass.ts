@@ -92,7 +92,8 @@ export class Grass {
       const y = map.heightAt(x, z)
       if (y < waterY + 1.5 + own * 0.4 || Math.abs(map.heightAt(x + 0.5, z) - y) + Math.abs(map.heightAt(x, z + 0.5) - y) > 0.62) continue
       if (map.lava.some((l) => Math.hypot(x - l.pos.x, z - l.pos.z) < l.radius + 1.5 && y < l.pos.y + 3)) continue
-      if (boxes.some((b) => x > b.min.x - 0.1 && x < b.max.x + 0.1 && z > b.min.z - 0.1 && z < b.max.z + 0.1 && b.min.y < y + 0.5 && b.max.y > y - 0.5)) continue
+      // Nothing grows through a floor, nor under a roof.
+      if (boxes.some((b) => x > b.min.x - 0.1 && x < b.max.x + 0.1 && z > b.min.z - 0.1 && z < b.max.z + 0.1 && b.min.y < y + 5 && b.max.y > y - 0.5)) continue
       out.push(x, y, z, own + Math.floor(noise(i, 9) * 8))
       box.expandByPoint(new THREE.Vector3(x, y, z))
     }

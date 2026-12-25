@@ -40,7 +40,7 @@ export function lampsOf(map: MapDef, models: Models): Lamp[] {
     for (const l of own) out.push({ ...l, pos: { x: p.pos.x + l.pos.x * cos + l.pos.z * sin, y: p.pos.y + l.pos.y, z: p.pos.z - l.pos.x * sin + l.pos.z * cos }, nor: { x: l.nor.x * cos + l.nor.z * sin, y: l.nor.y, z: -l.nor.x * sin + l.nor.z * cos } })
   }
   for (const { pos, radius } of map.lava) for (let z = -radius; z <= radius; z += 3) for (let x = -radius; x <= radius; x += 3) {
-    if (Math.hypot(x, z) <= radius) out.push({ pos: { x: pos.x + x, y: pos.y + 0.3, z: pos.z + z }, nor: { x: 0, y: 1, z: 0 }, r: 3.5, g: 1, b: 0.05 })
+    if (Math.hypot(x, z) <= radius) out.push({ pos: { x: pos.x + x, y: pos.y + 0.3, z: pos.z + z }, nor: { x: 0, y: 1, z: 0 }, r: 9, g: 2.4, b: 0.05 })
   }
   return out
 }
