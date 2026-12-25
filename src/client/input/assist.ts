@@ -2,7 +2,7 @@
 // left alone stays where it is.
 import { HELP, PLAYER } from '../../shared/constants.ts'
 import { canSee } from '../../shared/space.ts'
-import { Button, type MapDef, type Player, type Vec3 } from '../../shared/types.ts'
+import { Button, type GameEvent, type MapDef, type Player, type Vec3 } from '../../shared/types.ts'
 import { eyeOf } from './logic.ts'
 
 export type Device = 'mouse' | 'touch' | 'pad'
@@ -23,10 +23,12 @@ const SNAP = 3 * DEG, SNAP_SHARE = 0.5, SNAP_SECONDS = 0.12
 /** Fastest target the view follows, radians a second. */
 const FASTEST = 2.5
 
-/** The input bits that ask the server for bullet help. */
+/** Share of shots that hit: up to the first number somebody gets all the help, from the second on only `LEAST` of it. */
+const FORM = { poor: 0.3, fine: 0.48, start: 0.3, memory: 1 / 40 }, LEAST = 0.35
+
+/** The input bits that ask the server for bullet help. `setting` is 0 to 1. */
 export function helpBits(device: Device, setting: number): number {
-  const want = BULLETS[device] * Math.min(1, setting) + 1e-6
-  const level = HELP.angles.findLastIndex((a) => a <= want)
+  const want = BULLETS[device] * Math.min(1, setting), far = HELP.angles.map((a) => Math.abs(a - want)), level = far.indexOf(Math.min(...far))
   return (level & 1 ? Button.HelpA : 0) | (level & 2 ? Button.HelpB : 0)
 }
 
@@ -69,12 +71,23 @@ export class Assist {
   private aimed = false
   private snap: { dy: number; dp: number; left: number } | null = null
 
+  /** Share of the last shots that hit. */
+  private form = FORM.start
+
+  /** What the server says came of the player's shots. Whoever hits a lot anyway is helped less. */
+  heard(e: GameEvent, selfId: number) {
+    if (e.t === 'shot' && e.by === selfId) this.form *= 1 - FORM.memory
+    else if ((e.t === 'hit' || e.t === 'foehit') && e.by === selfId) this.form = Math.min(1, this.form + FORM.memory)
+  }
+  /** How much of the setting is wanted now. */
+  share(setting: number) { return Math.min(1, setting) * (1 - (1 - LEAST) * smooth((this.form - FORM.poor) / (FORM.fine - FORM.poor))) }
+
   /** The player moved their aim. */
   look() { this.looked = 0 }
 
   /** Once per frame. `from` is where the crosshair looks from. Returns how far to turn the view. */
   update(o: { from: Vec3; yaw: number; pitch: number; players: Player[]; self: Player; map: MapDef; dt: number; device: Device; setting: number; firing: boolean; aiming: boolean }): { yaw: number; pitch: number } {
-    const { self, dt, device } = o, most = Math.min(MOST[device], MOST[device] * o.setting)
+    const { self, dt, device } = o, most = MOST[device] * this.share(o.setting)
     const m = self.alive ? markOf(o.from, o.yaw, o.pitch, o.players, self, o.map, this.id) : null
     this.on = m !== null && m.off === 0
     this.looked += dt

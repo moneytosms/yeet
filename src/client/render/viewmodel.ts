@@ -343,12 +343,12 @@ export class ViewModel {
     this.hold.scale.setScalar(lerp(0.86, 1, ads))
     this.hold.position.set(
       lerp(feel.hip[0] * narrow, -s.x, ads) + bx * 0.0075 * step2 + sx * free - lean * 0.006 * free - swing * 0.22 - run * 0.03 - near * 0.03,
-      lerp(feel.hip[1], -s.y, ads) + by * 0.005 * step2 + sy * free + idle - dip * free - swap * 0.3 + load * 0.05 + slap * 0.022 - run * 0.035 + swing * 0.06 - near * 0.075,
+      lerp(feel.hip[1], -s.y, ads) + by * 0.005 * step2 + sy * free + idle - dip * free - swap * 0.3 + load * 0.05 + slap * 0.022 - run * 0.05 + swing * 0.06 - near * 0.075,
       lerp(feel.hip[2], -feel.relief - s.z, ads) + back + rack * 0.02 - swing * 0.24 + near * 0.13,
     )
     this.hold.rotation.set(
       rise - swap * 0.75 + load * 0.2 + slap * 0.07 - rack * 0.05 - run * 0.2 - swing * 0.75 + (sy * 0.9 - dip * 0.8 + by * 0.006 * step2) * free - near * 0.62,
-      (0.05 + load * 0.16 + run * 0.5 + sx * 1.3 + near * 0.35) * (1 - ads) + swing * 0.7,
+      (0.05 + load * 0.16 + run * 0.34 + sx * 1.3 + near * 0.35) * (1 - ads) + swing * 0.7,
       (-load * 0.42 - slap * 0.08 + run * 0.16 + bx * 0.016 * step2 - lean * 0.05 + sx * 0.8) * (1 - ads) + roll + swing * 0.5,
       'YXZ',
     )

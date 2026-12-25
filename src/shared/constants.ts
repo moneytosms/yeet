@@ -56,10 +56,10 @@ export const CARRY = 3
 export const DROP = { seconds: 15, most: 8 }
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
   rifle: { damage: 12, headMul: 1.6, pellets: 1, spread: 0, aimSpread: 0, move: 0.014, bloom: 0.009, most: 0.026, calm: 0.2, interval: 0.11, mag: 30, reload: 1.6, range: 120, auto: true, zoom: 1.5 },
-  shotgun: { damage: 11, headMul: 1.25, pellets: 9, spread: 0.07, aimSpread: 0.052, move: 0.006, bloom: 0, most: 0, calm: 0.2, interval: 0.75, mag: 6, reload: 2.1, range: 32, auto: false, zoom: 1.25, shove: 7 },
-  sniper: { damage: 80, headMul: 2, pellets: 1, spread: 0.07, aimSpread: 0, move: 0.03, bloom: 0, most: 0, calm: 0.2, interval: 1.25, mag: 5, reload: 2.4, range: 320, auto: false, zoom: 5, shove: 8 },
-  smg: { damage: 8, headMul: 1.4, pellets: 1, spread: 0.004, aimSpread: 0.001, move: 0.01, bloom: 0.0085, most: 0.032, calm: 0.17, interval: 0.066, mag: 36, reload: 1.4, range: 60, auto: true, zoom: 1.3 },
-  lmg: { damage: 10, headMul: 1.4, pellets: 1, spread: 0.004, aimSpread: 0.001, move: 0.026, bloom: 0.0065, most: 0.028, calm: 0.32, interval: 0.09, mag: 80, reload: 3.2, range: 110, auto: true, zoom: 1.5 },
+  shotgun: { damage: 9, headMul: 1.25, pellets: 9, spread: 0.075, aimSpread: 0.06, move: 0.006, bloom: 0, most: 0, calm: 0.2, interval: 0.75, mag: 6, reload: 2.1, range: 26, auto: false, zoom: 1.25, shove: 7 },
+  sniper: { damage: 85, headMul: 2, pellets: 1, spread: 0.07, aimSpread: 0, move: 0.03, bloom: 0, most: 0, calm: 0.2, interval: 1.15, mag: 5, reload: 2.4, range: 320, auto: false, zoom: 5, shove: 8 },
+  smg: { damage: 9, headMul: 1.4, pellets: 1, spread: 0.004, aimSpread: 0.001, move: 0.01, bloom: 0.0085, most: 0.032, calm: 0.17, interval: 0.066, mag: 36, reload: 1.4, range: 56, auto: true, zoom: 1.3 },
+  lmg: { damage: 8.5, headMul: 1.4, pellets: 1, spread: 0.004, aimSpread: 0.001, move: 0.026, bloom: 0.008, most: 0.034, calm: 0.32, interval: 0.09, mag: 80, reload: 3.2, range: 110, auto: true, zoom: 1.5 },
   burst: { damage: 14, headMul: 1.6, pellets: 1, spread: 0, aimSpread: 0, move: 0.012, bloom: 0.004, most: 0.014, calm: 0.15, interval: 0.42, mag: 27, reload: 1.7, range: 140, auto: true, burst: 3, zoom: 2 },
   pistol: { damage: 22, headMul: 1.8, pellets: 1, spread: 0, aimSpread: 0, move: 0.01, bloom: 0.02, most: 0.03, calm: 0.13, interval: 0.2, mag: 12, reload: 1.1, range: 70, auto: false, zoom: 1.3 },
   duck: { damage: 70, headMul: 1, pellets: 1, spread: 0.01, aimSpread: 0.005, move: 0, bloom: 0, most: 0, calm: 0.2, interval: 0.5, mag: 5, reload: 2.4, range: 200, auto: false, zoom: 1.25 },
@@ -68,7 +68,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   rocket: { damage: 95, headMul: 1, pellets: 1, spread: 0, aimSpread: 0, move: 0.01, bloom: 0, most: 0, calm: 0.2, interval: 1, mag: 2, reload: 2.6, range: 200, auto: false, zoom: 1.4 },
 }
 /** Quiet help for people: a round this close to a visible enemy counts as a body hit. Angles by the input's two help bits, the most in metres, and the most through the sniper's scope. */
-export const HELP = { angles: [0, 0.18, 0.35, 0.8].map((d) => d * Math.PI / 180), most: 0.25, scope: 0.175 * Math.PI / 180 }
+export const HELP = { angles: [0, 0.17, 0.42, 0.8].map((d) => d * Math.PI / 180), most: 0.25, scope: 0.175 * Math.PI / 180 }
 export const ROCKET = { speed: 34, radius: 5, selfMul: 0.35, push: 20 }
 
 /** `seconds` is the length of a match, MATCH_SECONDS when missing. */

@@ -362,14 +362,14 @@ export function createControls(canvas: HTMLCanvasElement, ui: HTMLElement, map: 
     },
 
     cross,
-    heard: (ev, selfId) => shots.heard(ev, selfId),
+    heard(ev, selfId) { for (const e of ev) assist.heard(e, selfId); return shots.heard(ev, selfId) },
     own: () => shots.take(),
     mirror(view, selfId, i) { const self = view.players.find((p) => p.id === selfId); if (self) shots.tick(view, self, i, performance.now()) },
 
     sample(view, selfId, renderer) {
       eyes = renderer
       const i = shooting(view, selfId, renderer), { build } = camera, self: MovingPlayer | undefined = view.players.find((p) => p.id === selfId)
-      i.buttons |= helpBits(device, config.assist)
+      i.buttons |= helpBits(device, assist.share(config.assist))
       if (self && !build) shots.tick(view, self, i, performance.now())
       if (!build || !self) return i
       i.buttons &= ~(Button.Fire | Button.Aim)

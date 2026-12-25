@@ -2,12 +2,12 @@
 .xh { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; z-index: 2; }
 .xh-cross { --c: #fbf4e4; position: absolute; transition: opacity .09s linear; }
 .xh-cross.on { --c: #ff8d6b; }
-.xh-cross i { position: absolute; left: -.75px; top: -.75px; width: 1.5px; height: 1.5px; background: var(--c); box-shadow: 0 0 0 .75px rgb(20 30 25 / .5); transition: background-color .1s linear; will-change: transform; }
-.xh-cross i.v { height: 7px; top: -3.5px; }
-.xh-cross i.h { width: 7px; left: -3.5px; }
+.xh-cross i { position: absolute; left: -1px; top: -1px; width: 2px; height: 2px; background: var(--c); box-shadow: 0 0 0 1px rgb(20 30 25 / .55); transition: background-color .1s linear; will-change: transform; }
+.xh-cross i.v { height: 8px; top: -4px; }
+.xh-cross i.h { width: 8px; left: -4px; }
 .xh-cross.round i.v, .xh-cross.round i.h, .xh-cross.dot i.v, .xh-cross.dot i.h { display: none; }
 .xh-ring { position: absolute; left: -50px; top: -50px; width: 100px; height: 100px; display: none; overflow: visible; will-change: transform; }
-.xh-ring circle { fill: none; stroke: var(--c); stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-dasharray: 26 14; stroke-dashoffset: 13; filter: drop-shadow(0 0 .6px rgb(20 30 25 / .9)); transition: stroke .1s linear; }
+.xh-ring circle { fill: none; stroke: var(--c); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-dasharray: 26 14; stroke-dashoffset: 13; filter: drop-shadow(0 0 .6px rgb(20 30 25 / .9)); transition: stroke .1s linear; }
 .xh-cross.round .xh-ring { display: block; }
 .xh-load { position: absolute; left: -20px; top: -20px; width: 40px; height: 40px; transform: rotate(-90deg); transition: opacity .12s linear; }
 .xh-load circle { fill: none; stroke: rgb(20 30 25 / .4); stroke-width: 3; }
