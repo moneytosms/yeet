@@ -254,9 +254,16 @@ export class CameraRig {
       this.roofed = this.roofOver(pivot.x, pivot.y, pivot.z) ? 0.6 : this.roofed - dt
       const want = this.roofed > 0 ? 5 : 7.8
       this.dist = fresh ? want : this.dist + (want - this.dist) * (1 - Math.exp(-3 * dt))
-      const far = { x: pivot.x - fwd.x * want, y: pivot.y - fwd.y * want + 0.4, z: pivot.z - fwd.z * want }, room = sweep(this.map, pivot, far, 0.2) * want
-      if (fresh) this.back.set(room)
-      pos.copy(pivot).lerp(far as THREE.Vector3, this.back.reach(this.dist, sweep(this.map, pivot, far, 0.7) * want, room, dt) / want)
+      const rear = (o: Vec3) => ({ x: o.x - fwd.x * 7.8, y: o.y - fwd.y * 7.8 + 0.4, z: o.z - fwd.z * 7.8 }), behind = (o: Vec3, r: number) => sweep(this.map, o, rear(o), r) * 7.8
+      // Where the buggy will be in a moment counts already.
+      const next = this.go(pivot, { x: pivot.x + car.vel.x * 0.15, y: pivot.y, z: pivot.z + car.vel.z * 0.15 }), room = behind(pivot, 0.2), soft = Math.min(this.dist, behind(pivot, 0.7), behind(next, 0.2))
+      const along = (long: number) => pos.copy(pivot).lerp(rear(pivot) as THREE.Vector3, long / 7.8)
+      if (fresh) this.boom.set(Math.min(this.dist, room))
+      this.boom.reach(soft, dt)
+      along(this.boom.now)
+      if (this.through(room < this.boom.now, pos, fresh)) { this.boom.stop(room); along(this.boom.now) }
+      if (this.passing) this.cut = CUT * 1.6
+      this.last.copy(pos)
       anchor = pivot
       look()
       fov = 70 + this.widen(Math.hypot(car.vel.x, car.vel.z) - 8, dt)
@@ -307,10 +314,7 @@ export class CameraRig {
         this.boom.reach(Math.min(this.dist, this.passing ? room - 0.15 : room, behind(next, Math.min(this.side.now, beside(next, BALL)), BALL), behind(top, clear, WIDE)), dt)
         pos.copy(seat(top, this.side.now, this.boom.now))
         const blocked = clear < this.side.now || room < this.boom.now
-        // Through a wall that came between, but never into one the camera itself was turned or carried against.
-        if (!blocked) this.passing = false
-        else if (!this.passing) this.passing = !fresh && this.blend === 1 && sweep(this.map, this.last, pos, 0.1) === 1
-        if (blocked && !this.passing) { this.side.stop(clear); this.boom.stop(room); pos.copy(seat(top, clear, this.boom.now)) }
+        if (this.through(blocked, pos, fresh)) { this.side.stop(clear); this.boom.stop(room); pos.copy(seat(top, clear, this.boom.now)) }
         if (this.passing) this.cut = CUT
         this.last.copy(pos)
         // With a wall right behind, up and over the head instead of into the neck.
@@ -376,6 +380,16 @@ export class CameraRig {
 
   /** How solid you are drawn from here. */
   private fade(eye: THREE.Vector3, head: Vec3) { return THREE.MathUtils.smoothstep(eye.distanceTo(head as THREE.Vector3), 0.6, 1.5) }
+
+  /**
+   * The camera may slide in through a wall that came between, but never into one it was itself turned or carried against.
+   * True when it has to stop short of it.
+   */
+  private through(blocked: boolean, pos: THREE.Vector3, fresh: boolean): boolean {
+    if (!blocked) this.passing = false
+    else if (!this.passing) this.passing = !fresh && this.blend === 1 && sweep(this.map, this.last, pos, 0.1) === 1
+    return blocked && !this.passing
+  }
 
   /** Begins a blend from the picture as it is, or a cut. */
   private start(blend: number) {
