@@ -67,7 +67,7 @@ Fine-grained voxel, not big blocks. Characters are about 32 voxels tall. Models 
 - `src/client`: rendering, input, UI, audio, prediction. Solo runs the same simulation locally.
 - Netcode: the server is the authority. Clients send inputs at 20 messages a second, each carrying the ticks since the last. Snapshots go out at 15 a second. The client predicts its own movement and interpolates everyone else 100 ms behind. The server rewinds targets by at most 250 ms for hits.
 - Collision is our own code against boxes. No physics library.
-- Android wraps the same build with Capacitor; macOS and Linux with Electron. Apps connect to the deployed server.
+- Android wraps the same build with Capacitor; macOS and Linux with Electron. Apps connect to the deployed server, or play on one Wi-Fi without internet: an app hosts the same `Match` in a web worker and serves the game to browsers (docs/apps.md).
 
 Cloudflare free plan, no card: 100,000 requests a day at 20 incoming messages per request, and 13,000 GB-s a day. That is about 3.5 room-hours a day with 8 people online. A room with nobody in it must stop ticking and close.
 

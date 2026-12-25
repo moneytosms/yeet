@@ -787,7 +787,7 @@ export function startScreen(o: StartOptions) {
       text(friendsError, '')
     }
     friendsModal.hidden = !open
-    if (open) codeInput.focus()
+    if (open && !o.touch) codeInput.focus()
   }
 
   friendsModal.addEventListener('click', (e) => {

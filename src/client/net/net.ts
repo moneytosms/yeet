@@ -9,6 +9,7 @@ import { BATCH_MAX, CLOSE_ABUSE, CLOSE_LEAVE, PROTOCOL, type ClientMsg, type Ser
 import type { MapPick } from '../../shared/maps.ts'
 import type { ClassId, GameEvent, Input, ModeId, Piece, Player, Rules, Snapshot, Vec3, Vehicle } from '../../shared/types.ts'
 import type { Session } from '../session.ts'
+import { hostSocket } from './host.ts'
 import { distance, lerpAngle, lerpSnapshot, lerpVec } from './interp.ts'
 
 const TICK_MS = 1000 / TICK_RATE
@@ -32,8 +33,16 @@ export interface NetOptions {
   sim?: Sim
 }
 
+/** Playing on somebody's own device: over plain HTTP, which the internet never is. */
+const isLan = (server: string) => /^http:\/\/\d/.test(server)
+/** Close code of the apps' own servers when hosting ends (electron/host.cjs, LanPlugin.java). */
+const CLOSE_HOST = 4001
+const NO_HOST = 'No game answered at that address. Are you both on the same Wi-Fi, and is the host still in the game?'
+
+/** On somebody's own device there is one room, and asking for one gives that. */
 export async function createRoom(mode: ModeId, server: string = location.origin, map: MapPick = 'shuffle', rules: Rules = DEFAULT_RULES): Promise<string> {
-  const r = await fetch(new URL('/api/rooms', server), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode, map, ...rules }) })
+  const r = await fetch(new URL('/api/rooms', server), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode, map, ...rules }), signal: AbortSignal.timeout(8000) })
+    .catch((e) => { throw isLan(server) ? new Error(NO_HOST) : e })
   if (!r.ok) throw new Error(`Could not create a room (${r.status})`)
   return ((await r.json()) as { code: string }).code
 }
@@ -107,13 +116,17 @@ export class NetSession implements Session {
     })
   }
 
+  private get lan() { return isLan(this.o.server ?? location.origin) }
+  /** The page did not come from the server it plays on, so reloading it changes nothing. */
+  private get away() { return (this.o.server ?? location.origin) !== location.origin }
+
   private open() {
     const url = new URL(`/api/rooms/${this.code}/ws`, this.o.server ?? location.origin)
     url.protocol = url.protocol === 'http:' ? 'ws:' : 'wss:'
     url.searchParams.set('name', this.o.name)
     if (this.token) url.searchParams.set('token', this.token)
     if (this.cls) url.searchParams.set('cls', this.cls)
-    const ws = this.ws = new WebSocket(url)
+    const ws = this.ws = hostSocket(url) ?? new WebSocket(url)
     ws.binaryType = 'arraybuffer'
     this.heard = performance.now()
     let joined = false
@@ -127,7 +140,7 @@ export class NetSession implements Session {
         this.rtt = this.rtt ? this.rtt * 0.7 + rtt * 0.3 : rtt
       } else if (m.t === 'no') this.end(m.reason)
       else if (m.t === 'hi') {
-        if (m.protocol !== PROTOCOL) return this.end('The game has been updated: reload the page')
+        if (m.protocol !== PROTOCOL) return this.end(this.away ? 'That game is on another version of Yeet. Open its address in a browser instead.' : 'The game has been updated: reload the page')
         this.host = m.host
         this.mapPick = m.map
         this.rules = m.rules
@@ -148,10 +161,11 @@ export class NetSession implements Session {
 
   private lost(code: number) {
     if (this.closed) return
-    if (this.ready) return this.end('Could not connect')
+    if (this.ready) return this.end(this.lan ? NO_HOST : 'Could not connect')
     if (code === CLOSE_ABUSE) return this.end('Disconnected by the server')
     if (code === CLOSE_LEAVE) return this.end('Joined from somewhere else')
-    if (this.retried) return this.end('Connection lost')
+    if (code === CLOSE_HOST) return this.end('The host ended the game.')
+    if (this.retried) return this.end(this.lan ? 'The host stopped answering. Their app may be closed or their phone locked.' : 'Connection lost')
     this.retried = true
     this.open()
   }

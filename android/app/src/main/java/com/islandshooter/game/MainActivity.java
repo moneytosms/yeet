@@ -10,7 +10,9 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle state) {
+        registerPlugin(LanPlugin.class);
         super.onCreate(state);
+        // Also what keeps a hosted game going: a locked screen would end it.
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 
