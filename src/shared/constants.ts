@@ -82,7 +82,7 @@ export const OPEN_MODES: ModeId[] = ['ffa', 'tdm', 'koth', 'ctf', 'zone', 'gunga
 /** Health of each foe, and its size as a standing cylinder. The boss gets more health per player. */
 export const FOES: Record<FoeKind, { hp: number; radius: number; height: number }> = {
   nipper: { hp: 40, radius: 0.45, height: 1.1 }, gunner: { hp: 90, radius: 0.5, height: 1.7 }, roller: { hp: 320, radius: 1.2, height: 2.4 },
-  flyer: { hp: 55, radius: 0.6, height: 0.9 }, boss: { hp: 1800, radius: 3.5, height: 8 },
+  flyer: { hp: 55, radius: 0.6, height: 0.9 }, boss: { hp: 1800, radius: 3.5, height: 8 }, nest: { hp: 420, radius: 1.7, height: 2 },
 }
 /** Building. `most` pieces stand per player and `total` per room; `hold` is what a player can carry, one more every `every` seconds. */
 export const BUILD = { grid: 3, reach: 7, hp: 150, most: 12, total: 72, hold: 8, every: 2.5 }

@@ -42,7 +42,8 @@ export interface Secret {
   burnAfter: number
 }
 
-export interface Shell extends Projectile { bounces?: number }
+/** `held` counts down the ticks a boss still has it in hand. */
+export interface Shell extends Projectile { bounces?: number; held?: number }
 /** `until` is the tick a dropped gun is cleared away. */
 export interface LivePickup extends Pickup { until?: number }
 
@@ -73,7 +74,7 @@ export interface World extends Snapshot {
   lastChaos: ChaosKind | null
   secrets: Map<number, Secret>
   /** Recent positions for lag compensation. */
-  tracks: { players: Map<number, Track[]>; vehicles: Map<number, Track[]>; gadgets: Map<number, Track[]> }
+  tracks: { players: Map<number, Track[]>; vehicles: Map<number, Track[]>; gadgets: Map<number, Track[]>; foes: Map<number, Track[]> }
   /** Tick each destroyed buggy or taken pickup returns. */
   vehicleBack: Map<number, number>
   pickupBack: Map<number, number>
@@ -96,7 +97,7 @@ export function createWorld(o: { mode: ModeId; seed: number; map: MapDef; build?
     players: [], projectiles: [], gadgets: [], foes: [], build: o.build ?? false, pieces: [], chaos: null, objective: {}, vehicles: [], pickups: [],
     nextFoe: 1, nextPiece: 1, piecesRev: 0, skill: o.skill ?? 'normal',
     map: o.map, nextMap: o.map, rng: o.seed | 0, phaseEnds: 0, nextPlayer: 1, nextProjectile: 1, nextGadget: 1, nextDrop: 0, chaosAt: 0, lastChaos: null, secrets: new Map(),
-    tracks: { players: new Map(), vehicles: new Map(), gadgets: new Map() }, vehicleBack: new Map(), pickupBack: new Map(), pending: [], modeState: {},
+    tracks: { players: new Map(), vehicles: new Map(), gadgets: new Map(), foes: new Map() }, vehicleBack: new Map(), pickupBack: new Map(), pending: [], modeState: {},
   }
   startMatch(w)
   w.pending = []
@@ -187,7 +188,7 @@ function enterMap(w: World, map: MapDef) {
   w.vehicles = map.vehicleSpawns.map((s, n) => ({ id: n + 1, pos: { ...s.pos }, yaw: s.yaw, vel: { x: 0, y: 0, z: 0 }, hp: BUGGY.hp, alive: true, seats: [null, null] }))
   w.pickups = map.pickups.map((p, n) => ({ id: n + 1, kind: p.kind, pos: { ...p.pos }, available: true }))
   for (const p of w.players) { p.vehicle = null; p.seat = 0 }
-  w.tracks.players.clear(); w.tracks.vehicles.clear(); w.tracks.gadgets.clear(); w.vehicleBack.clear(); w.pickupBack.clear()
+  w.tracks.players.clear(); w.tracks.vehicles.clear(); w.tracks.gadgets.clear(); w.tracks.foes.clear(); w.vehicleBack.clear(); w.pickupBack.clear()
 }
 
 /** The smaller team, or the one with fewer humans. */
@@ -259,6 +260,7 @@ function spawn(w: World, ev: GameEvent[], p: Player) {
     const score = (foe > SPAWN_NEAR ? SPAWN_NEAR - (foe - SPAWN_NEAR) * 0.4 : foe) + side - crowd + random(w) * 8
     if (score > top) { top = score; best = s }
   }
+  best = RULES[w.mode].spawnAt?.(w, p) ?? best
   p.pos = { ...best.pos, y: Math.max(best.pos.y, w.map.heightAt(best.pos.x, best.pos.z)) }
   p.vel = { x: 0, y: 0, z: 0 }
   p.yaw = best.yaw; p.pitch = 0

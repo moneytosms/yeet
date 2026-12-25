@@ -1,6 +1,6 @@
 import { BUGGY, DT, PLAYER, RESPAWN_SECONDS, REWIND_MS, ROCKET, TICK_RATE, WEAPONS } from './constants.ts'
 import { blastPieces, hurtPiece, rayPiece } from './build.ts'
-import { blastFoes, hurtFoe, rayFoe, shoveFoes, type LiveFoe } from './foes.ts'
+import { blastFoes, flyFoeShot, hurtFoe, isFoeShot, rayFoe, shoveFoes, type LiveFoe } from './foes.ts'
 import { damageGadget, dropBomb, isMine, rayGadget, shielded } from './gadgets.ts'
 import { RULES } from './modes/index.ts'
 import { letGo } from './movement.ts'
@@ -61,7 +61,7 @@ export function record(tracks: Map<number, Track[]>, id: number, tick: number, o
 }
 
 /** Where a target was at a (possibly fractional) tick. */
-function trackAt(list: Track[] | undefined, tick: number): Track | undefined {
+export function trackAt(list: Track[] | undefined, tick: number): Track | undefined {
   if (!list?.length) return undefined
   let after = list.length - 1
   while (after > 0 && list[after - 1].tick >= tick) after--
@@ -108,7 +108,7 @@ export function trace(w: World, by: Player, o: Vec3, d: Vec3, max: number, tick:
     const t = rayGadget(g, o, d, trackAt(w.tracks.gadgets.get(g.id), tick))
     if (t < hit.t) { hit.t = t; hit.gadget = g; hit.vehicle = hit.player = undefined; hit.head = false }
   }
-  const foe = rayFoe(w, o, d, hit.t)
+  const foe = rayFoe(w, o, d, hit.t, tick)
   if (foe) { hit.t = foe.t; hit.foe = foe.foe; hit.gadget = hit.vehicle = hit.player = undefined; hit.head = foe.head }
   if (hit.foe || hit.gadget || hit.vehicle || hit.player) hit.piece = undefined
   return hit
@@ -256,11 +256,17 @@ function sniff(w: World, r: Projectile, by: Player | undefined) {
     const d = Math.hypot(p.pos.x - r.pos.x, p.pos.y - r.pos.y, p.pos.z - r.pos.z)
     if (p.alive && by && p !== by && !friends(p, by) && d < near && canSee(w.map, r.pos, eyeOf(p))) { best = p; near = d }
   }
-  return best && away(r.pos, best.pos)
+  let to: Vec3 | undefined = best?.pos
+  for (const f of w.foes) {
+    const d = Math.hypot(f.pos.x - r.pos.x, f.pos.y - r.pos.y, f.pos.z - r.pos.z)
+    if (d < near && canSee(w.map, r.pos, { x: f.pos.x, y: f.pos.y + 0.8, z: f.pos.z })) { to = f.pos; near = d }
+  }
+  return to && away(r.pos, to)
 }
 
 /** Moves one flying thing. False when it is used up. */
 function fly(w: World, ev: GameEvent[], r: Shell): boolean {
+  if (isFoeShot(r)) return flyFoeShot(w, ev, r)
   const by = w.players.find(p => p.id === r.owner)
   if (r.kind !== 'rocket') r.vel.y -= (r.kind === 'duck' ? DUCK : BOMB).gravity * DT
   const speed = Math.hypot(r.vel.x, r.vel.y, r.vel.z) || 1e-6, d = { x: r.vel.x / speed, y: r.vel.y / speed, z: r.vel.z / speed }

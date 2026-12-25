@@ -64,7 +64,38 @@ function infectionPlan(w: World, p: Player): { at: Vec3; seconds: number } | nul
   return best ? { at: best, seconds: 3.5 } : null
 }
 
+/** Does the job at hand, and stays with the people: whoever is furthest from being useful alone follows the closest human. */
+function missionPlan(w: World, p: Player): { at: Vec3; seconds: number } | null {
+  const m = w.objective.mission
+  if (!m?.goal) return null
+  const nav = navFor(w.map), { goal, things = [] } = m, team = w.players.filter(q => q.alive), rank = team.indexOf(p)
+  const flat = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.z - b.z)
+  const round = (at: Vec3, r: number, a: number): { at: Vec3; seconds: number } => {
+    const node = nav.nodeAt(at.x + Math.cos(a) * r, at.z + Math.sin(a) * r, at.y + 3)
+    return { at: nav.open(node) && Math.abs(nav.floor[node] - at.y) < 6 ? nav.point(node) : at, seconds: 1.5 }
+  }
+  /** Drifts round, so that nobody stands still. */
+  const angle = rank * 6.283 / Math.max(1, team.length) + Math.floor(w.tick / (4 * TICK_RATE)) * 0.9
+  const keys = things.filter(t => t.kind === 'key'), mine = keys.some(k => k.carrier === p.id)
+  if (mine) return { at: goal.pos, seconds: 2 }
+  const human = nearest(p, team.filter(q => !q.bot && q !== p))
+  if (human && flat(human.pos, p.pos) > 12 && (rank % 2 === 0 ? flat(human.pos, goal.pos) > 25 : flat(human.pos, p.pos) > 60)) return { at: { ...human.pos }, seconds: 1.5 }
+  if (keys.length) {
+    const loose = keys.filter(k => k.carrier === null).sort((a, b) => flat(a.pos, p.pos) - flat(b.pos, p.pos))
+    if (!loose.length) { const k = keys[rank % keys.length], q = team.find(q => q.id === k.carrier); return round(q?.pos ?? goal.pos, 4, angle) }
+    // Two by two: nobody goes alone.
+    const all = keys.filter(k => k.carrier === null)
+    return { at: all[Math.floor(rank / 2) % all.length].pos, seconds: 2 }
+  }
+  const boss = w.foes.find(f => f.kind === 'boss')
+  if (boss) return round(boss.pos, 15, Math.atan2(Math.cos(boss.yaw), Math.sin(boss.yaw)) + ((rank + 0.5) / team.length - 0.5) * 2.6)
+  const cart = things.find(t => t.kind === 'cart')
+  if (cart) return round(cart.pos, 4, angle)
+  return round(goal.pos, w.foes.some(f => f.kind === 'nest') ? 9 : goal.radius * 0.6, angle)
+}
+
 export const PLANS: Partial<Record<ModeId, Plan>> = {
   gungame: gungamePlan,
   infection: infectionPlan,
+  missions: missionPlan,
 }
