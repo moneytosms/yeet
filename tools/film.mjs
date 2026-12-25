@@ -51,16 +51,20 @@ try {
   ff('-f', 'concat', '-i', `${dir}/list.txt`, '-vf', 'fps=30,scale=trunc(iw/2)*2:trunc(ih/2)*2', '-pix_fmt', 'yuv420p', `shots/film/${name}.mp4`)
   ff('-i', `shots/film/${name}.mp4`, '-vf', `fps=2,scale=480:-2,tile=5x${Math.ceil(+seconds * 2 / 5)}`, '-frames:v', '1', '-q:v', '3', `shots/film/${name}.jpg`)
   // Columns: time, camera xyz, camera direction xyz, body xyz, alive, driving, hooked.
-  const gaps = [], jolts = [], pumps = []
+  const gaps = [], jolts = [], pumps = [], spins = []
+  // Pictures are shown at the screen's beat, whenever the script got to run.
+  const beat = (ms) => Math.max(1, Math.round(ms * 0.06)) / 60
+  const turned = (p, q) => Math.acos(Math.max(-1, Math.min(1, p[4] * q[4] + p[5] * q[5] + p[6] * q[6])))
   for (let i = 2; i < film.length; i++) {
-    const [a, b, c] = [film[i - 2], film[i - 1], film[i]], d1 = (b[0] - a[0]) / 1000, d2 = (c[0] - b[0]) / 1000
-    gaps.push(d2 * 1000)
-    if (d1 < 0.004 || d2 < 0.004 || d1 > 0.05 || d2 > 0.05 || !a[10] || !c[10]) continue
+    const [a, b, c] = [film[i - 2], film[i - 1], film[i]], d1 = beat(b[0] - a[0]), d2 = beat(c[0] - b[0])
+    gaps.push(c[0] - b[0])
+    if (d1 > 0.05 || d2 > 0.05 || !a[10] || !c[10]) continue
     if (Math.hypot(c[7] - b[7], c[8] - b[8], c[9] - b[9]) > 3) continue
     const back = (f) => Math.hypot(f[1] - f[7], f[2] - f[8] - 1.6, f[3] - f[9]), at = ((c[0] - film[0][0]) / 1000).toFixed(2)
     // Camera speed changing by this many metres a second within one picture is felt as a jolt.
     const kick = Math.hypot(...[1, 2, 3].map((k) => (c[k] - b[k]) / d2 - (b[k] - a[k]) / d1))
-    if (kick > 6) jolts.push([at, +kick.toFixed(1)])
+    // Whipping round swings a camera behind you by itself.
+    if (kick > 6) (Math.max(turned(a, b), turned(b, c)) > 0.05 ? spins : jolts).push([at, +kick.toFixed(1)])
     const pump = Math.abs(back(c) - back(b)) / d2
     if (pump > 12) pumps.push([at, +pump.toFixed(1)])
   }
@@ -68,7 +72,7 @@ try {
   const q = (p) => gaps[Math.floor(gaps.length * p)]?.toFixed(1)
   const show = (l) => l.sort((a, b) => b[1] - a[1]).slice(0, 8).map(([t, v]) => `${t}s:${v}`).join(' ')
   console.log(`${name}: picture time ms median ${q(0.5)} p95 ${q(0.95)} p99 ${q(0.99)}; ${stats.triangles} triangles, ${stats.calls} calls, ${stats.quality}`)
-  console.log(`  jolts (camera speed jumps > 6 m/s): ${jolts.length} in ${seconds}s  worst ${show(jolts)}`)
+  console.log(`  jolts (camera speed jumps > 6 m/s): ${jolts.length} in ${seconds}s, and ${spins.length} while spinning  worst ${show(jolts)}`)
   console.log(`  zoom pumping (camera to body > 12 m/s): ${pumps.length}  worst ${show(pumps)}`)
   console.log(`  shots/film/${name}.mp4  ${name}.jpg  ${name}/ (${frames.length} frames)`)
 } finally { await browser.close(); await server.close() }
