@@ -129,16 +129,19 @@ export interface HudOptions {
 
 function table(s: Snapshot, selfId: number) {
   // Ducks keep no score.
-  const teams = MODES[s.mode].teams && s.mode !== 'missions'
+  const isMission = s.mode === 'missions'
+  const teams = MODES[s.mode].teams && !isMission
+  const scoreLabel = s.mode === 'gungame' ? 'Step' : 'Score'
+  const labelForTeam = (t: 1 | 2) => s.mode === 'infection' ? (t === 1 ? 'Infected' : 'Survivors') : `${teamName(t)} ${s.teamScores[t]}`
   const rows = (players: Player[]) => ranked(players).map((p) => h('tr', { class: p.id === selfId ? 'me' : '' },
     h('th', { scope: 'row' }, p.name, p.bot && h('small', {}, ' bot')),
-    h('td', {}, String(p.score)), h('td', {}, String(p.kills)), h('td', {}, String(p.deaths))))
+    !isMission && h('td', {}, String(p.score)), h('td', {}, String(p.kills)), h('td', {}, String(p.deaths))))
   const one = (title: string, players: Player[], cls: string) => h('table', { class: cls },
-    h('thead', {}, h('tr', {}, h('th', {}, title), h('td', {}, 'Score'), h('td', {}, 'Kills'), h('td', {}, 'Deaths'))),
+    h('thead', {}, h('tr', {}, h('th', {}, title), !isMission && h('td', {}, scoreLabel), h('td', {}, 'Kills'), h('td', {}, 'Deaths'))),
     h('tbody', {}, ...rows(players)))
   return h('div', { class: 'tables' }, ...(teams
-    ? ([1, 2] as const).map((t) => one(`${teamName(t)} ${s.teamScores[t]}`, s.players.filter((p) => p.team === t), `team${t}`))
-    : [one(s.mode === 'missions' ? 'Friends' : 'Player', s.players, s.mode === 'missions' ? 'team1' : '')]))
+    ? ([1, 2] as const).map((t) => one(labelForTeam(t), s.players.filter((p) => p.team === t), `team${t}`))
+    : [one(isMission ? 'Friends' : 'Player', s.players, isMission ? 'team1' : '')]))
 }
 
 function cdSlot(keycap: string, label: string, cls: string) {
@@ -436,6 +439,7 @@ export function createHud(o: HudOptions) {
   let bannerAt = -1e9, shoutAt = -1e9, reloadAt: number | null = null, diedAt: number | null = null
   let lastDeath: { killer: string; cause: string; shout: string | null } | null = null
   let markKey = ''
+  let lastMissionH = -1
   let gadgetKey = ''
   let pipMag = -1
   let pipLeft = -1
@@ -657,6 +661,13 @@ export function createHud(o: HudOptions) {
     mission.update(s)
     el.classList.toggle('is-mission', s.mode === 'missions')
     el.classList.toggle('has-boss', !!s.objective.mission?.boss)
+    if (s.mode === 'missions' && playing) {
+      const mh = Math.ceil(top.offsetHeight) + 6
+      if (mh !== lastMissionH) { lastMissionH = mh; el.style.setProperty('--mission-h', `${mh}px`) }
+    } else if (lastMissionH !== -1) {
+      lastMissionH = -1
+      el.style.removeProperty('--mission-h')
+    }
     text(timer, clock(s.timeLeft))
     const { teams, target, name: modeName } = MODES[s.mode]
     if (s.mode === 'gungame') {
@@ -782,8 +793,8 @@ export function createHud(o: HudOptions) {
         const sx = Math.sin(ang), cy = -Math.cos(ang)
         const limX = 0.42, limY = 0.36
         const k = Math.min(limX / Math.max(1e-4, Math.abs(sx)), limY / Math.max(1e-4, Math.abs(cy)))
-        duckArrow.style.left = `${(50 + sx * k * 100).toFixed(1)}%`
-        duckArrow.style.top = `${(50 + cy * k * 100).toFixed(1)}%`
+        duckArrow.style.setProperty('--dx', `${(50 + sx * k * 100).toFixed(1)}%`)
+        duckArrow.style.setProperty('--dy', `${(50 + cy * k * 100).toFixed(1)}%`)
         duckArrow.style.setProperty('--angle', `${ang.toFixed(3)}rad`)
         text(duckArrowDist, `${dist} m`)
       }
@@ -956,6 +967,7 @@ export function createHud(o: HudOptions) {
     // Death screen below middle: killer + weapon + countdown + 6 class portrait cards.
     const dead = !!me && !me.alive && playing
     show(down, dead)
+    el.classList.toggle('is-dead', dead)
     if (!dead) {
       diedAt = null
     } else {

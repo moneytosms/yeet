@@ -178,6 +178,8 @@
 .hud > :not(.scope):not(.speed-lines):not(.minimap.large) { z-index: 2; }
 .hud > .speed-lines { z-index: 0; }
 .hud.scoped > .scope { z-index: 1; }
+.hud > .tools { z-index: 8; }
+.hud > .down, .hud > .board, .hud > .results { z-index: 22; }
 .hud.scoped > .marks { opacity: .35; }
 .hud.scoped > .hint, .hud.scoped > .reload, .hud.scoped > .speed-lines, .hud.scoped > .hook-target, .hud.scoped > .key-strip { display: none !important; }
 .hud.over > .speed-lines { display: none !important; }
@@ -316,7 +318,7 @@
 }
 .gg-step { background: var(--terracotta); color: var(--plaster-light); }
 .gg-next { background: var(--green); color: var(--plaster-light); }
-.gg-next small { font-size: 11px; opacity: .82; }
+.gg-next small { font-size: 12px; opacity: .82; }
 .gg-next.final { background: var(--plaster-light); color: var(--ink); }
 .gg-ico { width: 40px; height: 15px; display: block; }
 .gg-lead { background: rgb(23 38 31 / .82); color: var(--plaster-light); }
@@ -778,10 +780,14 @@
 }
 .is-touch .w-slots { gap: 4px; }
 #ui .is-touch .w-slot, .is-touch #ui .w-slot {
-  width: 38px; height: 28px; padding: 2px 3px;
+  width: 44px; height: 44px; padding: 3px 4px;
 }
 #ui .is-touch .w-slot.active, .is-touch #ui .w-slot.active { transform: translateY(-2px); }
-.is-touch .slot-ico { width: 30px; height: 14px; }
+.is-touch .slot-ico { width: 34px; height: 16px; }
+.is-touch .hud.scoped .w-slots { display: none; }
+.is-touch .hud.scoped .ammo-wrap { left: var(--left); bottom: var(--bottom); transform: none; align-items: flex-start; }
+.is-touch .hud.scoped .ammo-card { align-items: flex-start; }
+.is-touch .hud.scoped .ammo-top, .is-touch .hud.scoped .ammo-num-row, .is-touch .hud.scoped .ammo-pips { justify-content: flex-start; }
 .is-touch .ammo-card { min-width: 112px; align-items: center; padding: 0; gap: 1px; }
 .is-touch .ammo-top { justify-content: center; gap: 5px; }
 .is-touch .ammo-ico { width: 28px; height: 13px; margin-right: 0; }
@@ -817,16 +823,21 @@
 .hud.duckball .timer { font-size: 26px; }
 
 .duck-arrow {
-  position: absolute; transform: translate(-50%, -50%);
+  position: absolute;
+  left: clamp(calc(var(--left) + 52px), var(--dx, 50%), calc(100% - var(--right) - 52px));
+  top: clamp(calc(var(--top) + 64px), var(--dy, 50%), calc(100% - var(--bottom) - 52px));
+  transform: translate(-50%, -50%);
   display: inline-flex; align-items: center; gap: 6px;
   padding: 4px 10px 4px 7px;
-  background: #f5dc68; color: var(--ink);
+  background: var(--plaster-light); color: var(--ink);
   border: 2.5px solid var(--ink); border-radius: 999px;
   box-shadow: 0 3px 0 var(--ink);
   font-size: 15px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em;
   text-shadow: none; pointer-events: none; white-space: nowrap;
   z-index: 5;
 }
+.hud.duckball .marks { top: calc(var(--top) + 84px); }
+.is-touch .hud.duckball .marks { top: calc(var(--top) + 66px); }
 .duck-arrow .da-ico {
   width: 16px; height: 18px; flex: none;
   background: var(--terracotta);
@@ -890,7 +901,7 @@
   .map-thumb { height: 34px; }
   .pick-stack { gap: 5px; }
   .pick-pair { gap: 8px; }
-  .pick-line { font-size: 11px; min-height: 12px; }
+  .pick-line { font-size: 12px; min-height: 14px; }
   .stepper output { font-size: 15px; }
   #ui .stepper button { width: 44px; height: 44px; }
   .room { grid-template-columns: minmax(0, 440px) 170px; gap: 8px 12px; padding: 10px 12px; }
@@ -905,24 +916,28 @@
   .cc-portrait { width: 98px; height: 114px; right: -4px; }
   .cc-body { padding-right: 76px; gap: 1px; }
   .cc-head strong { font-size: 18px; }
-  .cc-ability { font-size: 11px; }
-  .cc-wait { font-size: 10px; }
-  .cc-line { font-size: 11px; line-height: 1.08; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .cc-guns { font-size: 11px; padding-top: 2px; }
+  .cc-ability { font-size: 12px; }
+  .cc-wait { font-size: 12px; }
+  .cc-line { font-size: 12px; line-height: 1.08; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .cc-guns { font-size: 12px; padding-top: 2px; }
   .cc-stats { gap: 2px; padding-top: 2px; }
-  .pip-row { font-size: 10px; grid-template-columns: 34px auto auto; gap: 4px; }
-  .pip-word { font-size: 10px; }
+  .pip-row { font-size: 12px; grid-template-columns: 38px auto auto; gap: 4px; }
+  .pip-word { font-size: 12px; }
   .pips i { width: 7px; height: 5px; border-width: 1px; }
 
-  .results { top: calc(50% + 22px); max-height: calc(100% - 70px); padding: 8px 14px; }
-  .results h2 { font-size: 26px; }
-  .awards { gap: 6px; margin: 5px 0; }
-  .award { padding: 5px 8px; gap: 1px; }
-  .aw-title { font-size: 11px; }
-  .award strong { font-size: 17px; }
+  .results { top: calc(50% + 22px); max-height: calc(100% - 56px); width: min(740px, calc(100% - 24px)); padding: 8px 12px; }
+  .results h2 { font-size: 22px; line-height: 1.05; }
+  .awards { gap: 5px; margin: 5px 0; }
+  .award { padding: 4px 7px; gap: 1px; box-shadow: 0 2px 0 var(--drift); }
+  .aw-title { font-size: 12px; }
+  .award strong { font-size: 15px; }
   .award em { font-size: 12px; }
-  .award small { font-size: 11px; }
-  .next-match { margin-top: 5px; font-size: 15px; }
+  .award small { font-size: 12px; display: none; }
+  .results .tables { margin-top: 5px; gap: 12px; }
+  .results table { font-size: 13px; line-height: 1.05; }
+  .results th, .results td { padding: 1px 6px; }
+  .results th small { font-size: 12px; }
+  .next-match { margin-top: 5px; font-size: 14px; }
 
   /* Compact death bar below middle on phones so the kill camera stays clear. */
   .down { bottom: var(--bottom); gap: 5px; width: min(640px, calc(100vw - 20px)); }
@@ -946,8 +961,8 @@
   .is-touch .vitals .bar { width: 52px; }
   .is-touch .vitals .health b { font-size: 24px; min-width: 28px; }
   .is-touch .ammo-wrap { left: 50%; transform: translateX(-50%); }
-  .is-touch #ui .w-slot { width: 34px; height: 26px; padding: 2px; }
-  .is-touch .slot-ico { width: 26px; height: 12px; }
+  .is-touch #ui .w-slot { width: 44px; height: 44px; padding: 3px; }
+  .is-touch .slot-ico { width: 32px; height: 15px; }
   .is-touch .ammo-card { min-width: 102px; }
   .is-touch .ammo-ico { width: 24px; height: 12px; }
   .is-touch .ammo-cur { font-size: 28px; }

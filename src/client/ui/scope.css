@@ -11,7 +11,8 @@
 .scope svg .lit { fill: #ff4a2c; stroke: none; }
 .scope svg .arrow { stroke: #ff4a2c; stroke-width: 1.1; }
 .scope-readout {
-  position: absolute; right: 21%; bottom: 21%; display: flex; align-items: baseline; gap: 8px; pointer-events: auto;
+  position: absolute; right: 21%; bottom: 21%; display: flex; align-items: center; gap: 8px; pointer-events: auto;
   padding: 3px 9px; border: 0; border-radius: 3px; background: rgb(9 13 11 / .72); color: var(--plaster-light); font: inherit; font-size: 15px; font-weight: 800; white-space: nowrap;
 }
+.is-touch .scope-readout { min-height: 44px; min-width: 88px; justify-content: center; padding: 0 12px; right: 16%; bottom: 16%; }
 .scope-readout em { font-style: normal; color: #f08a66; }
