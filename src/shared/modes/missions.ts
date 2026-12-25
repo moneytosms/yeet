@@ -249,6 +249,8 @@ function finish(w: World, ev: GameEvent[], st: MissionState, won: boolean) {
 
 export const missions: ModeRules = {
   respawns: true,
+  // Ducks leave no rounds behind and a wave can last minutes.
+  endless: true,
   chaos: false,
   crew: 4,
   respawnSeconds: 10,

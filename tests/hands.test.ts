@@ -110,7 +110,7 @@ test('a power weapon is thrown away with its last round', () => {
 })
 
 test('modes with free rounds never count them', () => {
-  for (const mode of ['gungame', 'duckball'] as const) expect(setup(2, mode).p[0].spare).toEqual({})
+  for (const mode of ['gungame', 'duckball', 'missions'] as const) expect(setup(2, mode).p[0].spare).toEqual({})
 })
 
 /** Somebody a little in front, facing the attacker or away. */
