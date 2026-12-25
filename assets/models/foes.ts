@@ -33,7 +33,7 @@ function duck(g: Forge, o: Look): { head: V3; r: number } {
   g.ball([0, by, 0], bw * k, bh * k, bl * k, coat)
   // Two halves of pressed tin, with the rim and rivets that hold them together.
   g.ball([0, by - 0.02 * k, 0], (bw + 0.018) * k, 0.035 * k, (bl + 0.018) * k, shade)
-  if (g.d === 3) for (let i = 0; i < 22; i++) { const a = (i / 22) * Math.PI * 2; g.ball([Math.cos(a) * (bw + 0.012) * k, by + 0.045 * k, Math.sin(a) * (bl + 0.012) * k], 0.014 * k, 0.014 * k, 0.014 * k, steel) }
+  if (g.d === 3) for (let i = 0; i < 22; i++) { const a = (i / 22) * Math.PI * 2, at = (d: number): V3 => [Math.cos(a) * (bw + d) * k, by + 0.045 * k, Math.sin(a) * (bl + d) * k]; g.sweep([at(0), at(0.026)], [0.017 * k, 0.009 * k], steel, { steps: 1, blunt: true, n: 7 }) }
   if (o.belly) g.ball([0, by - 0.05 * k, bl * 0.2 * k], bw * 0.8 * k, bh * 0.86 * k, bl * 0.86 * k, linen)
   g.sweep([[0, by, -bl * 0.75 * k], [0, by + 0.05 * k, -bl * 1.08 * k], [0, by + 0.2 * k, -bl * 1.28 * k]], [0.2 * k, 0.14 * k, 0.035 * k], coat, { wide: [1.2, 1.1, 1.5] })
   g.sweep([[0, by + bh * 0.4 * k, hf * 0.75], [0, hy, hf]], [0.27 * k, r * 0.74], coat)
@@ -41,6 +41,8 @@ function duck(g: Forge, o: Look): { head: V3; r: number } {
     g.part(x < 0 ? 'wing_l' : 'wing_r', [x * bw * 0.92 * k, by + 0.14 * k, 0.12 * k], 'body')
     const e = x * bw * 1.02 * k
     g.sweep([[e, by + 0.08 * k, 0.24 * k], [e + x * 0.05 * k, by, -0.08 * k], [e, by + 0.13 * k, -0.5 * k]], [0.17 * k, 0.2 * k, 0.04 * k], pale, { wide: [0.34, 0.34, 0.5], up: [0, 1, 0] })
+    // Feathers along the trailing edge.
+    if (g.d >= 2) for (const n of [0, 1, 2]) g.sweep([[e + x * 0.04 * k, by - (0.02 - n * 0.045) * k, (-0.1 - n * 0.07) * k], [e + x * 0.02 * k, by - (0.12 - n * 0.075) * k, (-0.3 - n * 0.09) * k]], [0.07 * k, 0.025 * k], pale, { steps: 1, n: 8, wide: [0.5, 0.5] })
   }
   g.part('key', [0, by + 0.21 * k, 0], 'body')
   key(g, by + 0.21 * k, -bl * 0.8 * k, (o.key ?? 1) * k)
@@ -117,6 +119,7 @@ const nest: Draw = (g) => {
   key(g, 150, 0, 120)
 }
 const boss: Draw = (g) => {
+  g.most = 16
   const { head: [, y, f], r } = duck(g, { k: BOSS.k, body: [0.5, 0.44, 0.56], neck: 0.26, head: 0.33, key: 1.15, belly: true })
   Object.assign(BOSS, { y, f, r })
   if (g.d < 2) return
@@ -129,6 +132,7 @@ const boss: Draw = (g) => {
 const hat = (draw: (g: Forge, y: number, f: number, r: number) => void): Draw => (g) => {
   boss(new Forge('foe_boss', 0))
   const { y, f, r } = BOSS
+  g.most = 16
   g.part('hat', [0, y - r * 0.55, f])
   draw(g, y, f, r)
 }

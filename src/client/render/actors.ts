@@ -186,7 +186,7 @@ export class Actors {
     s.matrix.compose(v.set(c.pos.x, c.pos.y, c.pos.z), q.setFromEuler(e.set(s.pitch, c.yaw, side, 'YXZ')), one)
     if (!seen) return
     const body = child(new THREE.Matrix4(), s.matrix, 0, 0, 0, [0, 0, s.roll])
-    s.level = levelOf(s.level, camera.position.distanceTo(v.set(c.pos.x, c.pos.y, c.pos.z)) - 2, d)
+    s.level = levelOf(s.level, (camera.position.distanceTo(v.set(c.pos.x, c.pos.y, c.pos.z)) - 2) * (d.budget < 100_000 ? 2 : 1), d)
     const casts = Math.hypot(c.pos.x - focus.x, c.pos.z - focus.z) < d.shadows
     const draw = { colour: TEAM_COLOURS[0], shadow: casts ? casterOf(s.level) : 0 } as const
     if (!casts) pool.blob(c.pos.x, floor, c.pos.z, 2.4)

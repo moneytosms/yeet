@@ -109,7 +109,7 @@ export class Effects {
     this.signs = new Signs(scene)
     const additive = () => new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })
     this.solid = new Cubes(scene, 900, new THREE.MeshLambertMaterial(), new THREE.BoxGeometry(1, 1, 1))
-    this.puff = new Cubes(scene, 260, new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.5, depthWrite: false }), new THREE.IcosahedronGeometry(0.62, 1))
+    this.puff = new Cubes(scene, 260, new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.5, depthWrite: false }), new THREE.SphereGeometry(0.62, 8, 5))
     this.puff.mesh.renderOrder = 2
     this.glow = new Cubes(scene, 200, additive(), new THREE.OctahedronGeometry(0.7, 1))
     this.brass = new Cubes(scene, 60, new THREE.MeshLambertMaterial(), new THREE.CylinderGeometry(0.5, 0.5, 2.4, 8))

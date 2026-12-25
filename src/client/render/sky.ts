@@ -52,7 +52,7 @@ export class Clouds {
   constructor(look: MapLook, radius: number) {
     const colour = new THREE.Color(look.skyLow).lerp(new THREE.Color(look.night ? look.skyTop : 0xffffff), look.night ? 0.55 : look.air === 'ash' || look.air === 'rain' ? 0.1 : 0.55)
     // Round puffs with a flat, shaded underside.
-    const puff = new THREE.IcosahedronGeometry(0.5, 2), P = puff.attributes.position, tone: number[] = []
+    const puff = new THREE.SphereGeometry(0.5, 12, 5), P = puff.attributes.position, tone: number[] = []
     for (let i = 0; i < P.count; i++) {
       const y = P.getY(i), l = look.night ? 1 : THREE.MathUtils.lerp(0.8, 1.04, THREE.MathUtils.smoothstep(y, -0.3, 0.3))
       P.setY(i, Math.max(-0.16, y))

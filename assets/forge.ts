@@ -90,8 +90,10 @@ export class Forge {
   }
   /** An empty named point. */
   mark(name: string, at: V3): this { this.pieces.set(name, { at, parent: this.name, faces: new Map() }); return this }
+  /** The most sides anything gets at full detail. */
+  most = 26
   /** Sides for something round of this radius. */
-  sides(r: number): number { return this.d === 3 ? Math.min(26, Math.max(8, Math.round(8 + r * 5))) : this.d === 2 ? (r > 2 ? 12 : r > 0.8 ? 8 : 6) : this.d === 1 ? (r > 2 ? 8 : 5) : 4 }
+  sides(r: number): number { return this.d === 3 ? Math.min(this.most, Math.max(8, Math.round(8 + r * 5))) : this.d === 2 ? (r > 2 ? 12 : r > 0.8 ? 8 : 6) : this.d === 1 ? (r > 2 ? 8 : 5) : 4 }
 
   /** A flat face. Give the way it looks; the winding follows. */
   private face(p: V3[], n: V3[], s: Skin, light = 1) {
