@@ -292,6 +292,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
   const wallops = () => seen?.chaos?.kind === 'bumper'
 
   await setMap(first, progress)
+  ;(window as any).__dbg = () => ({ scene, place, gl, rig, quality }) // DEBUG
 
   return {
     setMap,

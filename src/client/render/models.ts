@@ -19,7 +19,7 @@ export type Models = Record<ModelName, Lods>
 export const CLASS_IDS = Object.keys(CLASSES) as ClassId[]
 export const GUNS = Object.keys(WEAPONS) as WeaponId[]
 /** Models light enough to have no distant versions. */
-const SINGLE = new Set<ModelName>(['health', 'flag', 'heal_ring'])
+const SINGLE = new Set<ModelName>(['flag', 'heal_ring'])
 /** What to draw while a model has no file yet. */
 const ALIAS: Partial<Record<ModelName, ModelName>> = {
   ...Object.fromEntries(CLASS_IDS.map((c) => [`soldier_${c}`, 'soldier'])),

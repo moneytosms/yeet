@@ -49,11 +49,11 @@ const TOYS = ['party_bomb', 'turret', 'shield', 'heal_ring', 'hook', 'pad', 'ven
 const MAPS: Record<string, string[]> = { volcano: Object.keys(VOLCANO_PROPS), canyon: Object.keys(CANYON_PROPS), city: Object.keys(CITY_PROPS) }
 const MAP_PROPS = Object.values(MAPS).flat()
 /** Drawn smooth, from collision plans: few triangles to start with, so distant versions keep a larger share. */
-const SMOOTH = [...Object.keys(CITY_PROPS), ...Object.keys(ISLAND_PROPS)]
+const SMOOTH = [...Object.keys(CITY_PROPS), ...Object.keys(ISLAND_PROPS), 'buggy']
 const OLD = [...PROP_IDS.filter((n) => !MAP_PROPS.includes(n)), 'soldier', 'rifle', 'shotgun', 'sniper', 'rocket', 'rocket_shell', 'buggy', 'health', 'flag']
 const NEW = [...CLASSES, ...NEW_GUNS, ...TOYS]
 const ALL = [...new Set([...OLD, ...NEW, ...MAP_PROPS])]
-const FAR = ALL.filter((n) => n !== 'health' && n !== 'flag' && n !== 'heal_ring')
+const FAR = ALL.filter((n) => n !== 'flag' && n !== 'heal_ring')
 // Big set pieces get more than the 2,000 of small props.
 const BUDGET: Record<string, number> = {
   ...Object.fromEntries(CLASSES.map((n) => [n, 6000])), ...Object.fromEntries(GUNS.map((n) => [n, 1500])), turret: 2800, shield: 3500, vent: 3000, pad: 2500, zip_post: 2500, soldier: 3500, buggy: 7000, villa: 3500, tower: 3500, house_a: 2500,

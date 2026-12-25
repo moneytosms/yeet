@@ -43,37 +43,8 @@ function soldier(level: Level): Part {
   return { name: 'soldier', children: [body, leg(-1), leg(1)] }
 }
 
-// ---------- buggy, in the voxel units of gear.ts ----------
-
-function buggy(): Part {
-  const U = 0.0625, origin: [number, number, number] = [16, 0, 30.5]
-  const wheel = (name: string, x: number, z: number): Part => {
-    const o = x > 0 ? 5.6 : -0.1
-    return { name, at: [x * U, 7 * U, z * U], solids: { unit: U, origin: [3, 7, 7], blocks: [[0, 0.2, 2.6, 6, 13.6, 8.8, p.rubber], [0, 2.6, 0.2, 6, 8.8, 13.6, p.rubber], [o, 3.4, 3.4, 0.5, 7.2, 7.2, blend([p.rim, p.steel], [2, 1]), x > 0 ? 'xyYzZ' : 'XyYzZ']] } }
-  }
-  const paint = p.bodyPaint
-  return {
-    name: 'buggy', children: [
-      {
-        name: 'chassis', solids: {
-          unit: U, origin, blocks: [
-            [6, 5, 3, 20, 3, 51, p.iron], [9, 8, 3, 14, 4.5, 10, paint, 'y'], [9, 8, 13, 14, 6, 9, paint, 'y'], [12.5, 12.4, 3, 6.5, 0.3, 10, p.coralPaint, 'yxXZ'], [12, 14, 13, 8, 2.6, 7, p.coralPaint, 'y'],
-            [1, 13, 5, 7, 2.6, 14, paint], [24, 13, 5, 7, 2.6, 14, paint], [1, 13, 41, 7, 3, 14, paint], [24, 13, 41, 7, 3, 14, paint], [5, 7, 20, 3, 5, 21, paint, 'y'], [24, 7, 20, 3, 5, 21, paint, 'y'],
-            [6, 5, 0, 20, 2, 2, p.steel], [7, 8, 2.8, 4, 4, 1, p.warmGlass, 'Z'], [21, 8, 2.8, 4, 4, 1, p.warmGlass, 'Z'],
-            [7, 8, 29, 7, 11, 7, blend([p.leather, p.redPaint], [4, 1]), 'y'], [18, 8, 29, 7, 11, 7, blend([p.leather, p.redPaint], [4, 1]), 'y'],
-            [5, 7, 38, 2, 16, 2, p.steel, 'y'], [25, 7, 38, 2, 16, 2, p.steel, 'y'], [5, 22, 38, 22, 3.5, 2, blend([p.steel, p.iron, p.warmGlass], [2, 1, 1])], [5, 19.8, 20, 22, 1.2, 1, p.steel],
-            [10, 7, 41, 12, 8, 12, blend([p.iron, p.steel])], [11, 7, 55, 10, 11, 4, p.rubber, 'z'], [28, 7, 30, 3, 7, 5, p.greenPaint], [1, 7, 24, 4, 4, 13, p.canvas],
-          ],
-        },
-      },
-      wheel('wheel_fl', -13, -18.5), wheel('wheel_fr', 13, -18.5), wheel('wheel_rl', -13, 17.5), wheel('wheel_rr', 13, 17.5),
-      { name: 'seat_0', at: [-5.5 * U, 9 * U, 1.5 * U] }, { name: 'seat_1', at: [5.5 * U, 9 * U, 1.5 * U] },
-    ],
-  }
-}
-
 export const FAR: Record<string, Partial<Record<Level, () => Part>>> = {
   ...TOYS_FAR, ...volcano.FAR, ...canyon.FAR, ...Object.fromEntries(Object.entries(FURNITURE_MODELS).map(([n, d]) => [n, d.far])), ...city.FAR,
   ...Object.fromEntries(Object.entries(ISLAND_MODELS).map(([n, d]) => [n, d.far])),
-  soldier: { lod1: () => soldier('lod1'), lod2: () => soldier('lod2') }, buggy: { lod2: buggy },
+  soldier: { lod1: () => soldier('lod1'), lod2: () => soldier('lod2') },
 }

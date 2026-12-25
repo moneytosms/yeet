@@ -52,6 +52,9 @@ function rayBox(o: Vec3, d: Vec3, min: Vec3, max: Vec3): number {
 export function rayWorld(from: Vec3, dir: Vec3, map: MapDef, max: number, pad = 0): number {
   let best = max
   for (const b of map.boxes) {
+    // Most solids are nowhere near the line: leave those out before doing anything dearer.
+    const x = from.x + dir.x * best, y = from.y + dir.y * best, z = from.z + dir.z * best
+    if (b.max.x + pad < Math.min(from.x, x) || b.min.x - pad > Math.max(from.x, x) || b.max.z + pad < Math.min(from.z, z) || b.min.z - pad > Math.max(from.z, z) || b.max.y + pad < Math.min(from.y, y) || b.min.y - pad > Math.max(from.y, y)) continue
     const t = rayBox(from, dir, { x: b.min.x - pad, y: b.min.y - pad, z: b.min.z - pad }, { x: b.max.x + pad, y: b.max.y + pad, z: b.max.z + pad })
     if (t < best) best = t
   }

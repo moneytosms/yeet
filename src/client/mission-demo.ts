@@ -1,7 +1,7 @@
 // ?demo=1&scene=mission&map=city&stage=5 : a real mission, played from any stage, with the display. stage=5 is the boss.
 // auto=1: a bot plays for you. ff=<s>: that much is played before the first picture. skill=easy|normal|hard cam=first|third touch=1
 // watch=boss|nipper|job|...: you stand dist= metres from one, at angle side= from its front, unharmed.
-// bosshp=0.3: a weakened boss. win=1 or lose=1: straight to the end.
+// mode=tdm: another mode instead, for measuring. bosshp=0.3: a weakened boss. win=1 or lose=1: straight to the end.
 import './ui.css'
 import './ui/v2.css'
 import { damage } from '../shared/combat.ts'
@@ -10,7 +10,7 @@ import { createBot } from '../shared/bots.ts'
 import { getMap } from '../shared/maps.ts'
 import { skipTo } from '../shared/modes/missions.ts'
 import type { World } from '../shared/sim.ts'
-import type { ClassId, MapId, Rules } from '../shared/types.ts'
+import type { ClassId, MapId, ModeId, Rules } from '../shared/types.ts'
 import { createAudio } from './audio.ts'
 import { createControls } from './input/index.ts'
 import { LocalSession } from './net/local.ts'
@@ -28,7 +28,7 @@ export async function run(canvas: HTMLCanvasElement, ui: HTMLElement, query: URL
   const audio = createAudio()
   addEventListener('pointerdown', () => audio.unlock())
   addEventListener('resize', () => renderer.resize())
-  const session = new LocalSession({ name: 'You', mode: 'missions', map: id, seed: num('seed', 5), cls: (query.get('cls') ?? 'trooper') as ClassId, rules: { build: false, skill: (query.get('skill') ?? 'normal') as Rules['skill'] } })
+  const session = new LocalSession({ name: 'You', mode: (query.get('mode') ?? 'missions') as ModeId, map: id, seed: num('seed', 5), cls: (query.get('cls') ?? 'trooper') as ClassId, rules: { build: false, skill: (query.get('skill') ?? 'normal') as Rules['skill'] } })
   const world = (session as unknown as { world: World }).world, self = session.selfId, bot = createBot(77, 'normal')
   if (query.has('stage')) skipTo(world, num('stage', 1))
   const hud = createHud({ touch, keys: parseSettings(null).keys, device: input.device, hints: { grapple: true, ability: true }, onHintUsed() {}, onPause() {}, onScores: () => hud.toggle(), onPickClass: (c) => session.setClass(c), onPickSlot: (n) => input.slot?.(n) })
