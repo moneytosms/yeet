@@ -172,7 +172,7 @@ async function lag(script: (tick: number) => Partial<Input>, place: (p: MovingPl
   const me = () => match.world.players.find((p) => p.id === s.selfId)! as MovingPlayer
   place(me())
   const state = s as unknown as { corrected: number }
-  const seen = { worst: 0, air: 0, slide: 0, drive: 0, speed: 0 }
+  const seen = { worst: 0, air: 0, hook: 0, slide: 0, drive: 0, speed: 0 }
   for (let tick = 0; tick < 645; tick++) {
     s.sendInput({ ...forward, moveZ: 0, ...script(tick) })
     // Look every few milliseconds, so no snapshot's correction is missed. The first 45 ticks settle in.
@@ -182,6 +182,7 @@ async function lag(script: (tick: number) => Partial<Input>, place: (p: MovingPl
     }
     const p = me()
     if (!p.grounded) seen.air++
+    if (p.hook) seen.hook++
     if (p.sliding) seen.slide++
     if (p.vehicle !== null) seen.drive++
     seen.speed = Math.max(seen.speed, Math.hypot(p.vel.x, p.vel.z))
@@ -210,6 +211,13 @@ test('lag: and while sliding', async () => {
   const seen = await lag((t) => ({ ...circle(t), buttons: Button.Sprint | (t % 60 > 30 ? Button.Slide : 0) }), field)
   expect(seen.slide).toBeGreaterThan(100)
   expect(seen.worst).toBeLessThan(0.3)
+})
+
+test('lag: and while swinging', async () => {
+  // Round the houses: hold the line for a second, let go with a jump, again.
+  const seen = await lag((t) => ({ moveZ: 1, yaw: t / 60, pitch: 0.45, buttons: Button.Sprint | (t % 45 < 30 ? Button.Grapple : t % 45 < 33 ? Button.Jump : 0) }), field)
+  expect(seen.hook).toBeGreaterThan(30)
+  expect(seen.worst).toBeLessThan(0.5)
 })
 
 test('lag: and while driving', async () => {
