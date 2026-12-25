@@ -1,7 +1,7 @@
 // Building: walls, floors and ramps on a 3 m grid, for rooms that allow it. What stands is a list on the world and,
 // as solids, a layer over its map (`w.map`), so walking, shots, hooks and buggies meet pieces without knowing about them.
 // The client places its own pieces with the same `place`, before the server has heard of them.
-import { BUGGY, BUILD, PLAYER, TICK_RATE } from './constants.ts'
+import { BUGGY, BUILD, BUILD_MODES, PLAYER, TICK_RATE } from './constants.ts'
 import { floorBelow } from './gadgets.ts'
 import { blocked, floorUnder, ZERO_MOVE, type MoveState } from './movement.ts'
 import type { World } from './sim.ts'
@@ -22,8 +22,6 @@ const WAIT = 5, REFUSED = 3
 /** Ticks between two falling pieces of a collapse. */
 const COLLAPSE = 2
 const perCharge = () => BUILD.every * TICK_RATE
-/** The last seconds of Infection, when hiding is over. */
-const LAST_STAND = 30
 
 export const rotDir = (rot: number) => ({ x: [0, -1, 0, 1][rot & 3], z: [-1, 0, 1, 0][rot & 3] })
 
@@ -73,10 +71,8 @@ export type Site = Pick<Snapshot, 'mode' | 'phase' | 'timeLeft' | 'players' | 'v
 export interface Plan { kind: PieceKind; pos: Vec3; rot: Piece['rot']; why: string | null }
 
 /** Whether this mode has building at this moment. */
-export const buildingOpen = (q: Pick<Site, 'build' | 'mode' | 'timeLeft' | 'phase'>) =>
-  q.build && q.phase === 'playing' && q.mode !== 'duckball' && !(q.mode === 'infection' && q.timeLeft < LAST_STAND)
-/** The infected have no hands for it. */
-export const canBuild = (q: Site, p: Pick<Player, 'alive' | 'vehicle' | 'weapon' | 'team'>) => buildingOpen(q) && p.alive && p.vehicle === null && !(q.mode === 'infection' && p.team === 1)
+export const buildingOpen = (q: Pick<Site, 'build' | 'mode' | 'phase'>) => q.build && q.phase === 'playing' && BUILD_MODES.includes(q.mode)
+export const canBuild = (q: Site, p: Pick<Player, 'alive' | 'vehicle' | 'weapon' | 'team'>) => buildingOpen(q) && p.alive && p.vehicle === null
 /** Pieces a player can place right now. */
 export const carried = (p: { move?: MoveState }) => BUILD.hold - Math.ceil((p.move?.spent ?? 0) / perCharge())
 

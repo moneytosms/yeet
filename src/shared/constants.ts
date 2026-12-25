@@ -85,6 +85,8 @@ export const FOES: Record<FoeKind, { hp: number; radius: number; height: number 
   flyer: { hp: 55, radius: 0.6, height: 0.9 }, boss: { hp: 1800, radius: 3.5, height: 8 }, nest: { hp: 420, radius: 1.7, height: 2 },
 }
 /** Building. `most` pieces stand per player and `total` per room; `hold` is what a player can carry, one more every `every` seconds. */
+/** Where a room may allow building. Elsewhere it hid people from the zone or the infected, or got in the way. */
+export const BUILD_MODES: ModeId[] = ['ffa', 'tdm', 'koth', 'ctf', 'gungame']
 export const BUILD = { grid: 3, reach: 7, hp: 150, most: 12, total: 72, hold: 8, every: 4 }
 export const PIECE_NAMES: Record<PieceKind, string> = { wall: 'Wall', floor: 'Floor', ramp: 'Ramp' }
 

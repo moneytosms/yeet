@@ -9,8 +9,8 @@ import type { Effects } from './effects.ts'
 import { paintMaterial } from './pool.ts'
 
 const G = BUILD.grid, H = G / 2
-/** Beyond this the simple shapes do, m. */
-const FAR = 34
+/** Beyond this the simple shapes do, m: on high, and below it. Cracks are always worth seeing. */
+const FAR = 20, FAR_LOW = 9
 const KINDS: PieceKind[] = ['wall', 'floor', 'ramp']
 
 /** Frame, two boards, and what the cracks show. All from the map's own buildings. */
@@ -97,7 +97,7 @@ function build(kind: PieceKind, stage: number, far: boolean, [frame, a, b, dark]
   if (kind === 'wall') {
     for (const x of [-1.39, 1.39]) s.block(x, H, 0, 0.22, G, 0.3, frame, { bevel })
     s.block(0, G - 0.12, 0, 2.6, 0.22, 0.26, frame, { bevel })
-    s.block(0, 0.12, 0, 2.6, 0.22, 0.26, frame, { bevel })
+    s.block(0, 0.12, 0, 2.6, 0.22, 0.26, frame)
     const w = 2.58 / boards
     for (let n = 0; n < boards; n++) s.block(0, 0, 0, w - 0.012, 2.58, 0.15, n % 2 ? a : b, { bevel: far ? 0 : 0.018, at: move(-1.29 + w * (n + 0.5), H, 0, 0, 0, askew(n, stage)) })
     s.block(0, H, 0, 2.58, 2.58, 0.05, dark)
@@ -109,7 +109,7 @@ function build(kind: PieceKind, stage: number, far: boolean, [frame, a, b, dark]
         s.face([new THREE.Vector3(x - 0.02, 2.78, z), new THREE.Vector3(x + 0.52 - 0.02, 2.78, z), new THREE.Vector3(x + 0.24, 2.32, z * 1.25)], n % 2 ? 0xffffff : 0xd8d2c6, back, { team: true })
       }
     }
-    if (!far) for (const z of [-0.14, 0.14]) for (let n = 0; n < 5; n++) s.block(0, 0, 0, 0.1, 0.1, 0.06, BULB, { glow: true, bevel: 0.028, at: move(-1.04 + n * 0.52, G - 0.12, z, 0, 0, Math.PI / 4) })
+    if (!far) for (const z of [-0.14, 0.14]) for (let n = 0; n < 5; n++) s.block(0, 0, 0, 0.1, 0.1, 0.06, BULB, { glow: true, at: move(-1.04 + n * 0.52, G - 0.12, z, 0, 0, Math.PI / 4) })
     crack([move(0, H, 0.081), move(0, H, -0.081, 0, Math.PI)])
   } else if (kind === 'floor') {
     const w = 2.8 / boards
@@ -133,7 +133,7 @@ function build(kind: PieceKind, stage: number, far: boolean, [frame, a, b, dark]
       const side = (z: number, y: number) => new THREE.Vector3(x * 0.96, y, z)
       s.face([side(1.5, 0), side(1.5, 0.12), side(-1.3, 2.9), side(-1.5, 2.9), side(-1.5, 0)], b, new THREE.Vector3())
       s.block(x, H, -1.4, 0.16, G, 0.2, frame, { bevel })
-      if (!far) s.block(x, 0.08, 0, 0.14, 0.16, 2.9, frame, { bevel })
+      if (!far) s.block(x, 0.08, 0, 0.14, 0.16, 2.9, frame)
     }
     s.face([new THREE.Vector3(-1.4, 0, -1.47), new THREE.Vector3(1.4, 0, -1.47), new THREE.Vector3(1.4, 2.95, -1.47), new THREE.Vector3(-1.4, 2.95, -1.47)], a, new THREE.Vector3())
     // Cleats to run up.
@@ -217,7 +217,7 @@ export class Pieces {
   }
 
   /** `plan` is where the next piece would go. */
-  update(pieces: Piece[], plan: Plan | null, dt: number, eye: Vec3, fx: Effects) {
+  update(pieces: Piece[], plan: Plan | null, dt: number, eye: Vec3, fine: boolean, fx: Effects) {
     this.time += dt
     const before = this.used, now = new Set<string>(), m = new THREE.Matrix4(), at = new THREE.Vector3(), turn = new THREE.Quaternion(), size = new THREE.Vector3()
     let puffs = 0
@@ -243,7 +243,7 @@ export class Pieces {
       at.set(p.pos.x, p.pos.y, p.pos.z)
       const away = at.distanceTo(eye as THREE.Vector3)
       turn.setFromAxisAngle(UP, (p.rot * Math.PI) / 2 + Math.sin(this.time * 70) * 0.025 * s.jolt)
-      this.put(p.kind, away > FAR ? 'far' : String(stage), m.compose(at, turn, size.set(wide, Math.max(0.05, up), wide)), colourOf({ id: p.owner, team: p.team }))
+      this.put(p.kind, away > (fine || stage ? FAR : FAR_LOW) ? 'far' : String(stage), m.compose(at, turn, size.set(wide, Math.max(0.05, up), wide)), colourOf({ id: p.owner, team: p.team }))
     }
     for (const [key, s] of this.shown) {
       if (now.has(key)) continue

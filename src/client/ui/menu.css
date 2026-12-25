@@ -230,6 +230,7 @@
    -------------------------------------------------------------------------- */
 .m-rules { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
 .m-rule-group { display: flex; align-items: center; gap: 6px; }
+.m-rule-group[hidden] { display: none; }
 .m-rule-lbl { font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #5b4b38; }
 .m-mini-seg { display: flex; border: 2px solid var(--ink); border-radius: 3px; overflow: hidden; }
 #ui .m-mini-seg button {

@@ -40,7 +40,7 @@ export function createBuildBar(touch: boolean) {
     el,
     update(view: Snapshot, selfId: number, cam: CameraState, bound: Keys, device: 'mouse' | 'touch' | 'pad' = 'mouse') {
       const me: MovingPlayer | undefined = view.players.find((p) => p.id === selfId), { build } = cam
-      const open = buildingOpen(view) && !!me?.alive && me.vehicle === null && !(view.mode === 'infection' && me.team === 1)
+      const open = buildingOpen(view) && !!me?.alive && me.vehicle === null
       el.hidden = !open || !!cam.scoped
       if (el.hidden) return
       const pad = device === 'pad', name = (id: ActionId) => keyLabel(boundKey(bound, id))
