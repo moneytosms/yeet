@@ -1,8 +1,7 @@
-// Pure input maths: frame conversions, rays, aim convergence, taps, wheel, touch layout, gyro and aim assist.
+// Pure input maths: frame conversions, rays, aim convergence, taps, wheel, touch layout and gyro.
 import { PLAYER } from '../../shared/constants.ts'
 import type { MapDef, Player, Vec3 } from '../../shared/types.ts'
 
-const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 
 export function direction(yaw: number, pitch: number): Vec3 {
@@ -74,7 +73,7 @@ export function rayWorld(from: Vec3, dir: Vec3, map: MapDef, max: number, pad = 
 const enemies = (players: Player[], self: Player) =>
   players.filter((p) => p.id !== self.id && p.alive && (self.team === 0 || p.team !== self.team))
 
-export const eyeOf = (p: Player): Vec3 => ({ x: p.pos.x, y: p.pos.y + (p.sliding ? 1 : PLAYER.eye), z: p.pos.z })
+export { eyeOf } from '../../shared/combat.ts'
 
 /** Distance from `eye` to what is under the crosshair (world or enemy), in metres. */
 export function aimDistance(from: Vec3, dir: Vec3, eye: Vec3, players: Player[], self: Player, map: MapDef, max = 320): number {
@@ -101,39 +100,10 @@ export function aimPoint(from: Vec3, dir: Vec3, eye: Vec3, players: Player[], se
   return { x: start.x + dir.x * t, y: start.y + dir.y * t, z: start.z + dir.z * t }
 }
 
-const CONE = 0.12, PULL = 1.1, RANGE = 60
-
-/** The visible enemy closest to the crosshair, as the turn that would face it. */
-function nearest(yaw: number, pitch: number, players: Player[], self: Player, map: MapDef) {
-  const eye = eyeOf(self)
-  let best: { dy: number; dp: number; off: number; dist: number } | null = null
-  for (const p of enemies(players, self)) {
-    const chest = { x: p.pos.x, y: p.pos.y + 1.15, z: p.pos.z }
-    const dist = Math.hypot(chest.x - eye.x, chest.y - eye.y, chest.z - eye.z)
-    if (dist > RANGE || dist < 1) continue
-    const want = lookAt(eye, chest)
-    const dy = wrap(want.yaw - yaw), dp = want.pitch - pitch, off = Math.hypot(dy, dp)
-    if (off > CONE || (best && off >= best.off)) continue
-    const dir = { x: (chest.x - eye.x) / dist, y: (chest.y - eye.y) / dist, z: (chest.z - eye.z) / dist }
-    if (rayWorld(eye, dir, map, dist) < dist - 0.3) continue
-    best = { dy, dp, off, dist }
-  }
-  return best
-}
-
-/** Gentle pull towards that enemy. Returns the new yaw and pitch. */
-export function aimAssist(yaw: number, pitch: number, players: Player[], self: Player, map: MapDef, dt: number, strength = 1): { yaw: number; pitch: number } {
-  const best = strength > 0 ? nearest(yaw, pitch, players, self, map) : null
-  if (!best || best.off < 1e-4) return { yaw, pitch }
-  const k = Math.min(best.off, PULL * strength * dt * (1 - best.off / CONE + 0.25)) / best.off
-  return { yaw: yaw + best.dy * k, pitch: clamp(pitch + best.dp * k, -1.4, 1.4) }
-}
-
-/** Look speed while the crosshair is over an enemy: 1 is unchanged. */
-export function aimSlow(yaw: number, pitch: number, players: Player[], self: Player, map: MapDef, strength = 1): number {
-  const best = strength > 0 ? nearest(yaw, pitch, players, self, map) : null
-  // About a body wide at that distance.
-  return best && best.off < Math.max(0.02, 0.6 / best.dist) ? 1 - Math.min(0.65, 0.4 * strength) : 1
+/** How far a drag at this speed, in pixels a millisecond, turns the view next to a steady one: slow for aiming, quick for turning round. */
+export function dragGain(speed: number): number {
+  const t = clamp((speed - 0.08) / 1.7, 0, 1)
+  return 0.72 + 1.05 * t * t * (3 - 2 * t)
 }
 
 /** Button taps between ticks. A press that follows one just sent waits a tick, so each is seen as new. */
@@ -142,6 +112,8 @@ export class Taps {
   private last = 0
   private at = 0
   press(bits: number, now: number) { this.waiting |= bits; this.at = now }
+  /** What the next take would give. */
+  peek(held: number, now: number): number { return (held | (now - this.at > 250 ? 0 : this.waiting)) & ~(this.waiting & this.last) }
   take(held: number, now: number): number {
     // Taps made while nothing was reading (a menu, a loading screen) are dropped.
     if (now - this.at > 250) this.waiting = 0

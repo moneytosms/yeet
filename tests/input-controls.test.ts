@@ -1,9 +1,8 @@
 import { describe, expect, test } from 'vitest'
 import { bindings, boundKey, CONTROL_DEFAULTS, keyLabel, parseControls } from '../src/client/input/keys.ts'
-import { aimSlow, gyroAim, Taps, touchLayout, Wheel } from '../src/client/input/logic.ts'
+import { gyroAim, Taps, touchLayout, Wheel } from '../src/client/input/logic.ts'
 import { PAD, readPad, shape } from '../src/client/input/pad.ts'
-import { ISLAND } from '../src/shared/map.ts'
-import { Button, type MapDef, type Player } from '../src/shared/types.ts'
+import { Button } from '../src/shared/types.ts'
 
 describe('keys', () => {
   test('a chosen key wins over another action and the spare keys stay', () => {
@@ -80,19 +79,6 @@ describe('gyro', () => {
     expect(left.yaw - a.yaw).toBeCloseTo(10 * Math.PI / 180)
     expect(a.pitch).toBeCloseTo(0)
     expect(up.pitch).toBeCloseTo(10 * Math.PI / 180)
-  })
-})
-
-describe('aim slowdown', () => {
-  const map: MapDef = { ...ISLAND, boxes: [], heightAt: () => -5, waterY: -10 }
-  const p = (id: number, z: number) => ({ id, team: 0, alive: true, sliding: false, pos: { x: 0, y: 0, z } }) as Player
-  test('only over a visible enemy', () => {
-    const self = p(1, 0), foe = p(2, -10), aim = Math.atan2(1.15 - 1.6, 10)
-    expect(aimSlow(0, aim, [self, foe], self, map)).toBeLessThan(1)
-    expect(aimSlow(0.3, aim, [self, foe], self, map)).toBe(1)
-    const wall = { min: { x: -3, y: -1, z: -6 }, max: { x: 3, y: 4, z: -5 } }
-    expect(aimSlow(0, aim, [self, foe], self, { ...map, boxes: [wall] })).toBe(1)
-    expect(aimSlow(0, aim, [self, foe], self, map, 0)).toBe(1)
   })
 })
 
