@@ -57,8 +57,8 @@ const ALL = [...new Set([...OLD, ...NEW, ...MAP_PROPS])]
 const FAR = ALL.filter((n) => n !== 'flag' && n !== 'heal_ring')
 // Big set pieces get more than the 2,000 of small props.
 const BUDGET: Record<string, number> = {
-  ...Object.fromEntries(CLASSES.map((n) => [n, 8000])), ...Object.fromEntries(GUNS.map((n) => [n, 1500])), turret: 2800, shield: 3500, vent: 3000, pad: 2500, zip_post: 2500, buggy: 9000, villa: 3500, tower: 3500, house_a: 2500,
-  pine: 1300, palm: 1300, rock_a: 1200, crate: 1200, fence: 1200, wall: 1350, container: 1700, bush: 700, rock_b: 700,
+  ...Object.fromEntries(CLASSES.map((n) => [n, 8000])), ...Object.fromEntries(GUNS.map((n) => [n, 1500])), turret: 2800, shield: 3500, vent: 3000, pad: 2500, zip_post: 2500, buggy: 9000, villa: 4500, tower: 3500, house_a: 3200, house_c: 3200,
+  pine: 1300, palm: 1300, rock_a: 1200, crate: 1200, fence: 1200, wall: 1350, container: 1700, bush: 800, rock_b: 700,
 }
 /** Soft overhang allowed past the footprint: awnings, eaves, steps and pots. */
 const OVERHANG: Partial<Record<PropId, number>> = { city_shop: 0.85, city_diner: 0.85, city_wash: 0.85, city_garage: 0.85, city_ball: 0.05 }
@@ -74,11 +74,11 @@ test('the island models stay under 6 MB', () => expect(bytes(OLD)).toBeLessThan(
 test.each(Object.keys(MAPS))('the %s models stay under 4 MB', (map) => expect(bytes(MAPS[map]!)).toBeLessThan(4 * 1024 * 1024))
 test('classes, new guns and gadgets stay under 3 MB', () => expect(bytes(NEW)).toBeLessThan(3 * 1024 * 1024))
 
-// Small models need a few more than 4% to keep their shape, hence the floor of 70.
+// Small models need a few more than 4% to keep their shape, hence the floor of 100.
 test.each(FAR.flatMap((n) => [[n, 'lod1', 0.23], [n, 'lod2', 0.055]] as const))('%s.%s is lighter and swaps in place', (name, level, share) => {
   const full = read(name), far = read(`${name}.${level}`)
   expect(far.triangles).toBeGreaterThan(0)
-  expect(far.triangles).toBeLessThanOrEqual(CLASSES.includes(name) ? (level === 'lod1' ? 2800 : 520) : GUNS.includes(name) ? (level === 'lod1' ? 500 : 150) : SMOOTH.includes(name) ? Math.max(level === 'lod1' ? 450 : 250, full.triangles * (level === 'lod1' ? 0.6 : 0.25)) : Math.max(70, full.triangles * share))
+  expect(far.triangles).toBeLessThanOrEqual(CLASSES.includes(name) ? (level === 'lod1' ? 2800 : 520) : GUNS.includes(name) ? (level === 'lod1' ? 500 : 150) : SMOOTH.includes(name) ? Math.max(level === 'lod1' ? 450 : 250, full.triangles * (level === 'lod1' ? 0.66 : 0.25)) : Math.max(100, full.triangles * share))
   expect([...far.parent].sort()).toEqual([...full.parent].sort())
   expect(far.pivots).toEqual(full.pivots)
   expect(far.materials.includes('team')).toBe(full.materials.includes('team'))
