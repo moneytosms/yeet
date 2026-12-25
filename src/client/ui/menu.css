@@ -946,6 +946,7 @@
   padding: max(12px, var(--top)) max(18px, var(--right)) max(12px, var(--bottom)) max(18px, var(--left));
   background: transparent;
 }
+.y-room-screen > .m-preview-bg { filter: blur(5px) brightness(.88); scale: 1.03; }
 .y-room-screen > :not(.m-preview-bg):not(.y-room-scrim) { position: relative; z-index: 2; }
 .y-room-scrim { position: absolute; inset: 0; z-index: 1; pointer-events: none; background: linear-gradient(to bottom, rgb(23 38 31 / .34) 0%, transparent 26%, transparent 62%, rgb(23 38 31 / .58) 100%); }
 .y-room-top {
@@ -991,7 +992,7 @@
 .m-host-badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; background: var(--coral); border: 2px solid var(--ink); border-radius: 3px; font-size: 13px; text-transform: uppercase; }
 .m-host-badge .m-ico { width: 14px; height: 14px; }
 
-.y-lineup-stage { position: relative; flex: 1; min-height: 0; display: flex; align-items: flex-end; justify-content: center; overflow: hidden; }
+.y-lineup-stage { position: relative; flex: 1; width: 100%; min-height: 0; display: flex; align-items: flex-end; justify-content: center; overflow: hidden; }
 .y-lineup-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
 .y-lineup-labels { position: relative; z-index: 2; list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 14px; padding: 0 10px 8px; }
 .y-lp-item { display: flex; flex-direction: column; align-items: center; gap: 4px; }
