@@ -9,6 +9,7 @@ import { CLASSES, PLAYER, WEAPONS, ZIP } from '../shared/constants.ts'
 import { ISLAND } from '../shared/map.ts'
 import { getMap, MAP_IDS } from '../shared/maps.ts'
 import { Moved, movePlayer } from '../shared/movement.ts'
+import { BALL_RADIUS, getPitch } from '../shared/pitches.ts'
 import { propBoxes } from '../shared/props.ts'
 import { Button, type ChaosKind, type ClassId, type GadgetKind, type GameEvent, type MapDef, type MapId, type MapLook, type Player, type PropId, type Snapshot, type Vec3, type WeaponId } from '../shared/types.ts'
 import { createControls } from './input/index.ts'
@@ -264,6 +265,33 @@ export async function run(canvas: HTMLCanvasElement, ui: HTMLElement, query: URL
     },
     bodies(t, dt) {
       players.slice(1).forEach((p, i) => { stand(p, 7 + (i % 2) * 2, (i - 3) * 2.2); dying(p, t, dt, self, (['shotgun', 'sniper', 'rifle', 'bomb', 'lava', 'shotgun', 'smg'] as const)[i], has('together') ? 0 : i * 0.6) })
+    },
+    duckball(t, dt) {
+      view.mode = 'duckball'
+      view.teamScores = [0, 3, 2]
+      const pitch = getPitch(map)
+      const chute = has('chute')
+      const bob = chute ? 10 : Math.abs(Math.sin(t * 2.2)) * 0.6
+      const ballPos = chute
+        ? { x: pitch.center.x, y: pitch.center.y + 11, z: pitch.center.z }
+        : spot(10, 0, BALL_RADIUS + bob)
+      const ballVel = chute ? { x: 0, y: -6, z: 0 } : { x: Math.sin(yaw0 + 0.65) * 6, y: 0, z: Math.cos(yaw0 + 0.65) * 6 }
+      const g0 = pitch.goals[0], g1 = pitch.goals[1]
+      view.objective = {
+        ball: {
+          pos: ballPos,
+          vel: ballVel,
+          radius: BALL_RADIUS,
+          goals: [
+            has('goal') ? { pos: spot(22, 0), yaw: yaw0, width: 14, height: 7 } : g0,
+            g1,
+          ],
+        },
+      }
+      if (every(t, dt, 2.0)) ev.push({ t: 'bounce', pos: ballPos, power: 0.75 })
+      if (has('goal') && every(t, dt, 4.0, 1.0)) ev.push({ t: 'goal', team: 1, by: self.id, pos: spot(22, 0, 2) })
+      stand(players[1], 14, -5); stand(players[2], 14, 5)
+      for (const p of players.slice(3)) gone(p)
     },
   }
 

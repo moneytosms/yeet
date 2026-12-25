@@ -26,7 +26,7 @@ const ALIAS: Partial<Record<ModelName, ModelName>> = {
   smg: 'rifle', lmg: 'rifle', burst: 'rifle', pistol: 'rifle', duck: 'rocket', blower: 'shotgun',
 }
 
-const BODY: [string, string][] = [['body', ''], ['head', 'body'], ['arm_l', 'body'], ['arm_r', 'body'], ['hand', 'arm_r'], ['leg_l', ''], ['leg_r', '']]
+const BODY: [string, string][] = [['body', ''], ['head', 'body'], ['arm_l', 'body'], ['arm_r', 'body'], ['hand', 'arm_r'], ['leg_l', ''], ['leg_r', ''], ['shin_l', 'leg_l'], ['shin_r', 'leg_r']]
 const WHEELS: [string, string][] = [['wheel_fl', ''], ['wheel_fr', ''], ['wheel_rl', ''], ['wheel_rr', '']]
 /** Which named nodes matter, as [name, parent], parents first. */
 const rigOf = (name: ModelName): [string, string][] =>

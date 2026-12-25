@@ -10,7 +10,7 @@ import type { Level } from './lod.ts'
 import { CLASS_IDS, flat, GUNS, joint, type Model, type Models } from './models.ts'
 import { floorBelow, type Near } from './near.ts'
 import type { Pool } from './pool.ts'
-import { pose, THROWN, type Angles, type Motion, type Pose } from './pose.ts'
+import { cadence, pose, THROWN, type Angles, type Motion, type Pose } from './pose.ts'
 import { Ropes } from './rope.ts'
 
 export const TEAM_COLOURS = [new THREE.Color(0xe9e4d6), new THREE.Color(0xd4503c), new THREE.Color(0x1f97a2)]
@@ -34,9 +34,11 @@ interface Actor extends Motion {
   /** Last movement while alive. */
   vel: THREE.Vector3
   trail: number
+  /** Steps taken so far. */
+  beat: number
 }
-const newActor = (id: number): Actor => ({ phase: id, deadFor: 0, recoil: 0, flinch: 0, airborne: 0, ride: 0, muzzle: new THREE.Vector3(), hand: new THREE.Vector3(), head: 1, headSpeed: 0, blow: new THREE.Vector3(), vel: new THREE.Vector3(), trail: 0 })
-type Part = 'body' | 'head' | 'arm_l' | 'arm_r' | 'leg_l' | 'leg_r' | 'hand'
+const newActor = (id: number): Actor => ({ phase: id, deadFor: 0, recoil: 0, flinch: 0, airborne: 0, ride: 0, land: 0, muzzle: new THREE.Vector3(), hand: new THREE.Vector3(), head: 1, headSpeed: 0, blow: new THREE.Vector3(), vel: new THREE.Vector3(), trail: 0, beat: 0 })
+type Part = 'body' | 'head' | 'arm_l' | 'arm_r' | 'leg_l' | 'leg_r' | 'shin_l' | 'shin_r' | 'hand'
 
 const v = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1), size = new THREE.Vector3()
 /** out = parent * translate(x, y, z) * rotate(angles) * scale */
@@ -113,7 +115,7 @@ export class Actors {
   private actors = new Map<number, Actor>()
   private decoys = new Map<number, { a: Actor; at: THREE.Vector3; speed: number }>()
   private cars = new Map<number, { yaw: number; spin: number; steer: number; roll: number; pitch: number; speed: number; dust: number; matrix: THREE.Matrix4; level?: Level }>()
-  private m = { root: new THREE.Matrix4(), body: new THREE.Matrix4(), head: new THREE.Matrix4(), arm_l: new THREE.Matrix4(), arm_r: new THREE.Matrix4(), hand: new THREE.Matrix4(), leg_l: new THREE.Matrix4(), leg_r: new THREE.Matrix4(), gun: new THREE.Matrix4(), spare: new THREE.Matrix4() }
+  private m = { root: new THREE.Matrix4(), body: new THREE.Matrix4(), head: new THREE.Matrix4(), arm_l: new THREE.Matrix4(), arm_r: new THREE.Matrix4(), hand: new THREE.Matrix4(), leg_l: new THREE.Matrix4(), leg_r: new THREE.Matrix4(), shin_l: new THREE.Matrix4(), shin_r: new THREE.Matrix4(), gun: new THREE.Matrix4(), spare: new THREE.Matrix4() }
   private soldiers = new Map<ClassId, Model>()
   private buggy!: Model
   private muzzles = new Map<WeaponId, THREE.Vector3>()
@@ -197,7 +199,7 @@ export class Actors {
   /** Adds one posed soldier to the pool. m.root must be set; returns nothing, but leaves the hand and muzzle in `a`. */
   private figure(cls: ClassId, P: Pose, a: Actor, weapon: WeaponId, guns: WeaponId[], gunYaw: number, gunRoll: number, draw: Parameters<Pool['add']>[3], pool: Pool) {
     const { m } = this, soldier = this.soldiers.get(cls)!
-    const place = (name: Part, parent: 'root' | 'body' | 'arm_r', angles: Angles, scale = 1) => {
+    const place = (name: Part, parent: 'root' | 'body' | 'arm_r' | 'leg_l' | 'leg_r', angles: Angles, scale = 1) => {
       const o = joint(soldier, name).pivot.clone()
       if (parent !== 'root') o.sub(joint(soldier, parent).pivot)
       child(m[name], m[parent], o.x, o.y, o.z, angles, 'XYZ', scale)
@@ -209,6 +211,8 @@ export class Actors {
     place('hand', 'arm_r', [0, 0, 0])
     place('leg_l', 'root', P.leg_l)
     place('leg_r', 'root', P.leg_r)
+    place('shin_l', 'leg_l', [-P.knee_l, 0, 0])
+    place('shin_r', 'leg_r', [-P.knee_r, 0, 0])
     for (const j of soldier) if (j.geo) pool.add(`soldier_${cls}:${j.name}`, a.level!, j.name ? m[j.name as Part] : m.root, draw)
     a.hand.set(0, -0.62, 0).applyMatrix4(m.arm_l)
     if (!P.gun) return
@@ -246,7 +250,7 @@ export class Actors {
     // Judged from how it moves, smoothed because snapshots come in steps.
     if (f.dt > 0) s.speed += (Math.min(14, Math.hypot(g.pos.x - s.at.x, g.pos.z - s.at.z) / f.dt) - s.speed) * (1 - Math.exp(-5 * f.dt))
     s.at.set(g.pos.x, g.pos.y, g.pos.z)
-    a.phase += f.dt * (3 + s.speed * 1.15)
+    a.phase += f.dt * cadence(s.speed)
     this.swell(a, f.view.chaos?.kind === 'bigheads' ? BIG_HEAD : 1, f.dt, f.calm)
     if (!f.frustum.intersectsSphere(new THREE.Sphere(new THREE.Vector3(g.pos.x, g.pos.y + 1, g.pos.z), 2))) return
     const fake: Player = { ...owner, pos: g.pos, vel: { x: -Math.sin(g.yaw) * s.speed, y: 0, z: -Math.cos(g.yaw) * s.speed }, yaw: g.yaw, pitch: 0, grounded: true, sliding: false, hook: null, zip: null, vehicle: null, reloading: false }
@@ -259,9 +263,10 @@ export class Actors {
   /** Level, shadow and outline, then the figure itself. */
   private dress(p: Player, P: Pose, a: Actor, f: Frame, yaw: number, enemy: boolean) {
     const { focus, detail: d, pool } = f, x = this.m.root.elements[12], y = this.m.root.elements[13], z = this.m.root.elements[14]
-    a.level = levelOf(a.level, f.camera.position.distanceTo(v.set(x, y + 1, z)) - 1, d)
+    // A crowd close by is the dearest picture there is, so phones go to the plainer figure at half the distance.
+    a.level = levelOf(a.level, (f.camera.position.distanceTo(v.set(x, y + 1, z)) - 1) * (d.budget < 100_000 ? 2 : 1), d)
     const casts = Math.hypot(x - focus.x, z - focus.z) < d.shadows
-    if (!casts && p.vehicle === null && p.grounded) pool.blob(x, y, z, 0.65)
+    if (p.vehicle === null && p.grounded) pool.blob(x, y, z, casts ? 0.42 : 0.65)
     const infected = f.view.mode === 'infection' && p.team === 1
     this.figure(p.cls, P, a, p.weapon, p.guns, yaw, p.reloading ? 0.5 : 0, { colour: infected ? INFECTED_COLOUR : colourOf(p), shadow: casts ? casterOf(a.level) : 0, outline: enemy || (infected && p.id !== f.selfId), faded: p.id === f.selfId && !enemy && f.pool.shown.value < 0.98 }, pool)
   }
@@ -278,9 +283,15 @@ export class Actors {
       if (!a) this.actors.set(p.id, (a = newActor(p.id)))
       const self = p.id === selfId
       const speed = Math.hypot(p.vel.x, p.vel.z)
-      a.phase += dt * (3 + Math.min(speed, 17) * 1.15)
+      a.phase += dt * cadence(Math.min(speed, 17))
       a.recoil *= Math.exp(-14 * dt)
       a.flinch *= Math.exp(-9 * dt)
+      a.land *= Math.exp(-8 * dt)
+      if (p.grounded && a.airborne > 0.25 && p.alive) {
+        a.land = Math.min(1, a.airborne * 1.1)
+        if (a.airborne > 0.45) f.fx.land(p.pos, Math.min(1, a.airborne))
+      }
+      this.tread(p, a, f, speed)
       a.airborne = p.grounded ? 0 : a.airborne + dt
       a.deadFor = p.alive ? 0 : a.deadFor + dt
       // Your own stays small enough to see past.
@@ -342,6 +353,16 @@ export class Actors {
     if (Math.random() < f.dt * 22) f.fx.spark(at)
   }
 
+  /** A small puff where each foot comes down at a run. */
+  private tread(p: Player, a: Actor, f: Frame, speed: number) {
+    const beat = Math.floor(a.phase / Math.PI)
+    if (beat === a.beat) return
+    a.beat = beat
+    if (!p.alive || !p.grounded || p.sliding || p.vehicle !== null || speed < PLAYER.walk - 0.5 || f.camera.position.distanceTo(v.set(p.pos.x, p.pos.y, p.pos.z)) > 26) return
+    const side = beat % 2 ? 0.13 : -0.13
+    f.fx.tread({ x: p.pos.x + Math.cos(p.yaw) * side, y: p.pos.y + 0.04, z: p.pos.z - Math.sin(p.yaw) * side }, speed > PLAYER.walk + 0.8)
+  }
+
   /** Dust behind anyone thrown far, and behind everyone when they have had too much coffee. */
   private streak(p: Player, a: Actor, f: Frame, speed: number) {
     const thrown = !p.grounded && !p.hook && p.zip === null && p.vehicle === null && a.airborne > 0.12 && Math.hypot(speed, Math.max(0, p.vel.y)) > THROWN
@@ -368,7 +389,7 @@ export class Actors {
     const hit = body.step(Math.min(f.dt, 0.05), map, f.view.chaos?.kind === 'moon' ? 7 : PLAYER.gravity)
     if (hit > 3) f.fx.dust({ x: body.pos.x, y: body.pos.y - 0.2, z: body.pos.z }, 5)
     if (body.vel.length() > THROWN && (a.trail += body.vel.length() * f.dt) > 0.9) { a.trail = 0; f.fx.dust(body.pos, 1) }
-    const P: Pose = { body: [0, 0, 0], head: [0, 0, 0], arm_l: [0, 0, 0], arm_r: [0, 0, 0], leg_l: [0, 0, 0], leg_r: [0, 0, 0], drop: 0, lean: 0, gunPitch: 0, gunYaw: 0, gun: false, ...body.limbs() }
+    const P: Pose = { body: [0, 0, 0], head: [0, 0, 0], arm_l: [0, 0, 0], arm_r: [0, 0, 0], leg_l: [0, 0, 0], leg_r: [0, 0, 0], knee_l: 0.15, knee_r: 0.15, drop: 0, lean: 0, gunPitch: 0, gunYaw: 0, gun: false, ...body.limbs() }
     const sink = Math.max(0, a.deadFor - LIE) * 1.6
     this.m.root.compose(new THREE.Vector3(0, -MIDDLE, 0).applyQuaternion(body.turn).add(body.pos).setY(0), body.turn, one)
     this.m.root.elements[13] = body.pos.y - new THREE.Vector3(0, MIDDLE, 0).applyQuaternion(body.turn).y - sink

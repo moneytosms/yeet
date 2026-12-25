@@ -74,11 +74,11 @@ export const MODES: Record<ModeId, { name: string; teams: boolean; target: numbe
   zone: { name: 'Shrinking zone', teams: false, target: 1 },
   gungame: { name: 'Gun game', teams: false, target: 10 },
   infection: { name: 'Infection', teams: true, target: 1, seconds: 180 },
-  duckball: { name: 'Duck ball', teams: true, target: 5, seconds: 300 },
+  duckball: { name: 'Duck ball', teams: true, target: 5, seconds: 240 },
   missions: { name: 'Missions', teams: true, target: 1, seconds: 900 },
 }
 /** Modes fit to play, in menu order. Add one when it is merged. */
-export const OPEN_MODES: ModeId[] = ['ffa', 'tdm', 'koth', 'ctf', 'zone', 'gungame', 'infection']
+export const OPEN_MODES: ModeId[] = ['ffa', 'tdm', 'koth', 'ctf', 'zone', 'gungame', 'infection', 'duckball']
 /** Health of each foe, and its size as a standing cylinder. The boss gets more health per player. */
 export const FOES: Record<FoeKind, { hp: number; radius: number; height: number }> = {
   nipper: { hp: 40, radius: 0.45, height: 1.1 }, gunner: { hp: 90, radius: 0.5, height: 1.7 }, roller: { hp: 320, radius: 1.2, height: 2.4 },

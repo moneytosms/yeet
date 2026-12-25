@@ -183,7 +183,7 @@ export class Pool {
     this.casters = new Fill(this.scene, this.max, this.hidden, cast, false)
     this.casters.mesh.castShadow = true
     this.casters.mesh.layers.set(CASTER_LAYER)
-    this.outlines = new Fill(this.scene, 90, this.outline, rim, false)
+    this.outlines = new Fill(this.scene, 120, this.outline, rim, false)
     this.faded = new Fill(this.scene, 12, this.fading, faded, true)
   }
 

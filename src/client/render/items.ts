@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { PROPS } from '../../shared/props.ts'
 import type { MapDef, PropId } from '../../shared/types.ts'
 import { TEAM_COLOURS, type Frame } from './actors.ts'
+import { DuckView } from './duck.ts'
 import { apparent, pickLevel, type Level } from './lod.ts'
 import { release } from './world.ts'
 
@@ -77,8 +78,10 @@ export class Items {
   private fell = new Map<number, number>()
   private trail = 0
   private level = new Map<string, Level>()
+  readonly duck: DuckView
 
   constructor(scene: THREE.Scene, private map: MapDef) {
+    this.duck = new DuckView(scene, map)
     this.props = map.props.map((p) => {
       const [w, h, d] = PROPS[p.model].size
       const pos = new THREE.Vector3(p.pos.x, p.pos.y + h / 2, p.pos.z), radius = Math.hypot(w, h, d) / 2
@@ -93,6 +96,7 @@ export class Items {
   }
 
   dispose() {
+    this.duck.dispose()
     this.group.removeFromParent()
     release(this.group)
   }
@@ -259,5 +263,6 @@ export class Items {
       this.zone.scale.set(zone.radius, 16, zone.radius)
       this.zone.material.uniforms.uTime.value = time
     }
+    this.duck.update(view, time, dt, f.calm)
   }
 }
