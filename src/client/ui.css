@@ -158,6 +158,10 @@ tr.me { background: var(--green); color: var(--plaster); }
 .tables .team1 th, .tables .team2 th { min-width: 100px; }
 
 /* Touch overrides live in ui/v2.css. */
+.is-touch {
+  --top: calc(env(safe-area-inset-top) + 12px); --right: calc(env(safe-area-inset-right) + 12px);
+  --bottom: calc(env(safe-area-inset-bottom) + 12px); --left: calc(env(safe-area-inset-left) + 12px);
+}
 .is-touch .ping { top: auto; bottom: 2px; left: 50%; transform: translateX(-50%); font-size: 13px; display: none; }
 .is-touch .tools { flex-direction: row; }
 
