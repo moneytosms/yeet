@@ -34,6 +34,12 @@ export interface GameInput {
   frame(view: Snapshot, selfId: number, dt: number): void
   /** Intent for one tick, read 30 times a second while playing. */
   sample(view: Snapshot, selfId: number, renderer: GameRenderer): Intent
+  /** Own shots are shown before the server tells of them: `own` gives them, `heard` drops the server's copies, `mirror` feeds inputs from elsewhere. */
+  own?(): GameEvent[]
+  heard?(ev: GameEvent[], selfId: number): GameEvent[]
+  mirror?(view: Snapshot, selfId: number, i: Intent): void
+  /** How far a round could stray, radians, and whether an enemy is under the crosshair. */
+  readonly cross?: { spread: number; on: boolean }
 }
 
 /** What createAudio() returns. */

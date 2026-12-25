@@ -15,6 +15,9 @@ const NEAR = 4
 const TRIES = 6
 const TURNS = [0, 0.22, -0.22, 0.45, -0.45, 0.7, -0.7, 0.95, -0.95]
 
+/** Where to look around a throw that would miss: below first, there the edges are. */
+const ASKEW = [[0, -0.035], [0.035, 0], [-0.035, 0], [0, 0.035]]
+
 export interface Aimer { pos: Vec3; vel: Vec3; yaw: number; pitch: number; grounded: boolean; id?: number; team?: number }
 /** What can be pulled over: found guns, first aid and enemies. A mission's boss is big enough to swing from. */
 export interface Loot { players: Pick<Player, 'id' | 'team' | 'pos' | 'alive' | 'vehicle'>[]; pickups: Pick<Pickup, 'id' | 'pos' | 'available'>[]; foes?: Pick<Foe, 'kind' | 'pos'>[] }
@@ -47,7 +50,7 @@ function swings(map: MapDef, p: Aimer, eye: Vec3, at: Vec3): boolean {
   const x = at.x - eye.x, z = at.z - eye.z, d = Math.hypot(x, z)
   if (at.y - eye.y < HIGH || d < 5) return false
   const speed = Math.hypot(p.vel.x, p.vel.z), going = speed > 6 ? (p.vel.x * x + p.vel.z * z) / speed : -Math.sin(p.yaw) * x - Math.cos(p.yaw) * z
-  return going < d * 0.92 || rayWorld(map, eye, { x: x / d, y: 0, z: z / d }, d + 1) > d
+  return going < d * 0.92 || rayWorld(map, eye, { x: x / d, y: 0, z: z / d }, d + 1) > d + 0.3
 }
 
 /** The best thing near where you look and move: high edges ahead to swing from, else any edge to get onto. */
@@ -146,7 +149,14 @@ export function hookTarget(map: MapDef, p: Aimer, loot?: Loot): Target | null {
     const { radius, height } = FOES.boss, d = rayBox(eye, aim, f.pos.x - radius, f.pos.y, f.pos.z - radius, f.pos.x + radius, f.pos.y + height + 1, f.pos.z + radius)
     if (d < HOOK.range && d > 1 && rayWorld(map, eye, aim, d) >= d - 0.01) return { kind: 'swing', pos: { x: f.pos.x, y: f.pos.y + height + 4, z: f.pos.z }, id: 0 }
   }
-  const t = rayWorld(map, eye, aim, HOOK.range), at = { x: eye.x + aim.x * t, y: eye.y + aim.y * t, z: eye.z + aim.z * t }
+  let t = rayWorld(map, eye, aim, HOOK.range)
+  // Just past an edge: what was meant is the thing beside the crosshair.
+  if (t >= HOOK.range) for (const [yaw, pitch] of ASKEW) {
+    const a = p.yaw + yaw, b = p.pitch + pitch, d = { x: -Math.sin(a) * Math.cos(b), y: Math.sin(b), z: -Math.cos(a) * Math.cos(b) }
+    const far = rayWorld(map, eye, d, HOOK.range)
+    if (far < HOOK.range && eye.y + d.y * far > eye.y - 0.6) { t = far; Object.assign(aim, d); break }
+  }
+  const at = { x: eye.x + aim.x * t, y: eye.y + aim.y * t, z: eye.z + aim.z * t }
   // Too close to pull, out of range, or on the sea floor.
   const hit = t >= 2 && t < HOOK.range && at.y > map.waterY - 0.3
   if (hit && t > CLOSE && swings(map, p, eye, at)) return { kind: 'swing', pos: at, id: 0 }

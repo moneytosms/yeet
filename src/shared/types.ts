@@ -63,7 +63,9 @@ export const Button = { Fire: 1, Jump: 2, Sprint: 4, Slide: 8, Reload: 16, Use: 
   /** Straight to a gun: the two of your class, then the one you picked up. Prev steps back where Next steps on. */
   Slot1: 8192, Slot2: 16384, Slot3: 32768, Prev: 65536,
   /** Sent with Build: quarter turns away from the way you face, as two bits. */
-  TurnA: 131072, TurnB: 262144 } as const
+  TurnA: 131072, TurnB: 262144,
+  /** How much quiet help the device gets, as two bits: an index into HELP.angles. */
+  HelpA: 524288, HelpB: 1048576 } as const
 
 /** One simulation tick of intent. moveX/moveZ are -1..1 relative to yaw: moveZ 1 is forward, moveX 1 is right. */
 export interface Input {
