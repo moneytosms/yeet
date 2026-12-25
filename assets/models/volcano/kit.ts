@@ -4,8 +4,8 @@ import type { Smooth } from '../../smooth.ts'
 import { blocks, boards, flat, hash, mat, patches, type Mat } from '../../voxel.ts'
 
 /** Uneven beds of rock, one tone a layer. */
-export const basalt = mat(['#5b5450', '#665e59', '#4d4744', '#716862'], { pattern: (_x, y) => hash(0, Math.floor(y / 3), 0, 301), edge: 0.3 })
-export const basaltDark = mat('#373331', { pattern: flat, steps: [0] })
+export const basalt = mat(['#756b65', '#80766f', '#665d58', '#8b8078'], { pattern: (_x, y) => hash(0, Math.floor(y / 3), 0, 301), edge: 0.3 })
+export const basaltDark = mat('#4b4541', { pattern: flat, steps: [0] })
 export const basaltPale = mat('#7d736c', { pattern: flat, steps: [0] })
 /** Tones for standing columns, picked one column at a time. */
 export const COLUMN = ['#5f5955', '#6b645f', '#524d4a', '#767069'].map((c) => mat(c, { pattern: flat, steps: [0] }))

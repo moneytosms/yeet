@@ -1,5 +1,6 @@
 // Gadgets and moving parts of the maps. Everything here was something else first.
-import { Vox, type Mat, type Paint } from '../voxel.ts'
+import { smooth, type Opt, type V3 } from '../smooth.ts'
+import { hash, Vox, type Mat, type Paint } from '../voxel.ts'
 import type { Part } from '../glb.ts'
 import { blend, type Block } from '../solids.ts'
 import * as p from '../palette.ts'
@@ -8,95 +9,80 @@ const LOOK = { tol: 0.2, soft: 2.8, wear: 0.35, dark: 0.36, reach: 8, grad: [0.9
 const over = (v: Vox, m: Mat): Paint => (x, y, z) => (v.has(x, y, z) ? m : undefined)
 
 /** A mirror ball with a fuse. Rolls, so it is centred on its origin. */
-function partyBomb(): Part {
-  const v = new Vox(20, 26, 20, 4), two = (n: number) => Math.floor(n / 2) * 2 + 1
-  v.fill(0, 0, 0, 20, 20, 20, (x, y, z) => Math.hypot(two(x) - 10, two(y) - 10, two(z) - 10) <= 9.8, p.disco)
-  v.box(0, 9, 0, 20, 2, 20, over(v, p.coralGun))
-  // Cap, fuse, spark
-  v.box(7, 19, 7, 6, 2, 6, p.iron).box(8, 21, 8, 4, 1, 4, p.steelPale)
-  v.box(9, 22, 9, 2, 2, 2, p.rope).box(10, 24, 9, 2, 1, 2, p.rope).box(12, 24, 9, 1, 2, 2, p.rope).box(12, 26, 8, 3, 3, 3, p.ember)
-  // Ribbon round the cap
-  v.box(6, 19, 9, 1, 2, 2, p.redPaint).box(13, 19, 9, 1, 2, 2, p.redPaint).box(4, 18, 9, 2, 3, 2, p.redPaint).box(14, 18, 9, 2, 3, 2, p.redPaint)
-  return { name: 'party_bomb', grids: [{ vox: v, opts: { ...LOOK, size: 0.02, origin: [10, 10, 10] } }] }
-}
+const partyBomb = smooth('party_bomb', (b) => {
+  const at = (r: number, u: number, v: number): V3 => [r * Math.cos(v) * Math.cos(u), r * Math.sin(v), r * Math.cos(v) * Math.sin(u)], tiles = [p.steelPale, p.enamel, p.tealPale, p.chrome, p.linen]
+  b.ball(p.iron, 0, 0, 0, 0.187, 0.187, 0.187, { keep: true })
+  for (let i = 0; i < 9; i++) {
+    const v = ((i + 0.5) / 9 - 0.5) * Math.PI * 0.94, n = Math.max(6, Math.round(18 * Math.cos(v))), h = 0.143, w = Math.PI / n * 0.88
+    for (let k = 0; k < n; k++) { const u = (k / n) * Math.PI * 2; b.sheet(i === 4 ? p.coralGun : tiles[Math.floor(hash(i, k) * 5)]!, [at(0.198, u - w, v - h), at(0.198, u - w, v + h), at(0.198, u + w, v + h), at(0.198, u + w, v - h)], { thin: true }) }
+  }
+  b.cyl(p.coralGun, 'y', 0, 0.175, 0, 0.07, 0.05, { n: 10, r: 0.01, keep: true })
+  b.rod(p.rope, [0, 0.22, 0], [0.02, 0.27, 0], 0.014, { upto: 1 }).rod(p.rope, [0.02, 0.27, 0], [0.06, 0.29, 0], 0.014, { upto: 1 }).ball(p.ember, 0.07, 0.3, 0, 0.026, 0.026, 0.026, { n: 1, keep: true })
+}, { ground: false })
 
 /** Bar stool below, toaster above. Head turns on its own origin; looks to -Z. */
-function turret(): Part {
-  const s = 0.04, b = new Vox(20, 24, 20, 4)
-  for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
-    for (let i = 0; i < 5; i++) b.box(9 + x * (7 - i), i * 4, 9 + z * (7 - i), 2, i > 3 ? 1 : 4, 2, p.woodGrip)
-    b.box(9 + x * 7, 0, 9 + z * 7, 2, 1, 2, p.rubber)
+const stool = smooth('base', (b) => {
+  for (const x of [-1, 1]) for (const z of [-1, 1]) b.beam(p.woodGrip, [x * 0.32, 0.02, z * 0.32], [x * 0.14, 0.7, z * 0.14], 0.075, 0.075, { r: 0, keep: true }).box(p.rubber, x * 0.32, 0, z * 0.32, 0.1, 0.05, 0.1, { upto: 0 })
+  for (const k of [-0.25, 0.25]) b.rod(p.steel, [-0.25, 0.27, k], [0.25, 0.27, k], 0.018, { upto: 0 }).rod(p.steel, [k, 0.27, -0.25], [k, 0.27, 0.25], 0.018, { upto: 0 })
+  b.cyl(p.chrome, 'y', 0, 0.66, 0, 0.25, 0.06, { n: 14, r: 0.01, upto: 1 }).cyl(p.coralGun, 'y', 0, 0.71, 0, 0.29, 0.12, { n: 18, r: 0.04, keep: true }).cyl(p.chrome, 'y', 0, 0.82, 0, 0.09, 0.12, { n: 10, r: 0 })
+})
+const toaster = smooth('head', (b) => {
+  b.box(p.iron, 0, 0, 0, 0.56, 0.06, 0.8, { r: 0 }).box(p.chrome, 0, 0.04, 0, 0.64, 0.44, 0.88, { r: 0.1, keep: true }).box(p.team, 0, 0.16, 0, 0.66, 0.11, 0.9, { r: 0.02, keep: true })
+  for (const x of [-0.13, 0.13]) {
+    b.box(p.shadow, x, 0.478, 0, 0.15, 0.006, 0.56, { r: 0, upto: 0 }).box(p.crust, x, 0.38, 0, 0.09, 0.3, 0.46, { r: 0, keep: true }).box(p.toast, x, 0.4, 0, 0.1, 0.25, 0.4, { r: 0.02 })
+    b.cyl(p.gunmetal, 'z', x * 1.25, 0.12, -0.66, 0.045, 0.3, { n: 10, r: 0, keep: true }).cyl(p.iron, 'z', x * 1.25, 0.12, -0.7, 0.06, 0.07, { n: 10, r: 0.01, upto: 1 })
   }
-  for (const k of [4, 15]) b.box(4, 6, k, 12, 1, 1, p.steel).box(k, 6, 4, 1, 1, 12, p.steel)
-  b.box(7, 6, 5, 6, 1, 1, p.steel)
-  b.cyl(1, 10, 17, 10, 6.4, 1, p.chrome).cyl(1, 10, 18, 10, 7, 2, p.coralGun).cyl(1, 10, 20, 10, 2.6, 3, p.chrome)
-  const h = new Vox(16, 14, 22, 6)
-  // Toaster: rounded chrome shell on a dark plinth, team stripe all the way round
-  h.box(1, 0, 1, 14, 1, 20, p.iron).box(0, 1, 0, 16, 10, 22, p.chrome).box(1, 11, 1, 14, 1, 20, p.chrome)
-  for (const x of [0, 15]) for (const z of [0, 21]) h.box(x, 1, z, 1, 11, 1, null)
-  h.box(0, 4, 0, 16, 3, 22, over(h, p.team))
-  // Slots, and two slices that stay up like ears
-  for (const x of [3, 9]) {
-    h.box(x, 10, 5, 4, 2, 13, p.shadow).box(x, 11, 5, 4, 1, 13, null)
-    h.box(x + 1, 10, 6, 2, 6, 11, p.toast).box(x + 1, 16, 7, 2, 1, 9, p.crust).box(x + 1, 10, 5, 2, 5, 1, p.crust).box(x + 1, 10, 17, 2, 5, 1, p.crust)
-  }
-  // Twin barrels, one red eye, lever and dial
-  for (const x of [3, 11]) h.box(x, 2, -5, 2, 2, 6, p.gunmetal).box(x, 2, -6, 2, 2, 1, p.iron)
-  h.box(3, 4, -4, 10, 1, 2, p.iron).box(5, 7, -1, 6, 3, 1, p.iron).box(6, 7, -2, 4, 2, 1, p.redGlass)
-  h.box(16, 7, 14, 1, 2, 3, p.rubber).box(-1, 2, 5, 1, 2, 2, p.redPaint).box(-1, 7, 9, 1, 2, 6, p.iron)
+  b.box(p.iron, 0, 0.29, -0.45, 0.26, 0.11, 0.05, { r: 0, upto: 1 }).cyl(p.redGlass, 'z', 0, 0.345, -0.5, 0.045, 0.05, { n: 10, r: 0.01 })
+  b.box(p.rubber, 0.34, 0.3, 0.18, 0.05, 0.07, 0.12, { upto: 0 }).cyl(p.redPaint, 'x', -0.35, 0.33, 0.1, 0.05, 0.04, { n: 10, r: 0.01, upto: 0 })
   // Lead with the plug still on
-  h.box(8, 1, 22, 1, 1, 3, p.rubber).box(8, -3, 24, 1, 4, 1, p.rubber).box(7, -5, 24, 3, 2, 1, p.linen)
-  return {
-    name: 'turret', children: [
-      { name: 'base', grids: [{ vox: b, opts: { ...LOOK, size: s, origin: [10, 0, 10], ground: true } }] },
-      { name: 'head', at: [0, 23 * s, 0], grids: [{ vox: h, opts: { ...LOOK, size: s, origin: [8, 0, 11] } }], children: [{ name: 'muzzle', at: [0, 3 * s, -17 * s] }] },
-    ],
-  }
-}
+  const lead: V3[] = [[0, 0.06, 0.42], [0, 0.05, 0.52], [0, -0.04, 0.58], [0, -0.16, 0.58]]
+  lead.slice(1).forEach((q, i) => b.rod(p.rubber, lead[i]!, q, 0.014, { upto: 0 })); b.box(p.linen, 0, -0.24, 0.58, 0.1, 0.09, 0.06, { r: 0, upto: 0 })
+}, { ground: false })
+const turret = (l: 'full' | 'lod1'): Part => ({ name: 'turret', children: [stool[l](), { ...toaster[l](), at: [0, 0.92, 0], children: [{ name: 'muzzle', at: [0, 0.12, -0.68] }] }] })
 
 /** Fridge door, washing machine, oven: a kitchen that has had enough. 3.2 m wide, 2.2 m high, faces -Z. */
-function shield(): Part {
-  const v = new Vox(64, 44, 8, 10)
-  // z 3 is the back of the plates, z 0 their front
-  v.box(0, 0, 0, 20, 44, 4, p.enamel).box(21, 0, 0, 22, 44, 4, p.white).box(44, 0, 0, 20, 44, 4, p.tealPale)
-  v.box(20, 1, 1, 1, 42, 3, p.iron).box(43, 1, 1, 1, 42, 3, p.iron)
-  // Fridge: freezer line, handle, magnets
-  v.box(0, 12, 0, 20, 1, 1, p.rubber).box(17, 15, -2, 1, 9, 1, p.chrome).box(17, 15, -1, 1, 1, 1, p.chrome).box(17, 23, -1, 1, 1, 1, p.chrome).box(17, 5, -2, 1, 5, 1, p.chrome).box(17, 5, -1, 1, 1, 1, p.chrome).box(17, 9, -1, 1, 1, 1, p.chrome)
-  v.box(4, 17, -1, 6, 7, 1, p.paper).box(6, 23, -1, 2, 2, 1, p.redPaint).box(5, 18, -1, 4, 1, 1, p.steel).box(5, 20, -1, 3, 1, 1, p.steel).box(12, 19, -1, 2, 2, 1, p.orange).box(3, 4, -1, 2, 2, 1, p.teal).box(7, 6, -1, 2, 2, 1, p.redPaint)
+const shield = smooth('shield', (b) => {
+  // Drawn half as wide again as it is high in the game, so what is round is drawn narrow.
+  const round = (m: Mat, x: number, y: number, z0: number, z1: number, r: number, o: Opt = {}) => b.prism(m, 'z', z0, z1, Array.from({ length: 18 }, (_, i): [number, number] => [x + Math.cos((i / 18) * Math.PI * 2) * r * 0.79, y + Math.sin((i / 18) * Math.PI * 2) * r]), o)
+  const plate = (m: Mat, x: number, w: number) => b.box(m, x, 0, 0, w, 1.44, 0.2, { r: 0.05, keep: true }).box(m, x, 1.76, 0, w, 0.44, 0.2, { r: 0.05, keep: true })
+  plate(p.enamel, -1.1, 0.98); plate(p.white, 0, 1.14); plate(p.tealPale, 1.1, 0.98)
+  b.box(p.iron, 0, 0.05, 0.02, 3.1, 1.38, 0.12, { r: 0 })
+  // Fridge: freezer line, handles, a note and magnets
+  b.box(p.rubber, -1.1, 0.58, -0.1, 0.96, 0.03, 0.02, { r: 0, upto: 1 })
+  for (const [y, h] of [[0.72, 0.44], [0.22, 0.28]] as const) b.rod(p.chrome, [-0.73, y, -0.17], [-0.73, y + h, -0.17], 0.022, { n: 8, upto: 1 }).box(p.chrome, -0.73, y + 0.02, -0.13, 0.03, 0.03, 0.08, { upto: 0 }).box(p.chrome, -0.73, y + h - 0.05, -0.13, 0.03, 0.03, 0.08, { upto: 0 })
+  b.box(p.paper, -1.25, 0.84, -0.11, 0.28, 0.36, 0.012, { turn: [0, 0, 0.06], upto: 1 }); for (const y of [0.92, 1, 1.08]) b.box(p.steel, -1.25, y, -0.119, 0.18, 0.02, 0.006, { turn: [0, 0, 0.06], upto: 0 })
+  round(p.redPaint, -1.24, 1.18, -0.14, -0.1, 0.04, { upto: 0 }); round(p.orange, -0.95, 1.02, -0.13, -0.1, 0.05, { upto: 0 }); round(p.teal, -1.38, 0.28, -0.13, -0.1, 0.05, { upto: 0 }); round(p.redPaint, -1.18, 0.38, -0.13, -0.1, 0.05, { upto: 0 })
   // Washing machine: porthole mid-cycle, drawer and dial above
-  const cx = 32, cy = 13, ring = (r: number, z: number, d: number, m: Paint) => v.fill(cx - r, cy - r, z, cx + r + 1, cy + r + 1, z + d, (x, y) => { const a = Math.abs(x - cx), b = Math.abs(y - cy); return Math.max(a, b, (a + b) * 0.72) <= r }, m)
-  ring(9.5, -1, 1, p.chrome); ring(7.5, -1, 1, null); ring(7.5, 0, 1, p.glass)
-  v.box(27, 8, 0, 6, 4, 1, p.redPaint).box(31, 10, 0, 6, 4, 1, p.linen).box(28, 14, 0, 4, 3, 1, p.teal).box(35, 14, 0, 2, 2, 1, p.linen)
-  v.box(23, 24, -1, 8, 3, 1, p.enamel).box(37, 24, -1, 3, 3, 1, p.iron).box(38, 26, -2, 1, 1, 1, p.redPaint)
+  round(p.chrome, 0, 0.63, -0.17, -0.09, 0.47, { keep: true }); round(p.glass, 0, 0.63, -0.18, -0.16, 0.37, { keep: true })
+  for (const [m, x, y, w, a] of [[p.redPaint, -0.09, 0.45, 0.26, 0.3], [p.linen, 0.1, 0.5, 0.24, -0.4], [p.teal, -0.05, 0.62, 0.2, -0.2]] as const) b.box(m, x, y, -0.183, w, 0.11, 0.012, { turn: [0, 0, a], upto: 1 })
+  b.box(p.enamel, -0.27, 1.2, -0.11, 0.4, 0.14, 0.03, { upto: 1 }); round(p.iron, 0.3, 1.27, -0.15, -0.1, 0.09, { upto: 1 }); b.box(p.redPaint, 0.3, 1.27, -0.155, 0.02, 0.07, 0.012, { upto: 0 })
   // Oven: Sunday lunch is unaffected
-  v.box(46, 3, -1, 16, 16, 1, p.tealDark).box(48, 5, -1, 12, 11, 1, null).box(48, 5, 0, 12, 11, 1, p.oven).box(48, 7, -1, 12, 1, 1, p.steel)
-  v.box(50, 8, -1, 8, 4, 1, p.toast).box(51, 12, -1, 5, 1, 1, p.toast).box(57, 10, -1, 3, 2, 1, p.crust).box(47, 21, -2, 14, 1, 1, p.chrome).box(47, 21, -1, 1, 1, 1, p.chrome).box(60, 21, -1, 1, 1, 1, p.chrome)
-  for (const x of [47, 51, 55, 59]) v.box(x, 24, -1, 2, 2, 1, p.iron)
-  // View slot with an iron lip
-  v.box(3, 28, -2, 58, 1, 8, p.iron).box(3, 35, -2, 58, 1, 8, p.iron).box(4, 29, -2, 56, 6, 10, null).box(3, 29, -1, 1, 6, 5, p.iron).box(60, 29, -1, 1, 6, 5, p.iron)
-  // Team stripe above it
-  v.box(0, 38, -1, 64, 4, 1, p.team).box(0, 38, 4, 64, 4, 1, p.team)
-  // Dents
-  for (const [x, y] of [[11, 8], [24, 4], [41, 20], [45, 40], [14, 36], [36, 43]] as const) v.box(x, y, 0, 2, 1, 1, null)
-  for (const x of [0, 63]) v.box(x, 43, 0, 1, 1, 4, null).box(x, 0, 0, 1, 1, 4, null)
+  b.box(p.tealDark, 1.1, 0.14, -0.12, 0.8, 0.84, 0.05, { r: 0, upto: 1 }).box(p.oven, 1.1, 0.26, -0.148, 0.6, 0.54, 0.02, { r: 0, keep: true }).box(p.steel, 1.1, 0.38, -0.162, 0.6, 0.03, 0.012, { upto: 0 })
+  b.ball(p.toast, 1.08, 0.5, -0.155, 0.17, 0.13, 0.03, { n: 2, upto: 1 }).box(p.crust, 1.25, 0.47, -0.17, 0.12, 0.05, 0.02, { turn: [0, 0, 0.5], upto: 0 })
+  b.rod(p.chrome, [0.76, 1.06, -0.19], [1.44, 1.06, -0.19], 0.022, { n: 8, upto: 1 }); for (const x of [0.8, 1.4]) b.box(p.chrome, x, 1.045, -0.14, 0.03, 0.03, 0.1, { upto: 0 })
+  for (const x of [0.8, 1, 1.2, 1.4]) round(p.iron, x, 1.26, -0.14, -0.1, 0.055, { upto: 0 })
+  // View slot with an iron lip, and the team's stripe above it
+  for (const y of [1.4, 1.74]) b.box(p.iron, 0, y, 0, 3.12, 0.06, 0.36, { r: 0, keep: true })
+  for (const x of [-1.5, 1.5]) b.box(p.iron, x, 1.44, 0, 0.1, 0.32, 0.24, { r: 0, keep: true })
+  for (const z of [-0.105, 0.105]) b.box(p.team, 0, 1.9, z, 3.14, 0.2, 0.03, { r: 0, keep: true })
   // Back: bed slats, struts and sandbags
-  for (const y of [6, 20, 40]) v.box(2, y, 4, 60, 3, 1, y === 40 ? p.iron : p.driftB)
-  for (const x of [10, 31, 52]) {
-    v.box(x, 0, 4, 3, 28, 2, p.driftA)
-    for (let i = 0; i < 8; i++) v.box(x + 1, 18 - i * 2, 6 + i, 1, 3, 1, p.iron)
-    v.box(x - 3, 0, 9, 9, 3, 6, p.sack[0]!).box(x - 2, 3, 10, 7, 2, 4, p.sack[2]!)
+  for (const y of [0.3, 1.02]) b.box(p.driftB, 0, y, 0.13, 3, 0.15, 0.05, { r: 0 })
+  for (const x of [-1, 0, 1]) {
+    b.box(p.driftA, x, 0, 0.18, 0.15, 1.4, 0.06, { r: 0, upto: 1 }).beam(p.iron, [x, 1.1, 0.2], [x, 0.12, 0.6], 0.06, 0.06, { r: 0 })
+    b.box(p.sack[0]!, x - 0.12, 0, 0.58, 0.28, 0.15, 0.3, { r: 0.06 }).box(p.sack[1]!, x + 0.15, 0, 0.57, 0.27, 0.14, 0.32, { r: 0.06, turn: [0, 0.1, 0] }).box(p.sack[2]!, x, 0.13, 0.57, 0.3, 0.14, 0.27, { r: 0.06, turn: [0, -0.12, 0], upto: 1 })
   }
-  v.box(3, 9, 4, 1, 10, 1, p.rubber)
-  return { name: 'shield', grids: [{ vox: v, opts: { ...LOOK, size: 0.05, origin: [32, 0, 2], ground: true } }] }
-}
+})
 
-/** Flat ring of radius 1 with four crosses. Scale x and z to the healing radius. */
-function healRing(): Part {
-  const v = new Vox(80, 2, 80, 3)
-  v.fill(0, 0, 0, 80, 1, 80, (x, _y, z) => { const d = Math.hypot(x - 40, z - 40); return d <= 40 && d > 37 }, (x, _y, z) => (Math.floor((Math.atan2(z - 39.5, x - 39.5) / Math.PI + 1) * 16) & 1 ? p.teamFlat : p.sock))
-  for (const [x, z] of [[40, 5], [40, 75], [5, 40], [75, 40]] as const) v.box(x - 5, 0, z - 5, 10, 1, 10, null).box(x - 4, 0, z - 1, 8, 2, 2, p.medGreen).box(x - 1, 0, z - 4, 2, 2, 8, p.medGreen)
-  return { name: 'heal_ring', grids: [{ vox: v, opts: { ...LOOK, size: 0.025, origin: [40, 0, 40], ground: true, wear: 0, tol: 1, soft: 9 } }] }
-}
+/** Flat ring of radius 1 with four crosses, drawn far wider than high. Scale x and z to the healing radius. */
+const healRing = smooth('heal_ring', (b) => {
+  const at = (r: number, i: number, y: number): V3 => { const a = (i / 96) * Math.PI * 2; return [Math.cos(a) * r, y, Math.sin(a) * r] }
+  for (let i = 0; i < 96; i++) {
+    const m = Math.floor(i / 3) % 2 ? p.teamFlat : p.sock
+    if (Math.abs(((i + 12.5) % 24) - 12) < 2.5) continue
+    b.sheet(m, [at(0.945, i, 0.02), at(0.945, i + 1, 0.02), at(0.985, i + 1, 0.02), at(0.985, i, 0.02)], { thin: true }).sheet(m, [at(0.985, i, 0.02), at(0.985, i + 1, 0.02), at(1, i + 1, 0), at(1, i, 0)], { thin: true })
+  }
+  for (const [x, z] of [[0, -0.95], [0, 0.95], [-0.95, 0], [0.95, 0]] as const) b.box(p.medGreen, x, 0, z, 0.15, 0.035, 0.05, { r: 0, thin: true }).box(p.medGreen, x, 0, z, 0.05, 0.036, 0.15, { r: 0, thin: true })
+})
 
 /** Fishing lure on a grapple line. Flies to -Z; the line ties on at the origin. */
 function hook(): Part {
@@ -187,27 +173,18 @@ function zipHandle(): Part {
   return { name: 'zip_handle', grids: [{ vox: v, opts: { ...LOOK, size: 0.02, origin: [20, 26.5, 4] } }] }
 }
 
-export const TOYS: Record<string, () => Part> = { party_bomb: partyBomb, turret, shield, heal_ring: healRing, hook, pad, vent, zip_post: zipPost, zip_handle: zipHandle }
+export const TOYS: Record<string, () => Part> = { party_bomb: partyBomb.full, turret: () => turret('full'), shield: shield.full, heal_ring: healRing.full, hook, pad, vent, zip_post: zipPost, zip_handle: zipHandle }
 
 // ---------- far away ----------
 
 const plain = (name: string, unit: number, origin: [number, number, number], blocks: Block[], children?: Part[]): Part => ({ name, solids: { unit, origin, blocks }, ...(children && { children }) })
 export const TOYS_FAR: Record<string, { lod1?: () => Part; lod2: () => Part }> = {
-  party_bomb: { lod2: () => plain('party_bomb', 0.02, [10, 10, 10], [[1, 3, 3, 18, 14, 14, blend([p.disco])], [3, 0, 3, 14, 20, 14, blend([p.disco]), 'xX'], [3, 3, 0.5, 14, 14, 19, blend([p.disco]), 'xXyY'], [7, 20, 7, 6, 2, 6, p.iron, 'y'], [11, 22, 8, 4, 7, 4, p.ember]]) },
-  turret: {
-    lod2: () => ({
-      name: 'turret', children: [
-        plain('base', 0.04, [10, 0, 10], [[1, 0, 1, 18, 1, 18, p.woodGrip, 'xXzZ'], [6, 0, 6, 8, 18, 8, p.woodGrip, 'yY'], [3.4, 17, 3.4, 13.2, 3, 13.2, p.coralGun], [8, 20, 8, 4, 3, 4, p.chrome, 'yY']]),
-        { ...plain('head', 0.04, [8, 0, 11], [[0, 0, 0, 16, 12, 22, blend([p.chrome])], [-0.1, 4, -0.1, 16.2, 3, 22.2, p.team, 'yY'], [4, 11, 6, 2, 6, 11, p.toast, 'y'], [10, 11, 6, 2, 6, 11, p.toast, 'y'], [3, 2, -6, 10, 2, 6, p.gunmetal, 'Z']]), at: [0, 0.92, 0], children: [{ name: 'muzzle', at: [0, 0.12, -0.68] }] },
-      ],
-    }),
-  },
-  shield: {
-    lod2: () => plain('shield', 0.05, [32, 0, 2], [
-      [0, 0, 0, 20, 28, 4, p.enamel, 'yY'], [20, 0, 0, 24, 28, 4, p.white, 'yYxX'], [44, 0, 0, 20, 28, 4, p.tealPale, 'yY'], [0, 28, -1, 64, 1, 6, p.iron], [0, 35, -1, 64, 1, 6, p.iron], [0, 36, 0, 64, 8, 4, p.enamel, 'y'], [0, 38, -0.6, 64, 4, 5.2, p.team, 'yY'],
-      [0, 29, 0, 4, 6, 4, p.iron, 'yY'], [60, 29, 0, 4, 6, 4, p.iron, 'yY'], [25, 6, -0.6, 14, 14, 0.6, p.glass, 'ZyYxX'], [48, 5, -0.6, 12, 11, 0.6, p.oven, 'ZyYxX'], [7, 0, 4, 50, 4, 11, blend([p.sack[0]!])],
-    ]),
-  },
+  party_bomb: partyBomb, turret: { lod1: () => turret('lod1'), lod2: () => ({
+    name: 'turret', children: [
+      plain('base', 0.04, [10, 0, 10], [[1, 0, 1, 18, 1, 18, p.woodGrip, 'xXzZ'], [6, 0, 6, 8, 18, 8, p.woodGrip, 'yY'], [3.4, 17, 3.4, 13.2, 3, 13.2, p.coralGun], [8, 20, 8, 4, 3, 4, p.chrome, 'yY']]),
+      { ...plain('head', 0.04, [8, 0, 11], [[0, 0, 0, 16, 12, 22, blend([p.chrome])], [-0.1, 4, -0.1, 16.2, 3, 22.2, p.team, 'yY'], [4, 11, 6, 2, 6, 11, p.toast, 'y'], [10, 11, 6, 2, 6, 11, p.toast, 'y'], [3, 2, -6, 10, 2, 6, p.gunmetal, 'Z']]), at: [0, 0.92, 0], children: [{ name: 'muzzle', at: [0, 0.12, -0.68] }] },
+    ],
+  }) }, shield,
   hook: { lod2: () => plain('hook', 0.022, [8, 8, 23], [[4.6, 4.6, 0, 6.8, 6.8, 10, p.coralGun], [4.8, 4.8, 10, 6.4, 6.4, 8, p.linen, 'z'], [7, 7, 18, 2, 2, 6, p.steel, 'z'], [0, 2.6, 11, 16, 1.6, 8, p.steelPale], [7.2, 9, 11, 1.6, 7, 8, p.steelPale]]) },
   pad: {
     lod1: () => plain('pad', 0.05, [20, 0, 20], [

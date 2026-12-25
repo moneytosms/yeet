@@ -82,6 +82,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     const l = quality.level
     if (l.name === 'high' && Post.works(gl)) post ??= new Post(gl)
     else { post?.dispose(); post = null }
+    fx.soft(!!post)
     resize()
     if (!place) return
     const { world, map } = place
@@ -208,7 +209,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
   }
   /** Draws the world, with the passes the level has. */
   const paint = () => {
-    if (post) return post.render(scene, rig.camera)
+    if (post) return post.render(scene, rig.camera, fx.clouds)
     gl.autoClear = true
     gl.render(scene, rig.camera)
   }

@@ -23,6 +23,8 @@ export const SHADE = {
   uWarm: { value: new THREE.Color() }, uCool: { value: new THREE.Color() },
   /** What is left in a room without windows. */
   uGloom: { value: new THREE.Color() },
+  /** Sun and sky on a white wall, for what is not lit by the lights. */
+  uSunLight: { value: new THREE.Color() }, uSkyLight: { value: new THREE.Color() },
   uRim: { value: new THREE.Color() },
   uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunGlow: { value: new THREE.Color() }, uHaze: { value: new THREE.Color() }, uSkyGloss: { value: new THREE.Color() },
   /** Haze: from, to, how much lies low, and how high that reaches; w above 0. */
@@ -78,16 +80,21 @@ export const HAZE = /* glsl */`
 export const FIELD = /* glsl */`
   precision highp sampler3D;
   uniform sampler3D uLight, uWalls; uniform vec3 uFrom, uCells;
-  /** Sky, sun, warm and cool lamplight at a point. Walls between cells keep each side's light to itself. */
-  vec4 lightField(vec3 at) {
+  /**
+   * Sky, sun, warm and cool lamplight at a point. Walls between cells keep each side's light to itself.
+   * An upright face beside a door also asks alpha, which carries the wall on across the doorway: 4 bits along x, 4 along z.
+   */
+  vec4 lightField(vec3 at, bool upright) {
     vec3 g = clamp((at - uFrom) / vec3(${CELL}, ${STOREY}, ${CELL}), vec3(0.0), uCells - 1.0), i = min(floor(g), max(uCells - 2.0, 0.0)), f = g - i;
     ivec3 b = ivec3(i), r = ivec3(g + 0.5);
     // Which storey first, then which side of the walls on that storey.
     float wall = texelFetch(uWalls, ivec3(r.x, r.z, b.y), 0).g;
     if (wall < 0.998) { f.y = step(wall, f.y); r.y = b.y + int(f.y); }
-    wall = texelFetch(uWalls, ivec3(b.x, r.z, r.y), 0).r;
+    vec4 t = texelFetch(uWalls, ivec3(b.x, r.z, r.y), 0); float on = floor(floor(t.a * 255.0 + 0.5) / 16.0);
+    wall = t.r > 0.998 && upright && on < 15.0 ? on / 14.0 : t.r;
     if (wall < 0.998) { f.x = step(wall, f.x); r.x = b.x + int(f.x); }
-    wall = texelFetch(uWalls, ivec3(r.x, b.z, r.y), 0).b;
+    t = texelFetch(uWalls, ivec3(r.x, b.z, r.y), 0); on = mod(floor(t.a * 255.0 + 0.5), 16.0);
+    wall = t.b > 0.998 && upright && on < 15.0 ? on / 14.0 : t.b;
     if (wall < 0.998) f.z = step(wall, f.z);
     return texture(uLight, ((i + f + 0.5) / uCells).xzy);
   }`
@@ -114,7 +121,7 @@ export function lit(s: THREE.WebGLProgramParametersWithUniforms, o: Options = {}
   s.fragmentShader = 'varying vec3 vAt;\nuniform vec3 uWarm, uCool, uGloom, uRim, uSkyGloss; uniform float uFine; float gGloss = 0.0;\n' + FIELD + HAZE + '\n' + s.fragmentShader
     .replace('#include <lights_fragment_end>', `
       vec3 worldN = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
-      vec4 air = lightField(vAt + worldN * 0.14);
+      vec4 air = lightField(vAt + worldN * 0.14, abs(worldN.y) < 0.5);
       float open = air.x * mix(air.x, 1.0, 0.75), beam = smoothstep(0.2, 0.62, air.y);
       ${o.open ?? ''}
       #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
@@ -131,8 +138,10 @@ export function lit(s: THREE.WebGLProgramParametersWithUniforms, o: Options = {}
       float graze = 1.0 - max(dot(worldN, toEye), 0.0);
       ${o.person ? `if (${o.person}) {
         // People never sink into the dark, and stand off whatever is behind them.
-        irradiance = max(irradiance, uGloom * 1.5 + 0.3);
-        totalEmissiveRadiance += uRim * graze * graze * graze * (0.3 + 0.35 * open) * (0.35 + diffuseColor.rgb);
+        // The further off, the more: at forty metres they are a few points wide.
+        float off = smoothstep(12.0, 45.0, distance(cameraPosition, vAt));
+        irradiance = max(irradiance, uGloom * 1.5 + 0.3) * (1.0 + 0.35 * off);
+        totalEmissiveRadiance += uRim * mix(graze * graze * graze, graze, off * 0.6) * (0.3 + 0.35 * open) * (0.35 + diffuseColor.rgb) + diffuseColor.rgb * off * 0.16;
       }` : ''}
       if (gGloss > 0.01) {
         float mirror = 0.05 + 0.95 * graze * graze * graze * graze;
@@ -143,6 +152,6 @@ export function lit(s: THREE.WebGLProgramParametersWithUniforms, o: Options = {}
         #endif
       }
       #include <lights_fragment_end>`)
-    .replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb = hazed(gl_FragColor.rgb, vAt);\n#include <tonemapping_fragment>')
+    .replace('#include <tonemapping_fragment>', `gl_FragColor.rgb = ${o.person ? `mix(gl_FragColor.rgb, hazed(gl_FragColor.rgb, vAt), ${o.person} ? 0.55 : 1.0)` : 'hazed(gl_FragColor.rgb, vAt)'};\n#include <tonemapping_fragment>`)
     .replace('#include <fog_fragment>', '')
 }
