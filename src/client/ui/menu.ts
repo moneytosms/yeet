@@ -38,9 +38,8 @@ import {
   stepMode,
 } from './logic.ts'
 
-// Toggle true once public/art/*.webp lands from origin/v6-art.
-// Keeping false avoids 404 console errors until the art branch merges.
-const HAS_STUDIO_ART = false
+// Studio art rendered from the game's 3D models under public/art/.
+const HAS_STUDIO_ART = true
 
 const BASE = () => import.meta.env.BASE_URL ?? '/'
 const mapSrc = (id: MapId) => `${BASE()}${HAS_STUDIO_ART ? `art/map-${id}.webp` : (MAP_THUMBS[id] ?? `maps/${id}.webp`)}`
@@ -48,17 +47,7 @@ const modePosterSrc = (id: ModeId): string | null => HAS_STUDIO_ART ? `${BASE()}
 const portraitSrc = (cls: ClassId) => `${BASE()}${HAS_STUDIO_ART ? `art/class-${cls}.webp` : `portraits/${cls}.webp`}`
 const gunSrc = (id: string): string | null => HAS_STUDIO_ART ? `${BASE()}art/gun-${id}.webp` : null
 const abilitySrc = (cls: ClassId): string | null => HAS_STUDIO_ART ? `${BASE()}art/ability-${cls}.webp` : null
-const logoSrc = (): string | null => HAS_STUDIO_ART ? `${BASE()}art/logo.webp` : null
 const mapPreviewStyle = (id: MapId) => `background-image:url("${MAP_PREVIEWS[id]}");background-size:cover;background-position:center`
-
-function renderLogo(): HTMLElement {
-  const src = logoSrc()
-  if (!src) return yeetLogo()
-  const img = h('img', { class: 'y-logo-img', src, alt: GAME_NAME, decoding: 'async' }) as HTMLImageElement
-  const wrap = h('div', { class: 'y-logo y-logo-art' }, img)
-  img.addEventListener('error', () => { wrap.replaceWith(yeetLogo()) })
-  return wrap
-}
 
 export const button = (label: string, onclick: () => void, cls = '') =>
   h('button', { type: 'button', class: `btn ${cls}`, onclick }, label)
@@ -1024,7 +1013,7 @@ export function startScreen(o: StartOptions) {
 
   // --- TOP BAR: logo left, name + settings right ---
   const topBar = h('header', { class: 'y-top-bar' },
-    renderLogo(),
+    yeetLogo(),
     h('div', { class: 'y-top-right' },
       h('div', { class: 'm-name-chip' }, nameInput, rerollBtn),
       h('button', {
