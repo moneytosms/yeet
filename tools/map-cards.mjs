@@ -1,22 +1,29 @@
-// node tools/map-cards.mjs [map...] : captures hero 960x540 webp cards into public/maps/<id>.webp (<= 120 KB each).
-// Rerun whenever maps change to refresh start-screen and room-screen map cards.
+// node tools/map-cards.mjs [map...] : captures hero 960x540 webp cards into public/maps/<id>.webp (<= 60 KB each).
+// Rerun whenever maps change to refresh start-screen, room-screen, and loading-screen map cards.
 import { createServer } from 'vite'
 import { chromium } from 'playwright'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
-const MAX_BYTES = 120 * 1024
+const MAX_BYTES = 60 * 1024
 const WIDTH = 960
 const HEIGHT = 540
 
-// Best showcase camera framing per map.
-// mode 'orbit' uses the high circling overview; mode 'perch' stands at a curated hero angle with full detail.
+const hasCmd = (cmd) => {
+  try {
+    execFileSync('which', [cmd], { stdio: 'ignore' })
+    return true
+  } catch { return false }
+}
+const USE_CWEBP = hasCmd('cwebp')
+
+// Best showcase camera framing per map: warm light, landmark, foreground-to-background depth.
 const SHOTS = {
-  island:  { mode: 'perch', x: 78,  y: 28, z: 74,  yaw: 0.78,  pitch: -0.26, fov: 56 },
-  volcano: { mode: 'perch', x: -115, y: 58, z: 108, yaw: -0.82, pitch: -0.28, fov: 54 },
-  canyon:  { mode: 'perch', x: -12, y: 40, z: 102, yaw: -0.1,  pitch: -0.28, fov: 58 },
-  city:    { mode: 'perch', x: 86,  y: 44, z: 96,  yaw: 0.72,  pitch: -0.26, fov: 56 },
+  island:  { mode: 'perch', x: 76,  y: 24, z: 72,   yaw: 0.78,  pitch: -0.22, fov: 56 },
+  volcano: { mode: 'perch', x: -82, y: 44, z: -112, yaw: -2.42, pitch: -0.18, fov: 54 },
+  canyon:  { mode: 'perch', x: -62, y: 50, z: 78,   yaw: -0.62, pitch: -0.28, fov: 56 },
+  city:    { mode: 'perch', x: 86,  y: 40, z: 96,   yaw: 0.72,  pitch: -0.22, fov: 56 },
 }
 
 const wanted = process.argv.slice(2).filter((id) => Object.hasOwn(SHOTS, id))
@@ -124,7 +131,9 @@ await server.listen()
 const port = server.httpServer.address().port
 const browser = await chromium.launch({
   channel: 'chromium',
-  args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'],
+  args: process.platform === 'darwin'
+    ? ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist']
+    : ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 })
 
 let failed = 0
@@ -143,19 +152,23 @@ try {
       yaw: String(s.yaw), pitch: String(s.pitch), fov: String(s.fov),
     })
     await page.goto(`http://127.0.0.1:${port}/__map_card__?${qs}`)
-    await page.waitForFunction(() => window.__cardReady === true, null, { timeout: 30000 })
+    await page.waitForFunction(() => window.__cardReady === true, null, { timeout: 60000 })
     const pngPath = join('shots', `card-${id}.png`)
     const webpPath = join('public/maps', `${id}.webp`)
     await page.screenshot({ path: pngPath })
 
-    // Encode crisp 960x540 webp, stepping quality down if needed to stay under 120 KB.
-    let q = 84
+    // Encode crisp 960x540 webp, stepping quality down if needed to stay under 60 KB.
+    let q = 80
     let bytes = 0
-    while (q >= 40) {
-      execFileSync('cwebp', ['-quiet', '-q', String(q), '-m', '6', '-resize', String(WIDTH), String(HEIGHT), pngPath, '-o', webpPath])
+    while (q >= 34) {
+      if (USE_CWEBP) {
+        execFileSync('cwebp', ['-quiet', '-q', String(q), '-m', '6', '-resize', String(WIDTH), String(HEIGHT), pngPath, '-o', webpPath])
+      } else {
+        execFileSync('magick', [pngPath, '-resize', `${WIDTH}x${HEIGHT}!`, '-quality', String(q), '-define', 'webp:method=6', webpPath])
+      }
       bytes = statSync(webpPath).size
       if (bytes <= MAX_BYTES) break
-      q -= 6
+      q -= 5
     }
     if (bytes > MAX_BYTES) {
       console.error(`FAIL ${id}: ${bytes} bytes > ${MAX_BYTES}`)
