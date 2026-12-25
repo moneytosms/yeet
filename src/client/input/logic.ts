@@ -177,17 +177,22 @@ export function gyroAim(alpha: number, beta: number, gamma: number): { yaw: numb
   return { yaw: Math.atan2(-east, north), pitch: Math.asin(clamp(z, -1, 1)) }
 }
 
-export type TouchButton = 'fire' | 'grapple' | 'ability' | 'aim' | 'jump' | 'slide' | 'reload' | 'use' | 'weapon'
+export type TouchButton = 'fire' | 'grapple' | 'ability' | 'aim' | 'jump' | 'slide' | 'reload' | 'use' | 'weapon' | 'build'
 /** Centre from the button side, centre from the bottom, size: an arc round the fire button. */
 const ARC: Record<TouchButton, [number, number, number]> = {
   fire: [58, 100, 84], grapple: [58, 190, 60], ability: [128, 170, 60], aim: [150, 104, 60], jump: [122, 36, 60],
-  slide: [190, 36, 56], reload: [50, 28, 56], use: [218, 118, 56], weapon: [196, 182, 56],
+  slide: [190, 36, 56], reload: [50, 28, 56], use: [218, 118, 56], weapon: [196, 182, 56], build: [264, 180, 56],
 }
+export type BuildButton = 'wall' | 'floor' | 'ramp' | 'turn'
+/** What takes the place of the gun buttons while building. */
+const PIECES_ARC: Record<BuildButton, [number, number, number]> = { wall: [58, 100, 84], floor: [152, 112, 80], ramp: [242, 100, 80], turn: [146, 192, 56] }
 
+interface Spot { x: number; y: number; size: number }
 /** Button centres and sizes in pixels for a screen this tall. size is the player's setting. */
-export function touchLayout(height: number, size: number): { scale: number; buttons: Record<TouchButton, { x: number; y: number; size: number }> } {
+export function touchLayout(height: number, size: number): { scale: number; buttons: Record<TouchButton, Spot>; pieces: Record<BuildButton, Spot> } {
   // The cluster stops short of the camera button in the top corner.
   const scale = clamp(Math.min(size, (height - 130) / 220), 0.86, 1.3)
-  const buttons = Object.fromEntries(Object.entries(ARC).map(([name, [x, y, s]]) => [name, { x: x * scale, y: y * scale, size: s * scale }]))
-  return { scale, buttons: buttons as Record<TouchButton, { x: number; y: number; size: number }> }
+  const spots = <T extends string>(arc: Record<T, [number, number, number]>) =>
+    Object.fromEntries(Object.entries<[number, number, number]>(arc).map(([name, [x, y, s]]) => [name, { x: x * scale, y: y * scale, size: s * scale }])) as Record<T, Spot>
+  return { scale, buttons: spots(ARC), pieces: spots(PIECES_ARC) }
 }

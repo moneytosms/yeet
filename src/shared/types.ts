@@ -59,7 +59,9 @@ export const Button = { Fire: 1, Jump: 2, Sprint: 4, Slide: 8, Reload: 16, Use: 
   /** Places a piece, when the room allows building. PieceA and PieceB say which: neither is a wall, A a floor, B a ramp. */
   Build: 1024, PieceA: 2048, PieceB: 4096,
   /** Straight to a gun: the two of your class, then the one you picked up. Prev steps back where Next steps on. */
-  Slot1: 8192, Slot2: 16384, Slot3: 32768, Prev: 65536 } as const
+  Slot1: 8192, Slot2: 16384, Slot3: 32768, Prev: 65536,
+  /** Sent with Build: quarter turns away from the way you face, as two bits. */
+  TurnA: 131072, TurnB: 262144 } as const
 
 /** One simulation tick of intent. moveX/moveZ are -1..1 relative to yaw: moveZ 1 is forward, moveX 1 is right. */
 export interface Input {

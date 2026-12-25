@@ -43,6 +43,37 @@ function spaceOf(map: MapDef): Space {
   return s
 }
 
+/** A grid with boxes `from` onwards added to it. Only the cells they touch are new. */
+function grown(g: Grid, boxes: Box[], from: number, pad: number): Grid {
+  const cells = g.cells.slice(), fresh = new Set<number>()
+  for (let n = from; n < boxes.length; n++) {
+    const { min, max } = boxes[n]
+    const i0 = Math.floor((min.x - pad - g.x) / CELL), i1 = Math.floor((max.x + pad - g.x) / CELL), j0 = Math.floor((min.z - pad - g.z) / CELL), j1 = Math.floor((max.z + pad - g.z) / CELL)
+    // Past the edge of what the map itself has: start over.
+    if (i0 < 0 || j0 < 0 || i1 >= g.nx || j1 >= g.nz) return grid(boxes, pad)
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const c = j * g.nx + i
+      if (fresh.has(c)) cells[c].push(n)
+      else { cells[c] = [...cells[c], n]; fresh.add(c) }
+    }
+  }
+  return { ...g, cells }
+}
+
+const bases = new WeakMap<MapDef, MapDef>()
+/** The map as it was built, without what players put on it. */
+export const baseMap = (map: MapDef): MapDef => bases.get(map) ?? map
+
+/** The same map with more solids after its own. Everything else is shared, so it is cheap. */
+export function withBoxes(map: MapDef, extra: Box[]): MapDef {
+  const base = baseMap(map)
+  if (!extra.length) return base
+  const s = spaceOf(base), from = base.boxes.length, boxes = [...base.boxes, ...extra], out = { ...base, boxes }
+  bases.set(out, base)
+  spaces.set(out, { near: grown(s.near, boxes, from, NEAR), tight: grown(s.tight, boxes, from, SLACK), boxes })
+  return out
+}
+
 /** Indexes into map.boxes, ascending, of every box within NEAR metres of a point seen from above, and some further off. */
 export function boxesNear(map: MapDef, x: number, z: number): readonly number[] {
   const g = spaceOf(map).near, i = Math.floor((x - g.x) / CELL), j = Math.floor((z - g.z) / CELL)

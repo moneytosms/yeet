@@ -223,8 +223,6 @@ function modeCardStrip(initial: ModeId, onPick: (m: ModeId) => void, compact = f
   }
 }
 
-/** Turn on when players can really build. */
-const BUILD_READY = false
 /** Shared rule switches: Bot level (easy/normal/hard) and Building allowed (off/on). */
 function rulesBar(initial: Rules, onChange: (r: Rules) => void, compact = false) {
   let rules: Rules = { ...initial }
@@ -248,7 +246,7 @@ function rulesBar(initial: Rules, onChange: (r: Rules) => void, compact = false)
     h('div', { class: 'm-rule-group' },
       h('span', { class: 'm-rule-lbl' }, 'Bots'),
       h('div', { class: 'm-mini-seg', role: 'group', 'aria-label': 'Bot level' }, ...skillBtns)),
-    BUILD_READY && h('div', { class: 'm-rule-group' },
+    h('div', { class: 'm-rule-group' },
       h('span', { class: 'm-rule-lbl' }, 'Building'),
       buildBtn))
 
@@ -922,7 +920,7 @@ const SETTING_ROWS: SettingRow[] = [
 
 const ACTION_GROUPS: { title: string; ids: ActionId[] }[] = [
   { title: 'Movement', ids: ['forward', 'back', 'left', 'right', 'jump', 'sprint', 'slide'] },
-  { title: 'Action', ids: ['fire', 'aim', 'reload', 'hook', 'ability', 'use'] },
+  { title: 'Action', ids: ['fire', 'aim', 'reload', 'hook', 'ability', 'use', 'build'] },
   { title: 'Guns & view', ids: ['gun1', 'gun2', 'gun3', 'camera', 'shoulder'] },
 ]
 
@@ -936,6 +934,7 @@ const TOUCH_LABELS: Record<TouchButton, string> = {
   reload: 'RLD',
   use: 'USE',
   weapon: 'GUN',
+  build: 'BUILD',
 }
 
 /** Real 844x390 phone layout diagram driven directly by input/logic.ts touchLayout(). */

@@ -5,8 +5,10 @@ import { BUGGY, CARRY, CLASSES, DT, FOES, ROCKET, SCOPE, TICK_RATE, WEAPONS } fr
 import { keyOf } from '../foes.ts'
 import { pickupInReach } from '../guns.ts'
 import { random } from '../rng.ts'
+import { baseMap } from '../space.ts'
 import { aimDir, canSee, eyeOf, rayWorld, type Bot, type World } from '../sim.ts'
 import { Button, type Input, type Player, type Vec3, type Vehicle, type WeaponId } from '../types.ts'
+import { Builder } from './builder.ts'
 import { flat, Legs, still, wrap, yawTo, type Move } from './legs.ts'
 import { persona, SKILLS, type Difficulty, type Persona, type Skill } from './skill.ts'
 
@@ -62,6 +64,7 @@ export class Brain implements Bot {
   private legs!: Legs
   private w!: World
   private map: World['map'] | null = null
+  private readonly builder = new Builder(() => this.random())
   private seq = 0
   private alive = false
   private last: Vec3 = NOWHERE
@@ -141,8 +144,8 @@ export class Brain implements Bot {
     const out: Input = { seq: ++this.seq, moveX: 0, moveZ: 0, yaw: this.yaw, pitch: this.pitch, buttons: 0, viewTick: w.tick }
     if (!p) return out
     this.w = w
-    if (this.map !== w.map) {
-      this.map = w.map
+    if (this.map !== baseMap(w.map)) {
+      this.map = baseMap(w.map)
       this.legs = new Legs(w, { ways: this.me.ways, hook: 1, danger: new Map(), salt: 0, drive: false, zone: null }, () => this.random())
       this.alive = false
     }
@@ -165,16 +168,22 @@ export class Brain implements Bot {
     const turn = (w.tick + id) % LOOK_EVERY
     if (turn === 0) this.look(w, p)
     this.target = this.pickTarget(w, p)
+    if (w.build) this.builder.sense(w, p, this.target && !this.target.visible && w.tick - this.target.tick < 2.5 * TICK_RATE ? this.target.pos : null)
     if (turn === 1) { this.decide(w, p); this.maybeDrive(w, p) }
 
     const move = still()
     this.holding = false
     if (p.vehicle !== null) this.drive(w, p, move, out)
     else this.walk(w, p, move)
+    if (w.build && p.vehicle === null && !this.legs.busy) this.builder.steer(w, p, move)
     this.aim(w, p, move)
     this.press(p, move, out)
     this.weapons(w, p, out)
     if (p.vehicle === null) this.ability(w, p, out)
+    if (w.build && !this.legs.busy) {
+      const built = this.builder.build(w, p, this.yaw, w.tick > this.alarm - TICK_RATE * 1.5, this.target?.pos ?? null, this.goal)
+      if (built) out.buttons = (out.buttons & ~Button.Fire) | built
+    }
     return out
   }
 
@@ -197,6 +206,7 @@ export class Brain implements Bot {
     this.goal = null
     this.cover = null
     this.legs.reset(w, p)
+    this.builder.reset()
     this.yaw = this.heading = p.yaw
     this.pitch = this.spin = this.tilt = 0
     this.hp = p.hp
@@ -296,6 +306,13 @@ export class Brain implements Bot {
       if (score > top) { top = score; best = m }
     }
     return best
+  }
+
+  /** What it shoots at and since when: an enemy it sees, else a piece in its way. */
+  private get prey(): { foe: Foe; since: number } | null {
+    const foe = this.engaged ? this.foe(this.target!.id) : undefined, { mark, breach } = this.builder
+    if (foe) return { foe, since: this.target!.since }
+    return !this.engaged && mark ? { foe: { id: 0, pos: mark, vel: NOWHERE, low: false, ammo: 0 }, since: breach!.since } : null
   }
 
   /** Has someone to fight. On a flag run, only those who are close. */
@@ -701,7 +718,7 @@ export class Brain implements Bot {
     const own = nav.nodeAt(p.pos.x, p.pos.z, p.pos.y), edgy = own < 0 ? 99 : nav.weight[own]
     for (const turn of timid ? [0, Math.PI] : [0, 0.9, -0.9, 1.8, -1.8, Math.PI]) {
       const cos = Math.cos(turn), sin = Math.sin(turn), x = dx * cos - dz * sin, z = dx * sin + dz * cos
-      if (!nav.safe(p.pos.x + x * reach, p.pos.z + z * reach, p.pos.y, drop, edgy) || this.deadly(p, x * reach / 2, z * reach / 2)) continue
+      if ((!this.builder.raised && !nav.safe(p.pos.x + x * reach, p.pos.z + z * reach, p.pos.y, drop, edgy)) || this.deadly(p, x * reach / 2, z * reach / 2)) continue
       if (turn === Math.PI) this.strafe = -this.strafe
       move.dx = x; move.dz = z
       return
@@ -852,7 +869,7 @@ export class Brain implements Bot {
   private aim(w: World, p: Player, move: Move) {
     const t = this.target
     let yaw = this.heading, pitch = 0
-    const eye = eyeOf(p), q = this.engaged ? this.foe(t!.id) : undefined
+    const eye = eyeOf(p), prey = this.prey, q = prey?.foe
     const shotBall = this.duckShot(w, p)
     if (move.gaze) ({ yaw, pitch } = move.gaze)
     else if (shotBall) {
@@ -870,7 +887,7 @@ export class Brain implements Bot {
       yaw = yawTo(at.x - eye.x, at.z - eye.z)
       pitch = Math.atan2(at.y - eye.y, Math.hypot(at.x - eye.x, at.z - eye.z))
       if (w.tick >= this.errUntil) {
-        const tracked = (w.tick - t!.since) / TICK_RATE
+        const tracked = (w.tick - prey!.since) / TICK_RATE
         // Harder to hold on something crossing the view or while jumping about.
         const moving = 1 + Math.min(1, Math.hypot(q.vel.x, q.vel.z) / 12) + (p.grounded ? 0 : 0.6)
         // A scope steadies the hand, given time.
@@ -945,7 +962,7 @@ export class Brain implements Bot {
     if (lying && lying.kind !== 'health' && this.wants(w, p, lying.kind) && this.legs.tap(w)) { out.buttons |= Button.Use; return }
     if (left < this.rounds) this.shots++
     this.rounds = left
-    const d = t ? far(p.pos, t.pos) : 30
+    const mark = this.builder.mark, d = mark && !this.engaged ? far(p.pos, mark) : t ? far(p.pos, t.pos) : 30
     if (w.tick >= this.swapAt) {
       let want = p.weapon, top = -Infinity
       for (const k of Object.keys(p.ammo) as WeaponId[]) { const r = this.rate(w, p, k, d); if (r > top) { top = r; want = k } }
@@ -956,7 +973,7 @@ export class Brain implements Bot {
         return
       }
     }
-    const q = this.engaged ? this.foe(t!.id) : undefined
+    const prey = this.prey, q = prey?.foe
     if (!q) {
       if (!p.reloading && left < def.mag && (left === 0 || (!t?.visible && left < def.mag * 0.6)) && this.legs.tap(w)) out.buttons |= Button.Reload
       return
@@ -970,7 +987,7 @@ export class Brain implements Bot {
     // Pulls the trigger when it looks about right, not when it is exact.
     if (off > (p.weapon === 'claws' ? 0.65 : p.weapon === 'blower' ? 0.35 : p.weapon === 'sniper' ? Math.atan(0.7 / len) : Math.atan(1.1 / len) + this.skill.error * (lob ? 3 : 2))) return
     // Lining up a scope takes a moment, and the glint of it is the warning.
-    if (p.weapon === 'sniper' && w.tick - t!.since < (0.7 + this.skill.settle * 0.6) * TICK_RATE) return
+    if (p.weapon === 'sniper' && w.tick - prey!.since < (0.7 + this.skill.settle * 0.6) * TICK_RATE) return
     if (p.weapon === 'rocket' && rayWorld(w.map, eye, dir, ROCKET.radius + 1) <= (spam ? 2.5 : ROCKET.radius)) return
     if (def.auto) {
       if (w.tick >= this.restUntil && w.tick >= this.burstUntil) {

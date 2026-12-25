@@ -3,6 +3,7 @@ import './ui.css'
 import './ui/v2.css'
 import './ui/intro.css'
 import { WEAPONS } from '../shared/constants.ts'
+import { Layer } from '../shared/build.ts'
 import { getMap, type MapPick } from '../shared/maps.ts'
 import type { ClassId, MapId, ModeId, Rules } from '../shared/types.ts'
 import { aimDistance, eyeOf } from './input/logic.ts'
@@ -12,6 +13,7 @@ import { LocalSession } from './net/local.ts'
 import { createRoom, NetSession } from './net/net.ts'
 import type { GameDeps, Sessions, Settings } from './ui/deps.ts'
 import { add, h } from './ui/dom.ts'
+import { createBuildBar } from './ui/build.ts'
 import { createHud } from './ui/hud.ts'
 import { CLASS_IDS, explain, inviteLink, parseClass, parseCode, parseMapPick, parseRules, parseSettings, randomName, serverAddress } from './ui/logic.ts'
 import { createLoop } from './ui/loop.ts'
@@ -62,6 +64,7 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
     session: Session & { token?: string }
     loop: ReturnType<typeof createLoop>
     hud: ReturnType<typeof createHud>
+    build: ReturnType<typeof createBuildBar>
     intro: IntroController | null
     /** Null until this match has asked for its map, because the menu shows another one. */
     loadedMap: MapId | null
@@ -384,13 +387,14 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
         match?.intro?.events(ev, session.selfId)
       },
     )
-    match = { session, loop, hud, intro: null, loadedMap: null, loadingMap: null, loadGen: 0, loadEl: null }
+    match = { session, loop, hud, build: createBuildBar(touch), intro: null, loadedMap: null, loadingMap: null, loadGen: 0, loadEl: null }
     session.onClose((reason) => {
       if (match?.session !== session) return
       const code = session.code
       close()
       showMenu(explain(reason), code)
     })
+    add(hud.el, match.build.el)
     add(root, hud.el)
     if (askClass) showClasses(true)
     else setActive(true)
@@ -451,6 +455,8 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
   }, 1000 / 30)
 
   let drawn = performance.now()
+  /** The map with what is built on it, for the distance in the scope. */
+  const stood = new Layer()
   const draw = (t: number) => {
     requestAnimationFrame(draw)
     const dt = Math.min(0.1, Math.max(0, (t - drawn) / 1000))
@@ -479,13 +485,14 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
     if (wasDown && !down && me?.alive && overlay === 'none') input.capture?.()
     if (me?.alive && cam.scoped) {
       const { from, dir } = renderer.aim()
-      const dist = aimDistance(from, dir, eyeOf(me), view.players, me, getMap(view.mapId), WEAPONS[me.weapon].range)
+      const dist = aimDistance(from, dir, eyeOf(me), view.players, me, stood.of(getMap(view.mapId), view.pieces), WEAPONS[me.weapon].range)
       hud.setScopeDistance(dist)
     } else {
       hud.setScopeDistance(null)
     }
 
     if (input.device) hud.setDevice(input.device)
+    match.build.update(view, session.selfId, cam, settings.keys, input.device)
     const introOn = !!match.intro
     hud.update(view, session.selfId, cam, session.ping(), innerHeight, !touch && !down && input.device !== 'pad' && !document.pointerLockElement && overlay === 'none' && !match.intro?.finished)
     if (introOn && match.intro?.stepId === 'pickup_aim') input.usable = true

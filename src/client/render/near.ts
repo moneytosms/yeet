@@ -9,6 +9,8 @@ export class Near {
   private at = { x: Infinity, z: Infinity }
   map: MapDef
   constructor(private whole: MapDef, private reach: number) { this.map = whole }
+  /** Another version of the same place, as when something is built on it. */
+  set(whole: MapDef) { this.whole = whole; this.at = { x: Infinity, z: Infinity } }
   follow(x: number, z: number): MapDef {
     if (Math.hypot(x - this.at.x, z - this.at.z) > this.reach / 4) {
       this.at = { x, z }

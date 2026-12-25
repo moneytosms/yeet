@@ -140,6 +140,9 @@ export class Actors {
     this.ropes.clear()
   }
 
+  /** What stands on the map has changed: for the hook's mark. */
+  setSolids(map: MapDef) { this.map = map }
+
   muzzleOf(id: number): THREE.Vector3 | undefined { return this.actors.get(id)?.muzzle }
   kick(id: number) { const a = this.actors.get(id); if (a) a.recoil = 1 }
   flinch(id: number) { const a = this.actors.get(id); if (a) a.flinch = 1 }

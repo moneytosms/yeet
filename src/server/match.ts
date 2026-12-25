@@ -55,6 +55,9 @@ const QUEUE_MAX = 8
 const DRIFT_MAX = 6
 /** A press must not be lost with a discarded input. */
 const PRESSES = Button.Fire | Button.Jump | Button.Reload | Button.Use | Button.Next | Button.Grapple | Button.Ability | Button.Build | Button.Slot1 | Button.Slot2 | Button.Slot3 | Button.Prev
+/** What a press of Build builds goes with it. */
+const BUILDS = Button.Build | Button.PieceA | Button.PieceB | Button.TurnA | Button.TurnB
+const ALL = Object.values(Button).reduce((all, b) => all | b, 0)
 const SILENT_TICKS = TICK_RATE / 2
 const BURST = 60
 const PER_SECOND = 40
@@ -75,7 +78,7 @@ function parseInput(v: unknown): Input | null {
   const clamp = (n: number, max: number) => Math.max(-max, Math.min(max, n))
   return {
     seq: i.seq, moveX: clamp(i.moveX, 1), moveZ: clamp(i.moveZ, 1), yaw: i.yaw % (Math.PI * 2),
-    pitch: clamp(i.pitch, Math.PI / 2), buttons: i.buttons & 131071, viewTick: Math.max(0, Math.floor(i.viewTick)),
+    pitch: clamp(i.pitch, Math.PI / 2), buttons: i.buttons & ALL, viewTick: Math.max(0, Math.floor(i.viewTick)),
   }
 }
 
@@ -236,7 +239,9 @@ export class Match {
   /** Drops the oldest queued input, keeping its presses. */
   private discard(seat: Seat) {
     const old = seat.queue.shift()!
-    seat.queue[0].buttons |= old.buttons & PRESSES
+    const next = seat.queue[0]
+    if (old.buttons & Button.Build) next.buttons = (next.buttons & ~BUILDS) | (old.buttons & BUILDS)
+    next.buttons |= old.buttons & PRESSES
     seat.applied = old.seq
     seat.drift = Math.max(-DRIFT_MAX, seat.drift - 1)
   }
