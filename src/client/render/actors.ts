@@ -107,7 +107,7 @@ export class Actors {
   private actors = new Map<number, Actor>()
   private decoys = new Map<number, { a: Actor; at: THREE.Vector3; speed: number }>()
   private cars = new Map<number, { yaw: number; spin: number; steer: number; roll: number; pitch: number; speed: number; dust: number; matrix: THREE.Matrix4; level?: Level }>()
-  private m = { root: new THREE.Matrix4(), body: new THREE.Matrix4(), head: new THREE.Matrix4(), arm_l: new THREE.Matrix4(), arm_r: new THREE.Matrix4(), hand: new THREE.Matrix4(), leg_l: new THREE.Matrix4(), leg_r: new THREE.Matrix4(), gun: new THREE.Matrix4() }
+  private m = { root: new THREE.Matrix4(), body: new THREE.Matrix4(), head: new THREE.Matrix4(), arm_l: new THREE.Matrix4(), arm_r: new THREE.Matrix4(), hand: new THREE.Matrix4(), leg_l: new THREE.Matrix4(), leg_r: new THREE.Matrix4(), gun: new THREE.Matrix4(), spare: new THREE.Matrix4() }
   private soldiers = new Map<ClassId, Model>()
   private buggy!: Model
   private muzzles = new Map<WeaponId, THREE.Vector3>()
@@ -189,7 +189,7 @@ export class Actors {
   }
 
   /** Adds one posed soldier to the pool. m.root must be set; returns nothing, but leaves the hand and muzzle in `a`. */
-  private figure(cls: ClassId, P: Pose, a: Actor, weapon: WeaponId, gunYaw: number, gunRoll: number, draw: Parameters<Pool['add']>[3], pool: Pool) {
+  private figure(cls: ClassId, P: Pose, a: Actor, weapon: WeaponId, guns: WeaponId[], gunYaw: number, gunRoll: number, draw: Parameters<Pool['add']>[3], pool: Pool) {
     const { m } = this, soldier = this.soldiers.get(cls)!
     const place = (name: Part, parent: 'root' | 'body' | 'arm_r', angles: Angles, scale = 1) => {
       const o = joint(soldier, name).pivot.clone()
@@ -209,6 +209,9 @@ export class Actors {
     v.setFromMatrixPosition(m.hand)
     m.gun.compose(v, q.setFromEuler(e.set(P.gunPitch, gunYaw + P.gunYaw, gunRoll, 'YXZ')), one)
     pool.add(weapon, a.level!, m.gun, { faded: draw?.faded })
+    // The next gun hangs across the back.
+    const spare = guns.find((g) => g !== weapon && g !== 'pistol' && g !== 'claws')
+    if (spare) pool.add(spare, a.level!, child(this.m.spare, m.body, 0.1, 0.42, 0.42, [Math.PI / 2 - 0.35, Math.PI / 2, 0], 'YXZ'), { faded: draw?.faded })
     a.muzzle.copy(this.muzzles.get(weapon)!).applyMatrix4(m.gun)
   }
 
@@ -252,7 +255,7 @@ export class Actors {
     a.level = levelOf(a.level, f.camera.position.distanceTo(v.set(x, y + 1, z)) - 1, d)
     const casts = Math.hypot(x - focus.x, z - focus.z) < d.shadows
     if (!casts && p.vehicle === null && p.grounded) pool.blob(x, y, z, 0.65)
-    this.figure(p.cls, P, a, p.weapon, yaw, p.reloading ? 0.5 : 0, { colour: colourOf(p), shadow: casts ? casterOf(a.level) : 0, outline: enemy, faded: p.id === f.selfId && !enemy && f.pool.shown.value < 0.98 }, pool)
+    this.figure(p.cls, P, a, p.weapon, p.guns, yaw, p.reloading ? 0.5 : 0, { colour: colourOf(p), shadow: casts ? casterOf(a.level) : 0, outline: enemy, faded: p.id === f.selfId && !enemy && f.pool.shown.value < 0.98 }, pool)
   }
 
   update(f: Frame) {

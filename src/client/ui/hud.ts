@@ -6,6 +6,7 @@ import type { CameraMode, CameraState } from '../render/api.ts'
 import { createAwardTracker, type Award } from './awards.ts'
 import { createKillTracker, type KillWeapon } from './banter.ts'
 import { add, h, text } from './dom.ts'
+import { pickupInReach } from '../../shared/guns.ts'
 import { createScope } from './scope.ts'
 import { CHAOS_SLAM_MS, CLASS_IDS, GADGET_NAMES, WEAPON_NAMES, bearing, buggyHint, clock, crosshairGap, markers, pickHint, ranked, speedStreakIntensity, teamName, verdict } from './logic.ts'
 import { createMinimap } from './minimap.ts'
@@ -63,33 +64,6 @@ function setGunSvg(s: SVGSVGElement, id: WeaponId) {
   if (s.dataset.gun === id) return
   s.dataset.gun = id
   s.innerHTML = GUN_PATHS[id]
-}
-
-/** Derives ordered weapon slots [1, 2, 3] from Player; prefers an explicit `slots` field if added by the weapons worker. */
-function deriveSlots(me: Player): WeaponId[] {
-  const ext = (me as { slots?: readonly (WeaponId | null | undefined)[] }).slots
-  if (Array.isArray(ext) && ext.length) {
-    return ext.filter((w): w is WeaponId => !!w && w in WEAPONS).slice(0, 3)
-  }
-  const [g1, g2] = CLASSES[me.cls].guns
-  const owned = Object.keys(me.ammo) as WeaponId[]
-  // Special single-weapon modes (e.g. infection claws).
-  if (owned.length === 1 && owned[0] === 'claws') return ['claws']
-  const list: WeaponId[] = []
-  if (owned.includes(g1)) list.push(g1)
-  if (owned.includes(g2) && g2 !== g1) list.push(g2)
-  const extra = owned.find((w) => !list.includes(w) && w !== me.weapon)
-  if (owned.includes(me.weapon) && !list.includes(me.weapon)) {
-    if (list.length >= 3) list[2] = me.weapon
-    else list.push(me.weapon)
-  } else if (extra && list.length < 3) {
-    list.push(extra)
-  }
-  if (!list.includes(me.weapon)) {
-    if (list.length >= 3) list[2] = me.weapon
-    else list.push(me.weapon)
-  }
-  return list.slice(0, 3)
 }
 
 function readKeyUses(): Record<KeyId, number> {
@@ -726,7 +700,7 @@ export function createHud(o: HudOptions) {
       chAmmo.update(reloadAt !== null ? rFrac : left / Math.max(1, def.mag), low, reloadAt !== null)
 
       // Update slots 1, 2, 3.
-      const slots = deriveSlots(me)
+      const slots = me.guns
       const nextSlotKey = `${slots.join(',')}|${me.weapon}`
       if (nextSlotKey !== slotKey) {
         slotKey = nextSlotKey
@@ -808,8 +782,10 @@ export function createHud(o: HudOptions) {
 
     // Keep single center hint strictly for click-to-aim (desktop) or buggy on touch.
     const click = unlocked && playing && !!me?.alive && cam.mode !== 'top'
+    const swap = me && playing ? pickupInReach(view, me) : null
     const hintText = me && playing && !scoped
       ? pickHint({ click, buggy: o.touch ? buggy : null, teach: null, cls: me.cls, touch: o.touch })
+        ?? (swap && swap.kind !== 'health' ? `${o.touch ? 'Tap Use' : 'Press F'} to swap for the ${WEAPON_NAMES[swap.kind].toLowerCase()}` : null)
       : null
     show(hint, hintText !== null)
     if (hintText !== null) text(hint, hintText)

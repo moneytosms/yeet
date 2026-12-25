@@ -185,7 +185,9 @@ export async function run(canvas: HTMLCanvasElement, ui: HTMLElement, query: URL
     },
     guns() {
       const from = num('from', 0)
-      players.forEach((p, i) => { if (i) { if (i > 5) return gone(p); p.weapon = GUNS[(from + i - 1) % GUNS.length]; stand(p, 3.6, (i - 3) * 1.6); p.yaw += 1.1 } })
+      players.forEach((p, i) => { if (i) { if (i > 5) return gone(p); p.weapon = GUNS[(from + i - 1) % GUNS.length]; p.guns = [p.weapon, GUNS[(from + i + 1) % GUNS.length]]; stand(p, 3.6, (i - 3) * 1.6); p.yaw += i % 2 ? 1.1 : 3.6 } })
+      // And as they lie when dropped
+      view.pickups = GUNS.flatMap((kind, i) => (kind === 'claws' ? [] : [{ id: 500 + i, kind, pos: spot(1 + (i % 2) * 0.9, (i - 4.5) * 0.62), available: true, rounds: 5 }]))
     },
     gadgets(t, dt) {
       players.slice(1).forEach((p, i) => { if (i < 5) stand(p, 9, (i - 2) * 3.6); else gone(p) })

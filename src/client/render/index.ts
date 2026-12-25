@@ -22,6 +22,10 @@ const KICK: Record<WeaponId, number> = { rifle: 0.007, shotgun: 0.035, sniper: 0
 const BLOW: Record<Extract<GameEvent, { t: 'kill' }>['weapon'], number> = {
   rifle: 6, smg: 5, shotgun: 15, lmg: 7, burst: 7, sniper: 19, pistol: 6, rocket: 6, duck: 6, blower: 12, buggy: 15, bomb: 6, turret: 5, zone: 3, fall: 0, lava: 0, claws: 12, foe: 10, ball: 16,
 }
+/** How big each gun's flash is. The silenced one hardly has any. */
+const FLASH: Record<WeaponId, number> = { rifle: 0.26, smg: 0.13, lmg: 0.36, burst: 0.24, shotgun: 0.6, sniper: 0.5, pistol: 0.2, rocket: 0.7, duck: 0.4, blower: 0, claws: 0 }
+/** Radius of the spent case each gun throws. */
+const CASE: Partial<Record<WeaponId, number>> = { rifle: 0.012, smg: 0.01, lmg: 0.013, burst: 0.012, shotgun: 0.022, sniper: 0.018, pistol: 0.01 }
 /** Guns whose shots are not a line through the air. */
 const NO_TRACER: WeaponId[] = ['rocket', 'duck', 'blower']
 
@@ -95,6 +99,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     place.routes.dispose()
     place.pool.dispose()
     place = null
+    fx.wipe()
   }
 
   /** Full models still on their way for the map in play. */
@@ -110,8 +115,8 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     const rest = full()
     const pace = createPace()
     const world = await World.create(scene, map, pace, (done) => tell(0.7 + done * 0.28))
-    // Room for every prop, plus 8 players and as many decoys in pieces, buggies, pickups, gadgets and what flies.
-    const pool = new Pool(scene, map.props.length + 16 * 10 + map.vehicleSpawns.length * 5 + map.pickups.length + map.pads.length + map.vents.length + map.ziplines.length * 2 + 60)
+    // Room for every prop, plus 8 players and as many decoys in pieces with two guns, buggies, pickups, gadgets and what flies.
+    const pool = new Pool(scene, map.props.length + 16 * 11 + map.vehicleSpawns.length * 5 + map.pickups.length + map.pads.length + map.vents.length + map.ziplines.length * 2 + 68)
     const next: Place = { map, world, pool, items: new Items(scene, map), routes: new Routes(scene, map), near: new Near(map, 40) }
     // Usually all here by now. Swapping them in during play costs a slow frame, so wait a little, but not on a slow line.
     const whole = await Promise.race([rest, new Promise<null>((done) => setTimeout(done, 1000, null))])
@@ -214,12 +219,27 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
   const shot = new THREE.Vector3(), side = new THREE.Vector3()
   /** Where shots seem to come from while the gun is out of sight: just under the eye. */
   const below = () => new THREE.Vector3(0.05, -0.22, -0.5).applyMatrix4(rig.camera.matrixWorld)
+  /** Which way the wall or ground at this point looks, or nothing if the shot ended elsewhere. */
+  const surface = (p: Vec3): Vec3 | null => {
+    if (!place) return null
+    const { map } = place, near = 0.06
+    for (const { min, max } of map.boxes) {
+      if (p.x < min.x - near || p.x > max.x + near || p.y < min.y - near || p.y > max.y + near || p.z < min.z - near || p.z > max.z + near) continue
+      const faces: [number, Vec3][] = [[p.x - min.x, { x: -1, y: 0, z: 0 }], [max.x - p.x, { x: 1, y: 0, z: 0 }], [p.y - min.y, { x: 0, y: -1, z: 0 }], [max.y - p.y, { x: 0, y: 1, z: 0 }], [p.z - min.z, { x: 0, y: 0, z: -1 }], [max.z - p.z, { x: 0, y: 0, z: 1 }]]
+      const [off, n] = faces.sort((a, b) => Math.abs(a[0]) - Math.abs(b[0]))[0]
+      return Math.abs(off) < near ? n : null
+    }
+    const h = map.heightAt(p.x, p.z)
+    if (h < map.waterY || Math.abs(p.y - h) > 0.15) return null
+    const n = new THREE.Vector3(map.heightAt(p.x - 0.3, p.z) - map.heightAt(p.x + 0.3, p.z), 0.6, map.heightAt(p.x, p.z - 0.3) - map.heightAt(p.x, p.z + 0.3)).normalize()
+    return { x: n.x, y: n.y, z: n.z }
+  }
   /** Throws a spent case out to the right of a gun near enough to see. */
   const eject = (from: Vec3, to: Vec3 | undefined, weapon: WeaponId) => {
-    if (quality.level.name === 'low' || NO_TRACER.includes(weapon) || !to || rig.camera.position.distanceTo(shot.copy(from as THREE.Vector3)) > 30) return
+    if (quality.level.name === 'low' || !CASE[weapon] || !to || rig.camera.position.distanceTo(shot.copy(from as THREE.Vector3)) > 30) return
     shot.set(to.x - from.x, to.y - from.y, to.z - from.z).normalize()
     side.set(-shot.z, 0, shot.x).normalize()
-    fx.casing(shot.multiplyScalar(-0.45).add(from as THREE.Vector3), side, weapon === 'shotgun')
+    fx.casing(shot.multiplyScalar(-0.45).add(from as THREE.Vector3), side, weapon === 'shotgun', CASE[weapon]!)
   }
 
   /** Sends a killed player's body flying, away from whoever did it. */
@@ -256,7 +276,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
           // In first person the flash is part of the view model.
           const own = !turret && e.by === selfId && hidden
           const from = turret ? e.from : own ? (rig.scoped ? below() : viewModel.muzzle(rig.camera)) : actors.muzzleOf(e.by) ?? e.from
-          if (!own && e.weapon !== 'blower') fx.muzzle(from, e.weapon !== 'rifle' && e.weapon !== 'smg' && e.weapon !== 'pistol')
+          if (!own && FLASH[e.weapon]) fx.muzzle(from, FLASH[e.weapon])
           if (!turret) actors.kick(e.by)
           if (!turret && e.by === selfId) {
             viewModel.kick()
@@ -265,7 +285,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
           if (!turret) eject(from, e.to[0], e.weapon)
           if (!NO_TRACER.includes(e.weapon)) for (const to of e.to) {
             fx.tracer(from, to)
-            fx.impact(to)
+            fx.impact(to, surface(to), e.weapon === 'sniper' ? 0.13 : e.weapon === 'shotgun' ? 0.05 : 0.07)
           }
         } else if (e.t === 'hit') {
           fx.hit(e.pos, e.head)
