@@ -94,6 +94,7 @@ export class Match {
   private host: Seat | null = null
   private botCount = 0
   private seed: number
+  private players: number
   private dice: { rng: number }
   /** What the host chose to play. */
   pick: MapPick
@@ -112,6 +113,7 @@ export class Match {
     },
   ) {
     this.seed = o.seed
+    this.players = o.rules?.players ?? MAX_PLAYERS
     this.dice = { rng: o.seed | 0 }
     this.pick = o.pick ?? 'shuffle'
     this.world = sim.createWorld({ mode: o.mode, seed: o.seed, map: sim.getMap(o.mapId ?? firstMap(this.pick, o.seed)), ...(o.rules ?? DEFAULT_RULES) })
@@ -166,7 +168,7 @@ export class Match {
 
   /** Bots up to what the mode wants, and none beyond that. */
   private fill(mode = this.world.mode) {
-    const crew = crewOf(mode)
+    const crew = crewOf(mode, this.players)
     for (const id of [...this.bots.keys()].reverse()) {
       if (this.world.players.length <= crew) break
       this.bots.delete(id)
@@ -180,7 +182,7 @@ export class Match {
     }
   }
 
-  get rules(): Rules { return { build: this.world.build, skill: this.world.skill } }
+  get rules(): Rules { return { build: this.world.build, skill: this.world.skill, players: this.players, length: this.world.length } }
 
   private greet(seat: Seat) {
     this.sentPieces = -1
@@ -228,7 +230,9 @@ export class Match {
       for (const s of this.seats) this.greet(s)
     } else if (m?.t === 'rules') {
       if (seat !== this.host) return
-      applyRules(this.sim, this.world, cleanRules(m.rules), this.bots, this.seed)
+      const rules = cleanRules(m.rules)
+      applyRules(this.sim, this.world, rules, this.bots, this.seed)
+      if (rules.players !== undefined) { this.players = rules.players; this.fill() }
       for (const s of this.seats) this.greet(s)
     } else if (m?.t === 'class' && isClass(m.cls)) {
       seat.cls = m.cls

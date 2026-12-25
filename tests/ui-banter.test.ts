@@ -9,7 +9,7 @@ const player = (id: number, x: number, z: number): Player => ({
 })
 const snap = (players: Player[], gadgets: Snapshot['gadgets'] = []): Snapshot => ({
   tick: 1, mapId: 'volcano', mode: 'ffa', phase: 'playing', timeLeft: 120, teamScores: [0, 0, 0], winner: null,
-  players, vehicles: [], projectiles: [], pickups: [], gadgets, foes: [], build: false, pieces: [], chaos: null, objective: {},
+  players, vehicles: [], projectiles: [], pickups: [], gadgets, foes: [], build: false, length: 'normal', pieces: [], chaos: null, objective: {},
 })
 
 test('LinePicker never repeats the same line twice in a row', () => {

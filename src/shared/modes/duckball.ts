@@ -1,6 +1,6 @@
 // Duck ball: two teams, a giant rubber duck (~4 m across), goals at both ends, first to 5 in 5 minutes.
 // Everything pushes the duck: running into it a little, shots a little, explosions & air cannon a lot, buggies hardest.
-import { BUGGY, CLASSES, DT, MODES, PLAYER, TICK_RATE } from '../constants.ts'
+import { BUGGY, CLASSES, DT, goalOf, PLAYER, TICK_RATE } from '../constants.ts'
 import { damage, launch } from '../combat.ts'
 import { BALL_RADIUS, CORNER_RADIUS, getPitch, GOAL_DEPTH, pitchForward, pitchRight, type Pitch } from '../pitches.ts'
 import type { MovingPlayer, World } from '../sim.ts'
@@ -644,6 +644,6 @@ export const duckball: ModeRules = {
   },
 
   onKill() {},
-  finished: w => Math.max(w.teamScores[1], w.teamScores[2]) >= MODES.duckball.target,
+  finished: w => Math.max(w.teamScores[1], w.teamScores[2]) >= goalOf('duckball', w.length).target,
   winner({ teamScores: [, a, b] }) { return a === b ? null : { team: a > b ? 1 : 2 } },
 }

@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli'
 
 const config: CapacitorConfig = {
   appId: 'com.islandshooter.game',
-  appName: 'Island Shooter',
+  appName: 'Yeet',
   webDir: 'dist',
   android: { backgroundColor: '#1f2a28' },
 }

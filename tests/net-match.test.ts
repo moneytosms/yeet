@@ -228,7 +228,7 @@ test('a room is created with a checked map pick', async () => {
   expect((await post({ mode: 'ffa' })).status).toBe(200)
   expect((await post({ mode: 'tdm', map: 'city' })).status).toBe(200)
   expect((await post({ mode: 'ffa', map: 'mars' })).status).toBe(400)
-  const rules = { build: false, skill: 'normal' }
+  const rules = { build: false, skill: 'normal', players: 8, length: 'normal' }
   expect(made).toEqual([['ffa', 'shuffle', rules], ['tdm', 'city', rules]])
 })
 
@@ -247,5 +247,20 @@ test('missions keep bots to a team of four and give way to people', async () => 
   send(match, a, { t: 'mode', mode: 'ffa' })
   await vi.advanceTimersByTimeAsync(300)
   expect(a.last.players.length).toBe(8)
+  match.stop()
+})
+
+test('the host sets how many players bots fill up to', async () => {
+  const { match } = room()
+  const a = client()
+  match.join(a, 'Ana')
+  send(match, a, { t: 'rules', rules: { players: 3, length: 'short' } })
+  await vi.advanceTimersByTimeAsync(300)
+  expect(a.last.players.length).toBe(3)
+  expect(a.last.length).toBe('short')
+  expect(a.hi.rules).toMatchObject({ players: 3, length: 'short' })
+  send(match, a, { t: 'rules', rules: { players: 99 } })
+  await vi.advanceTimersByTimeAsync(300)
+  expect(a.last.players.length).toBe(3)
   match.stop()
 })

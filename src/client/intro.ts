@@ -580,7 +580,7 @@ export class IntroSession implements Session {
     return this.world.players.find((p) => p.id === this.selfId)
   }
 
-  get rules(): Rules { return { build: false, skill: 'easy' } }
+  get rules(): Rules { return { build: false, skill: 'easy', players: 1, length: 'normal' } }
   get ducksLeft(): number { return this.ducks.filter((d) => d.alive).length }
 
   setMission(idx: number, goal: Vec3 | null, radius: number, done: number) {

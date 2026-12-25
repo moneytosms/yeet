@@ -269,7 +269,7 @@ function rulesBar(initial: Rules, mode: ModeId, onChange: (r: Rules) => void, co
   return {
     el,
     show(next: Rules) {
-      if (rules.build === next.build && rules.skill === next.skill) return
+      if (rules.build === next.build && rules.skill === next.skill && rules.players === next.players && rules.length === next.length) return
       rules = { ...next }
       sync()
     },

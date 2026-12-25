@@ -163,7 +163,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     await Promise.all([gl.compileAsync(scene, camera), gl.compileAsync(viewModel.scene, viewModel.camera)])
     near.follow(focus.x, focus.z)
     frustum.setFromProjectionMatrix(eyes.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
-    const view: Snapshot = { tick: 0, mapId: map.id, mode: 'ffa', phase: 'playing', timeLeft: 0, teamScores: [0, 0, 0], winner: null, players: [], vehicles: [], projectiles: [], pickups: [], gadgets: [], foes: [], build: false, pieces: [], chaos: null, objective: {} }
+    const view: Snapshot = { tick: 0, mapId: map.id, mode: 'ffa', phase: 'playing', timeLeft: 0, teamScores: [0, 0, 0], winner: null, players: [], vehicles: [], projectiles: [], pickups: [], gadgets: [], foes: [], build: false, length: 'normal', pieces: [], chaos: null, objective: {} }
     const f: Frame = { view, selfId: -1, cam: { mode: 'third', yaw: at.yaw, pitch: 0, aiming: false }, time, dt: 0, camera, frustum, focus, detail, pool, fx, near, calm: true, hidden: false }
     pool.begin()
     routes.update(f)

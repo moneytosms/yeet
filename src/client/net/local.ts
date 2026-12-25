@@ -24,12 +24,14 @@ export class LocalSession implements Session {
   private sim: Sim
 
   private seed: number
+  private players: number
   private dice: { rng: number }
 
   constructor(o: { name: string; mode: ModeId; seed?: number; sim?: Sim; map?: MapPick; cls?: ClassId; rules?: Rules }) {
     const sim = this.sim = o.sim ?? SIM
     const seed = o.seed ?? Math.floor(Math.random() * 2 ** 32)
     this.seed = seed
+    this.players = o.rules?.players ?? DEFAULT_RULES.players
     this.mapPick = o.map ?? 'shuffle'
     this.world = sim.createWorld({ mode: o.mode, seed, map: sim.getMap(firstMap(this.mapPick, seed)), ...(o.rules ?? DEFAULT_RULES) })
     this.selfId = sim.addPlayer(this.world, { name: o.name, bot: false })
@@ -41,7 +43,7 @@ export class LocalSession implements Session {
 
   /** Bots up to what the mode wants, and none beyond that. */
   private fill(mode: ModeId) {
-    const { sim, world, bots } = this, skills = botLevels(world.skill), crew = crewOf(mode) - 1
+    const { sim, world, bots } = this, skills = botLevels(world.skill), crew = crewOf(mode, this.players) - 1
     for (const id of [...bots.keys()].slice(crew)) { bots.delete(id); sim.removePlayer(world, id) }
     for (let n = bots.size; n < crew; n++) {
       const id = sim.addPlayer(world, { name: BOT_NAMES[n], bot: true })
@@ -84,8 +86,11 @@ export class LocalSession implements Session {
     this.mapPick = pick
     pickMap(this.sim, this.world, pick)
   }
-  get rules(): Rules { return { build: this.world.build, skill: this.world.skill } }
-  setRules(rules: Partial<Rules>) { applyRules(this.sim, this.world, rules, this.bots, this.seed) }
+  get rules(): Rules { return { build: this.world.build, skill: this.world.skill, players: this.players, length: this.world.length } }
+  setRules(rules: Partial<Rules>) {
+    applyRules(this.sim, this.world, rules, this.bots, this.seed)
+    if (rules.players !== undefined) { this.players = rules.players; this.fill(this.world.mode) }
+  }
   setClass(cls: ClassId) { chooseClass(this.world, this.selfId, cls) }
   ping() { return 0 }
   close() { this.closed = true }

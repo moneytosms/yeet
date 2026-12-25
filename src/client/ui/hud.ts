@@ -1,6 +1,6 @@
 // Everything shown during a match: minimap, ammo + gun slots, key strip, cooldowns, hook marker,
 // scope, chaos banner, feed + shouts, speed streaks, death screen with portraits, scoreboard and results.
-import { CHAOS, CHAOS_NAMES, CLASSES, HOOK, RESPAWN_SECONDS, WEAPONS, MODES } from '../../shared/constants.ts'
+import { CHAOS, CHAOS_NAMES, CLASSES, HOOK, RESPAWN_SECONDS, WEAPONS, goalOf, MODES } from '../../shared/constants.ts'
 import { getMap } from '../../shared/maps.ts'
 import { RULES } from '../../shared/modes/index.ts'
 import { FINAL_STEP, GUN_ORDER } from '../../shared/modes/gungame.ts'
@@ -669,7 +669,7 @@ export function createHud(o: HudOptions) {
       el.style.removeProperty('--mission-h')
     }
     text(timer, clock(s.timeLeft))
-    const { teams, target, name: modeName } = MODES[s.mode]
+    const { teams, name: modeName } = MODES[s.mode], { target } = goalOf(s.mode, s.length)
     if (s.mode === 'gungame') {
       const myStep = me?.score ?? 0
       const shown = Math.min(GUN_ORDER.length, myStep + 1)
