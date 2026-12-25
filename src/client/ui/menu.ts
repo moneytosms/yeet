@@ -220,6 +220,11 @@ function mapCardStrip(initial: MapPick, onPick: (m: MapPick) => void, compact = 
     el,
     show(m: MapPick) { if (pick === m) return; pick = m; sync() },
     lock(next: boolean) { if (locked === next) return; locked = next; sync() },
+    scrollActive() {
+      const btn = buttons.get(pick)
+      if (!btn) return
+      btn.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'instant' as ScrollBehavior })
+    },
   }
 }
 
@@ -289,6 +294,11 @@ function modeCardStrip(initial: ModeId, onPick: (m: ModeId) => void, compact = f
     el,
     show(m: ModeId) { if (mode === m) return; mode = m; sync() },
     lock(next: boolean) { if (locked === next) return; locked = next; sync() },
+    scrollActive() {
+      const btn = buttons.get(mode)
+      if (!btn) return
+      btn.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'instant' as ScrollBehavior })
+    },
   }
 }
 
@@ -770,6 +780,10 @@ export function startScreen(o: StartOptions) {
           b.classList.toggle('active', on)
           b.setAttribute('aria-selected', String(on))
         })
+        requestAnimationFrame(() => {
+          if (tab === 'modes') pickerModeStrip?.scrollActive()
+          else if (tab === 'maps') pickerMapStrip?.scrollActive()
+        })
       }
       placeRules()
       addEventListener('resize', placeRules)
@@ -786,6 +800,10 @@ export function startScreen(o: StartOptions) {
     refreshPoster()
     pickerOpen = true
     pickerHost.hidden = false
+    requestAnimationFrame(() => {
+      pickerModeStrip?.scrollActive()
+      pickerMapStrip?.scrollActive()
+    })
   }
 
   // --- HERO 3D STAGE (large at right) ---
@@ -1218,6 +1236,10 @@ export function roomPanel(o: RoomOptions) {
       b.classList.toggle('active', on)
       b.setAttribute('aria-pressed', String(on))
     })
+    requestAnimationFrame(() => {
+      if (roomTab === 'map') maps.scrollActive()
+      else if (roomTab === 'mode') modes.scrollActive()
+    })
   }
   syncRoomTabs()
 
@@ -1267,6 +1289,7 @@ export function roomPanel(o: RoomOptions) {
       rulesControl.lock(!host)
       if (rules) rulesControl.show(rules)
       hostBadge.hidden = host
+      if (!shownKey) requestAnimationFrame(() => maps.scrollActive())
 
       const people = players.filter((p) => !p.bot)
       rulesControl.showHumans(Math.max(1, people.length))
@@ -1611,7 +1634,7 @@ export function settingsPanel(
   const subHost = h('div', { class: 'm-subtabs', role: 'tablist', 'aria-label': 'Controls sections' })
   const rowsHost = h('div', { class: 'm-set-rows' })
   const extraHost = h('div', { class: 'm-set-extra' })
-  const body = h('div', { class: 'm-set-body' }, rowsHost, extraHost)
+  const body = h('div', { class: 'm-set-body' }, subHost, rowsHost, extraHost)
 
   const renderPreview = () => {
     extraHost.replaceChildren(
@@ -1715,8 +1738,8 @@ export function settingsPanel(
   return h('section', { class: 'screen sheet m-set-sheet' },
     h('div', { class: 'slab m-settings' },
       h('div', { class: 'm-set-head' },
-        h('div', { class: 'm-set-title' }, h('h2', {}, 'Settings'), subHost),
-        h('div', { class: 'm-tabs', role: 'tablist', 'aria-label': 'Settings sections' }, ...tabBtns)),
+        h('div', { class: 'm-set-title' }, h('h2', {}, 'Settings'),
+          h('div', { class: 'm-tabs', role: 'tablist', 'aria-label': 'Settings sections' }, ...tabBtns))),
       body,
       h('div', { class: 'm-set-foot' },
         opts.onPractice ? button('Practice', () => { finish(); opts.onPractice!() }, 'quiet') : null,
