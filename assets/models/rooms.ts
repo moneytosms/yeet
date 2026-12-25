@@ -33,7 +33,7 @@ const DRAW: Record<FurnitureId, (s: Smooth, cloth: Mat) => void> = {
     for (const y of [0.05, 0.72, 1.4, 2.12]) s.box(f.woodPale, 0, y, 0, 2.3, 0.07, 0.58, 0.012)
     s.box(f.wood, 0, 0.1, 0.02, 0.05, 2, 0.5)
     const tones = [f.coral, f.cream, f.teal, f.sage, f.red, f.card]
-    s.mid(() => { for (const [r, y] of [0.12, 0.79, 1.47].entries()) for (let n = 0; n < 7; n++) { const h = 0.3 + hash(n, r, 4) * 0.25; if (n !== 3) s.box(tones[Math.floor(hash(n, r, 7) * 6)]!, -0.96 + n * 0.32, y, 0.02, 0.24, h, 0.4, 0.03) } })
+    s.near(() => { for (const [r, y] of [0.12, 0.79, 1.47].entries()) for (let n = 0; n < 7; n++) { const h = 0.3 + hash(n, r, 4) * 0.25; if (n !== 3) s.box(tones[Math.floor(hash(n, r, 7) * 6)]!, -0.96 + n * 0.32, y, 0.02, 0.24, h, 0.4, 0.03) } })
   },
   couch: (s, cloth) => DRAW.sofa(s, cloth),
   bunk: (s, cloth) => DRAW.bed(s, cloth),

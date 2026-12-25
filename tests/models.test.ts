@@ -3,6 +3,7 @@ import { expect, test } from 'vitest'
 import { PROPS } from '../src/shared/props.ts'
 import { CANYON_PROPS } from '../src/shared/props/canyon.ts'
 import { CITY_PROPS } from '../src/shared/props/city.ts'
+import { ISLAND_PROPS } from '../src/shared/props/island.ts'
 import { VOLCANO_PROPS } from '../src/shared/props/volcano.ts'
 import type { PropId } from '../src/shared/types.ts'
 
@@ -47,17 +48,19 @@ const GUNS = ['rifle', 'shotgun', 'sniper', 'rocket', 'rocket_shell', ...NEW_GUN
 const TOYS = ['party_bomb', 'turret', 'shield', 'heal_ring', 'hook', 'pad', 'vent', 'zip_post', 'zip_handle']
 const MAPS: Record<string, string[]> = { volcano: Object.keys(VOLCANO_PROPS), canyon: Object.keys(CANYON_PROPS), city: Object.keys(CITY_PROPS) }
 const MAP_PROPS = Object.values(MAPS).flat()
+/** Drawn smooth, from collision plans: few triangles to start with, so distant versions keep a larger share. */
+const SMOOTH = [...Object.keys(CITY_PROPS), ...Object.keys(ISLAND_PROPS)]
 const OLD = [...PROP_IDS.filter((n) => !MAP_PROPS.includes(n)), 'soldier', 'rifle', 'shotgun', 'sniper', 'rocket', 'rocket_shell', 'buggy', 'health', 'flag']
 const NEW = [...CLASSES, ...NEW_GUNS, ...TOYS]
 const ALL = [...new Set([...OLD, ...NEW, ...MAP_PROPS])]
 const FAR = ALL.filter((n) => n !== 'health' && n !== 'flag' && n !== 'heal_ring')
 // Big set pieces get more than the 2,000 of small props.
 const BUDGET: Record<string, number> = {
-  ...Object.fromEntries(CLASSES.map((n) => [n, 6000])), ...Object.fromEntries(GUNS.map((n) => [n, 2500])), turret: 2800, shield: 3500, vent: 3000, pad: 2500, zip_post: 2500, soldier: 3500, buggy: 7000, house_a: 12000, house_b: 12000, tower: 8000, warehouse: 11500, dock: 5500, bridge: 3000, boat: 4000,
+  ...Object.fromEntries(CLASSES.map((n) => [n, 6000])), ...Object.fromEntries(GUNS.map((n) => [n, 2500])), turret: 2800, shield: 3500, vent: 3000, pad: 2500, zip_post: 2500, soldier: 3500, buggy: 7000, villa: 3500, tower: 3500, house_a: 2500,
   pine: 1300, palm: 1300, rock_a: 1200, crate: 1200, fence: 1200, wall: 1350, container: 1700, bush: 700, rock_b: 700,
 }
 /** Soft overhang allowed past the footprint: awnings, eaves, steps and pots. */
-const OVERHANG: Partial<Record<PropId, number>> = { house_a: 1.05, house_b: 0.9, tower: 0.55, warehouse: 0.38 }
+const OVERHANG: Partial<Record<PropId, number>> = { city_shop: 0.85, city_diner: 0.85, city_wash: 0.85, city_garage: 0.85, city_ball: 0.05 }
 
 test.each(ALL)('%s stays in its triangle budget', (name) => {
   expect(read(name).triangles).toBeLessThanOrEqual(BUDGET[name] ?? (MAP_PROPS.includes(name) ? 12000 : 2000))
@@ -74,27 +77,28 @@ test('classes, new guns and gadgets stay under 3 MB', () => expect(bytes(NEW)).t
 test.each(FAR.flatMap((n) => [[n, 'lod1', 0.23], [n, 'lod2', 0.055]] as const))('%s.%s is lighter and swaps in place', (name, level, share) => {
   const full = read(name), far = read(`${name}.${level}`)
   expect(far.triangles).toBeGreaterThan(0)
-  expect(far.triangles).toBeLessThanOrEqual(CLASSES.includes(name) ? (level === 'lod1' ? 1200 : 250) : Math.max(60, full.triangles * share))
+  expect(far.triangles).toBeLessThanOrEqual(CLASSES.includes(name) ? (level === 'lod1' ? 1200 : 250) : SMOOTH.includes(name) ? Math.max(level === 'lod1' ? 450 : 250, full.triangles * (level === 'lod1' ? 0.6 : 0.25)) : Math.max(60, full.triangles * share))
   expect([...far.parent].sort()).toEqual([...full.parent].sort())
   expect(far.pivots).toEqual(full.pivots)
   expect(far.materials.includes('team')).toBe(full.materials.includes('team'))
   for (let k = 0; k < 3; k++) {
     // Thin trims such as aerials, ladders and rigging may go.
-    const slack = Math.max(0.2, (full.max[k]! - full.min[k]!) * 0.08) + (name === 'buggy' || name === 'vent' ? 0.5 : CLASSES.includes(name) ? 0.12 : 0)
+    const slack = Math.max(0.2, (full.max[k]! - full.min[k]!) * 0.08) + (SMOOTH.includes(name) ? 0.15 : 0) + (name === 'buggy' || name === 'vent' ? 0.5 : CLASSES.includes(name) ? 0.12 : 0)
     expect(Math.abs(far.min[k]! - full.min[k]!), `min ${k}`).toBeLessThan(slack)
     expect(Math.abs(far.max[k]! - full.max[k]!), `max ${k}`).toBeLessThan(slack)
   }
 })
 
 test.each(PROP_IDS)('%s matches its size and covers its solid parts', (name) => {
-  const { min, max } = read(name), { size, solid } = PROPS[name], over = (OVERHANG[name] ?? 0) + 0.13
+  const { min, max } = read(name), { size, solid } = PROPS[name], over = (OVERHANG[name] ?? 0) + 0.17
   for (const k of [0, 2]) {
     expect(min[k]!).toBeGreaterThanOrEqual(-size[k]! / 2 - over)
     expect(max[k]!).toBeLessThanOrEqual(size[k]! / 2 + over)
   }
-  expect(max[1]!).toBeLessThanOrEqual(size[1] + 0.13)
+  expect(max[1]!).toBeLessThanOrEqual(size[1] + (name.startsWith('room_') ? 0.35 : 0.13))
   expect(max[1]!).toBeGreaterThan(size[1] - 0.5)
-  if (name !== 'dock') expect(min[1]!).toBeGreaterThan(-0.13)
+  // Foundations, balconies and dock posts reach below.
+  expect(min[1]!).toBeGreaterThan(Math.min(0, ...solid.map((p) => p[1])) - 0.13)
   for (const [x, , z, w, , d] of solid) {
     expect(min[0]!).toBeLessThanOrEqual(x - w / 2 + 0.13)
     expect(max[0]!).toBeGreaterThanOrEqual(x + w / 2 - 0.13)

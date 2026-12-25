@@ -96,3 +96,6 @@ export function flight(along: 'X' | 'x' | 'Z' | 'z', from: number, at: number, r
   const s = along < 'a' ? 1 : -1
   return Array.from({ length: n }, (_, k) => { const c = from + s * run * (k + 0.5); return along.toLowerCase() === 'x' ? [c, y + k * 0.5, at, run, 0.5, width] : [at, y + k * 0.5, c, width, 0.5, run] })
 }
+
+/** A round slab out of crossed boxes. */
+export const round = (x: number, y: number, z: number, r: number, h: number): Part[] => (r > 2 ? [12, 23, 34, 45, 56, 67, 78] : r > 1.5 ? [15, 30, 45, 60, 75] : [22, 45, 68]).map(a => [x, y, z, 2 * r * Math.cos(a * Math.PI / 180), h, 2 * r * Math.sin(a * Math.PI / 180)])

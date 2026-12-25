@@ -125,7 +125,7 @@ build(-53, 79, 2, 'ec'); build(-35, 79, 2, 'gkl', 'b'); build(35, 79, 2, 'GM', '
 climb(-44, 88, 3, 1); climb(44, 88, 3, -1)
 all(G, [
   ['warehouse', -88, 80, 1], ['city_escape', -97.1, 82], ['crate', -97.1, 78.8, 0, 4], ['container', -98, 96, 1], ['container', -98, 96, 1, 2.6], ['container', -90, 98, 0], ['container', -80, 95, 1], ['container', -80, 98, 1], ['container', -80, 95, 1, 2.6], ['crate', -86, 92], ['crate', -92.5, 91], ['crate', -92.5, 91, 0, 1.4], ['ramp', -73, 95, 3 - 2],
-  ['tower', 96, 96], ['ramp', 90.4, 100.5], ['city_escape', 90.4, 93.5, 0, 2.5], ['city_escape', 92.4, 93.5, 2, 6.5], ['container', 80, 78, 1], ['container', 80, 81, 1], ['container', 80, 78, 1, 2.6], ['container', 80, 78, 1, 5.2], ['container', 90, 82, 0], ['container', 90, 82, 0, 2.6], ['ramp', 86.8, 77.6, 1], ['crate', 84, 93], ['container', 78, 96, 1], ['barrel', 87.4, 95],
+  ['tower', 96, 96], ['ramp', 90.4, 100.5], ['city_escape', 90.4, 93.5, 0, 2.5], ['city_escape', 92.4, 93.5, 2, 6.5], ['container', 80, 78, 1], ['container', 80, 81, 1], ['container', 80, 78, 1, 2.6], ['container', 80, 78, 1, 5.2], ['container', 91.2, 82, 0], ['container', 91.2, 82, 0, 2.6], ['ramp', 86.8, 77.6, 1], ['crate', 84, 93], ['container', 78, 96, 1], ['barrel', 87.4, 95],
   ['container', -52, 95, 1], ['container', -52, 95, 1, 2.6], ['crate', -46, 96], ['container', -36, 96, 0], ['ramp', -58, 95, 3], ['crate', -30, 93],
   ['container', 52, 95, 1], ['container', 44, 97, 0], ['container', 44, 97, 0, 2.6], ['ramp', 58, 95, 1], ['crate', 36, 94], ['crate', 36, 95.4], ['crate', 36, 94, 0, 1.4],
   ['city_stall_a', -8, 78, 0], ['city_stall_b', 8, 78, 0], ['city_planter', -13, 83, 1], ['city_planter', 13, 83, 1],

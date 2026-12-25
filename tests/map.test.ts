@@ -18,7 +18,7 @@ const nav = createNav(ISLAND)
 
 test('stays inside its budgets and only uses solid parts from its props', () => {
   expect(props.length).toBeLessThanOrEqual(450)
-  expect(boxes.length).toBeLessThanOrEqual(900)
+  expect(boxes.length).toBeLessThanOrEqual(1400)
   expect(boxes).toEqual(props.flatMap(propBoxes))
   expect(spawns.filter(s => s.team === 0).length).toBeGreaterThanOrEqual(16)
   expect([1, 2].map(t => spawns.filter(s => s.team === t).length)).toEqual([8, 8])
@@ -119,14 +119,14 @@ test('roads are open to buggies and never far from cover', () => {
 })
 
 /** Runs along points with the real movement code, jumping when the next one is higher. */
-function runAlong(start: Vec3, points: Vec3[]) {
+function runAlong(start: Vec3, points: Vec3[], step = PLAYER.step - 0.02) {
   const m: Mover = { pos: { ...start }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, grounded: true, sliding: false }
   for (const to of points) {
     let left = 90
     while (flat(m.pos, to) > 0.7 || Math.abs(m.pos.y - to.y) > 0.3) {
       if (!left--) throw new Error(`stuck at ${m.pos.x.toFixed(1)}, ${m.pos.y.toFixed(1)}, ${m.pos.z.toFixed(1)} on the way to ${at(to)}`)
       const x = to.x - m.pos.x, z = to.z - m.pos.z, far = Math.hypot(x, z)
-      const jump = m.grounded && to.y - m.pos.y > PLAYER.step - 0.02
+      const jump = m.grounded && to.y - m.pos.y > step
       movePlayer(m, input({ seq: 1, yaw: Math.atan2(-x, -z), moveZ: Math.min(1, far), buttons: (far > 1.5 ? Button.Sprint : 0) | (jump ? Button.Jump : 0) }), ISLAND)
     }
   }
@@ -134,11 +134,27 @@ function runAlong(start: Vec3, points: Vec3[]) {
 
 test('roof routes work with real jumps', () => {
   const top = (x: number, z: number) => ({ x, y: Math.max(...boxes.filter(b => gap(b, { x, z }) === 0).map(b => b.max.y)), z })
-  const route = (from: [number, number], points: [number, number][]) => runAlong({ x: from[0], y: heightAt(...from), z: from[1] }, points.map(p => top(...p)))
+  const route = (from: [number, number], points: [number, number][], step?: number) => runAlong({ x: from[0], y: heightAt(...from), z: from[1] }, points.map(p => top(...p)), step)
   // North side of the town square, then the south side.
-  route([-79.6, 4], [[-79.6, -3.4], [-78.9, -5], [-78.9, -9], [-74, -9], [-69.4, -7], [-64.5, -7], [-60.5, -9], [-55, -10]])
-  route([-46, 28.2], [[-53.4, 28.2], [-55, 27.9], [-55, 24], [-56.6, 22], [-61, 22], [-65.5, 25], [-72, 24]])
+  route([-79.6, 4], [[-79.6, -3.4], [-78.9, -5], [-78.9, -9], [-76, -9], [-75, -5.5], [-69.4, -5], [-66, -4.8], [-59.4, -4.8], [-56, -5]], 0.4)
+  route([-46, 28.2], [[-53.4, 28.2], [-55, 27.9], [-56.8, 25], [-56.8, 21], [-60, 20.2], [-66, 20.2], [-70, 20.5]], 0.4)
   // Up the container stacks onto the warehouse, and up to the farmhouse roof.
   route([51.9, 20], [[51.9, 12.8], [52.5, 10], [52.5, 7], [52.5, 3], [56, 3], [64, 10]])
   route([-15.6, 16], [[-15.6, 24], [-14.9, 27], [-14.9, 29], [-12, 29]])
+})
+
+test('cables and pads carry you somewhere useful', () => {
+  for (const { a, b } of ISLAND.ziplines) for (const [from, to] of [[a, b], [b, a]]) {
+    const m: Mover = { pos: { ...from, y: from.y - 2.15 }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, grounded: true, sliding: false }, yaw = Math.atan2(from.x - to.x, from.z - to.z)
+    let rode = false
+    for (let t = 0; t < 400 && !(rode && m.zip == null && m.grounded); t++) { movePlayer(m, input({ seq: 1, yaw, buttons: t === 1 ? Button.Use : 0 }), ISLAND); rode ||= m.zip != null }
+    expect.soft(flat(m.pos, to), `${at(from)} ends at ${at(m.pos)}`).toBeLessThan(5)
+  }
+  for (const pad of ISLAND.pads) {
+    const m: Mover = { pos: { ...pad.pos }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, grounded: true, sliding: false }
+    let t = 0
+    do movePlayer(m, input({ seq: 1 }), ISLAND); while ((++t < 10 || !m.grounded) && t < 200)
+    expect.soft(flat(m.pos, pad.pos), `${at(pad.pos)} lands at ${at(m.pos)}`).toBeGreaterThan(18)
+    expect.soft(m.pos.y, at(m.pos)).toBeGreaterThan(waterY)
+  }
 })

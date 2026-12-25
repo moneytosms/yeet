@@ -74,14 +74,14 @@ export const ROOFS = city({
   city_edge_a: edge('city_edge_a'), city_edge_b: edge('city_edge_b'),
   city_laundry: draw('city_laundry', (s, solid) => { for (const p of solid) s.box(c.trim, ...p); s.mid(() => { for (const z of [-0.25, 0.25]) s.tube(c.paper, [[-3.9, 2.64, z], [3.9, 2.64, z]], 0.02, 3); for (const x of [-3.9, 3.9]) s.box(c.trim, x, 2.58, 0, 0.12, 0.12, 0.6) }); for (const [x, w, h, m, z] of cloth) s.sheet(m, [[x - w / 2, 2.63 - h, z + 0.06], [x + w / 2, 2.63 - h, z - 0.05], [x + w / 2, 2.63, z], [x - w / 2, 2.63, z]]) }),
   city_mast: air('city_mast', (s) => {
-    s.box(c.trim, 0, 0, 0, 1.76, 9, 1.76, 0, { skip: 'yY' })
+    s.box(c.trim, 0, 0, 0, 1.76, 9, 1.76, 0, { skip: 'y' })
     for (const x of [-0.9, 0.9]) for (const z of [-0.9, 0.9]) s.box(c.amberPaint, x, 0, z, 0.2, 9, 0.2)
     s.mid(() => { for (let n = 0; n < 4; n++) for (let q = 0; q < 4; q++) s.at(0, n * 2.25, 0, q * 90, () => { s.box(c.amberPaint, 0, 0, 0.94, 1.7, 0.14, 0.1, 0, { skip: 'z' }); s.at(0, 1.2, 0.93, 0, () => s.box(c.amberPaint, 0, -0.06, 0, 2.7, 0.12, 0.08, 0, { skip: 'z' }), 0, n % 2 ? 50 : -50) }) })
   }),
   city_jib: air('city_jib', (s, [arm, weight, cab]) => {
     s.box({ all: c.trim, Y: c.greyPale }, 0, 0, 0, arm![3], 1, 1.64).box(c.concrete, ...weight!, bev(s, 0.08))
     for (const z of [-0.83, 0.83]) for (const y of [0, 0.86]) s.box(c.amberPaint, 0, y, z, 58, 0.14, 0.14)
-    s.mid(() => { for (let n = 0; n < 24; n++) for (const z of [-0.84, 0.84]) s.at(-27.6 + n * 2.4, 0.5, z, 0, () => s.box(c.amberPaint, 0, -0.05, 0, 1.4, 0.1, 0.08), 0, n % 2 ? 38 : -38) })
+    s.mid(() => { for (let n = 0; n < 24; n += s.level + 1) for (const z of [-0.84, 0.84]) s.at(-27.6 + n * 2.4, 0.5, z, 0, () => s.box(c.amberPaint, 0, -0.05, 0, 1.4, 0.1, 0.08), 0, n % 2 ? 38 : -38) })
     const [x, , , , h] = cab!
     s.box(c.amberPaint, x, 1, 0, 2, h, 1.8, bev(s, 0.08)).box(c.warm, x, 2.1, 0, 1.5, 1, 1.86).box(c.trim, x, 6, 0, 0.5, 0.8, 0.5).box(c.red, x, 6.8, 0, 0.3, 0.2, 0.3)
     s.mid(() => { for (const z of [-0.5, 0.5]) s.tube(c.steel, [[20, 1, z], [x, 6.6, 0], [-26, 2.6, z]], 0.05, 4) })

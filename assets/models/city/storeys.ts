@@ -49,14 +49,14 @@ const ROOMS = {
   city_flat_a: storey('city_flat_a', COATS.coral, two, all(pipes, rug(one('#6f9aa0'), c.creamFlat, -3.4, 2.4, 3.6, 3.2), (s) => { picture(s, c.creamFlat, c.coralFlat, -6.59, -2.4, 90); picture(s, c.mintFlat, c.creamFlat, 6.59, 4.6, -90) })),
   city_flat_b: storey('city_flat_b', COATS.mint, [[-3.4, 0], [3.4, 0], [0, 4]], all(pipes, rug(c.coralFlat, c.creamFlat, -4.4, 0.4, 3, 3.4), (s) => picture(s, c.creamFlat, c.red, 6.59, 0.2, -90))),
   city_flat_c: storey('city_flat_c', { ...COATS.coral, wall: one('#cf9a78'), foot: one('#93604c'), shutter: one('#5f8551') }, [[-3.6, 4.4], [3.6, 4.4], [0, -0.8]], all(pipes, rug(c.leafB, c.creamFlat, -3.6, 4.8, 2.8, 3), (s) => { picture(s, c.creamFlat, c.leaf, -6.59, 3.6, 90) })),
-  city_flat_d: storey('city_flat_d', { ...COATS.mint, wall: one('#a9b89a'), foot: one('#66745a'), shutter: undefined }, [[-3.4, 1], [3.4, 1], [0, 5.6]], all(pipes, rug(one('#6f9aa0'), c.creamFlat, -2.6, 0.8, 4.6, 3), (s) => s.mid(() => { for (const x of [-4.6, 4.6]) s.box(c.brick, x, 0.6, 6.74, 2, 0.35, 0.24).near(() => { for (let n = 0; n < 5; n++) s.ball(n % 2 ? c.leaf : c.leafB, x - 0.8 + n * 0.4, 1, 6.76, 0.24, 0.16, 6) }) }))),
+  city_flat_d: storey('city_flat_d', { ...COATS.mint, wall: one('#a9b89a'), foot: one('#66745a'), shutter: undefined }, [[-3.4, 1], [3.4, 1], [0, 5.6]], all(pipes, rug(one('#6f9aa0'), c.creamFlat, -2.6, 0.8, 4.6, 3), (s) => s.mid(() => { for (const x of [-4.6, 4.6]) s.box(c.brick, x, 0.6, 6.74, 2, 0.35, 0.24).near(() => { for (let n = 0; n < 5; n++) s.ball(n % 2 ? c.leaf : c.leafB, x - 0.8 + n * 0.4, 0.98, 6.8, 0.17, 0.17, 6) }) }))),
   city_loft_a: storey('city_loft_a', COATS.cream, [[-3.4, 2.4], [3.4, 2.4], [0, -1.4]], all(pipes, (s) => s.near(() => { s.tube(c.rust, [[-6.4, 3.5, -3], [-6.4, 3.5, 6.4]], 0.09).tube(c.rust, [[-6.2, 3.5, -2], [6.4, 3.5, -2]], 0.09) }))),
   city_loft_b: storey('city_loft_b', { ...COATS.cream, wall: one('#c7a487'), inner: one('#5f8a80'), trim: one('#efe0c4') }, two, all(pipes, rug(c.red, c.amberPaint, 2.2, 3.2, 4.4, 2.6), (s) => s.mid(() => s.at(-1.86, 1.9, 4, 90, () => s.text(c.red, 'HI', 0, 0, 0, 0.16))))),
   city_office_a: storey('city_office_a', COATS.slate, [[-3.4, 0], [3.4, 0], [-3.4, 4], [3.4, 4]], all(pipes, (s) => s.near(() => s.at(6.6, 1.3, 5.6, -90, () => s.box(c.paper, 0, 0, 0.03, 1.6, 1, 0.05, 0.02).text(c.red, 'WHY', 0, 0.3, 0.05, 0.09, 0.01))))),
   city_office_b: storey('city_office_b', { ...COATS.slate, wall: one('#8f9a88'), foot: one('#4d5a4d') }, two, all(pipes, rug(one('#4f7f78'), c.creamFlat, -3.2, 3.1, 3.4, 5))),
   city_flat_x: storey('city_flat_x', COATS.clay, [[-4, 1.6]], (s) => {
     // What fell off the wall.
-    s.near(() => { for (let n = 0; n < 5; n++) s.stone(n % 2 ? c.clay : c.grey, 0.2 + n * 1.1, 0, 5.4 + hash(n) * 1.1, 0.38, 0.2, 0.34, n + 3) })
+    s.near(() => { for (let n = 0; n < 5; n++) s.stone(n % 2 ? c.clay : c.grey, 0.2 + n * 1.1, 0, 5.4 + hash(n) * 1.1, 0.3, 0.16, 0.28, n + 3) })
   }),
 }
 const bigLamps = (s: Smooth) => { for (const x of [-11, 0, 11]) for (const z of [-7, 4.4, 11.6]) lamp(s, x, 3.6, z, 3.2, 0.5) }

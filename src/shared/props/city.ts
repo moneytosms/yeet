@@ -1,7 +1,7 @@
 // Props made for the city map. Buildings are stacks of 4 m storeys: each has walls, a slab on top and stairs along its back wall.
 import { CITY_PLANS } from './city-plans.ts'
 import type { Part, PropDef } from './def.ts'
-import { planDef } from './plan.ts'
+import { planDef, round } from './plan.ts'
 
 const SLAB = 0.4
 /** Seven thin treads from `from`, rising 4 m along +X (or -Z). The slab at the top is the eighth. */
@@ -9,8 +9,6 @@ const treads = (from: number, at: number, run: number, width: number, along: 'x'
   Array.from({ length: 7 }, (_, n) => along === 'x' ? [from + run * (n + 0.5), n * 0.5, at, run, 0.5, width] : [at, n * 0.5, from - run * (n + 0.5), width, 0.5, run])
 
 const H = 3.6
-/** A round slab out of crossed boxes. */
-const round = (x: number, y: number, z: number, r: number, h: number): Part[] => (r > 1.5 ? [15, 30, 45, 60, 75] : [22, 45, 68]).map(a => [x, y, z, 2 * r * Math.cos(a * Math.PI / 180), h, 2 * r * Math.sin(a * Math.PI / 180)])
 const mass = (h: number): PropDef => ({ size: [14, h, 14], stand: true, solid: [[0, 0, 0, 14, h, 14]] })
 const board: PropDef = { size: [14, 7, 2.4], stand: true, solid: [[0, 1.4, -0.6, 14, 5.6, 0.8], [0, 1.4, 0.5, 14, 0.4, 1.4], [-5, 0, -0.6, 0.6, 1.4, 0.8], [5, 0, -0.6, 0.6, 1.4, 0.8]] }
 const stall: PropDef = { size: [4, 3.4, 3], stand: true, solid: [[0, 0, 1.1, 4, 1.1, 0.6], [0, 0, -1.3, 4, 2.6, 0.4], [0, 2.6, 0, 4, 0.4, 3]] }
@@ -37,7 +35,7 @@ export const CITY_PROPS = {
     ],
   },
   // Outside stairs, 4 m up towards -Z.
-  city_escape: { size: [2, 5, 8], stand: true, solid: [...treads(4, 0, 0.9, 2, 'z'), [0, H, -3.15, 2, SLAB, 1.7]] },
+  city_escape: { size: [2, 4, 8], stand: true, solid: [...treads(4, 0, 0.9, 2, 'z'), [0, H, -3.15, 2, SLAB, 1.7]] },
   city_skybridge: { size: [3, 1.6, 12], stand: true, solid: [[0, 0, 0, 3, 0.5, 12], [-1.4, 0.5, 0, 0.2, 1, 12], [1.4, 0.5, 0, 0.2, 1, 12]] },
   // Across an alley, roof to roof.
   city_plank: { size: [4.4, 0.3, 1.6], stand: true, solid: [[0, 0, 0, 4.4, 0.3, 1.6]] },
@@ -46,8 +44,10 @@ export const CITY_PROPS = {
   city_board_a: board, city_board_b: board, city_board_c: board,
   city_duck: {
     size: [6, 7.5, 8], stand: true, solid: [
-      ...round(0, 0, -0.4, 2.55, 0.7), ...round(0, 0.7, -0.4, 2.85, 1.7), ...round(0, 2.4, -0.4, 2.35, 0.7), ...round(0, 3.1, -0.4, 1.8, 0.45), [0, 2.8, -3.2, 1.8, 0.7, 1],
-      ...round(0, 3.6, 1.2, 1.5, 0.8), ...round(0, 4.4, 1.2, 1.9, 1.9), ...round(0, 6.3, 1.2, 1.55, 0.6), ...round(0, 6.9, 1.2, 1, 0.5), [0, 4.7, 3.3, 2, 0.7, 1.4],
+      // Body and head, slice by slice, along the outline the model is turned from.
+      ...Array.from({ length: 10 }, (_, n) => round(0, n * 0.35, -0.4, [2.5, 2.72, 2.92, 2.97, 3, 2.95, 2.8, 2.6, 2.3, 1.95][n], 0.35)).flat(), ...round(0, 3.5, -0.4, 1.2, 0.2),
+      ...Array.from({ length: 10 }, (_, n) => round(0, 3.4 + n * 0.4, 1.2, 1.95 * Math.sqrt(1 - ((n - 4.5) / 5.2) ** 2), 0.4)).flat(),
+      [0, 2.5, -2.7, 1.8, 0.8, 0.8], [0, 3, -3.3, 1.8, 0.5, 0.9], [0, 4.7, 3.3, 2, 0.7, 1.4],
     ],
   },
   city_pool: { size: [14, 0.5, 14], stand: true, solid: [[0, 0, 0, 14, 0.25, 14], [-6.6, 0, 0, 0.8, 0.5, 14], [6.6, 0, 0, 0.8, 0.5, 14], [0, 0, -6.6, 12.4, 0.5, 0.8], [0, 0, 6.6, 12.4, 0.5, 0.8]] },
@@ -58,7 +58,7 @@ export const CITY_PROPS = {
   // Cloth roof you can run over.
   city_canopy: { size: [8, 4, 6], stand: true, solid: [[0, 3.5, 0, 8, 0.4, 6], ...[-3.8, 3.8].flatMap(x => [-2.8, 2.8].map(z => [x, 0, z, 0.16, 3.5, 0.16] as Part))] },
   // Big enough to climb into. The steam does the rest.
-  city_bowl: { size: [6, 3.6, 6], stand: true, solid: [[0, 0, 0, 4.4, 0.4, 4.4], ...Array.from({ length: 16 }, (_, n) => [Math.sin(n * Math.PI / 8) * 2.6, 0, Math.cos(n * Math.PI / 8) * 2.6, 0.77, 1.3, 0.77] as Part)], soft: [[0.8, 0.4, 2.3, 1.4, 3.3, 2]] },
+  city_bowl: { size: [6, 3.6, 6], stand: true, solid: [[0, 0, 0, 4.4, 0.4, 4.4], ...Array.from({ length: 24 }, (_, n) => [Math.sin(n * Math.PI / 12) * 2.66, 0, Math.cos(n * Math.PI / 12) * 2.66, 0.62, 1.3, 0.62] as Part)], soft: [[0.8, 0.4, 2.3, 1.4, 3.3, 2]] },
   city_neon_a: neon, city_neon_b: neon, city_neon_c: neon,
   city_lamp: { size: [2.4, 6.4, 0.6], stand: false, solid: [[-0.9, 0, 0, 0.3, 6.2, 0.3], [0.15, 6.05, 0, 2.1, 0.3, 0.4]] },
   city_ac: { size: [2.4, 1.4, 1.4], stand: true, solid: [[0, 0, 0, 2.4, 1.4, 1.4]] },

@@ -15,7 +15,7 @@ const duckling = (s: Smooth, k: number, y: number, z: number, n = 14) => {
   s.ball(c.duck, 0, y + 5.4 * k, z + 1.2 * k, 1.95 * k, 2.05 * k, n)
   s.prism(c.duck, 'x', -0.9 * k, 0.9 * k, [[z - 2.2 * k, y + 2.2 * k], [z - 3.9 * k, y + 3.5 * k], [z - 2 * k, y + 3.3 * k]])
   s.lathe(c.bill, 0, y + 4.7 * k, z + 3 * k, [[0, 0], [0.95 * k, 0.1 * k], [1.1 * k, 0.35 * k], [0.8 * k, 0.65 * k], [0, 0.75 * k]], 10, true)
-  s.mid(() => { for (const x of [-1, 1]) s.ball(c.duckShade, x * 2.6 * k, y + 1.9 * k, z - 0.6 * k, 0.55 * k, 0.9 * k, 8).ball(c.dark, x * 0.85 * k, y + 6 * k, z + 2.7 * k, 0.26 * k, 0.32 * k, 8) })
+  s.mid(() => { for (const x of [-1, 1]) s.ball(c.duckShade, x * 2.55 * k, y + 1.9 * k, z - 0.6 * k, 0.42 * k, 0.9 * k, 8).ball(c.dark, x * 0.85 * k, y + 6 * k, z + 2.7 * k, 0.26 * k, 0.32 * k, 8) })
 }
 const stall = (id: CityPropId, cloth: Mat, sign: string, wares: (s: Smooth) => void) => draw(id, (s, [table, wall, roof]) => {
   s.box(c.wood, ...table!, bev(s)).box(c.mintFlat, ...wall!, bev(s))
@@ -43,7 +43,7 @@ export const THINGS = city({
     s.lathe((i) => i === 2 ? c.coralFlat : c.mintFlat, 0, 0, 0, [[2.75, 0], [2.9, 0.5], [2.98, 1.05], [3, 1.3], [2.6, 1.3], [2.35, 0.4]], 20, false)
     s.lathe(c.amberPaint, 0, 0, 0, [[2.4, 0.4], [0, 0.4]], 20)
     s.near(() => { for (let i = 0; i < 6; i++) s.tube(c.creamFlat, [[-1.6 + i * 0.6, 0.42, -1.3], [-1.2 + i * 0.6, 0.45, 0], [-1.7 + i * 0.6, 0.42, 1.4]], 0.07, 5); s.lathe(c.paper, 1.2, 0.4, 1, [[0.6, 0], [0, 0.06]], 12).lathe(c.duck, 1.2, 0.44, 1, [[0.28, 0], [0, 0.06]], 10) })
-    s.mid(() => { for (const x of [0.4, 0.9]) s.tube(c.coralFlat, [[x, 0.5, 1.6], [x + 0.3, 3.5, 2.9]], 0.09, 6) })
+    for (const x of [0.4, 0.9]) s.tube(c.coralFlat, [[x, 0.5, 1.6], [x + 0.3, 3.5, 2.9]], 0.09, 6)
   }),
   city_ac: draw('city_ac', (s, [p]) => { s.box(c.greyPale, ...p!, bev(s, 0.06)); s.near(() => { for (const x of [-0.55, 0.55]) { s.at(x, 0.72, 0.7, 0, () => s.lathe(c.dark, 0, 0, 0, [[0.46, 0], [0.46, 0.02], [0, 0.02]], 14), 90); for (let i = 0; i < 3; i++) s.at(x, 0.72, 0.73, 0, () => s.box(c.steel, 0, -0.05, 0, 0.84, 0.1, 0.02), 0, i * 60) } }) }),
   city_skylight: draw('city_skylight', (s) => { s.box(c.trim, 0, 0, 0, 4, 0.9, 2.6, bev(s)).box(c.warm, 0, 0.9, 0, 3.6, 0.05, 2.2).mid(() => { for (const x of [-0.9, 0, 0.9]) s.box(c.trim, x, 0.9, 0, 0.12, 0.1, 2.4) }) }),
