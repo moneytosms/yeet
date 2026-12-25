@@ -1,12 +1,14 @@
 // ?demo=1 : a staged scene for looking at and for screenshots.
 // map=island|volcano|canyon|city|test  x= z= (y=)  yaw= pitch= : where you stand on a real map
-// scene=match|classes|guns|gadgets|routes|event|fall|bodies|menu : what happens in front of you
+// scene=match|classes|guns|gadgets|routes|swing|event|fall|bodies|menu : what happens in front of you
 // cls=<class> weapon=<gun> aim=1 cam=third|first|top drive=1 touch=1 time=<s> chaos=<event>
 // look=<map>: another map's light on this one. night=1 air=ash|dust|rain quality=low|medium|high calm=1 still=1 (time stands)
+// scene=swing: the hook held down with the real movement, heading go=, seen from the side with side=<m>. time= is when.
 // swap=<map>: change to that map once drawn, to check that worlds swap cleanly.
 import { CLASSES, PLAYER, WEAPONS, ZIP } from '../shared/constants.ts'
 import { ISLAND } from '../shared/map.ts'
 import { getMap, MAP_IDS } from '../shared/maps.ts'
+import { Moved, movePlayer } from '../shared/movement.ts'
 import { propBoxes } from '../shared/props.ts'
 import { Button, type ChaosKind, type ClassId, type GadgetKind, type GameEvent, type MapDef, type MapId, type MapLook, type Player, type PropId, type Snapshot, type Vec3, type WeaponId } from '../shared/types.ts'
 import { createControls } from './input/index.ts'
@@ -135,6 +137,9 @@ export async function run(canvas: HTMLCanvasElement, ui: HTMLElement, query: URL
   /** A thing that bounces: height and vertical speed, on a clock. */
   const bounce = (t: number, top: number, g = 20) => { const T = 2 * Math.sqrt((2 * top) / g), k = t % T; return { y: Math.sqrt(2 * g * top) * k - (g * k * k) / 2, v: Math.sqrt(2 * g * top) - g * k } }
 
+  /** Real movement for the swing scene, a tick at a time. */
+  let swung = -1
+  const swinger = query.has('side') ? players[1] : self
   const SCENES: Record<string, (t: number, dt: number) => void> = {
     menu() {},
     match(t, dt) {
@@ -227,6 +232,18 @@ export async function run(canvas: HTMLCanvasElement, ui: HTMLElement, query: URL
         return { id: 10 + i, kind: 'duck', owner: 5, pos: at, vel: { x: -3, y: hop.v, z: 2 } }
       })
     },
+    swing(t) {
+      for (const p of players.slice(1)) if (p !== swinger) gone(p)
+      if (swung < 0) { swinger.pos = spot(0, 0); swung = 0 }
+      for (; swung < Math.floor(t * 30); swung++) {
+        const did = movePlayer(swinger, { seq: 0, viewTick: 0, moveX: 0, moveZ: 1, yaw: num('go', yaw0), pitch: 0.15, buttons: Button.Sprint | Button.Grapple }, map)
+        if (did & Moved.Hook && swinger.hook) ev.push({ t: 'hook', by: swinger.id, pos: { ...swinger.hook } })
+      }
+      if (swinger === self) return
+      const out = num('side', 8)
+      self.pos = { x: swinger.pos.x + Math.sin(yaw0) * out, y: swinger.pos.y - 0.6, z: swinger.pos.z + Math.cos(yaw0) * out }
+      self.vel = { x: 0, y: 0, z: 0 }
+    },
     /** An event in full swing. */
     event(t, dt) {
       view.chaos = { kind: chaos ?? 'bigheads', left: 20 }
@@ -267,7 +284,7 @@ export async function run(canvas: HTMLCanvasElement, ui: HTMLElement, query: URL
       buttons |= i.buttons
       self.yaw = i.yaw
       self.pitch = i.pitch
-      if (self.vehicle !== null) continue
+      if (self.vehicle !== null || scene === 'swing') continue
       // Toy movement so the controls can be tried: no collision.
       const speed = i.buttons & Button.Aim ? PLAYER.aim : i.buttons & Button.Sprint ? PLAYER.sprint : PLAYER.walk
       const s = Math.sin(i.yaw), c = Math.cos(i.yaw), step = speed / 30
