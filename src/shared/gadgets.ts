@@ -22,7 +22,7 @@ export const GADGETS: Record<GadgetKind, { hp: number; seconds: number; size: [n
   bomb: { hp: 1, seconds: 0.6, size: null },
   decoy: { hp: 1, seconds: 8, size: [PLAYER.radius, PLAYER.height, PLAYER.radius] },
   shield: { hp: 450, seconds: 12, size: [2.4, 2.6, 0.15] },
-  turret: { hp: 110, seconds: 10, size: [0.45, 1.1, 0.45] },
+  turret: { hp: 110, seconds: 9, size: [0.45, 1.1, 0.45] },
   heal: { hp: 90, seconds: 9, size: [0.35, 0.6, 0.35] },
 }
 const THROW = { speed: 16, lift: 4 }
