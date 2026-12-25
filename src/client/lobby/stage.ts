@@ -167,12 +167,14 @@ export class LobbyStage {
     if (!this.reduced) { this.duck(view, spot, step); this.yeet(view, spot, step) }
 
     // The camera turns away from the hero as far as puts it at the right of any shape of screen.
+    // On short landscape phones, step back slightly and lift the feet so hat and boots clear the name box and nameplate for all six classes.
+    const phone = innerHeight <= 520
+    const far = phone ? 6.8 : FAR, low = phone ? 1.05 : LOW, feet = phone ? 0.60 : 0.66
     const wide = Math.max(1.2, innerWidth / innerHeight), away = Math.atan(ASIDE * wide * TAN), eye = view.players[0]
     const drift = this.reduced ? 0 : Math.sin(this.time * 0.22) * 0.05, yaw = spot.yaw + drift
-    eye.pos = { x: spot.x + Math.sin(yaw) * FAR, y: this.floor + LOW - PLAYER.eye, z: spot.z + Math.cos(yaw) * FAR }
+    eye.pos = { x: spot.x + Math.sin(yaw) * far, y: this.floor + low - PLAYER.eye, z: spot.z + Math.cos(yaw) * far }
     eye.yaw = this.cam.yaw = yaw + away
-    // The feet are a sixth of the picture above its lower edge.
-    this.cam.pitch = eye.pitch = Math.atan(0.66 * TAN) - Math.atan(LOW / FAR)
+    this.cam.pitch = eye.pitch = Math.atan(feet * TAN) - Math.atan(low / far)
     renderer.events(this.waiting, CAMERA)
     this.waiting = []
     renderer.frame(view, CAMERA, this.cam, step)
