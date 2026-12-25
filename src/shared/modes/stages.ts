@@ -33,7 +33,7 @@ export const MISSIONS: Record<MapId, { start: Spot; tough: number; stages: Stage
       { kind: 'hold', text: 'Take back the Simmering Arms', at: [0, 2, 131], seconds: 105 },
       { kind: 'keys', text: 'Bring three winding keys to the cable car', at: [0, 32, 65], keys: [[38, 17, 82], [-38, 17, 82], [52, 19, 74]] },
       { kind: 'nest', text: 'Break the nests on the slope', nests: [[64, 3, 100], [100, 3, 64]] },
-      { kind: 'defend', text: 'Guard the generator in Ashby', at: [134, 2, 4], seconds: 130, sturdy: 2.2 },
+      { kind: 'defend', text: 'Guard the generator in Ashby', at: [134, 2, 4], seconds: 130, sturdy: 3 },
       { kind: 'boss', text: 'Dodge the lava eggs, get the key', at: [104, 6, 40], reach: 14 },
     ],
   },

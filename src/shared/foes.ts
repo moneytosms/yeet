@@ -71,6 +71,8 @@ type ShotKind = keyof typeof SHOTS
 const TASTE: Taste = { ways: { hop: 1, leap: 1, drop: 1, zip: 60, pad: 1.5, vent: 1.2, hook: 1 }, hook: 1, danger: new Map(), salt: 0, drive: false, zone: null }
 const NONE = new Set<number>()
 /** Long searches this tick. One is allowed, so two dozen foes take turns. */
+/** Ducks hold their fire while this much is in the air: nobody could follow more, and neither could the network. */
+const MOST_SHOTS = 9
 let planned = 0
 
 /** How hard the ducks are, by the room's bot level and how many players there are. */
@@ -441,7 +443,7 @@ function gunner(w: World, ev: GameEvent[], nav: Nav, f: LiveFoe, prey: NonNullab
   }
   if (f.sees && d < 30) {
     face(f, prey.pos)
-    if (w.tick >= f.ready) return act(w, f, 'wind', WIND.gunner)
+    if (w.tick >= f.ready && w.projectiles.length < MOST_SHOTS) return act(w, f, 'wind', WIND.gunner)
     const go = ahead(f.yaw), side = f.id % 2 ? 1 : -1
     if (d < 9) { if (!sidle(w, nav, f, -go.x, -go.z, WALK.gunner)) sidle(w, nav, f, go.z * side, -go.x * side, WALK.gunner); return }
     if (d < 21) { if ((w.tick + f.id * 17) % 90 < 45) sidle(w, nav, f, go.z * side, -go.x * side, WALK.gunner * 0.5); return }
@@ -494,7 +496,7 @@ function flyer(w: World, ev: GameEvent[], f: LiveFoe, prey: { pos: Vec3 }) {
     if (f.fired < 2 && flat(f.pos, f.aim) < 5.5 - f.fired * 2.5) {
       f.fired++
       const from = { x: f.pos.x, y: f.pos.y - 0.2, z: f.pos.z }
-      w.projectiles.push({ id: w.nextProjectile++ % 60000, kind: 'egg', owner: 0, pos: from, vel: { x: go.x * 6, y: -2, z: go.z * 6 } })
+      if (w.projectiles.length < MOST_SHOTS + 4) w.projectiles.push({ id: w.nextProjectile++ % 60000, kind: 'egg', owner: 0, pos: from, vel: { x: go.x * 6, y: -2, z: go.z * 6 } })
     }
     if (w.tick >= f.until) over(w, f, 3)
   } else {
