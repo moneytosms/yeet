@@ -71,15 +71,6 @@ function drawTurretBase(s: Smooth) {
     s.box(p.chrome, 0, 0.78, 0, 0.22, 0.14, 0.22, 0)
     return
   }
-  if (s.level === 2) {
-    s.at(0, 0, -0.02, 0, () => s.lathe((i) => (i === 0 ? p.linen : p.coralGun), 0, 0, 0, [[0, 0], [0.06, 0.14], [0.074, 0.32], [0.04, 0.48], [0, 0.52]], seg(s, 14, 6, 4), true), -90)
-    s.prism(p.teal, 'x', -0.018, 0.018, [[-0.22, 0.065], [-0.36, 0.06], [-0.3, 0.145]])
-    for (let i = 0; i < 3; i++) {
-      const a = (i / 3) * Math.PI * 2 + Math.PI / 2, cx = Math.cos(a), cy = Math.sin(a)
-      s.tube(p.steelPale, [[cx * 0.04, cy * 0.04, -0.08], [cx * 0.16, cy * 0.16, -0.14], [cx * 0.165, cy * 0.165, -0.26]], 0.016, 3)
-    }
-    return
-  }
   if (s.level === 1) {
     for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
       s.tube(p.woodGrip, [[sx * 0.3, 0, sz * 0.3], [sx * 0.11, 0.69, sz * 0.11]], 0.038, 4)
@@ -309,18 +300,14 @@ function drawHook(s: Smooth) {
   for (let i = 0; i < 3; i++) {
     const a = (i / 3) * Math.PI * 2 + Math.PI / 2
     const cx = Math.cos(a), cy = Math.sin(a)
-    if (s.level === 2) {
-      s.tube(p.steelPale, [[cx * 0.04, cy * 0.04, -0.08], [cx * 0.16, cy * 0.16, -0.14], [cx * 0.165, cy * 0.165, -0.26]], 0.017, 3)
-    } else {
-      s.tube(p.steelPale, [
-        [cx * 0.03, cy * 0.03, -0.08],
-        [cx * 0.11, cy * 0.11, -0.085],
-        [cx * 0.155, cy * 0.155, -0.13],
-        [cx * 0.165, cy * 0.165, -0.2],
-        [cx * 0.155, cy * 0.155, -0.27],
-      ], 0.016, seg(s, 6, 4, 3))
-      s.near(() => s.ball(p.steelPale, cx * 0.155, cy * 0.155, -0.275, 0.018, 0.018, 6))
-    }
+    s.tube(p.steelPale, [
+      [cx * 0.03, cy * 0.03, -0.08],
+      [cx * 0.11, cy * 0.11, -0.085],
+      [cx * 0.155, cy * 0.155, -0.13],
+      [cx * 0.165, cy * 0.165, -0.2],
+      [cx * 0.155, cy * 0.155, -0.27],
+    ], 0.016, seg(s, 6, 4, 3))
+    s.near(() => s.ball(p.steelPale, cx * 0.155, cy * 0.155, -0.275, 0.018, 0.018, 6))
   }
 }
 
@@ -360,16 +347,7 @@ function drawPad(s: Smooth) {
     const band = Math.floor(((a0 + a1) * 0.5) / (Math.PI * 2) * segs)
     const m = band % 2 ? p.padRing : p.coralGun
     const pt = (r: number, a: number, y: number): P3 => [Math.sin(a) * r, y, Math.cos(a) * r]
-    if (s.level === 2) {
-    s.at(0, 0, -0.02, 0, () => s.lathe((i) => (i === 0 ? p.linen : p.coralGun), 0, 0, 0, [[0, 0], [0.06, 0.14], [0.074, 0.32], [0.04, 0.48], [0, 0.52]], seg(s, 14, 6, 4), true), -90)
-    s.prism(p.teal, 'x', -0.018, 0.018, [[-0.22, 0.065], [-0.36, 0.06], [-0.3, 0.145]])
-    for (let i = 0; i < 3; i++) {
-      const a = (i / 3) * Math.PI * 2 + Math.PI / 2, cx = Math.cos(a), cy = Math.sin(a)
-      s.tube(p.steelPale, [[cx * 0.04, cy * 0.04, -0.08], [cx * 0.16, cy * 0.16, -0.14], [cx * 0.165, cy * 0.165, -0.26]], 0.016, 3)
-    }
-    return
-  }
-  if (s.level === 1) {
+    if (s.level === 1) {
       s.face(m, [pt(0.81, a0, 0.24), pt(0.99, a0, 0.24), pt(0.99, a1, 0.24), pt(0.81, a1, 0.24)])
     } else {
       s.face(m, [pt(0.81, a0, 0.255), pt(0.97, a0, 0.255), pt(0.97, a1, 0.255), pt(0.81, a1, 0.255)])
@@ -555,15 +533,6 @@ function drawZipHandle(s: Smooth) {
     s.box(p.coralGun, 0, -0.14, 0, 0.1, 0.14, 0.12, 0)
     s.tube(p.chrome, [[-0.34, -0.49, 0], [0, -0.2, 0], [0.34, -0.49, 0]], 0.02, 3)
     s.box(p.woodGrip, 0, -0.53, 0, 0.74, 0.06, 0.06, 0)
-    return
-  }
-  if (s.level === 2) {
-    s.at(0, 0, -0.02, 0, () => s.lathe((i) => (i === 0 ? p.linen : p.coralGun), 0, 0, 0, [[0, 0], [0.06, 0.14], [0.074, 0.32], [0.04, 0.48], [0, 0.52]], seg(s, 14, 6, 4), true), -90)
-    s.prism(p.teal, 'x', -0.018, 0.018, [[-0.22, 0.065], [-0.36, 0.06], [-0.3, 0.145]])
-    for (let i = 0; i < 3; i++) {
-      const a = (i / 3) * Math.PI * 2 + Math.PI / 2, cx = Math.cos(a), cy = Math.sin(a)
-      s.tube(p.steelPale, [[cx * 0.04, cy * 0.04, -0.08], [cx * 0.16, cy * 0.16, -0.14], [cx * 0.165, cy * 0.165, -0.26]], 0.016, 3)
-    }
     return
   }
   if (s.level === 1) {
