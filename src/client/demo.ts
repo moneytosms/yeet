@@ -16,7 +16,9 @@ import { propBoxes } from '../shared/props.ts'
 import { Button, type ChaosKind, type ClassId, type GadgetKind, type GameEvent, type MapDef, type MapId, type MapLook, type PieceKind, type Player, type PropId, type Snapshot, type Vec3, type WeaponId } from '../shared/types.ts'
 import { createControls } from './input/index.ts'
 import type { CameraMode } from './render/api.ts'
+import { createCrosshair } from './ui/crosshair.ts'
 import { createRenderer } from './render/index.ts'
+import { rayWorld } from '../shared/space.ts'
 import { floorBelow } from './render/near.ts'
 
 const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t) }
@@ -88,11 +90,8 @@ export async function run(canvas: HTMLCanvasElement, ui: HTMLElement, query: URL
   const cam = query.get('cam')
   const controls = createControls(canvas, ui, map, { mode: cam === 'first' || cam === 'top' ? (cam as CameraMode) : 'third', touch: has('touch') ? true : undefined })
   addEventListener('resize', () => renderer.resize())
-  if (!controls.touch && cam !== 'top' && scene !== 'menu') {
-    const cross = document.createElement('div')
-    cross.style.cssText = 'position:fixed;left:50%;top:50%;width:4px;height:4px;margin:-3px;border-radius:50%;background:#fff;border:1px solid #0008;pointer-events:none'
-    ui.appendChild(cross)
-  }
+  const cross = scene === 'menu' ? null : createCrosshair()
+  if (cross) ui.appendChild(cross.el)
 
   // Where the scene plays: on the test map the middle, elsewhere the first spawn unless told.
   const spawn = map.spawns[0], home = { x: num('x', spawn.pos.x), z: num('z', spawn.pos.z) }, yaw0 = num('yaw', spawn.yaw)
@@ -110,6 +109,7 @@ export async function run(canvas: HTMLCanvasElement, ui: HTMLElement, query: URL
   if (query.has('cls')) { self.cls = query.get('cls') as ClassId; self.weapon = CLASSES[self.cls].guns[0] }
   if (query.has('weapon')) self.weapon = query.get('weapon') as WeaponId
   self.guns = [...new Set([...CLASSES[self.cls].guns, self.weapon])]
+  self.ammo = { [self.weapon]: query.has('reload') ? 0 : WEAPONS[self.weapon].mag }
   if (query.has('reload')) Object.assign(self, { reloading: true, reload: num('reload', 0) })
   self.pos = spot(0, 0)
   const driving = has('drive'), chaos = query.get('chaos') as ChaosKind | null
@@ -349,12 +349,14 @@ export async function run(canvas: HTMLCanvasElement, ui: HTMLElement, query: URL
       self.sliding = (i.buttons & Button.Slide) !== 0
     }
     if (every(time, dt, Math.max(0.11, WEAPONS[self.weapon].interval)) && (buttons & Button.Fire || (has('fire') && time % 2.2 < 0.9))) {
-      const { from, dir } = renderer.aim()
-      ev.push({ t: 'shot', by: self.id, weapon: self.weapon, from: chest(self), to: [{ x: from.x + dir.x * 24, y: from.y + dir.y * 24, z: from.z + dir.z * 24 }] })
+      const { from, dir } = renderer.aim(), far = rayWorld(map, from, dir, 60)
+      ev.push({ t: 'shot', by: self.id, weapon: self.weapon, from: chest(self), to: [{ x: from.x + dir.x * far, y: from.y + dir.y * far, z: from.z + dir.z * far }] })
     }
     renderer.events(ev, self.id)
+    cross?.events(ev, self.id)
     if (scene === 'menu') renderer.orbit(view, num('yaw', 0.6), dt)
     else renderer.frame(view, self.id, controls.camera, dt)
+    cross?.update(view, self.id, controls.camera, controls.cross, renderer)
     window.__stats = renderer.stats()
     if (++frames === 3) {
       const next = query.get('swap') as MapId | null

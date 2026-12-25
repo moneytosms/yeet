@@ -594,10 +594,10 @@ export function createAudio() {
       } else if (e.t === 'hit') {
         if (e.by === selfId) {
           if (e.head) {
-            startVoice('bonk', { gain: 0.54, pitchVar: 0.06, priority: PRIO_SELF })
-            startVoice('headshot', { gain: 0.44, priority: PRIO_SELF })
+            startVoice('bonk', { gain: 0.42, rate: 1.3, pitchVar: 0.05, priority: PRIO_SELF })
+            startVoice('headshot', { gain: 0.3, rate: 1.15, priority: PRIO_SELF })
           } else {
-            startVoice('hit', { gain: 0.45, priority: PRIO_SELF })
+            startVoice('hit', { gain: 0.5, pitchVar: 0.05, priority: PRIO_SELF })
           }
         } else if (e.to === selfId) {
           if (e.head) startVoice('bonk', { gain: 0.46, pitchVar: 0.06, priority: PRIO_SELF })
@@ -619,7 +619,9 @@ export function createAudio() {
         if (big) playWorldOrSelf('shield_thud', e.pos, false, 0.9, listener, 14, 0.03, 150, 0.6, 0.05)
       } else if (e.t === 'kill') {
         if (e.by === selfId) {
-          startVoice('kill', { gain: 0.52, priority: PRIO_SELF })
+          startVoice('kill', { gain: 0.4, priority: PRIO_SELF })
+          // A low pop under it.
+          if (e.to !== selfId) startVoice('decoy_pop', { gain: 0.5, rate: 0.6, priority: PRIO_SELF })
         }
         if (e.weapon === 'lava') {
           const victim = lastSnapshot?.players.find(p => p.id === e.to)
