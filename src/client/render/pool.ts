@@ -141,7 +141,7 @@ export class Pool {
   private outlines!: Fill
   private faded!: Fill
   /** The nearest face first, unseen, so that only that one is painted: clean glass instead of a tangle of insides. */
-  private fading = [new THREE.MeshBasicMaterial({ transparent: true, colorWrite: false, side: THREE.DoubleSide, forceSinglePass: true }), paintMaterial(undefined, true)]
+  private fading = [new THREE.MeshBasicMaterial({ transparent: true, colorWrite: false, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }), paintMaterial(undefined, true)]
   private tint = new THREE.Vector4()
   private material = paintMaterial()
   private outline = outlineMaterial()

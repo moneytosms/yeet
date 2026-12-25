@@ -333,7 +333,7 @@ export class CameraRig {
   }
 
   /** How solid you are drawn from here. */
-  private fade(eye: THREE.Vector3, head: Vec3) { return THREE.MathUtils.smoothstep(eye.distanceTo(head as THREE.Vector3), 0.5, 1.15) }
+  private fade(eye: THREE.Vector3, head: Vec3) { return THREE.MathUtils.smoothstep(eye.distanceTo(head as THREE.Vector3), 0.6, 1.5) }
 
   /** Begins a blend from the picture as it is, or a cut. */
   private start(blend: number) {
