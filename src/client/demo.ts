@@ -108,6 +108,7 @@ export async function run(canvas: HTMLCanvasElement, ui: HTMLElement, query: URL
   if (query.has('cls')) { self.cls = query.get('cls') as ClassId; self.weapon = CLASSES[self.cls].guns[0] }
   if (query.has('weapon')) self.weapon = query.get('weapon') as WeaponId
   self.guns = [...new Set([...CLASSES[self.cls].guns, self.weapon])]
+  self.ammo = { [self.weapon]: WEAPONS[self.weapon].mag }
   if (query.has('reload')) Object.assign(self, { reloading: true, reload: num('reload', 0) })
   self.pos = spot(0, 0)
   const driving = has('drive'), chaos = query.get('chaos') as ChaosKind | null

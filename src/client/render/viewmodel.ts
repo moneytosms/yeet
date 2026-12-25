@@ -339,6 +339,8 @@ export class ViewModel {
     const free = 1 - ads * 0.85, step2 = this.pace * (1 - ads * 0.88) * (1 + run * 0.7), bx = Math.sin(this.bob), by = Math.cos(this.bob * 2), idle = Math.sin(this.breath += dt * 1.5) * 0.0016 * free
     // Narrow screens have less room beside the middle.
     const narrow = Math.min(1, 0.45 + this.camera.aspect * 0.32)
+    // A little under life size at the hip, so it leaves the picture to the fight.
+    this.hold.scale.setScalar(lerp(0.86, 1, ads))
     this.hold.position.set(
       lerp(feel.hip[0] * narrow, -s.x, ads) + bx * 0.0075 * step2 + sx * free - lean * 0.006 * free - swing * 0.22 - run * 0.03 - near * 0.03,
       lerp(feel.hip[1], -s.y, ads) + by * 0.005 * step2 + sy * free + idle - dip * free - swap * 0.3 + load * 0.05 + slap * 0.022 - run * 0.035 + swing * 0.06 - near * 0.075,
