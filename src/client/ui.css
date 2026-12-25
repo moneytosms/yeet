@@ -108,25 +108,7 @@ h3 { font-size: 18px; }
 .line { display: inline-flex; align-items: center; gap: 6px; padding: 2px 6px; background: transparent; border-radius: 4px; }
 .line.me { background: rgb(176 80 47 / .34); }
 
-.crosshair, .hitmark, .hurt, .reload { left: 50%; top: 50%; }
-.crosshair i { position: absolute; background: var(--plaster-light); box-shadow: 0 0 0 1px var(--ink); width: 2px; height: 9px; left: -1px; }
-.crosshair i:nth-child(1) { bottom: var(--gap, 8px); }
-.crosshair i:nth-child(2) { top: var(--gap, 8px); }
-.crosshair i:nth-child(n+3) { width: 9px; height: 2px; top: -1px; left: auto; }
-.crosshair i:nth-child(3) { right: var(--gap, 8px); }
-.crosshair i:nth-child(4) { left: var(--gap, 8px); }
-.hitmark i { position: absolute; width: 6px; height: 2px; margin: -1px -3px; background: var(--plaster-light); box-shadow: 0 0 0 1px rgb(23 38 31 / .8); }
-.hitmark i:nth-child(1) { transform: translate(-6px, -6px) rotate(45deg); }
-.hitmark i:nth-child(2) { transform: translate(6px, -6px) rotate(-45deg); }
-.hitmark i:nth-child(3) { transform: translate(-6px, 6px) rotate(-45deg); }
-.hitmark i:nth-child(4) { transform: translate(6px, 6px) rotate(45deg); }
-/* Headshot marker: slightly crisper and terracotta, still compact inside the crosshair. */
-.hitmark.head i { width: 8px; height: 2.5px; margin: -1.25px -4px; background: #ee6a3c; }
-.hurt { width: 0; height: 0; transform: rotate(var(--angle, 0rad)); pointer-events: none; }
-.hurt::before { content: ''; position: absolute; width: 148px; height: 148px; left: -74px; top: -74px; border-radius: 50%; border: 7px solid transparent; border-top-color: #c2401f; }
-.hurt.all::before { border-color: #c2401f; }
-.reload { width: 90px; height: 7px; margin: 34px 0 0 -45px; background: var(--ink); border: 1px solid var(--ink); }
-.reload i, .bar i { display: block; height: 100%; background: var(--plaster-light); }
+.bar i { display: block; height: 100%; background: var(--plaster-light); }
 .hint { left: 50%; top: 66%; transform: translateX(-50%); white-space: nowrap; padding: 4px 12px; background: rgb(23 38 31 / .7); border-radius: 2px; }
 
 .health { left: var(--left); bottom: var(--bottom); display: flex; align-items: flex-end; gap: 10px; }
@@ -188,7 +170,6 @@ tr.me { background: var(--green); color: var(--plaster); }
   .results p { margin-top: 4px; }
   table { font-size: 16px; line-height: 1.05; }
   .banner { top: 30%; font-size: 22px; }
-  .hurt::before { width: 120px; height: 120px; left: -60px; top: -60px; border-width: 6px; }
   .hint { top: 64%; }
 }
 

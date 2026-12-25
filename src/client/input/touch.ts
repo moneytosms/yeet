@@ -1,6 +1,6 @@
 // Touch: a stick that follows the thumb on the left, drag to look on the right, and action buttons with cooldown rings.
 import { Button, type PieceKind } from '../../shared/types.ts'
-import { stick, touchLayout, type BuildButton, type TouchButton } from './logic.ts'
+import { dragGain, stick, touchLayout, type BuildButton, type TouchButton } from './logic.ts'
 
 const RADIUS = 66
 const RING_R = 28
@@ -86,7 +86,9 @@ const BITS = {
 /** What the build buttons do. */
 export interface BuildTouch { toggle(): void; pick(kind: PieceKind): void; put(): void; turn(): void }
 
-interface Finger { kind: 'move' | 'look' | 'button'; name?: Name; x: number; y: number; startX: number; startY: number }
+interface Finger { kind: 'move' | 'look' | 'button'; name?: Name; x: number; y: number; startX: number; startY: number
+  /** When it last moved, and how fast, in pixels a millisecond. Null until its first move, which browsers save up and send as one jump. */
+  at: number; speed: number | null }
 
 export interface CooldownState {
   hookWait: number
@@ -256,7 +258,7 @@ export class TouchControls {
     const button = (e.target as HTMLElement).closest('button')
     const name = button?.dataset.b as Name | undefined
     const kind = name ? 'button' : (e.clientX < innerWidth / 2) !== this.lefty ? 'move' : 'look'
-    this.fingers.set(e.pointerId, { kind, name, x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY })
+    this.fingers.set(e.pointerId, { kind, name, x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY, at: e.timeStamp, speed: null })
     if (kind === 'move') {
       this.unlock()
       this.showStick(true)
@@ -308,7 +310,14 @@ export class TouchControls {
       this.place(this.knob, f.startX + ox * k, f.startY + oy * k)
     } else if (f.kind === 'look' || f.name === 'fire' || f.name === 'aim' || PIECES.includes(f.name!)) {
       // Dragging off the fire or scope button still turns, so one thumb aims and shoots.
-      this.on.look(dx, dy)
+      const ms = Math.max(1, e.timeStamp - f.at)
+      f.at = e.timeStamp
+      if (f.speed === null) f.speed = 0
+      else {
+        f.speed += (Math.hypot(dx, dy) / ms - f.speed) * (1 - Math.exp(-ms / 30))
+        const gain = dragGain(f.speed)
+        this.on.look(dx * gain, dy * gain)
+      }
       const ox = f.x - f.startX, oy = f.y - f.startY
       if (Math.hypot(ox, oy) > 18) this.aimDir = { x: ox, y: oy }
     }
