@@ -370,22 +370,18 @@
 .hud.chaos-slamming .marks { opacity: 0; pointer-events: none; }
 .is-touch .hud.chaos-slamming .feed-wrap { opacity: 0; pointer-events: none; }
 
-/* Objective & teammate markers with verticality arrows. */
-.marks { top: calc(var(--top) + 68px); flex-wrap: nowrap; justify-content: center; gap: 12px; max-width: calc(100vw - 460px); transition: opacity .15s ease; }
+/* Objective markers: small bare up/down arrow only when height differs by more than 5 m. */
+.marks { top: calc(var(--top) + 68px); flex-wrap: nowrap; justify-content: center; gap: 14px; max-width: calc(100vw - 460px); transition: opacity .15s ease; }
 .mark { gap: 5px; font-size: 15px; align-items: center; }
 .mark i.dir { width: 13px; height: 15px; flex: none; }
 .mark b { min-width: 0; }
 .elev {
-  display: inline-flex; align-items: center; gap: 3px;
-  font-style: normal; font-size: 12px; font-weight: 800; line-height: 1;
-  padding: 2px 5px; border-radius: 2px;
-  background: rgb(23 38 31 / .82); border: 1px solid rgb(246 238 221 / .22);
-  text-shadow: none; white-space: nowrap;
+  display: inline-flex; align-items: center; flex: none;
+  padding: 0; background: none; border: 0; text-shadow: none;
+  filter: drop-shadow(0 1px 1px rgb(10 18 14 / .75));
 }
 .elev::before { content: ''; width: 0; height: 0; border-left: 4px solid transparent; border-right: 4px solid transparent; flex: none; }
-.elev.is-up { color: #f6eedd; }
 .elev.is-up::before { border-bottom: 6px solid #e07a55; }
-.elev.is-down { color: #d5c4a5; }
 .elev.is-down::before { border-top: 6px solid #74c0b5; }
 
 /* Soft low-health edge vignette: gentle breathing warmth, never alarming red walls. */
@@ -730,7 +726,7 @@
 }
 .respawn-lbl { font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: #5b4b38; text-align: center; }
 .respawn-row {
-  display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 7px;
+  display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px;
   padding-top: 20px; overflow: visible;
 }
 #ui .respawn-cls {
@@ -1038,7 +1034,7 @@
 .is-touch .marks { top: calc(var(--top) + 48px); max-width: calc(100vw - var(--left) - var(--right) - 340px); overflow: hidden; gap: 8px; }
 .is-touch .marks .mark:nth-child(n+3) { display: none; }
 .is-touch .mark { font-size: 11px; gap: 3px; }
-.is-touch .elev { font-size: 10px; padding: 1px 4px; }
+.is-touch .elev { padding: 0; }
 .is-touch .chaos-dock { min-width: 92px; max-width: 132px; padding: 2px 6px 3px; }
 .is-touch .chaos-dock strong { font-size: 11px; }
 .is-touch .chaos-dock b { font-size: 11px; }
@@ -1102,7 +1098,7 @@
 
   .results { top: calc(50% + 22px); max-height: calc(100% - 56px); width: min(740px, calc(100% - 24px)); padding: 8px 12px; }
   .results h2 { font-size: 22px; line-height: 1.05; }
-  .awards { gap: 5px; margin: 5px 0; }
+  .awards { gap: 8px; margin: 10px 0 6px; }
   .award { padding: 4px 7px; gap: 1px; box-shadow: 0 2px 0 var(--drift); }
   .aw-title { font-size: 12px; }
   .award strong { font-size: 15px; }

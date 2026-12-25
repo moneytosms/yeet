@@ -55,13 +55,12 @@ test('offers the buggy only when it can be entered', () => {
   expect(buggyHint(snap({ vehicles: [taken], players: [player(), player({ id: 2, team: 2, vehicle: 1 })] }), player())).toBeNull()
 })
 
-test('marks the objective, off-height teammates and names the winner', () => {
+test('marks the objective only and names the winner', () => {
   const flags = [{ pos: { x: 0, y: 12, z: -10 }, carrier: null, home: true }, { pos: { x: 0, y: -5, z: 10 }, carrier: 1, home: false }]
   const list = markers(snap({ objective: { flags }, players: [player(), player({ id: 2, name: 'Marlow', team: 1, pos: { x: 5, y: 9, z: -5 } })] }), player())
-  expect(list.map((m) => m.label)).toEqual(['Your flag', 'Enemy flag, carried by you', 'Marlow'])
+  expect(list.map((m) => m.label)).toEqual(['Your flag', 'Enemy flag, carried by you'])
   expect(list[0].dy).toBe(12)
   expect(list[1].dy).toBe(-5)
-  expect(list[2].dy).toBe(9)
   expect(markers(snap({ objective: { zone: { x: 30, z: 0, radius: 10 } } }), player())[0]).toMatchObject({ label: 'Get back inside', distance: 20 })
   expect(verdict(snap({ winner: { team: 1 } }), 1)).toBe('Your team wins')
   expect(verdict(snap({ winner: { team: 2 } }), 1)).toBe('Teal wins')

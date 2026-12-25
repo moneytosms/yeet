@@ -1269,31 +1269,33 @@ function touchDiagram(s: Settings): HTMLElement {
   const circles = (Object.entries(buttons) as [TouchButton, { x: number; y: number; size: number }][]).map(([name, at]) => {
     const cx = lefty ? at.x : W - at.x
     const cy = H - at.y
-    const r = at.size / 2
-    const fs = name === 'fire' ? 18 : r >= 29 ? 13 : 12
+    const r = Math.max(at.size / 2, name === 'fire' ? 32 : 25)
+    const label = TOUCH_LABELS[name]
+    const fs = name === 'fire' ? 22 : label.length >= 5 ? 16 : 17
+    const textLen = label.length >= 5 ? ` textLength="${(r * 1.68).toFixed(1)}" lengthAdjust="spacingAndGlyphs"` : ''
     return `<g opacity="${opacity.toFixed(2)}">
       <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="${fillFor(name)}" stroke="#17261f" stroke-width="3"/>
-      <text x="${cx.toFixed(1)}" y="${(cy + fs * 0.35).toFixed(1)}" text-anchor="middle" font-family="Shoulders,sans-serif" font-weight="800" font-size="${fs}" fill="#f6eedd">${TOUCH_LABELS[name]}</text>
+      <text x="${cx.toFixed(1)}" y="${(cy + fs * 0.35).toFixed(1)}" text-anchor="middle" font-family="Shoulders,sans-serif" font-weight="800" font-size="${fs}" fill="#f6eedd"${textLen}>${label}</text>
     </g>`
   }).join('')
 
-  const camX = lefty ? 36 : W - 36
-  const camY = 86
+  const camX = lefty ? 42 : W - 42
+  const camY = 82
   const stickX = lefty ? W - 156 : 156
-  const stickY = 266
+  const stickY = 260
   const stickR = 66 * scale
 
   const wrap = h('div', { class: 'm-diagram m-touch-diagram', 'aria-label': 'Live phone touch layout' })
   wrap.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-hidden="true">
     <rect x="6" y="6" width="${W - 12}" height="${H - 12}" rx="20" fill="#e5d7bd" stroke="#17261f" stroke-width="5"/>
-    <text x="${lefty ? 260 : W - 260}" y="44" text-anchor="middle" font-family="Shoulders,sans-serif" font-weight="800" font-size="16" fill="#5b4b38" letter-spacing="1">DRAG TO LOOK</text>
+    <text x="${lefty ? 260 : W - 260}" y="46" text-anchor="middle" font-family="Shoulders,sans-serif" font-weight="800" font-size="19" fill="#5b4b38" letter-spacing="1">DRAG TO LOOK</text>
     <g opacity="${opacity.toFixed(2)}">
       <circle cx="${stickX}" cy="${stickY}" r="${stickR.toFixed(1)}" fill="#17261f" fill-opacity=".16" stroke="#17261f" stroke-width="3" stroke-dasharray="8 6"/>
       <circle cx="${stickX}" cy="${stickY}" r="27" fill="#f6eedd" stroke="#17261f" stroke-width="3"/>
       <circle cx="${stickX}" cy="${(stickY - stickR * 1.38).toFixed(1)}" r="15" fill="#17261f" fill-opacity=".28" stroke="#17261f" stroke-width="2.5"/>
-      <text x="${stickX}" y="${(stickY + stickR + 22).toFixed(1)}" text-anchor="middle" font-family="Shoulders,sans-serif" font-weight="800" font-size="16" fill="#5b4b38">MOVE</text>
-      <circle cx="${camX}" cy="${camY}" r="24" fill="#3c7871" stroke="#17261f" stroke-width="3"/>
-      <text x="${camX}" y="${camY + 4.5}" text-anchor="middle" font-family="Shoulders,sans-serif" font-weight="800" font-size="12" fill="#f6eedd">CAM</text>
+      <text x="${stickX}" y="${(stickY + stickR + 26).toFixed(1)}" text-anchor="middle" font-family="Shoulders,sans-serif" font-weight="800" font-size="19" fill="#5b4b38">MOVE</text>
+      <circle cx="${camX}" cy="${camY}" r="27" fill="#3c7871" stroke="#17261f" stroke-width="3"/>
+      <text x="${camX}" y="${camY + 6}" text-anchor="middle" font-family="Shoulders,sans-serif" font-weight="800" font-size="16" fill="#f6eedd">CAM</text>
     </g>
     ${circles}
   </svg>`
