@@ -174,7 +174,12 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     camera.position.set(at.pos.x, at.pos.y + 2, at.pos.z)
     camera.rotation.set(0, at.yaw, 0)
     camera.updateMatrixWorld()
-    await Promise.all([gl.compileAsync(scene, camera), gl.compileAsync(viewModel.scene, viewModel.camera)])
+    pool.cut(camera, focus, 1)
+    world.cut(true)
+    const holed = gl.compileAsync(scene, camera)
+    pool.cut(camera, focus, 0)
+    world.cut(false)
+    await Promise.all([holed, gl.compileAsync(scene, camera), gl.compileAsync(viewModel.scene, viewModel.camera)])
     near.follow(focus.x, focus.z)
     frustum.setFromProjectionMatrix(eyes.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
     const view: Snapshot = { tick: 0, mapId: map.id, mode: 'ffa', phase: 'playing', timeLeft: 0, teamScores: [0, 0, 0], winner: null, players: [], vehicles: [], projectiles: [], pickups: [], gadgets: [], foes: [], build: false, length: 'normal', pieces: [], chaos: null, objective: {} }
@@ -188,6 +193,10 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     fx.update(0, camera)
     world.update(camera, frustum, walls, focus, 1, 0, 0)
     gl.info.reset()
+    // Once cut open and once whole.
+    world.cut(true)
+    paint()
+    world.cut(false)
     paint()
     gl.autoClear = false
     gl.clearDepth()
@@ -261,6 +270,8 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     walls.look(camera.position, frustum)
     const f: Frame = { view, selfId, cam, time, dt, camera, frustum, focus, detail, pool, fx, near, walls, calm: rig.reduceMotion, hidden, shown: rig.shown, subject: rig.subject }
     fx.calm = rig.reduceMotion
+    pool.cut(camera, rig.subject, rig.cut)
+    world.cut(rig.cut > 0)
     pool.begin()
     actors.update(f)
     gadgets.update(f)
