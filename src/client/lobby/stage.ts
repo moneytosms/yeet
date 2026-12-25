@@ -1,25 +1,11 @@
-// Living 3D hero stage for the YEET start & room screens.
-// Renders only the chosen class model + primary gun on a compact transparent canvas,
-// supports drag-to-spin, YEET throw class swaps, and periodic silly idle antics.
-// Disposed completely when a match starts so gameplay pays zero memory or frame cost.
+// Living 3D hero stage for the YEET start screen.
+// Uses shared hero builder so guns sit authentically in both hands with per-class idle habits.
 import * as THREE from 'three'
 import { CLASSES } from '../../shared/constants.ts'
-import { getMap } from '../../shared/maps.ts'
-import type { ClassId, MapId, Player, WeaponId } from '../../shared/types.ts'
-import { TEAM_COLOURS } from '../render/actors.ts'
+import type { ClassId, MapId, WeaponId } from '../../shared/types.ts'
 import { Library, flat, type Model } from '../render/models.ts'
-import { GLOW, paintMaterial } from '../render/pool.ts'
-import { pose, type Angles, type Motion } from '../render/pose.ts'
-
-type Part = 'body' | 'head' | 'arm_l' | 'arm_r' | 'hand' | 'leg_l' | 'leg_r' | 'shin_l' | 'shin_r'
-
-interface BuiltSoldier {
-  root: THREE.Group
-  joints: Partial<Record<Part, THREE.Group>>
-  weaponPivot: THREE.Group
-  model: Model
-  gun: THREE.Object3D | null
-}
+import { paintMaterial } from '../render/pool.ts'
+import { applyClassIdle, applyLobbyLights, buildPedestal, buildSoldier, classTeamColor, CONFETTI_COLOURS, type BuiltSoldier } from './hero.ts'
 
 interface ConfettiPiece {
   mesh: THREE.Mesh
@@ -41,13 +27,8 @@ interface FlyingProp {
   maxAge: number
 }
 
-// Yaw 0 faces -Z (away from camera at +Z), so rotate ~PI to face the player in a heroic 3/4 stance!
-const DEFAULT_YAW = Math.PI - 0.34
-const CONFETTI_COLOURS = [0xd95f45, 0x3c7871, 0xf6eedd, 0xf7e07f, 0x64864d, 0xb0502f]
-
-function makePuffGeo() {
-  return new THREE.IcosahedronGeometry(0.18, 0)
-}
+// Yaw 0 faces -Z (away from camera at +Z). Turn toward player in a proud 3/4 stance!
+const DEFAULT_YAW = Math.PI - 0.42
 
 export interface LobbyStageOptions {
   host: HTMLElement
@@ -61,16 +42,16 @@ export class LobbyStage {
   private gl: THREE.WebGLRenderer | null = null
   private scene = new THREE.Scene()
   private camera = new THREE.PerspectiveCamera(34, 1, 0.1, 40)
-  private keyLight = new THREE.DirectionalLight(0xfff0d6, 2.2)
-  private rimLight = new THREE.DirectionalLight(0x86c4b7, 1.15)
-  private hemiLight = new THREE.HemisphereLight(0xfff4df, 0x4c614c, 1.45)
-  private pedestal = new THREE.Group()
+  private keyLight = new THREE.DirectionalLight(0xfff0d6, 2.25)
+  private rimLight = new THREE.DirectionalLight(0x86c4b7, 1.2)
+  private hemiLight = new THREE.HemisphereLight(0xfff4df, 0x526350, 1.48)
+  private pedestal = buildPedestal(1)
   private heroSlot = new THREE.Group()
   private propsGroup = new THREE.Group()
   private lib = new Library()
   private modelCache = new Map<string, Model>()
   private mat: THREE.MeshLambertMaterial
-  private teamColor = { value: TEAM_COLOURS[1].clone() }
+  private teamColor = { value: new THREE.Color(0xd4503c) }
   private current: BuiltSoldier | null = null
   private outgoing: { obj: THREE.Object3D; pos: THREE.Vector3; vel: THREE.Vector3; spin: THREE.Vector3; age: number } | null = null
   private currentClass: ClassId
@@ -83,7 +64,6 @@ export class LobbyStage {
   private lastT = 0
   private time = 0
 
-  // Drag-to-spin state with gentle inertia.
   private yaw = DEFAULT_YAW
   private targetYaw = DEFAULT_YAW
   private yawVel = 0
@@ -92,7 +72,6 @@ export class LobbyStage {
   private lastX = 0
   private pointerId = -1
 
-  // Class swap bounce-in & tap-hop springs.
   private inAnim = 1
   private hopT = 0
   private hopY = 0
@@ -100,12 +79,11 @@ export class LobbyStage {
   private squash = 0
   private squashVel = 0
 
-  // Idle chaos antics.
-  private nextAntic = 4.5
+  private nextAntic = 4.2
   private anticCount = 0
   private flying: FlyingProp[] = []
   private confetti: ConfettiPiece[] = []
-  private puffGeo = makePuffGeo()
+  private puffGeo = new THREE.IcosahedronGeometry(0.18, 0)
   private confettiGeo = new THREE.PlaneGeometry(0.11, 0.065)
   private propModels: { duck?: THREE.BufferGeometry; bomb?: THREE.BufferGeometry } = {}
   private propLoading = false
@@ -120,14 +98,14 @@ export class LobbyStage {
     this.currentMap = opts.mapId
     this.onFallback = opts.onFallback
     this.reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+    this.teamColor.value.copy(classTeamColor(this.currentClass))
 
     this.canvas = document.createElement('canvas')
     this.canvas.className = 'y-stage-canvas'
     this.canvas.setAttribute('aria-hidden', 'true')
     this.mat = paintMaterial(this.teamColor)
 
-    const preview = document.documentElement.classList.contains('preview')
-    if (preview) {
+    if (document.documentElement.classList.contains('preview')) {
       this.onFallback?.(true)
       return
     }
@@ -152,22 +130,15 @@ export class LobbyStage {
 
     this.onFallback?.(false)
     this.host.appendChild(this.canvas)
-    GLOW.value = 0.25
 
-    // Lighting rig: warm front-3/4 key, cool teal back-rim, soft sky/ground hemisphere.
     this.keyLight.position.set(3.2, 4.8, 4.2)
     this.rimLight.position.set(-3.6, 2.8, -3.2)
-    this.scene.add(this.hemiLight, this.keyLight, this.rimLight)
+    this.scene.add(this.hemiLight, this.keyLight, this.rimLight, this.pedestal, this.heroSlot, this.propsGroup)
 
-    // Bevelled painted pedestal matching the palette (no voxels, crisp low-poly solid).
-    this.buildPedestal()
-    this.scene.add(this.pedestal, this.heroSlot, this.propsGroup)
+    this.camera.position.set(0, 1.5, 5.2)
+    this.camera.lookAt(0, 0.96, 0)
 
-    // Camera frames the full soldier AND full circular pedestal cleanly with generous breathing room.
-    this.camera.position.set(0, 1.52, 5.25)
-    this.camera.lookAt(0, 0.94, 0)
-
-    this.applyMapLook(this.currentMap)
+    applyLobbyLights(this.currentMap, this.hemiLight, this.keyLight, this.rimLight)
     this.bindEvents()
     this.resize()
 
@@ -179,59 +150,6 @@ export class LobbyStage {
 
     this.lastT = performance.now()
     this.raf = requestAnimationFrame(this.tick)
-  }
-
-  private buildPedestal() {
-    const rimMat = new THREE.MeshLambertMaterial({ color: 0x17261f })
-    const topMat = new THREE.MeshLambertMaterial({ color: 0xe9d8bb })
-    const ringMat = new THREE.MeshLambertMaterial({ color: 0xb0502f })
-    const trimMat = new THREE.MeshLambertMaterial({ color: 0x3c7871 })
-
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 1.02, 0.13, 28), rimMat)
-    base.position.y = -0.13
-
-    const lip = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 0.9, 0.08, 28), ringMat)
-    lip.position.y = -0.05
-
-    const deck = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 0.82, 0.05, 28), topMat)
-    deck.position.y = -0.01
-
-    const arc = new THREE.Mesh(new THREE.TorusGeometry(0.81, 0.026, 6, 36), trimMat)
-    arc.rotation.x = Math.PI / 2
-    arc.position.y = 0.012
-
-    // Soft flat contact shadow disc right under the boots.
-    const shadowMat = new THREE.MeshBasicMaterial({ color: 0x17261f, transparent: true, opacity: 0.28, depthWrite: false })
-    const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.56, 24), shadowMat)
-    shadow.rotation.x = -Math.PI / 2
-    shadow.position.y = 0.018
-
-    this.pedestal.add(base, lip, deck, arc, shadow)
-  }
-
-  private applyMapLook(mapId: MapId) {
-    try {
-      const look = getMap(mapId).look
-      if (look.night) {
-        this.hemiLight.color.setHex(0xdff0ec)
-        this.hemiLight.groundColor.setHex(0x283635)
-        this.hemiLight.intensity = 1.65
-        this.keyLight.color.setHex(0xffebd0)
-        this.keyLight.intensity = 2.35
-        this.rimLight.color.setHex(0x74cfc2)
-        this.rimLight.intensity = 1.45
-        GLOW.value = 0.85
-      } else {
-        this.hemiLight.color.setHex(0xfff4df)
-        this.hemiLight.groundColor.setHex(0x526350)
-        this.hemiLight.intensity = 1.45
-        this.keyLight.color.setHex(look.sunColour).lerp(new THREE.Color(0xfff0d6), 0.55)
-        this.keyLight.intensity = 2.2
-        this.rimLight.color.setHex(0x86c4b7)
-        this.rimLight.intensity = 1.15
-        GLOW.value = 0.25
-      }
-    } catch { /* map not built yet */ }
   }
 
   private bindEvents() {
@@ -267,7 +185,6 @@ export class LobbyStage {
     if (!this.dragging || e.pointerId !== this.pointerId) return
     this.dragging = false
     if (!this.dragMoved && !this.reduced) {
-      // Cheeky little hop-spin when clicked!
       this.hopT = 0.001
       this.squashVel = -4.5
       this.spawnPuff(0, 0.25, 0, 5)
@@ -280,7 +197,6 @@ export class LobbyStage {
     const h = Math.max(120, Math.round(this.host.clientHeight || 420))
     this.gl.setSize(w, h, false)
     this.camera.aspect = w / h
-    // Pull back on wide/short viewports so full hat tip AND full pedestal bottom never crop!
     const shortRatio = w / h
     const z = shortRatio > 1.25 ? 5.65 : shortRatio < 0.72 ? 5.85 : 5.15
     this.camera.position.set(0, 1.48, z)
@@ -295,9 +211,8 @@ export class LobbyStage {
 
   setMap(mapId: MapId) {
     this.currentMap = mapId
-    this.applyMapLook(mapId)
+    applyLobbyLights(mapId, this.hemiLight, this.keyLight, this.rimLight)
     if (this.current && !this.reduced) {
-      // Tiny celebratory jump when switching maps!
       this.hopT = 0.001
       this.squashVel = -3.8
     }
@@ -306,26 +221,31 @@ export class LobbyStage {
   setClass(cls: ClassId) {
     if (cls === this.currentClass) return
     this.currentClass = cls
-    this.teamColor.value.copy(TEAM_COLOURS[cls === 'scout' || cls === 'medic' || cls === 'sniper' ? 2 : 1])
+    this.teamColor.value.copy(classTeamColor(cls))
     if (!this.gl) return
     void this.loadHero(cls, true)
   }
 
-  private async getModel(name: `soldier_${ClassId}` | WeaponId | 'duck_shell' | 'party_bomb'): Promise<Model | null> {
-    const cached = this.modelCache.get(name)
-    if (cached) return cached
+  private async getHeroPair(cls: ClassId, gunId: WeaponId): Promise<[Model | null, Model | null]> {
+    const sKey = `soldier_${cls}` as const
+    const cachedS = this.modelCache.get(sKey)
+    const cachedG = this.modelCache.get(gunId)
+    if (cachedS && cachedG) return [cachedS, cachedG]
     try {
-      const { models, full } = await this.lib.load([name], () => {})
-      const light = models[name]?.[0]
-      if (light) this.modelCache.set(name, light)
-      // Upgrade to full detail in background without blocking.
+      const need: (`soldier_${ClassId}` | WeaponId)[] = []
+      if (!cachedS) need.push(sKey)
+      if (!cachedG) need.push(gunId)
+      const { models, full } = await this.lib.load(need, () => {})
+      if (models[sKey]?.[0]) this.modelCache.set(sKey, models[sKey][0])
+      if (models[gunId]?.[0]) this.modelCache.set(gunId, models[gunId][0])
       void full().then((all) => {
-        const hi = all[name]?.[0]
-        if (hi && !this.disposed) this.modelCache.set(name, hi)
+        if (this.disposed) return
+        if (all[sKey]?.[0]) this.modelCache.set(sKey, all[sKey][0])
+        if (all[gunId]?.[0]) this.modelCache.set(gunId, all[gunId][0])
       }).catch(() => {})
-      return light ?? null
+      return [this.modelCache.get(sKey) ?? null, this.modelCache.get(gunId) ?? null]
     } catch {
-      return null
+      return [cachedS ?? null, cachedG ?? null]
     }
   }
 
@@ -339,62 +259,19 @@ export class LobbyStage {
       const bombGeo = models.party_bomb ? flat(models.party_bomb[0]) : null
       if (duckGeo) this.propModels.duck = duckGeo
       if (bombGeo) this.propModels.bomb = bombGeo
-    } catch { /* fallback geometric duck/bomb still works */ }
-  }
-
-  private buildSoldier(model: Model, gunModel: Model | null): BuiltSoldier {
-    const root = new THREE.Group()
-    const byName = new Map<string, THREE.Group>()
-    const joints: Partial<Record<Part, THREE.Group>> = {}
-
-    // Base mesh on root joint if any
-    const rootJoint = model.find((j) => j.name === '')
-    if (rootJoint?.geo) root.add(new THREE.Mesh(rootJoint.geo, this.mat))
-
-    for (const j of model) {
-      if (!j.name) continue
-      const g = new THREE.Group()
-      g.name = j.name
-      const parentJoint = model.find((p) => p.name === j.parent)
-      if (parentJoint) {
-        g.position.copy(j.pivot).sub(parentJoint.pivot)
-      } else {
-        g.position.copy(j.pivot)
-      }
-      if (j.geo) g.add(new THREE.Mesh(j.geo, this.mat))
-      byName.set(j.name, g)
-      joints[j.name as Part] = g
-      const parentObj = j.parent ? byName.get(j.parent) : root
-      ;(parentObj ?? root).add(g)
-    }
-
-    const weaponPivot = new THREE.Group()
-    let gun: THREE.Object3D | null = null
-    const gunGeo = gunModel ? flat(gunModel) : null
-    if (gunGeo) {
-      gun = new THREE.Mesh(gunGeo, this.mat)
-      weaponPivot.add(gun)
-    }
-    const hand = joints.hand ?? joints.arm_r ?? root
-    hand.add(weaponPivot)
-
-    return { root, joints, weaponPivot, model, gun }
+    } catch { /* fallback geometric props used */ }
   }
 
   private async loadHero(cls: ClassId, animate: boolean) {
     const token = ++this.loadingToken
     const gunId: WeaponId = CLASSES[cls].guns[0]
-    const [sModel, gModel] = await Promise.all([
-      this.getModel(`soldier_${cls}`),
-      this.getModel(gunId),
-    ])
+    const [sModel, gModel] = await this.getHeroPair(cls, gunId)
     if (this.disposed || token !== this.loadingToken || !sModel) {
       if (!sModel && !this.current && !this.disposed) this.onFallback?.(true)
       return
     }
     this.onFallback?.(false)
 
-    // YEET the outgoing hero spinning off-stage!
     if (this.current) {
       if (animate && !this.reduced) {
         if (this.outgoing) this.scene.remove(this.outgoing.obj)
@@ -415,12 +292,13 @@ export class LobbyStage {
       }
     }
 
-    const built = this.buildSoldier(sModel, gModel)
+    const built = buildSoldier(sModel, gModel, this.mat)
     this.current = built
     this.heroSlot.add(built.root)
+    this.teamColor.value.copy(classTeamColor(cls))
 
-    // Give each class a bright unmistakable team accent so switching feels dramatic.
-    this.teamColor.value.copy(TEAM_COLOURS[cls === 'scout' || cls === 'medic' || cls === 'sniper' ? 2 : 1])
+    // Reset yaw nicely towards camera on swap so gun showcase reads immediately.
+    if (animate) this.targetYaw = DEFAULT_YAW
 
     if (animate && !this.reduced) {
       this.inAnim = 0
@@ -497,17 +375,13 @@ export class LobbyStage {
     this.anticCount++
     const pick = this.anticCount % 4
     if (pick === 0) {
-      // Hero does a cheeky hop-spin!
       this.hopT = 0.001
       this.squashVel = -4.2
       this.spawnPuff(0, 0.18, 0, 4)
       return
     }
     if (pick === 1 || pick === 3) {
-      // Giant rubber duck tumbles past diagonally OR gets launched straight up behind!
-      const obj = this.propModels.duck
-        ? new THREE.Mesh(this.propModels.duck, this.mat)
-        : this.makeFallbackDuck()
+      const obj = this.propModels.duck ? new THREE.Mesh(this.propModels.duck, this.mat) : this.makeFallbackDuck()
       obj.scale.setScalar(pick === 1 ? 1.55 : 1.35)
       this.propsGroup.add(obj)
       if (pick === 1) {
@@ -524,7 +398,6 @@ export class LobbyStage {
           maxAge: 2.3,
         })
       } else {
-        // Launched straight up from behind the hero!
         this.flying.push({
           obj,
           pos: new THREE.Vector3((Math.random() > 0.5 ? 1 : -1) * 1.15, -0.4, -1.2),
@@ -540,10 +413,7 @@ export class LobbyStage {
       }
       return
     }
-    // Party bomb bounces across the floor and pops confetti!
-    const bomb = this.propModels.bomb
-      ? new THREE.Mesh(this.propModels.bomb, this.mat)
-      : this.makeFallbackBomb()
+    const bomb = this.propModels.bomb ? new THREE.Mesh(this.propModels.bomb, this.mat) : this.makeFallbackBomb()
     bomb.scale.setScalar(1.3)
     this.propsGroup.add(bomb)
     this.flying.push({
@@ -559,44 +429,6 @@ export class LobbyStage {
     })
   }
 
-  private applyPose(s: BuiltSoldier, t: number) {
-    const fakePlayer: Player = {
-      id: 1, name: '', bot: false, team: 1, cls: this.currentClass,
-      pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 },
-      yaw: 0, pitch: Math.sin(t * 1.1) * 0.04,
-      grounded: this.hopY <= 0.02, sliding: false,
-      hook: null, zip: null, hookWait: 0, abilityWait: 0,
-      hp: 100, alive: true, weapon: CLASSES[this.currentClass].guns[0],
-      guns: [...CLASSES[this.currentClass].guns], ammo: {},
-      reloading: false, reload: 0, vehicle: null, seat: 0,
-      kills: 0, deaths: 0, score: 0, lastSeq: 0,
-    }
-    const motion: Motion = {
-      phase: 0, recoil: 0, flinch: 0,
-      airborne: this.hopY > 0.02 ? 0.35 : 0,
-      ride: 0, land: Math.max(0, this.squash * 0.8),
-    }
-    const P = pose(fakePlayer, motion, 0, Math.sin(t * 0.9) * 0.03, false, t)
-    const setAngles = (part: Part, a: Angles) => {
-      const g = s.joints[part]
-      if (g) g.rotation.set(a[0], a[1], a[2], 'XYZ')
-    }
-    // Use the game's own authentic two-handed weapon grip from pose.ts so arms & shoulders match in-game!
-    setAngles('body', [P.body[0] * 0.5 + Math.sin(t * 1.9) * 0.015, P.body[1] * 0.65 + Math.sin(t * 0.7) * 0.04, P.body[2]])
-    setAngles('head', [P.head[0] * 0.5 + Math.sin(t * 1.4) * 0.035, -P.body[1] * 0.55 + Math.sin(t * 0.55) * 0.16, Math.sin(t * 0.8) * 0.025])
-    setAngles('arm_l', P.arm_l)
-    setAngles('arm_r', P.arm_r)
-    setAngles('leg_l', P.leg_l)
-    setAngles('leg_r', P.leg_r)
-    setAngles('shin_l', [-P.knee_l, 0, 0])
-    setAngles('shin_r', [-P.knee_r, 0, 0])
-
-    if (s.gun) {
-      // Align rifle squarely with the two-handed grip from pose.ts (counter arm_r's pitch).
-      s.weaponPivot.rotation.set(-P.arm_r[0] + P.gunPitch, P.gunYaw, -P.arm_r[2], 'YXZ')
-    }
-  }
-
   private tick = (now: number) => {
     if (this.disposed) return
     this.raf = requestAnimationFrame(this.tick)
@@ -608,27 +440,19 @@ export class LobbyStage {
     this.lastT = now
     this.time += dt
 
-    // Smooth drag-to-spin with inertia.
     if (!this.dragging) {
       this.targetYaw += this.yawVel * dt
       this.yawVel *= Math.exp(-5.5 * dt)
-      if (!this.reduced) {
-        // Very gentle idle sway when resting.
-        this.targetYaw += Math.sin(this.time * 0.45) * 0.08 * dt
-      }
+      if (!this.reduced) this.targetYaw += Math.sin(this.time * 0.42) * 0.06 * dt
     }
     this.yaw += (this.targetYaw - this.yaw) * (1 - Math.exp(-12 * dt))
 
-    // Class swap fly-in animation.
-    if (this.inAnim < 1) {
-      this.inAnim = Math.min(1, this.inAnim + dt * 2.9)
-    }
+    if (this.inAnim < 1) this.inAnim = Math.min(1, this.inAnim + dt * 2.9)
     const p = this.inAnim
-    const easeOutBack = 1 - Math.pow(1 - p, 3)
-    const dropY = p < 1 ? (1 - easeOutBack) * 3.4 : 0
-    const spinIn = p < 1 ? (1 - easeOutBack) * Math.PI * 2.0 : 0
+    const easeOut = 1 - Math.pow(1 - p, 3)
+    const dropY = p < 1 ? (1 - easeOut) * 3.4 : 0
+    const spinIn = p < 1 ? (1 - easeOut) * Math.PI * 2.0 : 0
 
-    // Click/idle hop-spin.
     if (this.hopT > 0) {
       this.hopT += dt * 2.1
       if (this.hopT >= 1) {
@@ -642,7 +466,6 @@ export class LobbyStage {
       }
     }
 
-    // Squash & stretch landing spring.
     this.squashVel += (-this.squash * 190 - this.squashVel * 11) * dt
     this.squash += this.squashVel * dt
     const sy = Math.max(0.76, Math.min(1.24, 1 - this.squash))
@@ -652,9 +475,8 @@ export class LobbyStage {
     this.heroSlot.rotation.set(0, this.yaw + spinIn + this.hopSpin, 0)
     this.heroSlot.scale.set(sxz, sy, sxz)
 
-    if (this.current) this.applyPose(this.current, this.time)
+    if (this.current) applyClassIdle(this.current, this.currentClass, this.time, 0, this.hopY, this.squash)
 
-    // Outgoing YEETed hero.
     if (this.outgoing) {
       const o = this.outgoing
       o.age += dt
@@ -670,7 +492,6 @@ export class LobbyStage {
       }
     }
 
-    // Idle chaos timer.
     if (!this.reduced && !this.dragging) {
       this.nextAntic -= dt
       if (this.nextAntic <= 0) {
@@ -679,7 +500,6 @@ export class LobbyStage {
       }
     }
 
-    // Update flying ducks & bouncing party bombs.
     for (let i = this.flying.length - 1; i >= 0; i--) {
       const f = this.flying[i]
       f.age += dt
@@ -705,7 +525,6 @@ export class LobbyStage {
       }
     }
 
-    // Update confetti & puff particles.
     for (let i = this.confetti.length - 1; i >= 0; i--) {
       const c = this.confetti[i]
       c.life += dt
@@ -714,8 +533,7 @@ export class LobbyStage {
       c.mesh.rotation.x += c.spin.x * dt
       c.mesh.rotation.y += c.spin.y * dt
       c.mesh.rotation.z += c.spin.z * dt
-      const left = Math.max(0, 1 - c.life / c.maxLife)
-      c.mesh.scale.setScalar(left)
+      c.mesh.scale.setScalar(Math.max(0, 1 - c.life / c.maxLife))
       if (c.life >= c.maxLife) {
         this.propsGroup.remove(c.mesh)
         ;(c.mesh.material as THREE.Material).dispose()
@@ -758,7 +576,6 @@ export class LobbyStage {
     if (this.gl) {
       const ctx = this.gl.getContext()
       this.gl.dispose()
-      // Force GPU context release immediately so gameplay has full memory headroom.
       ctx?.getExtension('WEBGL_lose_context')?.loseContext()
       this.canvas.remove()
       this.gl = null
