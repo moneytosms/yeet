@@ -56,33 +56,24 @@ export function applyLobbyLights(
   } catch { /* map not ready */ }
 }
 
-/** Crisp bevelled painted pedestal matching the palette (no voxel blocks). */
+/** A low plank box with a painted front, like the boxes the winners stand on. */
 export function buildPedestal(scale = 1): THREE.Group {
-  const g = new THREE.Group()
-  const rimMat = new THREE.MeshLambertMaterial({ color: 0x17261f })
-  const topMat = new THREE.MeshLambertMaterial({ color: 0xe9d8bb })
-  const ringMat = new THREE.MeshLambertMaterial({ color: 0xb0502f })
-  const trimMat = new THREE.MeshLambertMaterial({ color: 0x3c7871 })
-
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.92 * scale, 1.02 * scale, 0.13 * scale, 28), rimMat)
-  base.position.y = -0.13 * scale
-
-  const lip = new THREE.Mesh(new THREE.CylinderGeometry(0.86 * scale, 0.9 * scale, 0.08 * scale, 28), ringMat)
-  lip.position.y = -0.05 * scale
-
-  const deck = new THREE.Mesh(new THREE.CylinderGeometry(0.78 * scale, 0.82 * scale, 0.05 * scale, 28), topMat)
-  deck.position.y = -0.01 * scale
-
-  const arc = new THREE.Mesh(new THREE.TorusGeometry(0.81 * scale, 0.026 * scale, 6, 36), trimMat)
-  arc.rotation.x = Math.PI / 2
-  arc.position.y = 0.012 * scale
-
-  const shadowMat = new THREE.MeshBasicMaterial({ color: 0x17261f, transparent: true, opacity: 0.28, depthWrite: false })
-  const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.56 * scale, 24), shadowMat)
+  const g = new THREE.Group(), paint = (color: number) => new THREE.MeshLambertMaterial({ color })
+  const ink = paint(0x17261f), frame = paint(0x7a5236), front = paint(0xb0502f), planks = [0xb98a5c, 0xa97a4f, 0xc2966a, 0xb08056].map(paint)
+  const box = (w: number, h: number, d: number, x: number, y: number, z: number, mat: THREE.Material) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat)
+    m.position.set(x, y, z)
+    g.add(m)
+  }
+  box(1.5, 0.3, 1.06, 0, -0.2, 0, ink)
+  planks.forEach((mat, i) => box(1.64, 0.07, 0.283, 0, -0.035, -0.435 + i * 0.29, mat))
+  box(1.4, 0.21, 0.04, 0, -0.2, 0.54, front)
+  for (const x of [-0.74, 0.74]) box(0.13, 0.28, 0.09, x, -0.21, 0.54, frame)
+  const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.5, 24), new THREE.MeshBasicMaterial({ color: 0x17261f, transparent: true, opacity: 0.3, depthWrite: false }))
   shadow.rotation.x = -Math.PI / 2
-  shadow.position.y = 0.018 * scale
-
-  g.add(base, lip, deck, arc, shadow)
+  shadow.position.y = 0.008
+  g.add(shadow)
+  g.scale.setScalar(scale)
   return g
 }
 

@@ -21,7 +21,8 @@
     "touch": "node tools/touch.mjs",
     "solid": "node tools/solid.mjs",
     "app:win": "npm run build && node tools/win.mjs",
-    "lan": "node tools/lan.mjs"
+    "lan": "node tools/lan.mjs",
+    "art": "node tools/art.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.1",
