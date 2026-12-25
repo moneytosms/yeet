@@ -1023,7 +1023,7 @@ export class Brain implements Bot {
         // Harder to hold on something crossing the view or while jumping about.
         const moving = 1 + Math.min(1, Math.hypot(q.vel.x, q.vel.z) / 12) + (p.grounded ? 0 : 0.6)
         // A scope steadies the hand, given time.
-        const steady = p.weapon === 'sniper' && d > 15 ? Math.max(0.45, 1 - this.skill.wits * 1.1) : 1
+        const steady = p.weapon === 'sniper' && d > 15 ? Math.max(0.85, 1 - this.skill.wits * 0.3) : 1
         const size = this.skill.error * steady * moving * (1 + this.skill.wild * Math.exp(-tracked / this.skill.settle))
         this.errYaw = (this.random() + this.random() - 1) * size * 1.6
         this.errPitch = (this.random() + this.random() - 1) * size * 0.9
@@ -1120,7 +1120,7 @@ export class Brain implements Bot {
     // Pulls the trigger when it looks about right, not when it is exact.
     if (off > (p.weapon === 'claws' ? 0.65 : p.weapon === 'blower' ? 0.35 : p.weapon === 'sniper' ? Math.atan(0.7 / len) : Math.atan(1.1 / len) + this.skill.error * (lob ? 3 : 2))) return
     // Lining up a scope takes a moment, and the glint of it is the warning.
-    if (p.weapon === 'sniper' && w.tick - prey!.since < (0.7 + this.skill.settle * 0.6) * TICK_RATE) return
+    if (p.weapon === 'sniper' && w.tick - prey!.since < (0.9 + this.skill.settle * 0.8) * TICK_RATE) return
     if (p.weapon === 'rocket' && rayWorld(w.map, eye, dir, ROCKET.radius + 1) <= (spam ? 2.5 : ROCKET.radius)) return
     const who = p.weapon === 'claws' ? undefined : w.players.find(o => o.id === q.id)
     if (who && !this.team.shoot(w, p.id, who, this.gang)) { this.barred = true; return }

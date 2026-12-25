@@ -22,12 +22,12 @@ export const GADGETS: Record<GadgetKind, { hp: number; seconds: number; size: [n
   bomb: { hp: 1, seconds: 0.6, size: null },
   decoy: { hp: 1, seconds: 8, size: [PLAYER.radius, PLAYER.height, PLAYER.radius] },
   shield: { hp: 450, seconds: 12, size: [2.4, 2.6, 0.15] },
-  turret: { hp: 110, seconds: 15, size: [0.45, 1.1, 0.45] },
+  turret: { hp: 110, seconds: 10, size: [0.45, 1.1, 0.45] },
   heal: { hp: 90, seconds: 9, size: [0.35, 0.6, 0.35] },
 }
 const THROW = { speed: 16, lift: 4 }
 const POP = { radius: 6, push: 15 }
-export const TURRET = { range: 22, damage: 5, interval: 0.25, build: 0.7, turn: 5, spread: 0.03, muzzle: 0.9 }
+export const TURRET = { range: 20, damage: 4, interval: 0.25, build: 0.7, turn: 5, spread: 0.03, muzzle: 0.9 }
 /** Health per beat; `every` in ticks. */
 export const HEAL_RING = { radius: 5, height: 3, amount: 4, every: 8 }
 
