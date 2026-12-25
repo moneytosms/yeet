@@ -235,6 +235,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
       blow.set((Math.random() - 0.5) * 3, 15, (Math.random() - 0.5) * 3)
       for (let i = 0; i < 14; i++) fx.ember(to.pos)
     }
+    if (!(hidden && rig.camera.position.distanceTo(shot.set(to.pos.x, to.pos.y + 1.6, to.pos.z)) < 1)) fx.down(to.pos)
     actors.strike(e.to, blow)
   }
   const wallops = () => seen?.chaos?.kind === 'bumper'

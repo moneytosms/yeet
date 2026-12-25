@@ -6,8 +6,8 @@ const [out='shots/before', maps='island,volcano,canyon,city', quality='high', on
 const SPOTS = {
   island: [[0,88,0,-0.12],[29,70,0.4,-0.1],[-55,20,1.2,-0.08],[-30,-60,3.6,0.0],[8,-14,2.4,-0.25]],
   volcano: [[134,10,1.2,0.05],[0,140,0.1,0.12],[20,-60,0.3,-0.1],[60,75,0.7,0.1],[34,5,1.4,-0.15]],
-  canyon: [],
-  city: [],
+  canyon: [[0,60,0,0.05],[30,20,1.2,0],[-60,40,0.8,-0.1],[0,-20,3.1,0.1],[70,-50,2,-0.1]],
+  city: [[-22,60,0,0.12],[22,-40,2.6,0.1],[66,22,1.57,0.08],[0,118,0,0.12],[-66,-70,3.9,0.1]],
 }
 mkdirSync(out,{recursive:true})
 const server = await createServer({ server:{port:0,host:'127.0.0.1',hmr:false}, logLevel:'error' }); await server.listen()
@@ -23,7 +23,7 @@ for (const map of maps.split(',')) {
     if (only && !only.split('').includes(String(i))) continue
     const [x,z,yaw,pitch,y]=spots[i]
     await p.evaluate(([x,z,yaw,pitch,y])=>{ const d=window.__demo; d.self.pos={x,y:y??d.floor(x,z),z}; d.self.vel={x:0,y:0,z:0}; d.cam.yaw=yaw; d.cam.pitch=pitch },[x,z,yaw,pitch,y])
-    await p.waitForTimeout(1800)
+    await p.waitForTimeout(900)
     await p.screenshot({path:`${out}/${map}-${i}.png`})
     const s = await p.evaluate(()=>window.__stats)
     console.log(map,i,JSON.stringify(s))
