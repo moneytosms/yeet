@@ -113,8 +113,7 @@ export function encodeSnap(s: Snapshot, ev: GameEvent[], pieces = true): ArrayBu
   list(s.players, (p) => {
     w.u16(p.id)
     w.str(p.name)
-    w.u16((p.bot ? 1 : 0) | (p.grounded ? 2 : 0) | (p.sliding ? 4 : 0) | (p.alive ? 8 : 0) | (p.reloading ? 16 : 0) | (p.seat << 5) | (p.team << 6) | (p.hook ? 256 : 0) | (p.zip !== null ? 512 : 0))
-    w.u8(CLASS_IDS.indexOf(p.cls))
+    w.u16((p.bot ? 1 : 0) | (p.grounded ? 2 : 0) | (p.sliding ? 4 : 0) | (p.alive ? 8 : 0) | (p.reloading ? 16 : 0) | (p.seat << 5) | (p.team << 6) | (p.hook ? 256 : 0) | (p.zip !== null ? 512 : 0) | (CLASS_IDS.indexOf(p.cls) << 10))
     if (p.hook) w.vec(p.hook)
     if (p.zip !== null) w.u8(p.zip)
     w.u8(Math.min(255, Math.ceil(p.hookWait * 10))); w.u8(Math.min(255, Math.ceil(p.abilityWait * 10)))
@@ -227,7 +226,7 @@ export function decodeSnap(buf: ArrayBuffer): { s: Snapshot; ev: GameEvent[]; ke
   }
 
   s.players = r.list(() => {
-    const id = r.u16(), name = r.str(), f = r.u16(), cls = CLASS_IDS[r.u8()]
+    const id = r.u16(), name = r.str(), f = r.u16(), cls = CLASS_IDS[f >> 10]
     const hook = f & 256 ? r.vec() : null, zip = f & 512 ? r.u8() : null, hookWait = r.u8() / 10, abilityWait = r.u8() / 10
     const pos = r.vec(), vel = r.vec(), yaw = r.yaw(), pitch = r.i16() / 10000
     const hp = r.u8(), reload = f & 16 ? r.u8() / 255 : 0, held = r.u8(), weapon = WEAPON_IDS[held & 15]
