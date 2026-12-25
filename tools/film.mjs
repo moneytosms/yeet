@@ -21,7 +21,7 @@ try {
   page.on('pageerror', (e) => { errors++; console.log('page:', (e.stack ?? e.message).slice(0, 300)) })
   await page.addInitScript((o) => {
     localStorage.setItem('map', o.map); localStorage.setItem('mode', o.mode); localStorage.setItem('cls', o.cls); localStorage.setItem('name', 'Tester')
-    for (const k of ['hint:grapple', 'hint:ability']) localStorage.setItem(k, '1')
+    for (const k of ['hint:grapple', 'hint:ability', 'eyes']) localStorage.setItem(k, '1')
     localStorage.setItem('prefs', JSON.stringify({ ...JSON.parse(localStorage.getItem('prefs') ?? '{}'), camera: o.cam, quality: o.quality, volume: 0 }))
   }, { ...o, map })
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/?auto=1${o.touch ? '&touch=1' : ''}`)
@@ -38,6 +38,7 @@ try {
   await cdp.send('Page.stopScreencast')
   const film = await page.evaluate(() => window.__film)
   const stats = await page.evaluate(() => window.__stats)
+  writeFileSync(`${dir}/film.json`, JSON.stringify(film))
   const t0 = frames[0].t
   let list = ''
   frames.forEach((f, i) => {

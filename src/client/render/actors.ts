@@ -110,6 +110,8 @@ export interface Frame {
   pool: Pool; fx: Effects; near: Near; calm: boolean
   /** Big walls, and what they hide. */
   walls: Occluders
+  /** How solid you are drawn, 0 to 1, and the point things must not hide. */
+  shown: number; subject: THREE.Vector3
   /** Your own model and gun are not drawn: first person, or looking through a scope. */
   hidden: boolean
 }
@@ -225,10 +227,10 @@ export class Actors {
     if (!P.gun) return
     v.setFromMatrixPosition(m.hand)
     m.gun.compose(v, q.setFromEuler(e.set(P.gunPitch, gunYaw + P.gunYaw, gunRoll, 'YXZ')), one)
-    pool.add(weapon, a.level!, m.gun, { faded: draw?.faded })
+    pool.add(weapon, a.level!, m.gun, { solid: draw?.solid })
     // The next gun hangs across the back.
     const spare = guns.find((g) => g !== weapon && g !== 'pistol' && g !== 'claws')
-    if (spare) pool.add(spare, a.level!, child(this.m.spare, m.body, 0.1, 0.42, 0.42, [Math.PI / 2 - 0.35, Math.PI / 2, 0], 'YXZ'), { faded: draw?.faded })
+    if (spare) pool.add(spare, a.level!, child(this.m.spare, m.body, 0.1, 0.42, 0.42, [Math.PI / 2 - 0.35, Math.PI / 2, 0], 'YXZ'), { solid: draw?.solid })
     a.muzzle.copy(this.muzzles.get(weapon)!).applyMatrix4(m.gun)
   }
 
@@ -275,7 +277,7 @@ export class Actors {
     const casts = Math.hypot(x - focus.x, z - focus.z) < d.shadows
     if (p.vehicle === null && p.grounded) pool.blob(x, y, z, casts ? 0.42 : 0.65)
     const infected = f.view.mode === 'infection' && p.team === 1
-    this.figure(p.cls, P, a, p.weapon, p.guns, yaw, p.reloading ? 0.5 : 0, { colour: infected ? INFECTED_COLOUR : colourOf(p), shadow: casts ? casterOf(a.level) : 0, outline: enemy || (infected && p.id !== f.selfId), faded: p.id === f.selfId && !enemy && f.pool.shown.value < 0.98 }, pool)
+    this.figure(p.cls, P, a, p.weapon, p.guns, yaw, p.reloading ? 0.5 : 0, { colour: infected ? INFECTED_COLOUR : colourOf(p), shadow: casts ? casterOf(a.level) : 0, outline: enemy || (infected && p.id !== f.selfId), solid: p.id === f.selfId ? f.shown : 1 }, pool)
   }
 
   update(f: Frame) {
