@@ -69,7 +69,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     // The menu view sees the whole island at once: shadows reach further, fine detail is pointless.
     world.setShadows(l.shadowSize, l.shadowReach)
     // From the menu's height nothing is near: coarse ground, lod2 models and blobs.
-    world.tiers = overview ? { near: 0, mid: l.name === 'low' || map.radius > 120 ? 0 : Infinity, fine: false } : l
+    world.tiers = overview ? { near: 0, mid: l.name === 'low' || map.radius > 120 ? 0 : Infinity } : l
     world.tufts = overview ? 0 : l.tufts
     world.haze(overview)
     world.refresh()

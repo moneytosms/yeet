@@ -1,117 +1,71 @@
-// The ground: voxel columns in tiles, coarser with distance, all distant ones in one batch.
+// The ground: a smooth surface in tiles, coarser with distance, all distant ones in one batch.
 import * as THREE from 'three'
 import type { MapDef } from '../../shared/types.ts'
 import type { Pace } from './pace.ts'
+import { sunDirection } from './sky.ts'
 
 /** Close tiles are 24 m wide, distant ones cover four of those. */
 const TILE = 24, BIG = TILE * 2
-interface Tier { cell: number; step: number }
-/** Voxel width and height step by distance. FINE is what high quality uses up close. */
-const FINE: Tier = { cell: 0.375, step: 0.125 }, NEAR: Tier = { cell: 0.5, step: 0.25 }, MID: Tier = { cell: 1.5, step: 0.25 }, FAR: Tier = { cell: 3, step: 0.5 }
+/** Metres between corners. The land itself is a 1 m or half metre grid, so NEAR stands exactly where feet do. */
+const NEAR = 0.5, MID = 1, FAR = 3
 /** Close tiles kept before the furthest are dropped. */
 const KEEP = 48
-export const snap = (h: number, step: number) => Math.round(h / step) * step
 export const extentOf = (map: MapDef) => Math.ceil((map.radius + 14) / BIG) * BIG
 
-/** A growing vertex list, reused for every tile. */
-class Builder {
-  private pos = new Float32Array(3 * 4096)
-  private nor = new Int8Array(4 * 4096)
-  private col = new Uint8Array(4 * 4096)
-  n = 0
-  private grow() {
-    const more = <T extends Float32Array | Int8Array | Uint8Array>(a: T): T => { const b = new (a.constructor as new (n: number) => T)(a.length * 2); b.set(a); return b }
-    this.pos = more(this.pos); this.nor = more(this.nor); this.col = more(this.col)
+const indices = new Map<number, THREE.BufferAttribute>()
+/** Two triangles per cell, then a skirt round the rim that hides seams between detail levels. */
+function indexOf(n: number): THREE.BufferAttribute {
+  let out = indices.get(n)
+  if (out) return out
+  const idx: number[] = [], row = n + 1, rim = row * row
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const a = j * row + i, b = a + 1, c = a + row, d = c + 1
+    // Turned every other cell, so slopes show no grain.
+    if ((i + j) & 1) idx.push(a, c, b, b, c, d); else idx.push(a, c, d, a, d, b)
   }
-  v(x: number, y: number, z: number, nx: number, ny: number, nz: number, shade: number, cliff: number) {
-    if (this.n * 3 + 3 > this.pos.length) this.grow()
-    const i = this.n++
-    this.pos[i * 3] = x; this.pos[i * 3 + 1] = y; this.pos[i * 3 + 2] = z
-    this.nor[i * 4] = nx * 127; this.nor[i * 4 + 1] = ny * 127; this.nor[i * 4 + 2] = nz * 127
-    this.col[i * 4] = shade * 255; this.col[i * 4 + 1] = cliff * 255; this.col[i * 4 + 3] = 255
-  }
-  done(): THREE.BufferGeometry | null {
-    const n = this.n
-    this.n = 0
-    if (!n) return null
-    const g = new THREE.BufferGeometry(), idx = new Uint32Array(n * 1.5)
-    for (let q = 0, v = 0; v < n; v += 4) for (const k of [0, 1, 2, 0, 2, 3]) idx[q++] = v + k
-    g.setAttribute('position', new THREE.BufferAttribute(this.pos.slice(0, n * 3), 3))
-    g.setAttribute('normal', new THREE.BufferAttribute(this.nor.slice(0, n * 4), 4, true))
-    g.setAttribute('color', new THREE.BufferAttribute(this.col.slice(0, n * 4), 4, true))
-    g.setIndex(new THREE.BufferAttribute(idx, 1))
-    g.computeBoundingSphere()
-    return g
-  }
+  const edge = rimOf(n)
+  edge.forEach((v, k) => { const w = edge[(k + 1) % edge.length], a = rim + k, b = rim + ((k + 1) % edge.length); idx.push(v, w, a, w, b, a) })
+  indices.set(n, (out = new THREE.BufferAttribute(new Uint32Array(idx), 1)))
+  return out
 }
-const out = new Builder()
+/** The corners along the rim, in order round it. */
+function rimOf(n: number): number[] {
+  const row = n + 1, k = [...Array(n).keys()]
+  return [...k.map((i) => i), ...k.map((j) => j * row + n), ...k.map((i) => n * row + n - i), ...k.map((j) => (n - j) * row)]
+}
 
-/** Greedy-meshed voxel columns for one square of land. */
-function tileGeometry(map: MapDef, x0: number, z0: number, size: number, { cell, step }: Tier): THREE.BufferGeometry | null {
-  const n = Math.round(size / cell), row = n + 2
-  const floor = map.waterY - 3
-  const h = new Float32Array(row * row)
+/** One square of smooth land. Colour red is how open the spot is, green how much of a stream bed it is. */
+function tileGeometry(map: MapDef, x0: number, z0: number, size: number, cell: number): THREE.BufferGeometry | null {
+  const n = Math.round(size / cell), row = n + 1, edge = rimOf(n), count = row * row + edge.length
+  const floor = map.waterY - 5, H = (x: number, z: number) => Math.max(floor, map.heightAt(x, z))
+  const pos = new Float32Array(count * 3), nor = new Int8Array(count * 4), col = new Uint8Array(count * 4), up = new THREE.Vector3()
   let dry = false
   for (let j = 0; j < row; j++) for (let i = 0; i < row; i++) {
-    const y = Math.max(floor, snap(map.heightAt(x0 + (i - 0.5) * cell, z0 + (j - 0.5) * cell), step))
-    h[j * row + i] = y
+    const x = x0 + i * cell, z = z0 + j * cell, y = H(x, z), k = j * row + i
     dry ||= y > floor
+    // Sampled the same way at every level, so nothing changes shade when detail comes and goes.
+    up.set(H(x - 0.5, z) - H(x + 0.5, z), 1, H(x, z - 0.5) - H(x, z + 0.5))
+    const wide = [H(x - 1.8, z), H(x + 1.8, z), H(x, z - 1.8), H(x, z + 1.8)], hollow = (wide[0] + wide[1] + wide[2] + wide[3]) / 4 - y
+    const over = y - map.waterY, level = Math.hypot(up.x, up.z) < 0.03
+    up.normalize()
+    pos.set([x, y, z], k * 3)
+    nor.set([up.x * 127, up.y * 127, up.z * 127], k * 4)
+    col.set([255 * Math.max(0.5, Math.min(1, 0.92 - hollow * 0.2)), level && over > -0.02 && over < 0.25 && hollow > 0.02 ? 255 : 0, 0, 255], k * 4)
   }
   if (!dry) return null
-  const at = (i: number, j: number) => h[(j + 1) * row + i + 1]
-  /** 0 on gentle ground, 1 where it is too steep to grow anything. */
-  const steep = (i: number, j: number) => {
-    const y = at(i, j), rise = Math.max(Math.abs(at(i + 1, j) - y), Math.abs(at(i - 1, j) - y), Math.abs(at(i, j + 1) - y), Math.abs(at(i, j - 1) - y))
-    return Math.max(0, Math.min(1, (rise / cell - 0.9) / 0.9))
-  }
-  const used = new Uint8Array(n * n)
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const y = at(i, j)
-    if (used[j * n + i] || y <= floor) continue
-    let w = 1, d = 1
-    while (i + w < n && !used[j * n + i + w] && at(i + w, j) === y) w++
-    grow: while (j + d < n) {
-      for (let k = i; k < i + w; k++) if (used[(j + d) * n + k] || at(k, j + d) !== y) break grow
-      d++
-    }
-    let cliff = 1
-    for (let b = j; b < j + d; b++) for (let a = i; a < i + w; a++) {
-      used[b * n + a] = 1
-      if (cliff > 0) cliff = Math.min(cliff, steep(a, b))
-    }
-    const ax = x0 + i * cell, az = z0 + j * cell, bx = ax + w * cell, bz = az + d * cell
-    out.v(ax, y, az, 0, 1, 0, 1, cliff); out.v(ax, y, bz, 0, 1, 0, 1, cliff); out.v(bx, y, bz, 0, 1, 0, 1, cliff); out.v(bx, y, az, 0, 1, 0, 1, cliff)
-  }
-  // Step faces, merged along runs. Tile edges get a skirt to hide seams between detail levels.
-  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (let a = 0; a < n; a++) {
-    const lowAt = (b: number) => {
-      const i = dx ? a : b, j = dx ? b : a, y = at(i, j), next = at(i + dx, j + dz)
-      const edge = dx > 0 ? i === n - 1 : dx < 0 ? i === 0 : dz > 0 ? j === n - 1 : j === 0
-      return edge ? Math.min(next, y - Math.max(0.75, cell, Math.abs(next - y))) : next
-    }
-    const nextTo = (b: number) => (dx ? at(a + dx, b) : at(b, a + dz))
-    for (let b = 0; b < n;) {
-      const y = dx ? at(a, b) : at(b, a), low = lowAt(b), next = nextTo(b)
-      let len = 1
-      while (b + len < n && (dx ? at(a, b + len) : at(b + len, a)) === y && lowAt(b + len) === low && nextTo(b + len) === next) len++
-      if (y > floor && low < y) {
-        // From the real drop: a skirt must not turn a grassy step at a tile's edge into rock.
-        const cliff = Math.max(0, Math.min(1, ((y - next) / cell - 0.9) / 0.9)), s = 0.92 - cliff * 0.18
-        const v = (x: number, yy: number, z: number) => out.v(x, yy, z, dx, 0, dz, yy === low ? s : 1, cliff)
-        if (dx) {
-          const x = x0 + (a + (dx > 0 ? 1 : 0)) * cell, za = z0 + b * cell, zb = za + len * cell
-          const [p, q] = dx > 0 ? [zb, za] : [za, zb]
-          v(x, low, p); v(x, low, q); v(x, y, q); v(x, y, p)
-        } else {
-          const z = z0 + (a + (dz > 0 ? 1 : 0)) * cell, xa = x0 + b * cell, xb = xa + len * cell
-          const [p, q] = dz > 0 ? [xa, xb] : [xb, xa]
-          v(p, low, z); v(q, low, z); v(q, y, z); v(p, y, z)
-        }
-      }
-      b += len
-    }
-  }
-  return out.done()
+  edge.forEach((v, k) => {
+    const to = row * row + k
+    pos.set([pos[v * 3], pos[v * 3 + 1] - Math.max(0.6, cell * 0.8), pos[v * 3 + 2]], to * 3)
+    nor.set(nor.subarray(v * 4, v * 4 + 4), to * 4)
+    col.set(col.subarray(v * 4, v * 4 + 4), to * 4)
+  })
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true))
+  g.setAttribute('color', new THREE.BufferAttribute(col, 4, true))
+  g.setIndex(indexOf(n))
+  g.computeBoundingSphere()
+  return g
 }
 
 /** Red: where the roads run. Green: how much light the lava throws here. */
@@ -149,68 +103,78 @@ async function groundMask(map: MapDef, pace: Pace): Promise<{ tex: THREE.DataTex
   return { tex, data, size, extent }
 }
 
-function groundMaterial(map: MapDef, mask: THREE.Texture, extent: number): THREE.MeshLambertMaterial {
+function groundMaterial(map: MapDef, mask: THREE.Texture, extent: number, time: { value: number }): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true })
   const { ground, shore, road, cliff } = map.look
   const colour = (c: number) => ({ value: new THREE.Color(c) })
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, {
-      uMask: { value: mask }, uBounce: { value: new THREE.Color(map.look.haze).multiplyScalar(map.look.night ? 0.12 : 0.8) }, uWater: { value: map.waterY },
+      uMask: { value: mask }, uBounce: { value: new THREE.Color(map.look.haze).multiplyScalar(map.look.night ? 0.12 : 0.55) }, uWater: { value: map.waterY }, uTime: time,
+      uSky: { value: new THREE.Color(map.look.skyLow).lerp(new THREE.Color(map.look.skyTop), 0.4) }, uSun: { value: sunDirection(map.look) },
+      uGlint: { value: new THREE.Color(map.look.sunColour).multiplyScalar(Math.min(1.2, map.look.sunPower * 0.4)) },
       groundA: colour(ground[0]), groundB: colour(ground[1]), groundC: colour(ground[2]),
       shore: colour(shore), road: colour(road), cliffA: colour(cliff[0]), cliffB: colour(cliff[1]),
     })
-    s.vertexShader = 'varying vec3 vW; varying vec3 vN;\n' + s.vertexShader.replace('#include <begin_vertex>',
-      '#include <begin_vertex>\n vW = position; vN = normal;')
-      // Low steps are lit almost like the slope they make up; only real cliffs get a hard side.
-      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n objectNormal = normalize(mix(vec3(0.0, 1.0, 0.0), objectNormal, 0.3 + 0.7 * color.g));')
+    s.vertexShader = 'varying vec3 vW; varying vec3 vN;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vW = position; vN = normal;')
     s.fragmentShader = `varying vec3 vW; varying vec3 vN;
-      uniform sampler2D uMask; uniform vec3 uBounce; uniform float uWater; uniform vec3 groundA, groundB, groundC, shore, road, cliffA, cliffB;
-      float hash(vec3 p){ return fract(sin(dot(p, vec3(12.99, 78.23, 37.72))) * 43758.55); }
+      uniform sampler2D uMask; uniform vec3 uBounce, uSky, uSun, uGlint; uniform float uWater, uTime; uniform vec3 groundA, groundB, groundC, shore, road, cliffA, cliffB;
+      float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
       float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
-        return mix(mix(hash(vec3(i,1.0)), hash(vec3(i+vec2(1,0),1.0)), f.x), mix(hash(vec3(i+vec2(0,1),1.0)), hash(vec3(i+vec2(1,1),1.0)), f.x), f.y); }
+        return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
+      float gRock, gWet, gFilm;
       ` + s.fragmentShader.replace('#include <color_fragment>', `
-      // Fine voxels close up, coarser with distance so far ground does not shimmer.
-      float dist = length(vViewPosition);
-      float size = dist < 14.0 ? 8.0 : 4.0;
-      vec3 cell = floor((vW - vN * 0.02) * size);
-      vec2 q = (cell.xz + 0.5) / size;
-      float grain = hash(cell);
-      float detail = 1.0 - smoothstep(16.0, 60.0, dist);
-      float patchy = vnoise(q * 0.16), fine = vnoise(q * 0.9), clump = vnoise(q * 2.6);
-      vec3 base = mix(groundA, groundB, smoothstep(0.3, 0.8, patchy + (fine - 0.5) * 0.4));
-      base = mix(base, groundC, smoothstep(0.45, 0.85, vnoise(q * 0.09 + 31.0) + (clump - 0.5) * 0.3) * 0.85);
+      vec2 q = vW.xz;
+      float dist = length(vViewPosition), detail = 1.0 - smoothstep(10.0, 45.0, dist);
+      float patchy = vnoise(q * 0.13), fine = vnoise(q * 0.8), clump = vnoise(q * 2.4 + 7.0);
+      float grain = detail > 0.01 ? vnoise(q * 11.0) * 0.6 + vnoise(q * 27.0) * 0.4 : 0.5;
+      vec3 base = mix(groundA, groundB, smoothstep(0.25, 0.8, patchy + (fine - 0.5) * 0.35));
+      base = mix(base, groundC, smoothstep(0.45, 0.85, vnoise(q * 0.08 + 31.0) + (clump - 0.5) * 0.25) * 0.8);
       // Broad light and dark drifts, and a little less colour than the palette: big fields of it add up.
-      base = mix(vec3(dot(base, vec3(0.3, 0.6, 0.1))), base, 0.93) * (0.86 + 0.3 * vnoise(q * 0.045 + 11.0) + (clump - 0.5) * 0.1);
-      float above = vW.y - uWater + (fine - 0.5) * 0.7 + (clump - 0.5) * 0.35;
-      // Voxel by voxel dithering blends one ground into the next.
-      float dither = (grain - 0.5) * detail;
+      base = mix(vec3(dot(base, vec3(0.3, 0.6, 0.1))), base, 0.95) * (0.88 + 0.24 * vnoise(q * 0.045 + 11.0));
+      float above = vW.y - uWater, rough = (fine - 0.5) * 0.8 + (clump - 0.5) * 0.6 + (grain - 0.5) * 0.7 * detail;
+      // Tussocks: small darker hollows between brighter crowns, on grass only.
+      float tuss = vnoise(q * vec2(6.0, 5.0) + fine * 3.0);
+      base *= 0.9 + 0.2 * mix(0.5, tuss, detail);
       vec4 mask = texture2D(uMask, (q + ${extent.toFixed(1)}) / ${(extent * 2).toFixed(1)});
-      float path = mask.r + ((fine - 0.5) * 0.45 + (clump - 0.5) * 0.25) * (1.0 - abs(mask.r * 2.0 - 1.0) * 0.6);
-      base = mix(base, road, smoothstep(0.2, 0.75, path + dither * 0.35));
-      float sand = 1.0 - smoothstep(0.75, 1.75, above + dither * 0.55);
-      base = mix(base, shore, sand);
-      base = mix(base, shore * 0.8, 1.0 - smoothstep(0.15, 0.55, above + dither * 0.2));
-      // Rock lies in uneven layers.
-      float layer = vnoise(vec2(vW.y * 0.55 + vnoise(q * 0.05) * 5.0, 3.0)) + (vnoise(vec2(q.x + q.y, vW.y * 2.0) * 0.4) - 0.5) * 0.5;
-      vec3 rock = mix(cliffA, cliffB, smoothstep(0.35, 0.65, layer + dither * 0.3));
-      if (vN.y < 0.5) {
-        vec3 side = mix(rock, shore * 0.85, sand);
-        // Low steps keep mostly the top colour, so gentle slopes do not read as stripes.
-        base = mix(mix(side, base * 0.95, clump > 0.55 ? 0.94 : 0.84), side, vColor.g);
-      } else base = mix(base, rock, vColor.g * 0.8 * (1.0 - sand));
-      diffuseColor.rgb = base * vColor.r * (1.0 + (grain - 0.5) * 0.11 * detail + (clump - 0.5) * 0.09 * detail + (fine - 0.5) * 0.08);
-      float heat = mask.g;
-      `).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      ${map.look.night ? 'float path = 0.0;' : 'float path = smoothstep(0.38, 0.58, mask.r + rough * 0.4 * (1.0 - abs(mask.r * 2.0 - 1.0) * 0.5));'}
+      base = mix(base, road * (0.93 + 0.14 * fine), path);
+      float sand = 1.0 - smoothstep(1.05, 1.4, above + rough * 0.75);
+      base = mix(base, shore * (0.95 + 0.1 * fine), sand);
+      // Rock lies in uneven layers, and shows where nothing can hold on.
+      float layer = vnoise(vec2(vW.y * 0.7 + vnoise(q * 0.06) * 5.0, 3.0)) * 0.65 + vnoise(vec2((q.x + q.y) * 0.5, vW.y * 2.2)) * 0.35;
+      vec3 rock = mix(cliffA, cliffB, smoothstep(0.32, 0.68, layer)) * (0.86 + 0.28 * vnoise(vec2((q.x - q.y) * 1.3, vW.y * 1.1)));
+      gRock = 1.0 - smoothstep(0.6, 0.78, vN.y + rough * 0.12);
+      base = mix(base, mix(rock, shore * 0.85, sand * 0.6), gRock);
+      // The tide line is dark and shiny; a stream bed always is.
+      gFilm = vColor.g * smoothstep(0.3, 0.7, 0.75 + (fine - 0.5) * 0.9);
+      gWet = max(gFilm, (1.0 - smoothstep(0.04, 0.42, above + rough * 0.16)) * (1.0 - gRock));
+      ${map.look.night ? 'gWet = max(gWet, (0.45 + 0.55 * smoothstep(0.42, 0.6, vnoise(q * 0.22 + 4.0) + (fine - 0.5) * 0.25)) * smoothstep(0.93, 0.99, vN.y));' : ''}
+      base *= 1.0 - gWet * 0.36;
+      base = mix(base, ${'mix(shore * 0.5, vec3(' + new THREE.Color(map.look.waterShallow).toArray().map((v) => v.toFixed(3)).join() + '), 0.62)'}, gFilm * 0.75);
+      diffuseColor.rgb = base * vColor.r * (1.0 + (grain - 0.5) * 0.3 * detail * (1.0 - gFilm) + (clump - 0.5) * 0.08);
+      `).replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+      // Rock breaks into facets; the rest gets a faint grain that catches the light.
+      vec3 facet = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
+      normal = normalize(mix(normal, facet, gRock * 0.7));
+      if (detail > 0.01) normal = normalize(normal + (viewMatrix * vec4(vnoise(q * 5.0) - 0.5, 0.0, vnoise(q * 5.0 + 19.0) - 0.5, 0.0)).xyz * detail * (0.28 + gRock * 0.5) * (1.0 - gWet));`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       // Light thrown back by the land around: the tone curve would turn shaded dark rock black.
-      if (vN.y < 0.5) reflectedLight.indirectDiffuse += vColor.g * uBounce * (diffuseColor.rgb * 0.6 + 0.045);`).replace('#include <emissivemap_fragment>', `
-      totalEmissiveRadiance += vec3(1.0, 0.27, 0.06) * heat * heat * (0.75 + 0.25 * clump);`)
+      reflectedLight.indirectDiffuse += gRock * uBounce * (diffuseColor.rgb * 0.6 + 0.03);`)
+      .replace('#include <emissivemap_fragment>', `
+      totalEmissiveRadiance += vec3(1.0, 0.27, 0.06) * mask.g * mask.g * (0.8 + 0.2 * clump);
+      if (gWet > 0.02) {
+        vec3 eye = normalize(cameraPosition - vW), wn = normalize(vec3((vnoise(q * 3.0 + vec2(uTime * 0.7, uTime * 0.3)) - 0.5) * 0.16, 1.0, (vnoise(q * 3.0 - vec2(uTime * 0.4, uTime * 0.8)) - 0.5) * 0.16));
+        float shine = pow(1.0 - max(dot(eye, wn), 0.0), 4.0);
+        totalEmissiveRadiance += gWet * (uSky * shine * 0.6 + uGlint * pow(max(dot(reflect(-uSun, wn), eye), 0.0), 70.0) * 0.5);
+        ${map.look.night ? 'totalEmissiveRadiance += road * mask.r * (0.12 + gWet * (0.3 + shine * 0.6));' : ''}
+      }`)
   }
   return m
 }
 
-interface Tile { x: number; z: number; mid?: number; near?: THREE.Mesh; fine?: THREE.Mesh; sphere: THREE.Sphere; used: number }
+interface Tile { x: number; z: number; mid?: number; near?: THREE.Mesh; sphere: THREE.Sphere; used: number }
 interface Block { x: number; z: number; far: number; sphere: THREE.Sphere; tiles: Tile[] }
-export interface Reach { near: number; mid: number; fine: boolean }
+export interface Reach { near: number; mid: number }
 
 export class Terrain {
   private blocks: Block[] = []
@@ -219,13 +183,15 @@ export class Terrain {
   private mask!: Awaited<ReturnType<typeof groundMask>>
   private close = new Set<Tile>()
   private frame = 0
+  /** Seconds, for what glitters. */
+  readonly time = { value: 0 }
 
   private constructor(private scene: THREE.Scene, private map: MapDef) {}
 
   static async create(scene: THREE.Scene, map: MapDef, pace: Pace, progress: (done: number) => void): Promise<Terrain> {
     const t = new Terrain(scene, map), extent = extentOf(map)
     t.mask = await groundMask(map, pace)
-    t.material = groundMaterial(map, t.mask.tex, extent)
+    t.material = groundMaterial(map, t.mask.tex, extent, t.time)
     progress(0.35)
     const made: { geo: THREE.BufferGeometry; put: (id: number) => void }[] = []
     let verts = 0, index = 0
@@ -274,29 +240,26 @@ export class Terrain {
     return (data[(j * size + i) * 4] ?? 0) / 255
   }
 
-  private build(t: Tile, key: 'near' | 'fine') {
-    const geo = tileGeometry(this.map, t.x - TILE / 2, t.z - TILE / 2, TILE, key === 'fine' ? FINE : NEAR)
+  private build(t: Tile) {
+    const geo = tileGeometry(this.map, t.x - TILE / 2, t.z - TILE / 2, TILE, NEAR)
     if (!geo) return
-    const mesh = (t[key] = new THREE.Mesh(geo, this.material))
-    mesh.receiveShadow = true
-    mesh.frustumCulled = false
-    this.scene.add(mesh)
+    t.near = new THREE.Mesh(geo, this.material)
+    t.near.receiveShadow = true
+    t.near.frustumCulled = false
+    this.scene.add(t.near)
     this.close.add(t)
   }
 
   private drop(t: Tile) {
-    for (const key of ['near', 'fine'] as const) {
-      t[key]?.removeFromParent()
-      t[key]?.geometry.dispose()
-      t[key] = undefined
-    }
+    t.near?.removeFromParent()
+    t.near?.geometry.dispose()
+    t.near = undefined
     this.close.delete(t)
   }
 
   /** zoom above 1 brings distant ground in view closer, as a scope does. */
   update(focus: THREE.Vector3, frustum: THREE.Frustum, reach: Reach, zoom: number) {
     this.frame++
-    const key = reach.fine ? 'fine' : 'near'
     const gap = (x: number, z: number, half: number) => Math.hypot(Math.max(Math.abs(focus.x - x) - half, 0), Math.max(Math.abs(focus.z - z) - half, 0)) / zoom
     // One new close tile a frame, unless the player would stand on a coarse one.
     let builds = 1
@@ -307,10 +270,9 @@ export class Terrain {
       for (const t of b.tiles) {
         const inView = seen && split && frustum.intersectsSphere(t.sphere)
         const d = split ? gap(t.x, t.z, TILE / 2) : Infinity
-        if (inView && d < reach.near && !t[key] && (builds > 0 || d === 0)) { this.build(t, key); builds-- }
-        const close = d < reach.near ? t[key] : undefined
-        if (t.near) t.near.visible = inView && close === t.near
-        if (t.fine) t.fine.visible = inView && close === t.fine
+        if (inView && d < reach.near && !t.near && (builds > 0 || d === 0)) { this.build(t); builds-- }
+        const close = d < reach.near ? t.near : undefined
+        if (t.near) t.near.visible = inView && !!close
         if (close) t.used = this.frame
         this.batch.setVisibleAt(t.mid!, inView && !close)
       }

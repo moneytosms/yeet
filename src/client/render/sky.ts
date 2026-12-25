@@ -25,10 +25,10 @@ export function sky(look: MapLook): THREE.Mesh<THREE.SphereGeometry, THREE.Shade
         float s = max(dot(d, uSun), 0.0);
         if (uNight < 0.5) c += sunColour * (pow(s, 8.0) * 0.14 + pow(s, 700.0) * 1.4 + smoothstep(0.9993, 0.9996, s) * 3.0);
         else {
-          // A square-edged moon with darker seas, and stars that thin out towards the horizon.
+          // A round moon with darker seas, and stars that thin out towards the horizon.
           vec3 side = normalize(cross(uSun, vec3(0.0, 1.0, 0.0))), up = cross(side, uSun);
-          vec2 m = floor(vec2(dot(d, side), dot(d, up)) * 180.0) / 180.0;
-          float moon = step(length(m + 0.003), 0.042) * step(0.0, dot(d, uSun));
+          vec2 m = vec2(dot(d, side), dot(d, up));
+          float moon = smoothstep(0.044, 0.042, length(m)) * step(0.0, dot(d, uSun));
           c += sunColour * pow(s, 60.0) * 0.12;
           c = mix(c, sunColour * (1.1 - 0.3 * step(0.62, hash(vec3(floor(m * 60.0), 2.0)))), moon);
           vec3 cell = floor(d * 150.0);
@@ -46,16 +46,24 @@ export function sky(look: MapLook): THREE.Mesh<THREE.SphereGeometry, THREE.Shade
 
 export function clouds(look: MapLook, radius: number): THREE.InstancedMesh {
   const colour = new THREE.Color(look.skyLow).lerp(new THREE.Color(look.night ? look.skyTop : 0xffffff), look.night ? 0.55 : look.air === 'ash' || look.air === 'rain' ? 0.1 : 0.55)
-  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: colour, fog: false }), 70)
+  // Round puffs with a flat, shaded underside.
+  const puff = new THREE.IcosahedronGeometry(0.5, 2), P = puff.attributes.position, tone: number[] = []
+  for (let i = 0; i < P.count; i++) {
+    const y = P.getY(i), l = look.night ? 1 : THREE.MathUtils.lerp(0.8, 1.04, THREE.MathUtils.smoothstep(y, -0.3, 0.3))
+    P.setY(i, Math.max(-0.16, y))
+    tone.push(l, l, Math.min(1.04, l * 1.03))
+  }
+  puff.setAttribute('color', new THREE.Float32BufferAttribute(tone, 3))
+  const mesh = new THREE.InstancedMesh(puff, new THREE.MeshBasicMaterial({ color: colour, fog: false, vertexColors: true }), 70)
   const o = new THREE.Object3D()
   let k = 0
   for (let c = 0; c < 10; c++) {
     const a = c * 0.63 + noise(c, 1), r = Math.max(230, radius + 110) + noise(c, 2) * 120, y = 62 + radius * 0.12 + noise(c, 3) * 60
     for (let p = 0; p < 7; p++) {
-      const t = p - 3
-      o.position.set(Math.cos(a) * r - Math.sin(a) * t * 9, y + (noise(c, p) * 4 - Math.abs(t)), Math.sin(a) * r + Math.cos(a) * t * 9)
+      const t = p - 3, big = 13 + (3 - Math.abs(t)) * 5 + noise(p, c) * 7
+      o.position.set(Math.cos(a) * r - Math.sin(a) * t * 9, y, Math.sin(a) * r + Math.cos(a) * t * 9)
       o.rotation.y = -a
-      o.scale.set(10 + noise(p, c) * 8, 4 + (3 - Math.abs(t)) * 2.2, 12 + noise(c + p, 5) * 6)
+      o.scale.set(big, big * (0.55 + noise(c, p) * 0.3), big * 1.25)
       o.updateMatrix()
       mesh.setMatrixAt(k++, o.matrix)
     }
