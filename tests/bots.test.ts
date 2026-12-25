@@ -8,6 +8,9 @@ import { getMap } from '../src/shared/maps.ts'
 import { addPlayer, createWorld, setMap, step } from '../src/shared/sim.ts'
 import { FLOOR, tallMap } from './bots-maps.ts'
 import { play } from './bots-play.ts'
+import { huddleFor } from '../src/shared/bots/team.ts'
+import { Button, type ClassId, type Input } from '../src/shared/types.ts'
+import { input, put, setup, TEST_MAP } from './helpers.ts'
 
 const TOWN = tallMap(110, 3)
 
@@ -84,7 +87,7 @@ test('hard bots beat easy bots over many matches', () => {
     r.killsBy.forEach((k, i) => { if (mix[i] === 'easy') easy += k; else hard += k })
   }
   console.log(`hard ${hard} : easy ${easy}`)
-  expect(hard).toBeGreaterThan(easy * 1.3)
+  expect(hard).toBeGreaterThan(easy * 2.5)
 }, 90_000)
 
 test('a solo player meets a mix of seven bots', () => {
@@ -92,5 +95,56 @@ test('a solo player meets a mix of seven bots', () => {
   expect(mix).toHaveLength(7)
   expect(mix.filter(d => d === 'easy').length).toBeGreaterThan(mix.filter(d => d === 'hard').length)
   const cast = mix.map((d, n) => new Brain(n + 1, d).me.character)
-  for (const c of ['coward', 'showoff', 'duck', 'grudge']) expect(cast).toContain(c)
+  for (const c of ['rusher', 'lookout', 'showoff', 'buddy']) expect(cast).toContain(c)
+})
+
+test('no more bots shoot at one person than the room allows', () => {
+  for (const [skill, limit] of [['easy', 1], ['normal', 2]] as const) {
+    let most = 0
+    // Everyone is after the only target there is: six against one.
+    for (let seed = 1; seed <= 3; seed++) {
+      const w = createWorld({ mode: 'tdm', seed, map: TEST_MAP, skill }), me = addPlayer(w, { name: 'Me', bot: false })
+      const bots = Array.from({ length: 6 }, (_, n) => ({ id: addPlayer(w, { name: `B${n}`, bot: true }), bot: new Brain(seed * 10 + n, 'hard') }))
+      w.players.forEach(p => { p.team = p.id === me ? 1 : 2 })
+      w.players.forEach((p, n) => put(p, n ? n * 3 - 10 : 0, 0, n ? 30 : 45, n ? Math.PI : 0))
+      for (let n = 0; n < 20 * 30; n++) {
+        w.players[0].hp = 100
+        step(w, new Map<number, Input>([[me, input({ moveX: n % 60 < 30 ? 1 : -1 })], ...bots.map(b => [b.id, b.bot.think(w, b.id)] as [number, Input])]))
+        most = Math.max(most, huddleFor(w).on(w, me, 0))
+      }
+    }
+    expect(most).toBe(limit)
+  }
+})
+
+test('a bot knows nothing of someone quiet behind a wall, and hears them shoot', () => {
+  const { w, p: [me, q] } = setup(2), bot = new Brain(3, 'hard')
+  put(me, 0, 0, -20); put(q, 0, 0, 0, 0)
+  const target = () => (bot as unknown as { target: { id: number } | null }).target
+  const tick = (buttons: number) => { put(q, 0, 0, -8, 0); put(me, 0, 0, -13); step(w, new Map([[me.id, input({ buttons, yaw: 0 })]])); bot.think(w, q.id) }
+  for (let n = 0; n < 60; n++) tick(0)
+  expect(target()).toBe(null)
+  for (let n = 0; n < 20; n++) tick(Button.Fire)
+  expect(target()?.id).toBe(me.id)
+})
+
+test('a friend stays with the person on the team, and a medic patches them up', () => {
+  const near = (cls: ClassId, hp: number, seed = 5) => {
+    const w = createWorld({ mode: 'tdm', seed, map: ISLAND }), me = addPlayer(w, { name: 'Me', bot: false })
+    const bots = [2, 3, 4].map(n => ({ id: addPlayer(w, { name: `B${n}`, bot: true, cls }), bot: new Brain(n + seed, 'normal') }))
+    w.players.forEach(p => { p.team = 1 })
+    let close = 0, healed = false
+    if (hp) w.players[0].hp = hp
+    for (let n = 0; n < 40 * 30; n++) {
+      const p = w.players[0]
+      step(w, new Map<number, Input>([[me, input({ moveZ: 1, yaw: n / 60 })], ...bots.map(b => [b.id, b.bot.think(w, b.id)] as [number, Input])]))
+      if (n > 300 && w.players.some(q => q !== p && Math.hypot(q.pos.x - p.pos.x, q.pos.z - p.pos.z) < 12)) close++
+      healed ||= hp > 0 && p.hp > hp
+    }
+    return { close: close / 900, healed }
+  }
+  // One run swings widely with the ground the person covers, so look at several.
+  const seeds = [1, 2, 3, 4, 5, 6, 7, 8]
+  expect(seeds.reduce((sum, seed) => sum + near('trooper', 0, seed).close, 0) / seeds.length).toBeGreaterThan(0.5)
+  expect(near('medic', 40).healed).toBe(true)
 })

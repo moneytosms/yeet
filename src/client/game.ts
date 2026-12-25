@@ -17,7 +17,7 @@ import type { GameDeps, Sessions, Settings } from './ui/deps.ts'
 import { add, h } from './ui/dom.ts'
 import { createBuildBar } from './ui/build.ts'
 import { createHud } from './ui/hud.ts'
-import { CLASS_IDS, cleanName, explain, inviteLink, parseClass, parseCode, parseMapPick, parseRules, parseSettings, randomName, serverAddress } from './ui/logic.ts'
+import { CLASS_IDS, cleanName, explain, inviteLink, parseClass, parseCode, parseMapPick, parseMode, parseRules, parseSettings, randomName, serverAddress } from './ui/logic.ts'
 import { createLoop } from './ui/loop.ts'
 import { classPanel, loadingScreen, pausePanel, roomPanel, settingsPanel, startScreen } from './ui/menu.ts'
 
@@ -53,7 +53,7 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
   let settings = parseSettings(read(local, 'prefs'))
   let name = read(local, 'name') ?? ''
   if (!name) { name = randomName(); write(local, 'name', name) }
-  let mode: ModeId = 'ffa'
+  let mode: ModeId = parseMode(read(local, 'mode'))
   let mapPick: MapPick = parseMapPick(read(local, 'map'))
   let rules: Rules = parseRules(read(local, 'rules'))
   let chosenClass: ClassId = parseClass(read(local, 'cls'))
@@ -203,29 +203,33 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
 
   function showMenu(error = '', rejoin: string | null = null, openFriends = false) {
     open('none', null)
+    start?.dispose()
     start?.el.remove()
     const inviteCode = rejoin ? null : parseCode(new URLSearchParams(location.search).get('room') ?? '')
     if (inviteCode && introState === 'unseen') setOfferAfterInvite(true)
     const shouldOfferIntro = !inviteCode && introState === 'unseen' && (offerAfterInvite || !rejoin)
     start = startScreen({
-      name, mode, map: mapPick, rules, touch, error, rejoin,
+      name, mode, map: mapPick, cls: chosenClass, rules, touch, error, rejoin,
+      backdropReady: true,
       invite: inviteCode,
       intro: shouldOfferIntro,
       onIntro: () => { setOfferAfterInvite(false); startIntro() },
       onIntroDismiss: () => { setOfferAfterInvite(false); if (introState === 'unseen') setIntroState('skipped') },
       onMapChange: (mp) => { mapPick = mp; write(local, 'map', mp); swapBackdrop(mp) },
-      onModeChange: (m) => { mode = m },
+      onModeChange: (m) => { mode = m; write(local, 'mode', m) },
+      onClassChange: (c) => { chosenClass = c; write(local, 'cls', c) },
       onRulesChange: (r) => { rules = r; write(local, 'rules', JSON.stringify(r)) },
       onSettings: () => {
+        start!.setPaused(true)
         start!.el.hidden = true
-        showSettings(() => { open('none', null); start!.el.hidden = false })
+        showSettings(() => { open('none', null); start!.el.hidden = false; start!.setPaused(false) })
       },
       onSolo: (n, m, mp, r) => {
         remember(n, m, mp, r)
         setUrl(null)
         try {
           const session = sessions.solo(n, m, mp, chosenClass, r)
-          play(session, true)
+          play(session, false)
         } catch (e) { console.error(e); start!.error('The match could not start.') }
       },
       onCreate: (n, m, mp, r) => {
@@ -276,6 +280,7 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
     mapPick = mp
     rules = r
     write(local, 'name', n)
+    write(local, 'mode', m)
     write(local, 'map', mp)
     write(local, 'rules', JSON.stringify(r))
   }
@@ -388,6 +393,7 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
   function play(session: Session & { token?: string }, askClass: boolean) {
     backdrop?.close()
     backdrop = null
+    start?.dispose()
     start?.el.remove()
     start = null
     const hud = createHud({

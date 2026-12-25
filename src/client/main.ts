@@ -15,19 +15,27 @@ addEventListener('vite:preloadError', (e) => {
 })
 
 const style = document.createElement('style')
-style.textContent = 'html,body{margin:0;height:100%;overflow:hidden;background:#1c2a2e;overscroll-behavior:none}#game{display:block;width:100vw;height:100vh;height:100dvh;touch-action:none}#loading{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;color:#f6eedd;font:600 18px system-ui,sans-serif}#loading i{width:min(260px,60vw);height:8px;border-radius:4px;background:#f6eedd30;overflow:hidden}#loading b{display:block;height:100%;width:0;background:#f6eedd;transition:width .15s}'
+style.textContent = 'html,body{margin:0;height:100%;overflow:hidden;background:#1f3b2f;overscroll-behavior:none}#game{display:block;width:100vw;height:100vh;height:100dvh;touch-action:none}#loading{position:fixed;inset:0;z-index:20;display:grid;place-content:center;justify-items:center;gap:14px;color:#f6eedd;font:800 18px system-ui,sans-serif;text-transform:uppercase;letter-spacing:.08em;background:#1f3b2f center/cover no-repeat;text-shadow:0 2px 0 #17261f}#loading::before{content:"";position:absolute;inset:0;background:rgb(23 38 31 / .45)}#loading>*{position:relative}#loading i{width:min(280px,64vw);height:12px;border:2.5px solid #17261f;border-radius:3px;background:#efe3cc;overflow:hidden;box-shadow:0 4px 0 #17261f}#loading b{display:block;height:100%;width:0;background:#d95f45;transition:width .15s}'
 document.head.appendChild(style)
+
+function savedMap(): string {
+  try {
+    const raw = localStorage.getItem('map')
+    return raw && ['island', 'volcano', 'canyon', 'city'].includes(raw) ? raw : 'island'
+  } catch { return 'island' }
+}
 
 async function start() {
   // index.html loads the menu preview page itself.
   if (query.has('ui')) return
   const loading = document.createElement('div')
   loading.id = 'loading'
-  loading.innerHTML = '<span>Building the island</span><i><b></b></i>'
+  loading.style.backgroundImage = `url(${import.meta.env.BASE_URL}maps/${savedMap()}.webp)`
+  loading.innerHTML = '<span>Loading Yeet</span><i><b></b></i>'
   document.body.appendChild(loading)
   const bar = loading.querySelector('b')!
   // Code first, then models: each gets a share of the bar.
-  bar.style.width = '8%'
+  bar.style.width = '10%'
   const [{ startGame }, { createRenderer }, { createControls }, { createAudio }, { ISLAND }] = await Promise.all([
     import('./game.ts'), import('./render/index.ts'), import('./input/index.ts'), import('./audio.ts'), import('../shared/map.ts'),
   ])

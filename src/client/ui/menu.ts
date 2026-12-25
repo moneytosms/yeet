@@ -1,14 +1,18 @@
-// Start screen, room lobby, class picker, loading screen, pause menu and tabbed settings.
+// Living YEET lobby: start screen, room screen, friends sheet (+ LAN slot),
+// class picker, loading screen, pause menu and tabbed settings.
 import './menu.css'
 import { renderSVG } from 'uqr'
-import { BUILD_MODES, CLASSES, GAME_NAME, MAX_PLAYERS, MODES } from '../../shared/constants.ts'
+import { BUILD_MODES, CLASSES, GAME_NAME, LENGTH_MODES, MAX_PLAYERS, MODES } from '../../shared/constants.ts'
 import { MAPS, READY, type MapPick } from '../../shared/maps.ts'
 import { NAME_MAX } from '../../shared/protocol.ts'
-import type { BotSkill, ClassId, MapId, ModeId, Player, Rules } from '../../shared/types.ts'
+import type { BotSkill, ClassId, MapId, MatchLength, ModeId, Player, Rules } from '../../shared/types.ts'
 import { ACTIONS, RESERVED, bindings, boundKey, keyLabel, type ActionId, type ControlSettings, type Keys } from '../input/keys.ts'
 import { touchLayout, type TouchButton } from '../input/logic.ts'
+import { LobbyStage } from '../lobby/stage.ts'
 import type { Settings } from './deps.ts'
 import { h, text } from './dom.ts'
+import { yeetLogo } from './logo.ts'
+import { MODE_ART, MODE_BG } from './mode-art.ts'
 import {
   CLASS_IDS,
   DEFAULT_RULES,
@@ -18,12 +22,14 @@ import {
   MODE_LINES,
   WEAPON_NAMES,
   abilityWaitText,
-  classMarks,
   classStatWord,
   cleanName,
+  lengthSummary,
   mapPickLabel,
   parseCode,
+  playersSummary,
   randomName,
+  rulesSummary,
   stepMapPick,
   stepMode,
 } from './logic.ts'
@@ -37,36 +43,55 @@ export const button = (label: string, onclick: () => void, cls = '') =>
 
 function icon(svgBody: string, cls = 'm-ico', viewBox = '0 0 24 24'): HTMLElement {
   const el = h('span', { class: cls, 'aria-hidden': 'true' })
-  el.innerHTML = `<svg viewBox="${viewBox}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${svgBody}</svg>`
+  el.innerHTML = `<svg viewBox="${viewBox}" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${svgBody}</svg>`
   return el
 }
 
 const ICONS = {
-  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/>',
-  sliders: '<path d="M4 7h10M18 7h2M4 12h4M12 12h8M4 17h12M20 17h0"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="17" r="2"/>',
-  dice: '<rect x="4" y="4" width="16" height="16" rx="2"/><circle cx="9" cy="9" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="9" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="9" cy="15" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="15" r="1.2" fill="currentColor" stroke="none"/>',
+  gear: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M5.2 5.2l2.1 2.1M16.7 16.7l2.1 2.1M2.5 12h3M18.5 12h3M5.2 18.8l2.1-2.1M16.7 7.3l2.1-2.1"/>',
+  dice: '<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><circle cx="8.8" cy="8.8" r="1.4" fill="currentColor" stroke="none"/><circle cx="15.2" cy="8.8" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="8.8" cy="15.2" r="1.4" fill="currentColor" stroke="none"/><circle cx="15.2" cy="15.2" r="1.4" fill="currentColor" stroke="none"/>',
   shuffle: '<path d="M16 4h4v4M4 20L20 4M20 16v4h-4M4 4l6 6M14 14l6 6"/>',
-  lock: '<rect x="5" y="11" width="14" height="9" rx="1"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
-  check: '<path d="M5 12l5 5 9-9"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  check: '<path d="M4.5 12.5l5 5 10-10"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
-  play: '<path d="M7 4l13 8-13 8V4z" fill="currentColor" stroke="none"/>',
+  play: '<path d="M6.5 3.8l13.2 8.2-13.2 8.2V3.8z" fill="currentColor" stroke="none"/>',
   friends: '<circle cx="9" cy="8" r="3"/><path d="M3 19c0-3 2.7-5 6-5s6 2 6 5"/><circle cx="17" cy="9" r="2.2"/><path d="M15.5 19c.2-2.2 1.8-3.8 4-3.8 1.2 0 2.2.4 2.5 1"/>',
-  copy: '<rect x="9" y="9" width="11" height="11" rx="1"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/>',
-  share: '<path d="M12 3v12M8 7l4-4 4 4M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="1.5"/><path d="M5 15V5a1.5 1.5 0 0 1 1.5-1.5h10"/>',
+  share: '<path d="M12 3v12M8 7l4-4 4 4M5 13v6a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19v-6"/>',
   qr: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM18 18h3v3h-3zM18 14h3M14 19h2"/>',
+  left: '<path d="M15 5l-7 7 7 7"/>',
+  right: '<path d="M9 5l7 7-7 7"/>',
+  reset: '<path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.7"/><path d="M4 4v4.7h4.7"/>',
+  minus: '<path d="M6 12h12"/>',
+  plus: '<path d="M12 6v12M6 12h12"/>',
 }
 
-/** Bold drawn geometric icons for all nine modes. */
-const MODE_ICONS: Record<ModeId, string> = {
-  ffa: '<circle cx="12" cy="12" r="5" fill="currentColor" opacity=".2"/><circle cx="12" cy="12" r="6"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>',
-  tdm: '<path d="M4 5h6v7c0 4-3 6-3 6s-3-2-3-6V5z" fill="currentColor" opacity=".25"/><path d="M14 5h6v7c0 4-3 6-3 6s-3-2-3-6V5z"/><path d="M4 5h6v7c0 4-3 6-3 6s-3-2-3-6V5z"/>',
-  koth: '<path d="M3 19l5-10 4 5 4-5 5 10H3z" fill="currentColor" opacity=".22"/><path d="M3 19l5-10 4 5 4-5 5 10H3z"/><path d="M8 6l2-3 2 2 2-2 2 3"/>',
-  ctf: '<path d="M6 21V4"/><path d="M6 4h12l-3 4.5L18 13H6V4z" fill="currentColor" opacity=".25"/><path d="M6 4h12l-3 4.5L18 13H6"/>',
-  zone: '<circle cx="12" cy="12" r="9" stroke-dasharray="4 3"/><circle cx="12" cy="12" r="4" fill="currentColor" opacity=".25"/><circle cx="12" cy="12" r="4"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/>',
-  gungame: '<rect x="3" y="15" width="4" height="5" fill="currentColor" opacity=".3"/><rect x="10" y="10" width="4" height="10" fill="currentColor" opacity=".3"/><rect x="17" y="4" width="4" height="16" fill="currentColor"/><path d="M3 20h18"/>',
-  infection: '<path d="M5 4l5 16M12 3l1 18M19 4l-4 16" stroke-width="2.6"/><circle cx="12" cy="12" r="8" stroke-dasharray="2 4"/>',
-  duckball: '<path d="M5 14c0 3 2.5 5 7 5s7-2 7-5v-2H5v2z" fill="currentColor" opacity=".28"/><path d="M5 14c0 3 2.5 5 7 5s7-2 7-5v-2H5v2z"/><circle cx="14" cy="8" r="3.5"/><path d="M17.5 8.5L21 9.5l-3.5 1.5"/>',
-  missions: '<rect x="4" y="5" width="16" height="14" rx="1"/><path d="M8 10l2 2 4-4M8 15h8"/>',
+/** Optional LAN discovery panel loader. Safe when ./lan.ts has not landed yet. */
+const LAN_MODULES = import.meta.glob('./lan.ts')
+
+async function mountLanSlot(slot: HTMLElement) {
+  const loader = LAN_MODULES['./lan.ts']
+  if (!loader) {
+    slot.replaceChildren(
+      h('div', { class: 'y-lan-stub' },
+        h('strong', {}, 'Local Wi-Fi'),
+        h('span', {}, 'Nearby room discovery appears here when LAN play is available.')))
+    return
+  }
+  try {
+    const mod = await loader() as { lanPanel?: () => unknown }
+    if (typeof mod?.lanPanel !== 'function') return
+    const result = await mod.lanPanel()
+    if (result instanceof HTMLElement) slot.replaceChildren(result)
+    else if (result && typeof result === 'object' && 'el' in result && (result as { el: unknown }).el instanceof HTMLElement) {
+      slot.replaceChildren((result as { el: HTMLElement }).el)
+    }
+  } catch {
+    slot.replaceChildren(
+      h('div', { class: 'y-lan-stub' },
+        h('strong', {}, 'Local Wi-Fi'),
+        h('span', {}, 'Nearby room discovery could not start right now.')))
+  }
 }
 
 /** Add horizontal touch/pointer swipe stepping to a strip element. */
@@ -158,7 +183,7 @@ function mapCardStrip(initial: MapPick, onPick: (m: MapPick) => void, compact = 
   }
 }
 
-/** Mode card strip: drawn SVG icon, name, and <=6-word line. Ready to hold all nine modes. */
+/** Mode picture card grid: custom illustrated SVG pictures in one shared palette. */
 function modeCardStrip(initial: ModeId, onPick: (m: ModeId) => void, compact = false) {
   let mode = initial
   let locked = false
@@ -174,23 +199,28 @@ function modeCardStrip(initial: ModeId, onPick: (m: ModeId) => void, compact = f
 
   const cards = MODE_IDS.map((id) => {
     const def = MODES[id]
+    const art = h('span', { class: 'm-mode-art', 'aria-hidden': 'true' })
+    art.style.background = MODE_BG[id]
+    art.innerHTML = MODE_ART[id]
     const btn = h('button', {
       type: 'button',
       class: 'm-mode-card',
       'data-mode': id,
       'aria-pressed': String(id === mode),
+      title: `${def.name} — ${MODE_LINES[id]}`,
       onclick: () => pickOne(id),
       onkeydown: (e: KeyboardEvent) => {
-        if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); pickOne(stepMode(id, 1), true) }
-        else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); pickOne(stepMode(id, -1), true) }
+        if (e.key === 'ArrowRight') { e.preventDefault(); pickOne(stepMode(id, 1), true) }
+        else if (e.key === 'ArrowLeft') { e.preventDefault(); pickOne(stepMode(id, -1), true) }
+        else if (e.key === 'ArrowDown') { e.preventDefault(); pickOne(stepMode(id, 3), true) }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); pickOne(stepMode(id, -3), true) }
         else if (e.key === 'Home') { e.preventDefault(); pickOne(MODE_IDS[0], true) }
         else if (e.key === 'End') { e.preventDefault(); pickOne(MODE_IDS[MODE_IDS.length - 1], true) }
       },
     },
-    h('span', { class: 'm-mode-ico' }, icon(MODE_ICONS[id], 'm-ico')),
-    h('span', { class: 'm-mode-text' },
-      h('strong', {}, def.name),
-      h('small', {}, MODE_LINES[id])))
+    art,
+    h('span', { class: 'm-mode-cap' },
+      h('strong', {}, def.name)))
     buttons.set(id, btn)
     return btn
   })
@@ -223,45 +253,129 @@ function modeCardStrip(initial: ModeId, onPick: (m: ModeId) => void, compact = f
   }
 }
 
-/** Shared rule switches: Bot level (easy/normal/hard) and Building allowed (off/on). */
-function rulesBar(initial: Rules, mode: ModeId, onChange: (r: Rules) => void, compact = false) {
+/** Full match rules editor: players (1-8), length (short/normal/long), bot skill, build, and plain Reset.
+ *  Hides controls that do not apply to the active mode or player count. */
+function rulesPanel(
+  initial: Rules,
+  initialMode: ModeId,
+  onChange: (r: Rules) => void,
+  opts: { compact?: boolean; humans?: number } = {},
+) {
   let rules: Rules = { ...initial }
+  let mode: ModeId = initialMode
+  let humans = opts.humans ?? 1
   let locked = false
+
+  const emit = (next: Rules) => {
+    rules = next
+    sync()
+    onChange(rules)
+  }
+
+  // Players 1..8 stepper
+  const minusBtn = h('button', {
+    type: 'button',
+    class: 'y-step-btn',
+    'aria-label': 'Fewer players',
+    onclick: () => { if (!locked && rules.players > 1) emit({ ...rules, players: rules.players - 1 }) },
+  }, icon(ICONS.minus, 'm-ico'))
+  const countVal = h('output', { class: 'y-step-val', 'aria-live': 'polite' }, String(rules.players))
+  const plusBtn = h('button', {
+    type: 'button',
+    class: 'y-step-btn',
+    'aria-label': 'More players',
+    onclick: () => { if (!locked && rules.players < MAX_PLAYERS) emit({ ...rules, players: rules.players + 1 }) },
+  }, icon(ICONS.plus, 'm-ico'))
+  const playersNote = h('span', { class: 'y-rule-note' })
+  const playersGroup = h('div', { class: 'y-rule-card' },
+    h('div', { class: 'y-rule-top' }, h('span', { class: 'm-rule-lbl' }, 'Players'), playersNote),
+    h('div', { class: 'y-stepper', role: 'group', 'aria-label': 'Players and bots' }, minusBtn, countVal, plusBtn))
+
+  // Match length (only for LENGTH_MODES)
+  const lenOpts: [MatchLength, string][] = [['short', 'Short'], ['normal', 'Normal'], ['long', 'Long']]
+  const lenBtns = lenOpts.map(([val, label]) =>
+    h('button', {
+      type: 'button',
+      'data-length': val,
+      onclick: () => { if (!locked) emit({ ...rules, length: val }) },
+    }, label))
+  const lenNote = h('span', { class: 'y-rule-note' })
+  const lenGroup = h('div', { class: 'y-rule-card' },
+    h('div', { class: 'y-rule-top' }, h('span', { class: 'm-rule-lbl' }, 'Length'), lenNote),
+    h('div', { class: 'm-mini-seg', role: 'group', 'aria-label': 'Match length' }, ...lenBtns))
+
+  // Bot skill (hidden when players === 1 and no bots fill)
   const skillOpts: [BotSkill, string][] = [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]
   const skillBtns = skillOpts.map(([val, label]) =>
     h('button', {
       type: 'button',
       'data-skill': val,
-      onclick: () => { if (!locked) { rules = { ...rules, skill: val }; sync(); onChange(rules) } },
+      onclick: () => { if (!locked) emit({ ...rules, skill: val }) },
     }, label))
+  const skillGroup = h('div', { class: 'y-rule-card' },
+    h('div', { class: 'y-rule-top' }, h('span', { class: 'm-rule-lbl' }, 'Bot skill')),
+    h('div', { class: 'm-mini-seg', role: 'group', 'aria-label': 'Bot skill' }, ...skillBtns))
 
+  // Building (only for BUILD_MODES)
   const buildBtn = h('button', {
     type: 'button',
     class: 'm-switch',
-    onclick: () => { if (!locked) { rules = { ...rules, build: !rules.build }; sync(); onChange(rules) } },
+    onclick: () => { if (!locked) emit({ ...rules, build: !rules.build }) },
   }, h('span', { class: 'm-switch-track' }, h('b')), h('em', {}, 'Off'))
   const buildText = buildBtn.querySelector('em')!
+  const buildGroup = h('div', { class: 'y-rule-card y-rule-build' },
+    h('div', { class: 'y-rule-top' }, h('span', { class: 'm-rule-lbl' }, 'Building')),
+    buildBtn)
 
-  const el = h('div', { class: `m-rules${compact ? ' is-compact' : ''}` },
-    h('div', { class: 'm-rule-group' },
-      h('span', { class: 'm-rule-lbl' }, 'Bots'),
-      h('div', { class: 'm-mini-seg', role: 'group', 'aria-label': 'Bot level' }, ...skillBtns)),
-    h('div', { class: 'm-rule-group' },
-      h('span', { class: 'm-rule-lbl' }, 'Building'),
-      buildBtn))
-  const buildGroup = buildBtn.parentElement!
+  const resetBtn = h('button', {
+    type: 'button',
+    class: 'y-reset-btn',
+    onclick: () => { if (!locked) emit({ ...DEFAULT_RULES }) },
+  }, icon(ICONS.reset, 'm-ico'), h('span', {}, 'Reset'))
+
+  const el = h('div', { class: `y-rules${opts.compact ? ' is-compact' : ''}` },
+    playersGroup,
+    lenGroup,
+    skillGroup,
+    buildGroup,
+    resetBtn)
 
   const sync = () => {
+    const hasLength = LENGTH_MODES.includes(mode)
+    const hasBuild = BUILD_MODES.includes(mode)
+    const botsFill = rules.players > humans
+
+    text(countVal, String(rules.players))
+    text(playersNote, playersSummary(rules.players, humans))
+    minusBtn.disabled = locked || rules.players <= 1
+    plusBtn.disabled = locked || rules.players >= MAX_PLAYERS
+
+    lenGroup.hidden = !hasLength
+    if (hasLength) {
+      text(lenNote, lengthSummary(mode, rules.length))
+      lenBtns.forEach((b, i) => {
+        b.setAttribute('aria-pressed', String(lenOpts[i][0] === rules.length))
+        b.disabled = locked
+      })
+    }
+
+    skillGroup.hidden = !botsFill && rules.players <= 1
     skillBtns.forEach((b, i) => {
-      const on = skillOpts[i][0] === rules.skill
-      b.setAttribute('aria-pressed', String(on))
+      b.setAttribute('aria-pressed', String(skillOpts[i][0] === rules.skill))
       b.disabled = locked
     })
-    buildGroup.hidden = !BUILD_MODES.includes(mode)
+
+    buildGroup.hidden = !hasBuild
     buildBtn.setAttribute('aria-pressed', String(rules.build))
     buildBtn.classList.toggle('on', rules.build)
     buildBtn.disabled = locked
     text(buildText, rules.build ? 'On' : 'Off')
+
+    const isDefault = rules.build === DEFAULT_RULES.build
+      && rules.skill === DEFAULT_RULES.skill
+      && rules.players === DEFAULT_RULES.players
+      && rules.length === DEFAULT_RULES.length
+    resetBtn.disabled = locked || isDefault
     el.classList.toggle('is-locked', locked)
   }
   sync()
@@ -274,6 +388,7 @@ function rulesBar(initial: Rules, mode: ModeId, onChange: (r: Rules) => void, co
       sync()
     },
     showMode(m: ModeId) { if (mode === m) return; mode = m; sync() },
+    showHumans(n: number) { if (humans === n) return; humans = n; sync() },
     lock(next: boolean) { if (locked === next) return; locked = next; sync() },
     get value() { return rules },
   }
@@ -290,82 +405,8 @@ function statBar(label: string, ratio: number, word: string) {
     h('em', { class: 'm-bar-word' }, word))
 }
 
-/** Split GAME_NAME cleanly into two display lines when it has multiple words. */
-function titleLockup() {
-  const words = GAME_NAME.trim().split(/\s+/).filter(Boolean)
-  const mid = Math.ceil(words.length / 2)
-  const top = words.length > 1 ? words.slice(0, mid).join(' ') : words[0] ?? 'Game'
-  const bot = words.length > 1 ? words.slice(mid).join(' ') : ''
-  return h('div', { class: 'm-title-lockup' },
-    h('h1', { class: 'm-title' },
-      h('span', { class: 'm-t-top' }, top),
-      bot ? h('span', { class: 'm-t-bot' }, bot) : null))
-}
-
-const DUCK_SVG = `<svg viewBox="0 0 32 32" aria-hidden="true">
-  <rect x="6" y="18" width="18" height="9" fill="#d9a13b"/>
-  <rect x="4" y="16" width="5" height="6" fill="#c4892a"/>
-  <rect x="8" y="20" width="12" height="5" fill="#c4892a"/>
-  <rect x="10" y="19" width="8" height="4" fill="#e6b95c"/>
-  <rect x="18" y="8" width="9" height="10" fill="#e6b95c"/>
-  <rect x="19" y="7" width="7" height="2" fill="#f2cf7e"/>
-  <rect x="26" y="12" width="5" height="3" fill="#b0502f"/>
-  <rect x="26" y="14" width="4" height="1" fill="#8d391e"/>
-  <rect x="23" y="10" width="2" height="2" fill="#17261f"/>
-  <rect x="23" y="10" width="1" height="1" fill="#f6eedd"/>
-  <rect x="11" y="27" width="3" height="2" fill="#b0502f"/>
-  <rect x="19" y="27" width="3" height="2" fill="#b0502f"/>
-  <rect x="6" y="17" width="1" height="1" fill="#17261f"/>
-  <rect x="19" y="7" width="7" height="1" fill="#17261f"/>
-  <rect x="11" y="29" width="3" height="1" fill="#17261f"/>
-  <rect x="19" y="29" width="3" height="1" fill="#17261f"/>
-</svg>`
-
-const DUCK_QUIPS = ['QUACK', 'BONK', 'HONK', 'NOPE', 'OUCH']
-
-/** Tiny waddling duck perched on the dock edge — click to bonk it. */
-function menuDuck() {
-  const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
-  let hits = 0
-  let respawning = false
-  let timer = 0
-  const pop = h('span', { class: 'duck-pop', 'aria-live': 'polite' })
-  const count = h('span', { class: 'duck-score' })
-  count.hidden = true
-
-  const btn = h('button', {
-    type: 'button',
-    class: 'menu-duck',
-    'aria-label': 'Shoot the duck',
-    onclick: () => {
-      if (respawning) return
-      hits++
-      text(pop, DUCK_QUIPS[(hits - 1) % DUCK_QUIPS.length])
-      text(count, `×${hits}`)
-      count.hidden = false
-      pop.classList.remove('show')
-      void pop.offsetWidth
-      pop.classList.add('show')
-      if (reduced) return
-      respawning = true
-      track.classList.add('hit')
-      clearTimeout(timer)
-      timer = window.setTimeout(() => {
-        respawning = false
-        track.classList.remove('hit')
-        track.classList.toggle('flipped')
-      }, 1900)
-    },
-  }) as HTMLButtonElement
-  btn.innerHTML = DUCK_SVG
-
-  const walker = h('div', { class: 'duck-walker' }, pop, btn)
-  const track = h('div', { class: 'duck-track m-duck-track' }, walker, count)
-  return track
-}
-
 // ---------------------------------------------------------------------------
-// Class picker
+// Class picker (in-match / pre-spawn sheet, styled to match the lobby)
 // ---------------------------------------------------------------------------
 
 export interface ClassOptions {
@@ -390,11 +431,8 @@ export function classPanel(o: ClassOptions) {
     }) as HTMLImageElement
     portrait.addEventListener('error', () => { portrait.hidden = true })
 
-    // Normalized short fill bars (health 85..135, speed 0.85..1.16)
     const hpRatio = (def.hp - 70) / (135 - 70)
     const speedRatio = (def.speed - 0.78) / (1.16 - 0.78)
-    const marks = classMarks(id)
-    void marks
 
     return h('button', {
       type: 'button',
@@ -431,7 +469,6 @@ export function classPanel(o: ClassOptions) {
         o.onBack ? button('Back', o.onBack, 'quiet') : null),
       h('div', { class: 'm-class-grid' }, ...cards)))
 
-  // Allow 1-6 hotkeys right on the class screen.
   section.addEventListener('keydown', (e) => {
     if (/^[1-6]$/.test(e.key)) { e.preventDefault(); o.onPick(CLASS_IDS[Number(e.key) - 1]) }
   })
@@ -470,15 +507,18 @@ export function loadingScreen(mapId: MapId) {
 }
 
 // ---------------------------------------------------------------------------
-// Play / start screen
+// Play / living 3D start screen
 // ---------------------------------------------------------------------------
 
 export interface StartOptions {
   name: string
   mode: ModeId
   map: MapPick
+  cls?: ClassId
   rules?: Rules
   touch?: boolean
+  /** True while the main 3D map renderer is still loading in the background. */
+  backdropReady?: boolean
   /** Set when the page was opened from an invite link. */
   invite: string | null
   error: string
@@ -486,6 +526,7 @@ export interface StartOptions {
   rejoin: string | null
   onMapChange?(map: MapPick): void
   onModeChange?(mode: ModeId): void
+  onClassChange?(cls: ClassId): void
   onRulesChange?(rules: Rules): void
   onSolo(name: string, mode: ModeId, map: MapPick, rules: Rules): void
   onCreate(name: string, mode: ModeId, map: MapPick, rules: Rules): void
@@ -497,22 +538,40 @@ export interface StartOptions {
   onIntroDismiss?(): void
 }
 
+type MobileTab = 'map' | 'mode' | 'rules'
+
 export function startScreen(o: StartOptions) {
   let mode = o.mode
   let map = o.map
+  let cls: ClassId = o.cls ?? 'trooper'
   let rules: Rules = { ...(o.rules ?? DEFAULT_RULES) }
   let friendsOpen = false
-  let optionsOpen = false
+  let mobileTab: MobileTab = 'map'
+  let liveBackdrop = o.backdropReady ?? !document.documentElement.classList.contains('preview')
 
   const error = h('p', { class: 'm-error', role: 'alert' }, o.error)
+
+  // Instant picture backdrop shown immediately before the live 3D map fades in.
+  const initialMapId: MapId = map === 'shuffle' ? 'island' : map
   const previewBg = h('img', {
     class: 'm-preview-bg',
-    src: mapSrc(map === 'shuffle' ? 'island' : map),
+    src: mapSrc(initialMapId),
     alt: '',
     decoding: 'async',
   }) as HTMLImageElement
   previewBg.addEventListener('error', () => { previewBg.hidden = true })
 
+  // Diagonal wipe slash when switching maps.
+  const mapWipe = h('div', { class: 'y-map-wipe', 'aria-hidden': 'true' })
+  const triggerMapWipe = (nextMap: MapPick) => {
+    const accent = nextMap === 'volcano' ? '#d95f45' : nextMap === 'city' ? '#3c7871' : nextMap === 'canyon' ? '#c8714c' : '#4f7142'
+    mapWipe.style.setProperty('--wipe-col', accent)
+    mapWipe.classList.remove('is-go')
+    void mapWipe.offsetWidth
+    mapWipe.classList.add('is-go')
+  }
+
+  // Player name chip in top bar.
   const startName = o.name.trim() ? o.name : randomName()
   const nameInput = h('input', {
     class: 'm-name-input',
@@ -544,50 +603,130 @@ export function startScreen(o: StartOptions) {
     go(n)
   }
 
+  // Match summary pill displayed right beneath PLAY / FRIENDS.
+  const summaryEl = h('p', { class: 'y-match-summary', 'aria-live': 'polite' }, rulesSummary(mode, rules))
+  const refreshSummary = () => text(summaryEl, `${mapPickLabel(map)} · ${rulesSummary(mode, rules)}`)
+
+  // Map picker strip
   const mapStrip = mapCardStrip(map, (m) => {
+    const changed = m !== map
     map = m
     if (m !== 'shuffle') {
       previewBg.hidden = false
       previewBg.src = mapSrc(m)
+      stage.setMap(m)
     }
+    if (changed) triggerMapWipe(m)
+    refreshSummary()
     o.onMapChange?.(m)
   })
 
+  // Mode picker grid with custom illustrated SVGs
   const modeStrip = modeCardStrip(mode, (m) => {
     mode = m
     rulesControl.showMode(m)
+    refreshSummary()
     o.onModeChange?.(m)
   })
 
-  // Solo rules popover (Options button on top bar)
-  const rulesControl = rulesBar(rules, mode, (r) => {
+  // Full inline Rules controls
+  const rulesControl = rulesPanel(rules, mode, (r) => {
     rules = r
+    refreshSummary()
     o.onRulesChange?.(r)
   })
-  const optionsPop = h('div', { class: 'slab m-options-pop', role: 'dialog', 'aria-label': 'Solo options' },
-    h('div', { class: 'm-pop-head' },
-      h('strong', {}, 'Match options'),
-      h('button', { type: 'button', class: 'm-icon-btn', 'aria-label': 'Close options', onclick: () => setOptions(false) }, icon(ICONS.close, 'm-ico'))),
-    rulesControl.el)
-  optionsPop.hidden = true
 
-  const optionsBtn = h('button', {
-    type: 'button',
-    class: 'btn m-top-btn',
-    'aria-label': 'Options',
-    title: 'Options',
-    'aria-expanded': 'false',
-    onclick: () => setOptions(!optionsOpen),
-  }, icon(ICONS.sliders, 'm-ico'), h('span', {}, 'Options'))
+  // Hero 3D stage (foreground character standing right over the live 3D map).
+  const fallbackImg = h('img', {
+    class: 'y-hero-fallback',
+    src: portraitSrc(cls),
+    alt: `${CLASSES[cls].name} character`,
+    decoding: 'async',
+  }) as HTMLImageElement
+  fallbackImg.addEventListener('error', () => { fallbackImg.hidden = true })
 
-  const setOptions = (open: boolean) => {
-    optionsOpen = open
-    optionsPop.hidden = !open
-    optionsBtn.setAttribute('aria-expanded', String(open))
-    if (open) setFriends(false)
+  const heroCanvasHost = h('div', {
+    class: 'y-hero-canvas-host',
+    role: 'img',
+    'aria-label': `Selected class: ${CLASSES[cls].name}. Drag to spin.`,
+  }, fallbackImg)
+
+  const stage = new LobbyStage({
+    host: heroCanvasHost,
+    cls,
+    mapId: initialMapId,
+    onFallback: (active) => {
+      heroCanvasHost.classList.toggle('is-fallback', active)
+    },
+  })
+
+  const heroNameEl = h('strong', { class: 'y-hero-name' }, CLASSES[cls].name)
+  const heroLoadoutEl = h('span', { class: 'y-hero-loadout' },
+    `${WEAPON_NAMES[CLASSES[cls].guns[0]]} · ${CLASSES[cls].ability}`)
+
+  const classThumbs = new Map<ClassId, HTMLButtonElement>()
+  const pickLobbyClass = (next: ClassId) => {
+    if (next === cls) return
+    cls = next
+    heroCanvasHost.setAttribute('aria-label', `Selected class: ${CLASSES[cls].name}. Drag to spin.`)
+    text(heroNameEl, CLASSES[cls].name)
+    text(heroLoadoutEl, `${WEAPON_NAMES[CLASSES[cls].guns[0]]} · ${CLASSES[cls].ability}`)
+    for (const [id, btn] of classThumbs) {
+      const on = id === cls
+      btn.classList.toggle('active', on)
+      btn.setAttribute('aria-pressed', String(on))
+    }
+    // Animate CSS portrait fallback too for preview mode / slow devices.
+    fallbackImg.classList.remove('is-yeet-in')
+    void fallbackImg.offsetWidth
+    fallbackImg.src = portraitSrc(cls)
+    fallbackImg.alt = `${CLASSES[cls].name} character`
+    fallbackImg.classList.add('is-yeet-in')
+    stage.setClass(cls)
+    o.onClassChange?.(cls)
   }
 
-  // Friends sheet (Play with friends -> Create room or join with code)
+  const stepClass = (by: -1 | 1) => {
+    const idx = CLASS_IDS.indexOf(cls)
+    pickLobbyClass(CLASS_IDS[(idx + by + CLASS_IDS.length) % CLASS_IDS.length])
+  }
+
+  const classRow = h('div', { class: 'y-class-dock', role: 'group', 'aria-label': 'Choose your class' },
+    ...CLASS_IDS.map((id) => {
+      const pic = h('img', { src: portraitSrc(id), alt: '', width: 48, height: 54, decoding: 'async' }) as HTMLImageElement
+      pic.addEventListener('error', () => { pic.hidden = true })
+      const b = h('button', {
+        type: 'button',
+        class: `y-class-chip${id === cls ? ' active' : ''}`,
+        'data-cls': id,
+        'aria-pressed': String(id === cls),
+        'aria-label': `${CLASSES[id].name}: ${CLASSES[id].ability}`,
+        title: `${CLASSES[id].name} — ${CLASSES[id].ability}`,
+        onclick: () => pickLobbyClass(id),
+      }, pic, h('span', { class: 'y-chip-name' }, CLASSES[id].name))
+      classThumbs.set(id, b)
+      return b
+    }))
+
+  const heroPanel = h('aside', { class: 'y-hero-stage' },
+    heroCanvasHost,
+    h('div', { class: 'y-hero-meta' },
+      h('button', {
+        type: 'button',
+        class: 'y-hero-arrow',
+        'aria-label': 'Previous class',
+        onclick: () => stepClass(-1),
+      }, icon(ICONS.left, 'm-ico')),
+      h('div', { class: 'y-hero-title' }, heroNameEl, heroLoadoutEl),
+      h('button', {
+        type: 'button',
+        class: 'y-hero-arrow',
+        'aria-label': 'Next class',
+        onclick: () => stepClass(1),
+      }, icon(ICONS.right, 'm-ico'))),
+    classRow)
+
+  // Friends sheet (Create room, Join by code, QR note, and <div data-slot="lan">).
   const codeInput = h('input', {
     class: 'text m-code-input',
     placeholder: '5-letter code',
@@ -598,6 +737,8 @@ export function startScreen(o: StartOptions) {
     spellcheck: 'false',
   }) as HTMLInputElement
   const friendsError = h('p', { class: 'm-error', role: 'alert' })
+  const lanSlot = h('div', { class: 'y-lan-slot', 'data-slot': 'lan' })
+  void mountLanSlot(lanSlot)
 
   const joinAction = named((n) => {
     const c = parseCode(codeInput.value)
@@ -614,64 +755,129 @@ export function startScreen(o: StartOptions) {
       h('div', { class: 'm-pop-head' },
         h('h2', {}, 'Play with friends'),
         h('button', { type: 'button', class: 'm-icon-btn', 'aria-label': 'Close', onclick: () => setFriends(false) }, icon(ICONS.close, 'm-ico'))),
-      h('p', { class: 'm-sub' }, `Creates a private room on ${mapPickLabel(map)} · ${MODES[mode].name}.`),
+      h('p', { class: 'm-sub y-friends-sub' }, ''),
       button('Create room', named((n) => o.onCreate(n, mode, map, rules)), 'primary m-full'),
+      h('p', { class: 'y-friends-note' }, 'Rooms give you a shareable link, 5-letter code and QR code.'),
       h('div', { class: 'm-divider' }, h('span', {}, 'or join with a code')),
       h('form', { class: 'm-join-form', onsubmit: (e: Event) => { e.preventDefault(); joinAction() } },
         codeInput,
         h('button', { type: 'submit', class: 'btn second' }, 'Join')),
-      friendsError))
-  const friendsSub = friendsModal.querySelector('.m-sub')!
+      friendsError,
+      h('div', { class: 'm-divider' }, h('span', {}, 'nearby')),
+      lanSlot))
+  const friendsSub = friendsModal.querySelector('.y-friends-sub')!
   friendsModal.hidden = true
 
   const setFriends = (open: boolean) => {
     friendsOpen = open
     if (open) {
-      text(friendsSub, `Creates a room on ${mapPickLabel(map)} · ${MODES[mode].name}.`)
+      text(friendsSub, `${mapPickLabel(map)} · ${MODES[mode].name} · ${rulesSummary(mode, rules)}`)
       text(friendsError, '')
-      setOptions(false)
     }
     friendsModal.hidden = !open
     if (open) codeInput.focus()
   }
 
-  // Close friends sheet when clicking backdrop
   friendsModal.addEventListener('click', (e) => {
     if (e.target === friendsModal) setFriends(false)
   })
 
-  const topBar = h('header', { class: 'm-top-bar' },
-    titleLockup(),
-    h('div', { class: 'm-top-right' },
+  // Top bar: custom animated YEET logo left, identity + settings right.
+  const topBar = h('header', { class: 'y-top-bar' },
+    yeetLogo(),
+    h('div', { class: 'y-top-right' },
       h('div', { class: 'm-name-chip' }, nameInput, rerollBtn),
-      !o.invite ? optionsBtn : null,
-      h('button', { type: 'button', class: 'btn m-top-btn', 'aria-label': 'Settings', title: 'Settings', onclick: o.onSettings }, icon(ICONS.gear, 'm-ico'), h('span', {}, 'Settings'))))
+      h('button', {
+        type: 'button',
+        class: 'btn m-top-btn',
+        'aria-label': 'Settings',
+        title: 'Settings',
+        onclick: o.onSettings,
+      }, icon(ICONS.gear, 'm-ico'), h('span', {}, 'Settings'))))
 
+  // Compact non-blocking intro offer tucked quietly into the top edge (never covers the map center).
   let introOffer: HTMLElement | null = null
   if (o.intro && !o.invite) {
-    introOffer = h('div', { class: 'm-intro-offer', role: 'region', 'aria-label': 'Playable intro' },
-      h('div', { class: 'm-intro-copy' },
-        h('strong', {}, 'New here?'),
-        h('span', {}, 'About 75 seconds. Nobody shoots.')),
-      h('div', { class: 'm-intro-btns' },
-        h('button', { type: 'button', class: 'btn primary m-intro-go', onclick: () => { if (introOffer) introOffer.hidden = true; o.onIntro?.() } }, 'Show me the ropes'),
-        h('button', { type: 'button', class: 'btn quiet m-intro-skip', onclick: () => { if (introOffer) introOffer.hidden = true; o.onIntroDismiss?.() } }, 'Straight to play')))
+    introOffer = h('div', { class: 'y-intro-pill', role: 'region', 'aria-label': 'Playable intro' },
+      h('span', {}, 'First time?'),
+      h('button', {
+        type: 'button',
+        class: 'y-intro-go',
+        onclick: () => { if (introOffer) introOffer.hidden = true; o.onIntro?.() },
+      }, '75s intro'),
+      h('button', {
+        type: 'button',
+        class: 'y-intro-skip',
+        'aria-label': 'Dismiss intro',
+        onclick: () => { if (introOffer) introOffer.hidden = true; o.onIntroDismiss?.() },
+      }, icon(ICONS.close, 'm-ico')))
   }
 
+  // Primary Play + Friends action bar (Play is always the biggest thing on screen!).
   const playNowBtn = h('button', {
     type: 'button',
-    class: 'btn primary m-cta-play',
-    onclick: named((n) => { if (introOffer && !introOffer.hidden) { introOffer.hidden = true; o.onIntroDismiss?.() } o.onSolo(n, mode, map, rules) }),
-  }, icon(ICONS.play, 'm-ico'), h('span', {}, 'Play now'))
+    class: 'btn primary y-cta-play',
+    onclick: named((n) => {
+      if (introOffer && !introOffer.hidden) { introOffer.hidden = true; o.onIntroDismiss?.() }
+      o.onSolo(n, mode, map, rules)
+    }),
+  }, icon(ICONS.play, 'm-ico'), h('span', {}, 'PLAY'))
 
   const friendsBtn = h('button', {
     type: 'button',
-    class: 'btn second m-cta-friends',
-    onclick: () => { if (introOffer && !introOffer.hidden) { introOffer.hidden = true; o.onIntroDismiss?.() } setFriends(true) },
-  }, icon(ICONS.friends, 'm-ico'), h('span', {}, 'Play with friends'))
+    class: 'btn second y-cta-friends',
+    onclick: () => {
+      if (introOffer && !introOffer.hidden) { introOffer.hidden = true; o.onIntroDismiss?.() }
+      setFriends(true)
+    },
+  }, icon(ICONS.friends, 'm-ico'), h('span', {}, 'Friends'))
 
-  const body = o.invite
-    ? h('div', { class: 'm-invite-dock' },
+  // Mobile-only compact tab switcher so 667x375 stays super crisp while keeping everything clickable.
+  const tabDefs: [MobileTab, string][] = [['map', 'Map'], ['mode', 'Mode'], ['rules', 'Rules']]
+  const secMap = h('div', { class: 'y-cfg-sec', 'data-sec': 'map' },
+    h('span', { class: 'y-sec-lbl' }, 'Map'),
+    mapStrip.el)
+  const secMode = h('div', { class: 'y-cfg-sec', 'data-sec': 'mode' },
+    h('span', { class: 'y-sec-lbl' }, 'Mode'),
+    modeStrip.el)
+  const secRules = h('div', { class: 'y-cfg-sec', 'data-sec': 'rules' },
+    h('span', { class: 'y-sec-lbl' }, 'Rules'),
+    rulesControl.el)
+
+  const mobileTabBtns = tabDefs.map(([id, label]) =>
+    h('button', {
+      type: 'button',
+      class: 'y-mob-tab',
+      'data-mtab': id,
+      'aria-pressed': String(id === mobileTab),
+      onclick: () => { mobileTab = id; syncMobileTabs() },
+    }, label))
+
+  const mobileTabsBar = h('div', { class: 'y-mob-tabs', role: 'group', 'aria-label': 'Lobby options' }, ...mobileTabBtns)
+  const syncMobileTabs = () => {
+    rail.setAttribute('data-mtab', mobileTab)
+    mobileTabBtns.forEach((b, i) => {
+      const on = tabDefs[i][0] === mobileTab
+      b.classList.toggle('active', on)
+      b.setAttribute('aria-pressed', String(on))
+    })
+  }
+
+  const rail = h('div', { class: 'y-rail', 'data-mtab': mobileTab },
+    h('div', { class: 'y-play-bar' },
+      h('div', { class: 'y-cta-row' }, playNowBtn, friendsBtn),
+      summaryEl,
+      error),
+    mobileTabsBar,
+    h('div', { class: 'y-cfg-stack' }, secMap, secMode, secRules))
+  syncMobileTabs()
+
+  const rejoinBar = o.rejoin
+    ? button(`Rejoin ${o.rejoin}`, named((n) => o.onJoin(n, o.rejoin!)), 'second y-rejoin')
+    : null
+
+  const inviteCard = o.invite
+    ? h('div', { class: 'y-invite-col' },
         h('div', { class: 'slab m-invite-card' },
           h('span', { class: 'm-invite-kicker' }, 'Room invite'),
           h('div', { class: 'm-invite-code' }, o.invite),
@@ -679,33 +885,27 @@ export function startScreen(o: StartOptions) {
             button('Join game', named((n) => o.onJoin(n, o.invite!)), 'primary'),
             button('Play solo', named((n) => o.onSolo(n, mode, map, rules)), 'quiet')),
           error))
-    : h('div', { class: 'm-dock-wrap' },
-        menuDuck(),
-        h('div', { class: 'slab m-dock' },
-          h('div', { class: 'm-dock-maps' }, mapStrip.el),
-          h('div', { class: 'm-dock-bottom' },
-            modeStrip.el,
-            h('div', { class: 'm-cta-group' }, playNowBtn, friendsBtn)),
-          error))
-
-  const rejoinBar = o.rejoin
-    ? button(`Rejoin room ${o.rejoin}`, named((n) => o.onJoin(n, o.rejoin!)), 'second m-rejoin')
     : null
 
-  const el = h('section', { class: 'screen m-start' },
+  const mainGrid = h('div', { class: `y-lobby-grid${o.invite ? ' is-invite' : ''}` },
+    o.invite ? inviteCard! : rail,
+    heroPanel)
+
+  const el = h('section', { class: `screen y-start${liveBackdrop ? ' has-3d' : ''}` },
     previewBg,
+    mapWipe,
     topBar,
-    rejoinBar,
     introOffer,
-    optionsPop,
-    body,
+    rejoinBar,
+    mainGrid,
     friendsModal)
 
-  // Enter starts solo when nothing else owns the keyboard; Escape closes popovers.
+  refreshSummary()
+
+  // Keyboard shortcuts: Enter plays, Escape closes friends modal.
   el.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       if (friendsOpen) { e.stopPropagation(); setFriends(false) }
-      else if (optionsOpen) { e.stopPropagation(); setOptions(false) }
     } else if (e.key === 'Enter') {
       const target = e.target as HTMLElement
       if (friendsOpen || target.tagName === 'BUTTON' || target === codeInput) return
@@ -717,6 +917,13 @@ export function startScreen(o: StartOptions) {
   return {
     el,
     openFriends: () => setFriends(true),
+    setBackdropReady(ready: boolean) {
+      liveBackdrop = ready
+      el.classList.toggle('has-3d', ready)
+    },
+    setPaused(paused: boolean) {
+      stage.setPaused(paused)
+    },
     error: (message: string) => {
       text(error, message)
       if (friendsOpen) text(friendsError, message)
@@ -725,11 +932,14 @@ export function startScreen(o: StartOptions) {
       el.classList.toggle('busy', on)
       if (on) { text(error, ''); text(friendsError, '') }
     },
+    dispose() {
+      stage.dispose()
+    },
   }
 }
 
 // ---------------------------------------------------------------------------
-// Room screen
+// Room screen (same full rules + map/mode pictures + player roster + QR)
 // ---------------------------------------------------------------------------
 
 export interface RoomOptions {
@@ -748,6 +958,9 @@ export interface RoomOptions {
 
 export function roomPanel(o: RoomOptions) {
   let qrOpen = false
+  let curMode = o.mode
+  let curRules: Rules = { ...(o.rules ?? DEFAULT_RULES) }
+
   const copy = h('button', {
     type: 'button',
     class: 'btn second m-room-btn',
@@ -780,12 +993,23 @@ export function roomPanel(o: RoomOptions) {
     },
   }, icon(ICONS.qr, 'm-ico'), h('span', {}, 'QR'))
 
+  const summaryEl = h('span', { class: 'y-room-summary' }, rulesSummary(curMode, curRules))
+
   const maps = mapCardStrip(o.map, o.onMap, true)
-  const rulesControl = rulesBar(o.rules ?? DEFAULT_RULES, o.mode, (r) => o.onRules?.(r), true)
-  const modes = modeCardStrip(o.mode, (m) => { rulesControl.showMode(m); o.onMode(m) }, true)
+  const rulesControl = rulesPanel(curRules, curMode, (r) => {
+    curRules = r
+    text(summaryEl, rulesSummary(curMode, curRules))
+    o.onRules?.(r)
+  }, { compact: true })
+  const modes = modeCardStrip(curMode, (m) => {
+    curMode = m
+    rulesControl.showMode(m)
+    text(summaryEl, rulesSummary(curMode, curRules))
+    o.onMode(m)
+  }, true)
 
   const whoGrid = h('ul', { class: 'm-who-grid', 'aria-label': 'Players in room' })
-  const countEl = h('span', { class: 'm-room-count' }, `0 / ${MAX_PLAYERS}`)
+  const countEl = h('span', { class: 'm-room-count' }, `0 / ${curRules.players}`)
   const hostBadge = h('span', { class: 'm-host-badge' }, icon(ICONS.lock, 'm-ico'), h('span', {}, 'Host picks'))
 
   let shownKey = ''
@@ -803,23 +1027,26 @@ export function roomPanel(o: RoomOptions) {
             onclick: () => { navigator.share({ title: GAME_NAME, url: o.link }).catch(() => {}) },
           }, icon(ICONS.share, 'm-ico'), h('span', {}, 'Share')) : null,
           qrBtn),
-        rulesControl.el,
+        summaryEl,
         hostBadge),
       h('div', { class: 'm-room-body' },
         h('div', { class: 'm-room-picks' },
           maps.el,
-          modes.el),
+          modes.el,
+          rulesControl.el),
         h('aside', { class: 'm-room-players' },
           h('div', { class: 'm-players-head' }, h('h3', {}, 'Players'), countEl),
           whoGrid)),
       h('div', { class: 'm-room-foot' },
         button('Leave', o.onLeave, 'quiet'),
-        button('Play', o.onPlay, 'primary m-room-play')),
+        button('PLAY', o.onPlay, 'primary m-room-play')),
       qrPop))
 
   return {
     el,
     update(mode: ModeId, map: MapPick, players: Player[], selfId: number, host: boolean, rules?: Rules) {
+      curMode = mode
+      if (rules) curRules = rules
       maps.show(map)
       modes.show(mode)
       rulesControl.showMode(mode)
@@ -830,10 +1057,14 @@ export function roomPanel(o: RoomOptions) {
       hostBadge.hidden = host
 
       const people = players.filter((p) => !p.bot)
-      const key = people.map((p) => `${p.id}:${p.name}:${p.cls}`).join('|')
+      rulesControl.showHumans(Math.max(1, people.length))
+      text(summaryEl, rulesSummary(curMode, curRules, Math.max(1, people.length)))
+
+      const key = `${curRules.players}|` + people.map((p) => `${p.id}:${p.name}:${p.cls}`).join('|')
       if (key === shownKey) return
       shownKey = key
-      text(countEl, `${people.length} / ${MAX_PLAYERS}`)
+      const total = Math.max(people.length, curRules.players)
+      text(countEl, `${people.length} / ${total}`)
 
       const slots: HTMLElement[] = people.map((p) => {
         const img = h('img', { src: portraitSrc(p.cls), alt: '', width: 44, height: 48, decoding: 'async' }) as HTMLImageElement
@@ -845,9 +1076,10 @@ export function roomPanel(o: RoomOptions) {
             h('small', {}, p.id === selfId ? `${CLASSES[p.cls].name} · you` : CLASSES[p.cls].name)))
       })
       for (let i = people.length; i < MAX_PLAYERS; i++) {
-        slots.push(h('li', { class: 'm-player-slot is-empty', 'aria-hidden': 'true' },
+        const fills = i < curRules.players
+        slots.push(h('li', { class: `m-player-slot is-empty${fills ? '' : ' is-off'}`, 'aria-hidden': 'true' },
           h('span', { class: 'm-slot-empty-dot' }),
-          h('span', { class: 'm-slot-info' }, h('small', {}, 'Bot fills'))))
+          h('span', { class: 'm-slot-info' }, h('small', {}, fills ? 'Bot fills' : 'Closed'))))
       }
       whoGrid.replaceChildren(...slots)
     },
@@ -879,7 +1111,7 @@ export function pausePanel(o: PauseOptions) {
       button('Resume', o.onResume, 'primary'),
       h('button', { type: 'button', class: 'btn second m-pause-cls', onclick: o.onClass },
         clsPic,
-        h('span', {}, `Change class · ${CLASSES[o.cls].name}`)),
+        h('span', {}, `Class · ${CLASSES[o.cls].name}`)),
       !o.solo ? button('Invite', o.onInvite) : null,
       o.onPractice ? button('Practice', o.onPractice) : null,
       button('Settings', o.onSettings),
@@ -893,7 +1125,6 @@ export function pausePanel(o: PauseOptions) {
 export type SettingsTab = 'controls' | 'video' | 'sound'
 export type ControlsSubTab = 'keys' | 'touch'
 
-/** Declarative row schema so controls/video/sound fields can be added in one line. */
 type SliderKey = 'sensitivity' | 'aimSensitivity' | 'assist' | 'buttonSize' | 'buttonOpacity' | 'volume'
 type BoolKey = 'leftHanded' | 'vibrate' | 'gyro'
 export type SettingRow =
@@ -904,12 +1135,10 @@ export type SettingRow =
   | { tab: SettingsTab; sub?: ControlsSubTab; kind: 'bool'; key: BoolKey; label: string; offLabel: string; onLabel: string }
 
 const SETTING_ROWS: SettingRow[] = [
-  // Controls — Keys & Aim (default on laptop)
   { tab: 'controls', sub: 'keys', kind: 'slider', key: 'sensitivity', label: 'Look speed', min: 0.2, max: 3, step: 0.05, format: (v) => v.toFixed(2) },
   { tab: 'controls', sub: 'keys', kind: 'choice', key: 'aimMode', label: 'Aim mode', options: [['hold', 'Hold'], ['toggle', 'Toggle']] },
   { tab: 'controls', sub: 'keys', kind: 'slider', key: 'aimSensitivity', label: 'Aim speed', min: 0.2, max: 3, step: 0.05, format: (v) => v.toFixed(2) },
   { tab: 'controls', sub: 'keys', kind: 'slider', key: 'assist', label: 'Aim assist', min: 0, max: 1.5, step: 0.05, format: (v) => `${Math.round(v * 100)}%` },
-  // Controls — Touch (default on phone)
   { tab: 'controls', sub: 'touch', kind: 'slider', key: 'sensitivity', label: 'Look speed', min: 0.2, max: 3, step: 0.05, format: (v) => v.toFixed(2) },
   { tab: 'controls', sub: 'touch', kind: 'slider', key: 'aimSensitivity', label: 'Aim speed', min: 0.2, max: 3, step: 0.05, format: (v) => v.toFixed(2) },
   { tab: 'controls', sub: 'touch', kind: 'slider', key: 'assist', label: 'Aim assist', min: 0, max: 1.5, step: 0.05, format: (v) => `${Math.round(v * 100)}%` },
@@ -918,10 +1147,8 @@ const SETTING_ROWS: SettingRow[] = [
   { tab: 'controls', sub: 'touch', kind: 'bool', key: 'leftHanded', label: 'Handedness', offLabel: 'Right', onLabel: 'Left' },
   { tab: 'controls', sub: 'touch', kind: 'bool', key: 'vibrate', label: 'Vibrate', offLabel: 'Off', onLabel: 'On' },
   { tab: 'controls', sub: 'touch', kind: 'bool', key: 'gyro', label: 'Gyro aim', offLabel: 'Off', onLabel: 'On' },
-  // Video
   { tab: 'video', kind: 'choice', key: 'quality', label: 'Quality', options: [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']] },
   { tab: 'video', kind: 'choice', key: 'camera', label: 'Camera', options: [['third', 'Third person'], ['first', 'First person'], ['top', 'Top down']] },
-  // Sound
   { tab: 'sound', kind: 'slider', key: 'volume', label: 'Volume', min: 0, max: 1, step: 0.05, format: (v) => `${Math.round(v * 100)}%` },
 ]
 
@@ -944,7 +1171,6 @@ const TOUCH_LABELS: Record<TouchButton, string> = {
   build: 'BUILD',
 }
 
-/** Real 844x390 phone layout diagram driven directly by input/logic.ts touchLayout(). */
 function touchDiagram(s: Settings): HTMLElement {
   const W = 844
   const H = 390
@@ -964,7 +1190,6 @@ function touchDiagram(s: Settings): HTMLElement {
     </g>`
   }).join('')
 
-  // Camera button sits at top corner (12 px inset + 62 px from top, 48x48) per touch.ts.
   const camX = lefty ? 36 : W - 36
   const camY = 86
   const stickX = lefty ? W - 156 : 156
@@ -988,7 +1213,6 @@ function touchDiagram(s: Settings): HTMLElement {
   return wrap
 }
 
-/** Find who stole an action's intended key when boundKey returns null. */
 function clashOwner(keys: Keys, id: ActionId): string | null {
   const wanted = keys[id] ?? ACTIONS.find((a) => a.id === id)!.key
   const owner = bindings(keys).get(wanted)
@@ -996,7 +1220,6 @@ function clashOwner(keys: Keys, id: ActionId): string | null {
   return ACTIONS.find((a) => a.id === owner)?.label ?? owner
 }
 
-/** Interactive key remapper backed directly by src/client/input/keys.ts. */
 function keyEditor(getKeys: () => Keys, onUpdate: (keys: Keys) => void) {
   let listening: ActionId | null = null
   let notice = ''
@@ -1094,7 +1317,7 @@ function keyEditor(getKeys: () => Keys, onUpdate: (keys: Keys) => void) {
         const active = listening === id
         const custom = keys[id] !== undefined
         if (taker) clashes.push(`${def.label} (taken by ${taker})`)
-        const keyText = active ? 'Press…' : keyLabel(bound)
+        const keyText = active ? 'Press...' : keyLabel(bound)
         return h('button', {
           type: 'button',
           class: `m-key-tile${active ? ' is-listening' : ''}${taker ? ' is-clash' : ''}${custom ? ' is-custom' : ''}`,
@@ -1104,7 +1327,7 @@ function keyEditor(getKeys: () => Keys, onUpdate: (keys: Keys) => void) {
         },
         h('kbd', { class: 'm-cap' }, keyText),
         h('span', { class: 'm-key-lbl' }, def.label),
-        taker ? h('em', { class: 'm-clash-tag' }, `→ ${taker}`) : null)
+        taker ? h('em', { class: 'm-clash-tag' }, `-> ${taker}`) : null)
       })
       return h('div', { class: 'm-key-group' },
         h('span', { class: 'm-rule-lbl' }, g.title),

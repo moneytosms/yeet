@@ -248,8 +248,10 @@ export class Nav {
     }
     return jump ? 2 : 1
   }
-  /** A long way down onto a spot beside lava, with no room for error. */
+  /** A long way down onto a spot beside lava, with no room for error, or through rising air that carries you back up. */
   private perilous(to: number, from: number): boolean {
+    const low = this.floor[to]
+    if (from - low > 2.5 && this.map.vents.some(v => low < v.top && from > v.pos.y + 1 && Math.hypot(this.x(to) - v.pos.x, this.z(to) - v.pos.z) < v.radius + 0.8)) return true
     return this.map.lava.length > 0 && from - this.floor[to] > 2.5 && this.burns(this.x(to), this.z(to), this.ground(this.x(to), this.z(to)), 3.5)
   }
   /** Highest thing to stand on at (x, z) that one step reaches from y. */
@@ -526,9 +528,6 @@ export class Nav {
     const { from, to, cost } = this.specials[s], p = this.mid[this.region[from]], q = this.mid[this.region[to]]
     return cost + (Math.hypot(this.x(from) - p.x, this.z(from) - p.z) + Math.hypot(this.x(to) - q.x, this.z(to) - q.z)) * 0.7
   }
-  /** Extra metres for steps that bots got stuck at, shared by all of them. */
-  readonly snags = new Map<number, number>()
-  snag(a: number) { this.snags.set(a, Math.min(60, (this.snags.get(a) ?? 0) + 12)) }
   /** A special that does not work after all: only for those with no other way. */
   spoil(s: number) {
     const { specials, region } = this, bad = specials[s], ra = region[bad.from], rb = region[bad.to]
