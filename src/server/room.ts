@@ -1,10 +1,11 @@
 // The Durable Object around a Match, and the HTTP routes.
 import { DurableObject } from 'cloudflare:workers'
-import { CODE_LETTERS, CODE_RE, MESSAGE_MAX, REJOIN_MS } from '../shared/protocol.ts'
+import { REJOIN_MS } from '../shared/protocol.ts'
 import type { MapPick } from '../shared/maps.ts'
 import type { MapId, ModeId, Rules } from '../shared/types.ts'
-import { isMode, Match, type Conn, type Saved } from './match.ts'
-import { cleanRules, DEFAULT_RULES, isMapPick, type Sim } from './sim.ts'
+import { Match, type Conn, type Saved } from './match.ts'
+import { newCode, route } from './routes.ts'
+import type { Sim } from './sim.ts'
 
 /** Only what the routes call, spelled out: the generated stub type of a class factory does not resolve. */
 interface RoomStub { create(mode: ModeId, pick: MapPick, rules: Rules): Promise<boolean>; fetch(request: Request): Promise<Response> }
@@ -89,28 +90,17 @@ export const worker = {
 
     const origin = request.headers.get('Origin')
     if (!originAllowed(origin, url)) return new Response('origin not allowed', { status: 403 })
-    const headers: Record<string, string> = origin ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' } : {}
-
-    if (url.pathname === '/api/rooms') {
-      if (request.method === 'OPTIONS')
-        return new Response(null, { status: 204, headers: { ...headers, 'Access-Control-Allow-Methods': 'POST', 'Access-Control-Allow-Headers': 'Content-Type' } })
-      if (request.method !== 'POST') return new Response('method not allowed', { status: 405, headers })
-      if (Number(request.headers.get('Content-Length') ?? 0) > MESSAGE_MAX) return new Response('too large', { status: 413, headers })
-      const body = await request.json().catch(() => null) as { mode?: unknown; map?: unknown } | null
-      if (!isMode(body?.mode)) return new Response('unknown mode', { status: 400, headers })
-      const pick = body.map ?? 'shuffle'
-      if (!isMapPick(pick)) return new Response('unknown map', { status: 400, headers })
+    const answer = await route({
+      method: request.method, path: url.pathname, size: Number(request.headers.get('Content-Length') ?? 0),
+      upgrade: request.headers.get('Upgrade')?.toLowerCase() === 'websocket', body: () => request.json(),
+    }, origin, async (mode, pick, rules) => {
       for (let tries = 0; tries < 5; tries++) {
-        const code = Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => CODE_LETTERS[b % CODE_LETTERS.length]).join('')
-        if (await env.ROOM.get(env.ROOM.idFromName(code)).create(body.mode, pick, { ...DEFAULT_RULES, ...cleanRules(body) })) return Response.json({ code }, { headers })
+        const code = newCode()
+        if (await env.ROOM.get(env.ROOM.idFromName(code)).create(mode, pick, rules)) return code
       }
-      return new Response('no free code', { status: 503, headers })
-    }
-
-    const code = url.pathname.match(/^\/api\/rooms\/([^/]+)\/ws$/)?.[1].toUpperCase()
-    if (code === undefined) return new Response('not found', { status: 404, headers })
-    if (!CODE_RE.test(code)) return new Response('bad room code', { status: 400, headers })
-    if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return new Response('expected websocket', { status: 426, headers })
-    return env.ROOM.get(env.ROOM.idFromName(code)).fetch(request)
+      return null
+    })
+    if ('join' in answer) return env.ROOM.get(env.ROOM.idFromName(answer.join)).fetch(request)
+    return new Response(answer.status === 204 ? null : answer.body, { status: answer.status, headers: answer.headers })
   },
 }

@@ -11,11 +11,13 @@ import { createIntroController, INTRO_AFTER_KEY, INTRO_STORAGE_KEY, IntroSession
 import type { Session } from './session.ts'
 import { LocalSession } from './net/local.ts'
 import { createRoom, NetSession } from './net/net.ts'
+import { currentHost, inApp, startHost } from './net/host.ts'
+import { connectLan, lanEnded, lanInvite } from './ui/lan.ts'
 import type { GameDeps, Sessions, Settings } from './ui/deps.ts'
 import { add, h } from './ui/dom.ts'
 import { createBuildBar } from './ui/build.ts'
 import { createHud } from './ui/hud.ts'
-import { CLASS_IDS, explain, inviteLink, parseClass, parseCode, parseMapPick, parseRules, parseSettings, randomName, serverAddress } from './ui/logic.ts'
+import { CLASS_IDS, cleanName, explain, inviteLink, parseClass, parseCode, parseMapPick, parseRules, parseSettings, randomName, serverAddress } from './ui/logic.ts'
 import { createLoop } from './ui/loop.ts'
 import { classPanel, loadingScreen, pausePanel, roomPanel, settingsPanel, startScreen } from './ui/menu.ts'
 
@@ -42,7 +44,9 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
   if (params.has('ui')) return
 
   const root = document.getElementById('ui')!
-  const server = serverAddress(import.meta.env.VITE_SERVER, location.origin)
+  const home = serverAddress(inApp() ? import.meta.env.VITE_SERVER : undefined, location.origin)
+  /** Where the current or last room is: home, or a device on this Wi-Fi. */
+  let server = home
   const touch = params.has('touch') || matchMedia('(pointer: coarse)').matches
   document.body.classList.toggle('is-touch', touch)
 
@@ -156,10 +160,10 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
 
   function showRoom(askClassOnPlay = false) {
     const session = match!.session
-    const code = session.code!
+    const code = session.code!, host = currentHost()
     const next = roomPanel({
       code,
-      link: inviteLink(server, code),
+      link: inviteLink(host?.addresses[0] ? `http://${host.addresses[0]}` : server, code),
       mode: session.view()?.mode ?? mode,
       map: session.mapPick,
       share: touch && 'share' in navigator,
@@ -174,6 +178,7 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
       onPlay: () => askClassOnPlay ? showClasses(true, () => showRoom(true)) : resume(),
       onLeave: () => leave(),
     })
+    if (host) lanInvite(next.el, host, askClassOnPlay)
     open('room', next.el)
     room = next
   }
@@ -225,11 +230,11 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
       },
       onCreate: (n, m, mp, r) => {
         remember(n, m, mp, r)
-        void enter(async () => sessions.create(m, server, mp, r), true)
+        void enter(async () => sessions.create(m, home, mp, r), true)
       },
       onJoin: (n, code) => {
         remember(n, mode, mapPick, rules)
-        void enter(async () => code, false)
+        void enter(async () => code, false, code === rejoin ? server : home)
       },
     })
     add(root, start.el)
@@ -247,6 +252,24 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
     }
   }
 
+  connectLan({
+    onHost: () => {
+      remember(typedName(), mode, mapPick, rules)
+      void enter(async () => {
+        const host = await startHost({ name, mode, map: mapPick, rules })
+        server = host.server
+        return host.code
+      }, true, null)
+    },
+    onJoin: (at, code) => {
+      // A page cannot leave its secure address for a plain one, so a browser goes there instead.
+      if (!inApp()) return location.assign(at)
+      remember(typedName(), mode, mapPick, rules)
+      void enter(async () => code ?? sessions.create(mode, at), false, at)
+    },
+  })
+  const typedName = () => cleanName(start!.el.querySelector<HTMLInputElement>('[aria-label="Your name"]')?.value ?? '') || name
+
   function remember(n: string, m: ModeId, mp: MapPick, r: Rules) {
     name = n
     mode = m
@@ -263,23 +286,26 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
     return saved === code ? token : undefined
   }
 
-  async function enter(find: () => Promise<string>, invite: boolean) {
+  /** `at` is where the room is, or null when finding it sets that. */
+  async function enter(find: () => Promise<string>, invite: boolean, at: string | null = home) {
     const from = start!
     if (from.el.classList.contains('busy')) return
     from.busy(true)
     try {
       const code = await find()
+      if (at) server = at
       const token = kept(code)
       const session = await sessions.join({ code, name, token, server, cls: chosenClass })
       // They started something else while we were connecting.
-      if (start !== from) return session.close()
+      if (start !== from) { currentHost()?.stop(); return session.close() }
       write(tab, 'seat', `${code} ${session.token ?? ''}`)
-      setUrl(code)
+      setUrl(server === home ? code : null)
       play(session, false)
       // A rejoin goes straight back in; a fresh join picks room or kit.
       if (invite || !token) showRoom(true)
       else resume()
     } catch (e) {
+      currentHost()?.stop()
       if (start !== from) return
       const reason = e instanceof Error ? e.message : String(e)
       // A dead invite link: offer the ordinary start screen, with its code field.
@@ -393,6 +419,7 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
       const code = session.code
       close()
       showMenu(explain(reason), code)
+      if (code && /^http:\/\/\d/.test(server)) add(root, lanEnded(explain(reason)))
     })
     add(hud.el, match.build.el)
     add(root, hud.el)
@@ -406,6 +433,7 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
     match?.intro?.dispose()
     match?.loadEl?.el.remove()
     match?.session.close()
+    currentHost()?.stop()
     match?.hud.el.remove()
     match = null
     down = false

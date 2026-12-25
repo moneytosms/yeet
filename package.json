@@ -12,17 +12,20 @@
     "models": "tsx assets/build.ts",
     "shot": "node tools/shot.mjs",
     "app:android": "node tools/apps.mjs",
-    "app:linux": "npm run build && electron-builder --linux AppImage",
-    "app:mac": "npm run build && electron-builder --mac zip --arm64",
+    "app:linux": "npm run build && electron-builder --linux",
+    "app:mac": "npm run build && electron-builder --mac",
     "play": "node tools/play.mjs",
     "modes": "node tools/modes.mjs",
-    "tour": "node tools/tour.mjs"
+    "tour": "node tools/tour.mjs",
+    "app:win": "npm run build && electron-builder --win",
+    "lan": "node tools/lan.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.1",
     "@capacitor/core": "^9.2.1",
     "three": "^0.188.0",
-    "uqr": "^0.1.3"
+    "uqr": "^0.1.3",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@capacitor/cli": "^9.2.1",
@@ -31,6 +34,7 @@
     "@gltf-transform/functions": "^4.5.1",
     "@types/node": "^26.6.12",
     "@types/three": "^0.188.0",
+    "@types/ws": "^8.18.2",
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
     "playwright": "^1.66.1",

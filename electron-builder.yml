@@ -1,13 +1,39 @@
 appId: com.islandshooter.game
 productName: Yeet
+artifactName: Yeet-${version}-${os}-${arch}.${ext}
 directories:
   output: release
+# The game is bundled into dist; at run time only the host's WebSocket library is needed.
 files:
   - dist/**
   - electron/**
+  - '!node_modules/**'
+  - node_modules/ws/**
+  - package.json
 linux:
   target: AppImage
+  category: Game
+  icon: build/icon.png
 mac:
-  target: zip
+  target:
+    - target: dmg
+      arch: [arm64, x64]
   category: public.app-category.games
-  identity: "-"
+  icon: build/icon.png
+  identity: '-'
+  extendInfo:
+    NSLocalNetworkUsageDescription: Yeet uses your local network to host games and find friends on the same Wi-Fi.
+# Lets Linux build the Windows files without wine installed.
+toolsets:
+  wine: 1.0.1
+win:
+  target:
+    - target: nsis
+      arch: x64
+    - target: portable
+      arch: x64
+  icon: build/icon.png
+nsis:
+  artifactName: Yeet-${version}-win-${arch}-setup.${ext}
+portable:
+  artifactName: Yeet-${version}-win-${arch}-portable.${ext}

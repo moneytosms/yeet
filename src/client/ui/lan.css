@@ -1,0 +1,22 @@
+/* Playing on one Wi-Fi: the part inside "Play with friends", and the host's card with the address. */
+.lan { display: flex; flex-direction: column; gap: 8px; }
+.lan h3 { font-size: 18px; }
+.lan-note { font-size: 15px; line-height: 1.25; color: #5b4b38; }
+.lan-typed { display: flex; gap: 8px; }
+.lan-typed .text { flex: 1; }
+.lan-games { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+#ui .lan-game { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; }
+.lan-game strong { overflow: hidden; text-overflow: ellipsis; }
+
+.lan-over { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: var(--top) var(--right) var(--bottom) var(--left); background: rgb(23 38 31 / .58); pointer-events: auto; }
+.lan-card { display: flex; align-items: center; gap: 22px; width: min(620px, 100%); padding: 20px 22px; }
+.lan-qr { flex: none; width: min(230px, 34vw, 66vh); }
+.lan-qr svg { display: block; width: 100%; height: auto; border: 2px solid var(--ink); }
+.lan-how { display: flex; flex-direction: column; align-items: flex-start; gap: 9px; min-width: 0; }
+.lan-how p { line-height: 1.25; }
+.lan-address { font-size: clamp(28px, 5.4vw, 40px); line-height: 1; letter-spacing: .03em; color: var(--terracotta); user-select: text; -webkit-user-select: text; }
+.lan-how .btn { margin-top: 3px; }
+#ui .lan-other { padding: 6px 4px; border: 0; background: none; font-weight: 800; text-decoration: underline; }
+#ui .lan-chip { min-height: 44px; }
+.lan-ended { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; width: min(400px, 100%); padding: 20px 22px; }
+@media (max-width: 560px) and (orientation: portrait) { .lan-card { flex-direction: column; } .lan-qr { width: min(230px, 60vw); } }
