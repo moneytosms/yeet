@@ -196,6 +196,18 @@ export class Items {
         if (puff) fx.smoke(o.position.addScaledVector(dir, -0.4))
         continue
       }
+      // What wind-up ducks throw. A soft light round each, so they can be seen coming.
+      if (r.kind === 'cork' || r.kind === 'egg' || r.kind === 'magma' || r.kind === 'taxi') {
+        if (r.kind === 'cork') o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), dir.normalize())
+        else o.rotation.set(time * (r.kind === 'taxi' ? 4 : 7) + r.id, r.id, 0)
+        o.scale.setScalar(r.kind === 'cork' ? 1.5 : r.kind === 'egg' ? 1.2 : 1)
+        o.updateMatrix()
+        pool.add(r.kind === 'taxi' ? 'city_taxi' : `${r.kind}_shell`, r.kind === 'taxi' ? 1 : this.pick(key, o.position, camera, d), o.matrix, { shadow: r.kind === 'taxi' ? 2 : 0 })
+        fx.signs.add({ shape: 'glow', at: o.position.clone(), size: r.kind === 'taxi' ? 6 : r.kind === 'magma' ? 3 : 1.5, colour: r.kind === 'egg' ? 0xfff3d6 : 0xff7a42, alpha: r.kind === 'taxi' ? 0.3 : 0.7, light: true })
+        if (puff && r.kind === 'magma') fx.ember(r.pos)
+        else if (puff && r.kind === 'taxi') fx.smoke(o.position)
+        continue
+      }
       let hop = this.hops.get(r.id)
       if (!hop) this.hops.set(r.id, (hop = { vy: r.vel.y, squash: 0, speed: 0 }))
       // A bounce turns the fall round; harder ones flatten it more.

@@ -1,0 +1,30 @@
+/* Missions: a painted job board under the clock, and the boss's long bar with a notch at each phase. */
+.mission { display: flex; flex-direction: column; align-items: center; gap: 4px; text-shadow: none; }
+.mi-row { display: flex; align-items: stretch; border: 2px solid var(--ink); border-radius: 3px; box-shadow: 0 3px 0 var(--ink); overflow: hidden; font-weight: 800; line-height: 1.1; white-space: nowrap; }
+.mi-row > * { padding: 3px 10px; font-size: 17px; font-weight: 800; }
+.mi-stage { background: var(--terracotta); color: var(--plaster-light); }
+.mi-task { background: var(--plaster-light); color: var(--ink); }
+.mi-lives { background: var(--green); color: var(--plaster-light); }
+.mi-lives.few { background: #8f2f1c; }
+.mi-bar { width: 220px; height: 9px; background: var(--ink); border: 2px solid var(--ink); border-radius: 2px; overflow: hidden; }
+.mi-bar i, .mi-hp i, .mi-hp u { display: block; height: 100%; transform-origin: 0 50%; }
+.mi-bar i { background: var(--plaster-light); transition: transform .2s linear; }
+.mi-boss { width: min(480px, 44vw); margin-top: 4px; text-align: center; }
+.mi-boss strong { display: block; font-size: 24px; line-height: 1; margin-bottom: 4px; text-transform: uppercase; color: var(--plaster-light); -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; }
+.mi-hp { position: relative; height: 16px; background: var(--ink); border: 2.5px solid var(--ink); border-radius: 3px; box-shadow: 0 3px 0 var(--ink); overflow: hidden; }
+.mi-hp i { position: absolute; inset: 0; background: #d8432a; }
+.mi-hp u { position: absolute; inset: 0; background: var(--plaster-light); transition: transform .7s ease-out .25s; }
+.mi-hp b { position: absolute; top: 0; bottom: 0; left: 33.3%; width: 3px; background: var(--ink); }
+.mi-hp b + b { left: 66.6%; }
+.hud.is-mission .score, .hud.is-mission .timer { display: none; }
+.hud.is-mission .marks { top: calc(var(--top) + 52px); }
+.hud.is-mission.has-boss .marks { top: calc(var(--top) + 88px); }
+.is-touch .mi-row > * { font-size: 13px; padding: 2px 7px; }
+.is-touch .mi-bar { width: 150px; height: 7px; }
+.is-touch .mi-boss { width: 34vw; margin-top: 1px; }
+.is-touch .mi-boss strong { font-size: 16px; margin-bottom: 2px; -webkit-text-stroke-width: 3px; }
+.is-touch .mi-hp { height: 11px; }
+.is-touch .hud.is-mission .marks { top: calc(var(--top) + 42px); }
+.is-touch .hud.is-mission.has-boss .marks { top: calc(var(--top) + 64px); }
+@media (prefers-reduced-motion: no-preference) { .mi-lives.lost { animation: lifeLost .5s ease-out; } }
+@keyframes lifeLost { 0%, 60% { background: var(--plaster-light); color: #8f2f1c; } }

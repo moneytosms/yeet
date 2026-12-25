@@ -5,9 +5,10 @@ import type { CameraState, CreateRenderer, GameRenderer } from './api.ts'
 import { Actors, kinds, type Frame } from './actors.ts'
 import { CameraRig } from './camera.ts'
 import { Effects } from './effects.ts'
+import { FoeCrowd } from './foes.ts'
 import { Gadgets } from './gadgets.ts'
 import { Items, type Detail } from './items.ts'
-import { Library, modelsFor, type Models } from './models.ts'
+import { Library, missionModels, modelsFor, type Models } from './models.ts'
 import { Near } from './near.ts'
 import { createPace } from './pace.ts'
 import { CASTER_LAYER, Pool } from './pool.ts'
@@ -29,6 +30,9 @@ const CASE: Partial<Record<WeaponId, number>> = { rifle: 0.012, smg: 0.01, lmg: 
 /** Guns whose shots are not a line through the air. */
 const NO_TRACER: WeaponId[] = ['rocket', 'duck', 'blower']
 
+/** Pieces of 24 wind-up ducks, what is left of others, and the boss. */
+const CROWD = 300
+
 /** Everything that belongs to one map. */
 interface Place { map: MapDef; world: World; items: Items; routes: Routes; pool: Pool; near: Near }
 
@@ -42,7 +46,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
 
   const scene = new THREE.Scene()
   const fx = new Effects(scene)
-  const actors = new Actors(scene), gadgets = new Gadgets(), viewModel = new ViewModel(gl)
+  const actors = new Actors(scene), gadgets = new Gadgets(), foes = new FoeCrowd(), viewModel = new ViewModel(gl)
   const library = new Library()
   const rig = new CameraRig()
   rig.reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -89,6 +93,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     actors.load(m)
     viewModel.load(m)
     gadgets.load(m)
+    if (m.foe_boss) foes.load(m, p.map)
     p.routes.load(m)
     p.pool.load(kinds(m), (kind) => kind.startsWith('soldier_'))
   }
@@ -99,6 +104,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     place.routes.dispose()
     place.pool.dispose()
     place = null
+    armed = null
     fx.wipe()
   }
 
@@ -116,7 +122,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     const pace = createPace()
     const world = await World.create(scene, map, pace, (done) => tell(0.7 + done * 0.28))
     // Room for every prop, plus 8 players and as many decoys in pieces with two guns, buggies, pickups, gadgets and what flies.
-    const pool = new Pool(scene, map.props.length + 16 * 13 + map.vehicleSpawns.length * 5 + map.pickups.length + map.pads.length + map.vents.length + map.ziplines.length * 2 + 68)
+    const pool = new Pool(scene, map.props.length + 16 * 13 + map.vehicleSpawns.length * 5 + map.pickups.length + map.pads.length + map.vents.length + map.ziplines.length * 2 + 68 + CROWD)
     const next: Place = { map, world, pool, items: new Items(scene, map), routes: new Routes(scene, map), near: new Near(map, 40) }
     // Usually all here by now. Swapping them in during play costs a slow frame, so wait a little, but not on a slow line.
     const whole = await Promise.race([rest, new Promise<null>((done) => setTimeout(done, 1000, null))])
@@ -134,7 +140,14 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     try { await warm(next) } finally { warming = false }
     last = 0
     tell(1)
-    ready = whole ? Promise.resolve() : rest.then((m) => { if (place === next) use(next, m) })
+    ready = whole ? Promise.resolve() : rest.then((m) => { if (place === next && !armed) use(next, m) })
+  }
+  /** The map whose ducks are here or on their way. */
+  let armed: MapDef | null = null
+  /** Fetches the ducks when a mission starts, so nobody else has to. */
+  const arm = (p: Place) => {
+    armed = p.map
+    ready = library.load([...modelsFor(p.map), ...missionModels(p.map)], () => {}).then(({ full }) => full()).then((m) => { if (place === p) use(p, m) })
   }
   /** Compiles every shader and sends everything to the graphics card, behind the loading screen. */
   const warm = async ({ map, world, routes, items, pool, near }: Place) => {
@@ -179,6 +192,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
       if (quality.sample(real)) apply()
     }
     last = now
+    if (view.mode === 'missions' && armed !== place.map) arm(place)
     time += dt
     seen = view
     if (overview !== (angle !== null)) { overview = angle !== null; apply() }
@@ -200,6 +214,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     pool.begin()
     actors.update(f)
     gadgets.update(f)
+    foes.update(f)
     routes.update(f)
     items.update(f)
     pool.end()
@@ -272,6 +287,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     orbit(view, angle, dt) { draw(view, -1, { mode: 'third', yaw: angle, pitch: 0, aiming: false }, dt, angle) },
     setQuality(name) { quality.set(name); apply() },
     events(ev, selfId) {
+      foes.events(ev, fx)
       for (const e of ev) {
         if (e.t === 'shot') {
           const turret = gadgets.kick(e.from, seen)
@@ -317,7 +333,8 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
           fx.boom(e.pos)
           const d = rig.camera.position.distanceTo(new THREE.Vector3(e.pos.x, e.pos.y, e.pos.z))
           rig.shake = Math.max(rig.shake, Math.max(0, 1 - d / 30))
-        } else if (e.t === 'pickup') fx.sparkle(e.pos, e.kind === 'health' ? 0xff8c74 : 0x7fe6d4)
+        } else if (e.t === 'foedown' && e.kind === 'boss') rig.shake = 1
+        else if (e.t === 'pickup') fx.sparkle(e.pos, e.kind === 'health' ? 0xff8c74 : 0x7fe6d4)
       }
     },
     pick(x, y) {

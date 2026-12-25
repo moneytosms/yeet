@@ -93,6 +93,10 @@ export function kinds(models: Models): Map<string, THREE.BufferGeometry[]> {
     } else if (name === 'vent') {
       add('vent:base', levels.map((m) => flat(m, 'base', (n) => n !== 'blades')))
       add('vent:blades', levels.map((m) => joint(m, 'blades').geo))
+    } else if (name.startsWith('foe_')) for (const j of levels[0]) add(`${name}:${j.name}`, levels.map((m) => joint(m, j.name).geo))
+    else if (name === 'generator') {
+      add('generator:body', levels.map((m) => flat(m, 'body', (n) => n !== 'key')))
+      add('generator:key', levels.map((m) => joint(m, 'key').geo))
     } else add(name, levels.map((m) => flat(m)))
   }
   return out

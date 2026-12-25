@@ -2,7 +2,7 @@
 // A trailer carries the receiving player's own state at full precision, for prediction.
 import { CHAOS_NAMES, CLASSES } from './constants.ts'
 import { ZERO_MOVE, type MoveState } from './movement.ts'
-import type { ChaosKind, ClassId, Foe, FoeKind, GadgetKind, GameEvent, Goal, MapId, ModeId, PickupKind, PieceKind, Projectile, Snapshot, Vec3, WeaponId } from './types.ts'
+import type { ChaosKind, ClassId, Foe, FoeKind, GadgetKind, GameEvent, Goal, MapId, MissionThing, ModeId, PickupKind, PieceKind, Projectile, Snapshot, Vec3, Warning, WeaponId } from './types.ts'
 
 /** What the receiver needs to predict itself, and nobody else needs. `buggy` only while driving. */
 export interface Self {
@@ -20,12 +20,14 @@ const MAP_LIST: MapId[] = ['island', 'volcano', 'canyon', 'city']
 const CLASS_IDS = Object.keys(CLASSES) as ClassId[]
 const CHAOS_IDS = Object.keys(CHAOS_NAMES) as ChaosKind[]
 const GADGETS: GadgetKind[] = ['bomb', 'decoy', 'shield', 'turret', 'heal']
-const SHELLS: Projectile['kind'][] = ['rocket', 'duck', 'bomb']
+const SHELLS: Projectile['kind'][] = ['rocket', 'duck', 'bomb', 'cork', 'egg', 'magma', 'taxi']
+const THINGS: MissionThing['kind'][] = ['key', 'generator', 'cart']
+const WARNS: Warning['kind'][] = ['spot', 'wave', 'line']
 const MOVE_KEYS = Object.keys(ZERO_MOVE) as (keyof MoveState)[]
 const WEAPON_IDS: WeaponId[] = ['rifle', 'shotgun', 'sniper', 'rocket', 'smg', 'lmg', 'burst', 'pistol', 'duck', 'blower', 'claws']
 const PICKUPS: PickupKind[] = ['health', 'shotgun', 'sniper', 'rocket', 'duck', 'blower', 'rifle', 'smg', 'lmg', 'burst', 'pistol']
 const KILLERS = [...WEAPON_IDS, 'buggy', 'zone', 'fall', 'lava', 'bomb', 'turret', 'foe', 'ball'] as const
-const FOE_KINDS: FoeKind[] = ['nipper', 'gunner', 'roller', 'flyer', 'boss']
+const FOE_KINDS: FoeKind[] = ['nipper', 'gunner', 'roller', 'flyer', 'boss', 'nest']
 const ACTS: Foe['act'][] = ['walk', 'wind', 'hit', 'stun']
 const PIECES: PieceKind[] = ['wall', 'floor', 'ramp']
 const EVENTS = ['shot', 'hit', 'kill', 'boom', 'pickup', 'spawn', 'reload', 'jump', 'objective', 'phase', 'hook', 'pad', 'zip', 'ability', 'gone', 'shove', 'chaos', 'foehit', 'foedown', 'foeact', 'built', 'broke', 'bounce', 'goal'] as const
@@ -155,9 +157,11 @@ export function encodeSnap(s: Snapshot, ev: GameEvent[], pieces = true): ArrayBu
   }
   if (mission) {
     w.u8(mission.stage); w.u8(mission.stages); w.str(mission.text); w.f32(mission.done); w.u8(mission.lives)
-    w.u8((mission.goal ? 1 : 0) | (mission.boss ? 2 : 0))
+    w.u8((mission.goal ? 1 : 0) | (mission.boss ? 2 : 0) | (mission.things ? 4 : 0) | (mission.warn ? 8 : 0))
     if (mission.goal) { w.vec(mission.goal.pos); w.f32(mission.goal.radius) }
     if (mission.boss) { w.str(mission.boss.name); w.f32(mission.boss.hp) }
+    if (mission.things) list(mission.things, (t) => { w.u8(THINGS.indexOf(t.kind)); w.vec(t.pos); w.yaw(t.yaw); w.u8(Math.ceil(Math.max(0, Math.min(1, t.hp)) * 255)); w.id(t.carrier) })
+    if (mission.warn) list(mission.warn, (t) => { w.u8(WARNS.indexOf(t.kind)); w.vec(t.pos); w.i16(t.radius * 100); w.yaw(t.yaw); w.u8(Math.max(0, Math.min(1, t.done)) * 255) })
   }
 
   list(ev, (e) => {
@@ -273,6 +277,8 @@ export function decodeSnap(buf: ArrayBuffer): { s: Snapshot; ev: GameEvent[]; ke
   if (has & 16) {
     const stage = r.u8(), stages = r.u8(), text = r.str(), done = r.f32(), lives = r.u8(), f = r.u8()
     s.objective.mission = { stage, stages, text, done, lives, goal: f & 1 ? { pos: r.vec(), radius: r.f32() } : null, boss: f & 2 ? { name: r.str(), hp: r.f32() } : null }
+    if (f & 4) s.objective.mission.things = r.list(() => ({ kind: THINGS[r.u8()], pos: r.vec(), yaw: r.yaw(), hp: r.u8() / 255, carrier: r.id() }))
+    if (f & 8) s.objective.mission.warn = r.list(() => ({ kind: WARNS[r.u8()], pos: r.vec(), radius: r.i16() / 100, yaw: r.yaw(), done: r.u8() / 255 }))
   }
 
   const ev = r.list((): GameEvent => {

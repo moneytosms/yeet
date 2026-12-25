@@ -1,7 +1,8 @@
 // What class abilities leave in the world. Gadgets never block walking. Bullets, rockets and blasts from their own
 // side pass through them. The scout's dash is movement and lives there.
 import { aimDir, canSee, damage, explode, eyeOf, launch, rayTurned, rayWorld, record, trace } from './combat.ts'
-import { CLASSES, DT, PLAYER } from './constants.ts'
+import { CLASSES, DT, FOES, PLAYER } from './constants.ts'
+import { hurtFoe, type LiveFoe } from './foes.ts'
 import { movePlayer, type Mover } from './movement.ts'
 import { random } from './rng.ts'
 import type { World } from './sim.ts'
@@ -13,7 +14,7 @@ export interface LiveGadget extends Gadget {
   body?: Mover
   /** Turret: seconds until it can fire, and what it is after. */
   wait?: number
-  target?: Player | LiveGadget
+  target?: Player | LiveGadget | LiveFoe
 }
 
 /** Half width, height and half depth are what shots hit. A lit bomb cannot be shot. Lifetimes stay under 25.5 s, the most the wire format holds. */
@@ -128,15 +129,16 @@ function runDecoy(w: World, g: LiveGadget) {
 /** Shoots the closest enemy it can see. Decoys fool it. */
 function runTurret(w: World, ev: GameEvent[], g: LiveGadget, owner: Player) {
   const from = { x: g.pos.x, y: g.pos.y + TURRET.muzzle, z: g.pos.z }
-  const chest = (t: { pos: Vec3 }) => ({ x: t.pos.x, y: t.pos.y + 1.1, z: t.pos.z })
-  const far = (t: { pos: Vec3 }) => Math.hypot(t.pos.x - from.x, t.pos.y + 1.1 - from.y, t.pos.z - from.z)
+  const up = (t: object) => 'life' in t ? FOES[(t as LiveFoe).kind].height * 0.6 : 1.1
+  const chest = (t: { pos: Vec3 }) => ({ x: t.pos.x, y: t.pos.y + up(t), z: t.pos.z })
+  const far = (t: { pos: Vec3 }) => Math.hypot(t.pos.x - from.x, t.pos.y + up(t) - from.y, t.pos.z - from.z)
   g.wait = Math.max(-DT, (g.wait ?? 0) - DT)
   if ((w.tick + g.id) % 6 === 0) {
-    const foes = [...w.players.filter(p => p.alive && !isMine(g, p)), ...w.gadgets.filter(o => o.kind === 'decoy' && !isMine(o, owner))]
+    const foes = [...w.players.filter(p => p.alive && !isMine(g, p)), ...w.gadgets.filter(o => o.kind === 'decoy' && !isMine(o, owner)), ...w.foes]
     g.target = foes.filter(t => far(t) < TURRET.range).sort((a, b) => far(a) - far(b)).find(t => canSee(w.map, from, chest(t)))
   }
   const t = g.target
-  if (!t || ('alive' in t ? !t.alive : !w.gadgets.includes(t)) || far(t) > TURRET.range) { g.target = undefined; return }
+  if (!t || ('alive' in t ? !t.alive : 'life' in t ? t.life <= 0 : !w.gadgets.includes(t)) || far(t) > TURRET.range) { g.target = undefined; return }
   const aim = chest(t), len = far(t), turn = Math.atan2(from.x - aim.x, from.z - aim.z) - g.yaw
   const off = turn - Math.PI * 2 * Math.round(turn / (Math.PI * 2))
   g.yaw += Math.max(-TURRET.turn * DT, Math.min(TURRET.turn * DT, off))
@@ -148,6 +150,7 @@ function runTurret(w: World, ev: GameEvent[], g: LiveGadget, owner: Player) {
   ev.push({ t: 'shot', by: owner.id, weapon: 'smg', from, to: [pos] })
   if (hit.player) damage(w, ev, hit.player, owner, TURRET.damage, 'turret', false, pos, from)
   if (hit.gadget) damageGadget(w, ev, hit.gadget, owner, TURRET.damage)
+  if (hit.foe) hurtFoe(w, ev, hit.foe, owner, TURRET.damage, false, pos)
 }
 
 function runHeal(w: World, g: LiveGadget) {

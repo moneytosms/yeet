@@ -1,4 +1,5 @@
 // The parts of the interface that need no page.
+import { BOSS_NAMES } from '../../shared/boss.ts'
 import { CLASSES, MODES, OPEN_MODES, WEAPONS } from '../../shared/constants.ts'
 import { MAPS, READY, type MapPick } from '../../shared/maps.ts'
 import { CODE_RE, NAME_MAX } from '../../shared/protocol.ts'
@@ -188,6 +189,7 @@ export const ranked = (players: Player[]) => [...players].sort((a, b) => b.score
 
 /** The headline of the results screen. */
 export function verdict(s: Snapshot, selfId: number): string {
+  if (s.mode === 'missions') return s.winner?.team === 1 ? `${BOSS_NAMES[s.mapId]} is beaten!` : `The ducks win. You reached stage ${Math.min(5, s.teamScores[1] + 1)} of 5`
   const me = s.players.find((p) => p.id === selfId)
   if (s.winner?.team) return me?.team === s.winner.team ? 'Your team wins' : `${teamName(s.winner.team)} wins`
   if (s.winner?.player !== undefined) return s.winner.player === selfId ? 'You win' : `${s.players.find((p) => p.id === s.winner!.player)?.name ?? 'Someone'} wins`
@@ -216,8 +218,15 @@ export function markers(s: Snapshot, me: Player): Marker[] {
     dy: Math.round(to.y - me.pos.y),
     team,
   })
-  const { hill, flags, zone } = s.objective
+  const { hill, flags, zone, mission } = s.objective
   const out: Marker[] = []
+  if (mission?.goal) {
+    const keys = (mission.things ?? []).filter((t) => t.kind === 'key'), mine = keys.some((k) => k.carrier === me.id)
+    // With a key in hand only the way back matters; without one, the nearest key does.
+    const free = mine ? [] : keys.filter((k) => k.carrier === null).sort((a, b) => Math.hypot(a.pos.x - me.pos.x, a.pos.z - me.pos.z) - Math.hypot(b.pos.x - me.pos.x, b.pos.z - me.pos.z)).slice(0, 2)
+    if (free.length) out.push(...free.map((k) => mark('Key', k.pos, 1)))
+    else out.push(mark(mine ? 'Bring the key here' : mission.boss ? mission.boss.name : (mission.things ?? []).some((t) => t.kind === 'cart') ? 'Cart' : 'Goal', mission.goal.pos, 1))
+  }
   if (hill) out.push(mark(hill.contested ? 'Hill, contested' : hill.team ? (hill.team === me.team ? 'Hill, yours' : 'Hill, theirs') : 'Hill', hill.pos, hill.team))
   if (flags) out.push(...flags.map((f, i) => {
     const mine = me.team === i + 1

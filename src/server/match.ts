@@ -7,7 +7,7 @@ import { BATCH_MAX, CLOSE_ABUSE, CLOSE_LEAVE, MESSAGE_MAX, NAME_MAX, PROTOCOL, R
 import { ZERO_MOVE } from '../shared/movement.ts'
 import { snapshot, type Bot, type MovingPlayer, type World } from '../shared/sim.ts'
 import { Button, type ClassId, type GameEvent, type Input, type MapId, type ModeId, type Rules } from '../shared/types.ts'
-import { advance, applyRules, BOT_NAMES, botInput, chooseClass, cleanRules, DEFAULT_RULES, firstMap, idleInput, isClass, isMapPick, makeBot, pickMap, randomClass, type Sim } from './sim.ts'
+import { advance, applyRules, BOT_NAMES, botInput, chooseClass, cleanRules, crewOf, DEFAULT_RULES, firstMap, idleInput, isClass, isMapPick, makeBot, pickMap, randomClass, type Sim } from './sim.ts'
 
 export interface Conn {
   send(data: string | ArrayBuffer): void
@@ -161,8 +161,15 @@ export class Match {
     if (p && seat.score !== undefined) Object.assign(p, { kills: seat.kills, deaths: seat.deaths, score: seat.score })
   }
 
-  private fill() {
-    while (this.world.players.length < MAX_PLAYERS) {
+  /** Bots up to what the mode wants, and none beyond that. */
+  private fill(mode = this.world.mode) {
+    const crew = crewOf(mode)
+    for (const id of [...this.bots.keys()].reverse()) {
+      if (this.world.players.length <= crew) break
+      this.bots.delete(id)
+      this.sim.removePlayer(this.world, id)
+    }
+    while (this.world.players.length < crew) {
       const n = this.botCount++
       const id = this.sim.addPlayer(this.world, { name: BOT_NAMES[n % BOT_NAMES.length], bot: true })
       chooseClass(this.world, id, randomClass(this.dice), true)
@@ -209,6 +216,7 @@ export class Match {
       this.send(conn, { t: 'pong', at: m.at })
     } else if (m?.t === 'mode' && isMode(m.mode)) {
       if (seat !== this.host || m.mode === this.world.mode) return
+      this.fill(m.mode)
       this.sim.setMode(this.world, m.mode)
     } else if (m?.t === 'map' && isMapPick(m.map)) {
       if (seat !== this.host) return
