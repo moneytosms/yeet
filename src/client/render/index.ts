@@ -214,7 +214,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     routes.update(f)
     items.update(f)
     pool.end()
-    place.pieces.update(view.pieces, angle === null ? cam.build?.plan ?? null : null, dt, camera.position, fx)
+    place.pieces.update(view.pieces, angle === null ? cam.build?.plan ?? null : null, dt, camera.position, detail.lodScale >= 1, fx)
     const gun = hidden && !rig.scoped
     if (gun) viewModel.update(self!, cam, dt)
     fx.update(dt, camera)

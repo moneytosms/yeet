@@ -21,7 +21,9 @@ const CLASS_IDS = Object.keys(CLASSES) as ClassId[]
 const CHAOS_IDS = Object.keys(CHAOS_NAMES) as ChaosKind[]
 const GADGETS: GadgetKind[] = ['bomb', 'decoy', 'shield', 'turret', 'heal']
 const SHELLS: Projectile['kind'][] = ['rocket', 'duck', 'bomb']
-const MOVE_KEYS = Object.keys(ZERO_MOVE) as (keyof MoveState)[]
+/** Whole ticks that only builders have, sent when there are any. */
+const BUILD_KEYS = ['spent', 'buildWait'] as const
+const MOVE_KEYS = (Object.keys(ZERO_MOVE) as (keyof MoveState)[]).filter((k) => !(BUILD_KEYS as readonly string[]).includes(k))
 const WEAPON_IDS: WeaponId[] = ['rifle', 'shotgun', 'sniper', 'rocket', 'smg', 'lmg', 'burst', 'pistol', 'duck', 'blower', 'claws']
 const PICKUPS: PickupKind[] = ['health', 'shotgun', 'sniper', 'rocket', 'duck', 'blower', 'rifle', 'smg', 'lmg', 'burst', 'pistol']
 const KILLERS = [...WEAPON_IDS, 'buggy', 'zone', 'fall', 'lava', 'bomb', 'turret', 'foe', 'ball'] as const
@@ -194,8 +196,10 @@ export function encodeSnap(s: Snapshot, ev: GameEvent[], pieces = true): ArrayBu
 export function addSelf(snap: ArrayBuffer, self: Self): ArrayBuffer {
   const w = new Writer()
   const exact = (v: Vec3) => { w.f32(v.x); w.f32(v.y); w.f32(v.z) }
-  w.u8((self.buggy ? 1 : 0) | (self.hook ? 2 : 0))
+  const built = BUILD_KEYS.some((k) => self.move[k] > 0)
+  w.u8((self.buggy ? 1 : 0) | (self.hook ? 2 : 0) | (built ? 4 : 0))
   for (const k of MOVE_KEYS) w.f32(self.move[k])
+  if (built) for (const k of BUILD_KEYS) w.u16(self.move[k])
   exact(self.pos); exact(self.vel)
   w.f32(self.hookWait); w.f32(self.abilityWait)
   if (self.hook) exact(self.hook)
@@ -305,7 +309,7 @@ export function decodeSnap(buf: ArrayBuffer): { s: Snapshot; ev: GameEvent[]; ke
   if (!r.more()) return { s, ev, kept }
   const exact = (): Vec3 => ({ x: r.f32(), y: r.f32(), z: r.f32() })
   const flags = r.u8()
-  const self: Self = { move: Object.fromEntries(MOVE_KEYS.map((k) => [k, r.f32()])) as MoveState, pos: exact(), vel: exact(), hookWait: r.f32(), abilityWait: r.f32(), hook: flags & 2 ? exact() : null }
+  const self: Self = { move: { ...ZERO_MOVE, ...Object.fromEntries(MOVE_KEYS.map((k) => [k, r.f32()])), ...(flags & 4 && Object.fromEntries(BUILD_KEYS.map((k) => [k, r.u16()]))) }, pos: exact(), vel: exact(), hookWait: r.f32(), abilityWait: r.f32(), hook: flags & 2 ? exact() : null }
   if (flags & 1) self.buggy = { pos: exact(), vel: exact(), yaw: r.f32() }
   return { s, ev, kept, self }
 }

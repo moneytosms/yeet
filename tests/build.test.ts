@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'vitest'
 import { hookTarget } from '../src/shared/anchor.ts'
 import { blastPieces, buttonsFor, carried, clearPieces, cracks, hurtPiece, Layer, open, pieceBoxes, planPiece, rayPiece } from '../src/shared/build.ts'
-import { decodeSnap, encodeSnap } from '../src/shared/codec.ts'
+import { addSelf, decodeSnap, encodeSnap } from '../src/shared/codec.ts'
 import { BUILD, DT, TICK_RATE } from '../src/shared/constants.ts'
+import { ZERO_MOVE } from '../src/shared/movement.ts'
 import { addPlayer, createWorld, snapshot, step, type MovingPlayer, type World } from '../src/shared/sim.ts'
 import { baseMap, rayWorld } from '../src/shared/space.ts'
 import type { GameEvent, Input, MapDef, ModeId, PieceKind } from '../src/shared/types.ts'
@@ -180,4 +181,11 @@ test.each([[375, 667], [390, 844], [430, 932]])('build buttons on a screen %i hi
       for (const b of list.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual((a.size + b.size) / 2)
     }
   }
+})
+test('charges reach the client exactly, and cost nothing for who has not built', () => {
+  const { w } = room(), snap = encodeSnap(snapshot(w), [], false), rest = { pos: w.players[0].pos, vel: w.players[0].vel, hook: null, hookWait: 0, abilityWait: 0 }
+  const idle = addSelf(snap, { ...rest, move: { ...ZERO_MOVE } }), busy = addSelf(snap, { ...rest, move: { ...ZERO_MOVE, spent: 361, buildWait: 4 } })
+  expect(decodeSnap(busy).self!.move).toMatchObject({ spent: 361, buildWait: 4 })
+  expect(decodeSnap(idle).self!.move).toEqual(ZERO_MOVE)
+  expect(busy.byteLength - idle.byteLength).toBe(4)
 })
