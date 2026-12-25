@@ -3,8 +3,8 @@
 import * as THREE from 'three'
 
 const VERTEX = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }'
-/** Sizes of glow, each half the last. */
-const RINGS = 5
+/** Sizes of glow: a quarter of the picture, then each half the last. */
+const RINGS = 4
 
 const DEPTH = /* glsl */`
   uniform highp sampler2D uDepth; uniform vec4 uLens;
@@ -50,8 +50,8 @@ export class Post {
           vec3 side = dir - v * dot(dir, v), axis = normalize(cross(dir, v)), flat3 = n - axis * dot(n, axis);
           float len = length(flat3), g = sign(dot(side, flat3)) * acos(clamp(dot(flat3, v) / max(len, 0.0001), -1.0, 1.0));
           float h1 = -1.0, h2 = -1.0;
-          for (int k = 1; k <= 5; k++) {
-            float f = (float(k) - 1.0 + jump) / 5.0; f = f * f + 0.012; vec2 o = dir.xy * vec2(uSize.y / uSize.x, 1.0) * f * wide;
+          for (int k = 1; k <= 4; k++) {
+            float f = (float(k) - 1.0 + jump) / 4.0; f = f * f + 0.012; vec2 o = dir.xy * vec2(uSize.y / uSize.x, 1.0) * f * wide;
             vec3 q = seenAt(vUv + o) - p, w = seenAt(vUv - o) - p; float dq = length(q), dw = length(w);
             h1 = max(h1, mix(-1.0, dot(q, v) / dq, smoothstep(REACH, REACH * 0.3, dq)));
             h2 = max(h2, mix(-1.0, dot(w, v) / dw, smoothstep(REACH, REACH * 0.3, dw)));
@@ -112,7 +112,7 @@ export class Post {
     this.scene?.dispose()
     this.scene = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) })
     for (const t of this.shade) t.setSize(Math.ceil(w / 2), Math.ceil(h / 2))
-    this.glow.forEach((t, i) => t.setSize(Math.max(1, w >> (i + 1)), Math.max(1, h >> (i + 1))))
+    this.glow.forEach((t, i) => t.setSize(Math.max(1, w >> (i + 2)), Math.max(1, h >> (i + 2))))
   }
 
   private run(mat: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null) {
