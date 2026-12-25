@@ -161,7 +161,7 @@ export function damage(w: World, ev: GameEvent[], to: Player, by: Player | null,
   to.vel.x += out.x * 5; to.vel.y += 4; to.vel.z += out.z * 5
   to.deaths++
   const s = w.secrets.get(to.id)!
-  s.respawnAt = w.tick + RESPAWN_SECONDS * TICK_RATE
+  s.respawnAt = w.tick + (RULES[w.mode].respawnSeconds ?? RESPAWN_SECONDS) * TICK_RATE
   if (!by && (cause === 'fall' || cause === 'lava') && s.shover && w.tick < s.shover.until) by = w.players.find(p => p.id === s.shover!.id) ?? null
   const killer = by === to ? null : by
   if (killer) killer.kills++

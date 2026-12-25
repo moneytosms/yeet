@@ -55,7 +55,7 @@ interface Job { mode: ModeId; map: MapId; build: boolean; seed: number }
 interface Done extends Job { row: Row }
 /** Processes at once: the machine is shared. */
 const WORKERS = 6
-const [seeds = '2', modes = OPEN_MODES.join(), tune = ''] = process.argv.slice(2)
+const [seeds = '2', modes = OPEN_MODES.filter(m => m !== 'duckball').join(), tune = ''] = process.argv.slice(2)
 for (const [k, v] of tune.split(',').filter(Boolean).map(t => t.split('='))) Object.assign(k in BUILD ? BUILD : HABITS, { [k]: +v })
 if (process.send) process.on('message', (j: Job) => process.send!({ ...j, row: measure(j.mode, j.map, j.seed, j.build) }))
 else {

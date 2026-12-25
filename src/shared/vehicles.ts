@@ -1,5 +1,6 @@
 import { BUGGY, DT, PLAYER } from './constants.ts'
 import { damage, damageVehicle, friends, unseat } from './combat.ts'
+import { RULES } from './modes/index.ts'
 import { blocked, cleanInput, keepInside, letGo } from './movement.ts'
 import type { World } from './sim.ts'
 import { ramPieces } from './build.ts'
@@ -162,7 +163,8 @@ export function useBuggy(w: World, p: Player) {
 }
 
 export function resetVehicle(w: World, v: Vehicle) {
-  const home = w.map.vehicleSpawns[v.id - 1]
+  const list = RULES[w.mode].vehicleSpawns?.(w) ?? w.map.vehicleSpawns
+  const home = list[v.id - 1] ?? w.map.vehicleSpawns[0]
   v.pos = { ...home.pos, y: Math.max(home.pos.y, w.map.heightAt(home.pos.x, home.pos.z)) }
   v.yaw = home.yaw
   v.vel = { x: 0, y: 0, z: 0 }
