@@ -18,11 +18,11 @@ const house = (front: Gap[], back: Gap[], left: Gap[], right: Gap[], stuff: Plan
 const turn = (q: number) => ([x, y, z, w, h, d]: Part): Part => q === 0 ? [x, y, z, w, h, d] : q === 1 ? [z, y, -x, d, h, w] : q === 2 ? [-x, y, -z, w, h, d] : [-z, y, x, d, h, w]
 
 export const ISLAND_PLANS = {
-  house_a: house([win(-2.9), door(0, 2.2), win(2.9)], [win(3.3, 1.3)], [win(-0.6, 1.4), door(2, 1.8)], [win(1, 2.4)], [['couch', 3.1, 0.4, 3], ['table', -2.6, 0.2, 1], ['shelf', 1.9, 3.1, 2]]),
-  house_c: house([door(-2.4, 2), win(1.8, 3.2)], [win(3.3, 1.3)], [win(1.2, 2)], [door(1.6, 1.8), win(-1, 1.2)], [['bed', 1, 2.3, 2], ['fridge', -3.7, -0.6, 1], ['counter', 2.2, -1]]),
+  house_a: house([win(-2.9), door(0, 2.2), win(2.9)], [win(3.2)], [win(-0.6), door(2, 1.8)], [win(1, 2.4)], [['couch', 3.1, 0.4, 3], ['table', -2.6, 0.2, 1], ['shelf', 1.9, 3.1, 2]]),
+  house_c: house([door(-2.4, 2), win(1.8, 3.2)], [win(3.2)], [win(1.2, 2)], [door(1.6, 1.8), win(-1)], [['bed', 1, 2.3, 2], ['fridge', -3.7, -0.6, 1], ['counter', 2.2, -1]]),
   // Two storeys: a room upstairs and a terrace over the front door.
   villa: {
-    size: [8, 8, 8], walls: [...shell(8, 8, 3.6, [win(-2.6, 1.4), door(0, 2.2), win(2.6, 1.4)], [win(3, 1)], [door(1.6, 1.8)], [win(1.6, 2)]), ...shell(8, 5, 3.6, [door(-1.8, 2), win(1.8, 2)], [win(-1.5, 2.4)], [win(-1.2, 1.4)], [door(-0.6, 1.8)], 4, -1.5)],
+    size: [8, 8, 8], walls: [...shell(8, 8, 3.6, [win(-2.6), door(0, 2.2), win(2.6)], [], [door(1.6, 1.8)], [win(1.6, 2)]), ...shell(8, 5, 3.6, [door(-1.8, 2), win(1.8, 2)], [win(-1.5, 2.4)], [win(-1.2)], [door(-0.6, 1.8)], 4, -1.5)],
     floors: [ground(8, 8), [0, 3.6, 1.2, 8, 0.4, 5.6], [-2.85, 3.6, -2.8, 2.3, 0.4, 2.4], [3.4, 3.6, -2.8, 1.2, 0.4, 2.4], [0, 7.6, -1.5, 8, 0.4, 5]],
     steps: flight('X', -3.2, -2.65, 0.85, 1.7, 7), rails: [[0, 4, 3.9, 8, 1, 0.2]],
     stuff: [['sofa', -2.4, 0, 1, 0.15], ['counter', 1.6, 0.6, 1, 0.15], ['table', -2.6, -0.5, 1, 4], ['shelf', 0.6, -0.2, 0, 4]],

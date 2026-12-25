@@ -32,7 +32,7 @@ const look: MapLook = {
 /** Cables from the lookout deck to the roofs of the town, the yard and the farm. */
 const deck = heightAt(0, -14) + 10, HANG = 2.15
 const top = (x: number, z: number) => Math.max(...boxes.filter(b => x > b.min.x && x < b.max.x && z > b.min.z && z < b.max.z).map(b => b.max.y))
-const ZIPLINES: MapDef['ziplines'] = ([[-2.8, -14, -63, -8.5], [2.6, -11.9, 60, -5], [-0.8, -11.2, 8.5, 45.5]] as const)
+const ZIPLINES: MapDef['ziplines'] = ([[-2.8, -14, -63, -8.5], [2.6, -11.9, 62, 1], [-0.8, -11.2, 8.5, 45.5]] as const)
   .map(([x, z, i, j]) => ({ a: { x, y: deck + HANG, z }, b: { x: i, y: top(i, j) + HANG, z: j } }))
 /** Springs that throw you up Lookout Hill, one from each side. */
 const PADS: MapDef['pads'] = ([[-38, 4, -13, -9], [38, 4, 13, -9], [-4, -52, -5, -21], [-4, 50, -4, 3]] as const).map(([x, z, i, j]) => {

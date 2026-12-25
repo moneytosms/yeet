@@ -69,7 +69,8 @@ export const ISLAND_MODELS: Record<string, Drawn> = {
     light(s, 0, 12.6, 0); s.mid(() => s.box(m.teal, 0, 12.58, 3.52, 3, 0.42, 0.06).text(m.white, 'LOOKOUT', 0, 12.64, 3.55, 0.06))
   }),
   warehouse: draw('warehouse', (s, solid) => {
-    for (const x of [-1, 1] as const) planWall(s, { x: 5.75 * x, from: -8, to: 8, h: 5.5, t: 0.5, out: x, gaps: [{ at: -5, w: 2.4, sill: 1.2, top: 2.9 }, { at: 0, w: 2.4 }, { at: 5, w: 2.4, sill: 1.2, top: 2.9 }] }, COATS.steel)
+    if (s.level === 2) for (const x of [-5.75, 5.75]) s.box(m.teal, x, 0, 0, 0.5, 5.5, 16)
+    else for (const x of [-1, 1] as const) planWall(s, { x: 5.75 * x, from: -8, to: 8, h: 5.5, t: 0.5, out: x, gaps: [{ at: -5, w: 2.4, sill: 1.2, top: 2.9 }, { at: 0, w: 2.4 }, { at: 5, w: 2.4, sill: 1.2, top: 2.9 }] }, COATS.steel)
     s.box({ all: m.steel, Y: m.coral, y: m.steel }, 0, 5.5, 0, 12.1, 0.6, 16.1, bev(s))
     for (const [k, q] of solid.slice(-2).entries()) { s.box(m.white, ...q, 0); s.at(0, 0, k ? -8 : 8, k * 180, () => s.text(m.tealDark, 'FRAGILE-ISH', 0, 4.58, 0.02, 0.15)) }
     s.mid(() => { for (const z of [-4.5, 0, 4.5]) light(s, 0, 5.5, z, 5, 0.5) })
