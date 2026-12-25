@@ -4,6 +4,8 @@ import * as THREE from 'three'
 import type { PropId } from '../../shared/types.ts'
 import type { Level } from './lod.ts'
 import { GUNS } from './models.ts'
+import { lit } from './shade.ts'
+import { classify, SURFACE_COLOUR, SURFACE_FRAGMENT, SURFACE_NORMAL, SURFACE_VERTEX, SURFACE_VERTEX_MAIN, SURFACES } from './grain.ts'
 import { FADES } from './near.ts'
 
 /** Seen only by the shadow camera. */
@@ -18,11 +20,14 @@ const CUT = { value: new THREE.Vector4() }
 export function cutOpen(s: THREE.WebGLProgramParametersWithUniforms) {
   s.uniforms.uCut = CUT
   s.fragmentShader = 'uniform vec4 uCut;\n' + s.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-    float far = length( uCut.xyz ), along = dot( -vViewPosition, uCut.xyz / far );
-    if ( along < far - 0.5 && distance( -vViewPosition, uCut.xyz / far * along ) < uCut.w ) discard;`)
+    { float far = length( uCut.xyz ), along = dot( -vViewPosition, uCut.xyz / far );
+    if ( along < far - 0.5 && distance( -vViewPosition, uCut.xyz / far * along ) < uCut.w ) discard; }`)
 }
 
-/** Lambert with vertex colours; the instance colour paints only the team parts, and glowing parts light themselves. */
+/**
+ * Lambert with vertex colours; the instance colour paints only the team parts, and glowing parts light themselves.
+ * With `team` it is for a single model on show in the menus; without, for the world, with its light and surfaces.
+ */
 export function paintMaterial(team?: { value: THREE.Color }, glass = false, cutting = false): THREE.MeshLambertMaterial {
   // Both sides are drawn: models leave out faces they do not expect to be seen, and a wall with a hole in it is worse than a dark one.
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, ...(glass && { transparent: true, depthWrite: false, forceSinglePass: true }) })
@@ -36,6 +41,7 @@ export function paintMaterial(team?: { value: THREE.Color }, glass = false, cutt
         vColor = vec4( color, 1.0 );
         #ifdef USE_BATCHING_COLOR
           vec4 paint = getBatchingColor( getIndirectIndex( gl_DrawID ) );
+          ${team ? '' : 'vPerson = step( 1.9, paint.a ); paint.a -= 2.0 * vPerson;'}
           vColor = vec4( vColor.rgb * mix( vec3( 1.0 ), paint.rgb, mask.x ), min( paint.a, 1.0 ) );
           // Past 1 it is a flash.
           vLit = max( paint.a - 1.0, 0.0 );
@@ -48,6 +54,12 @@ export function paintMaterial(team?: { value: THREE.Color }, glass = false, cutt
     s.fragmentShader = 'varying float vGlow;\nvarying float vLit;\nuniform float uGlow;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>',
       '#include <emissivemap_fragment>\n totalEmissiveRadiance += vColor.rgb * vGlow * uGlow + (vColor.rgb * 0.7 + vec3(0.5, 0.4, 0.32)) * vLit;')
     if (cutting) cutOpen(s)
+    if (team) return
+    s.uniforms.uSurfaces = SURFACES
+    s.vertexShader = 'flat varying float vPerson;\n' + SURFACE_VERTEX + '\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + SURFACE_VERTEX_MAIN)
+    s.fragmentShader = 'flat varying float vPerson;\n' + SURFACE_FRAGMENT + '\n' + s.fragmentShader
+      .replace('#include <alphamap_fragment>', SURFACE_COLOUR).replace('#include <normal_fragment_maps>', SURFACE_NORMAL)
+    lit(s, { person: 'vPerson > 0.5' })
   }
   m.customProgramCacheKey = () => (team ? 'paint-uniform' : 'paint-batch') + cutting
   return m
@@ -113,19 +125,19 @@ class Fill {
     for (let i = 0; i < max; i++) {
       this.mesh.addInstance(0)
       this.mesh.setVisibleAt(i, false)
-      if (coloured) this.mesh.setColorAt(i, white as unknown as THREE.Color)
+      if (coloured) this.mesh.setColorAt(i, white)
     }
     scene.add(this.mesh)
   }
   begin() { this.n = 0 }
-  /** `alpha` below 1 is how solid it is, above 1 how much it lights up. */
-  add(key: string, matrix: THREE.Matrix4, colour?: THREE.Color, alpha = 1) {
+  /** `alpha` below 1 is how solid it is, above 1 how much it lights up (less than 0.9). `person` marks who must always stand out and adds 2. */
+  add(key: string, matrix: THREE.Matrix4, colour?: THREE.Color, person = false, alpha = 1) {
     const geo = this.ids.get(key)
     if (geo === undefined || this.n >= this.max) return
     const i = this.n++
     this.mesh.setGeometryIdAt(i, geo)
     this.mesh.setMatrixAt(i, matrix)
-    if (colour) this.mesh.setColorAt(i, PAINT.set(colour.r, colour.g, colour.b, alpha) as unknown as THREE.Color)
+    if (colour) this.mesh.setColorAt(i, TINT.set(colour.r, colour.g, colour.b, alpha + (person ? 2 : 0)))
     this.mesh.setVisibleAt(i, true)
   }
   end() {
@@ -138,6 +150,9 @@ class Fill {
     this.mesh.dispose()
   }
 }
+
+const TINT = new THREE.Vector4()
+const isPerson = (kind: string) => kind.startsWith('soldier_') || kind.startsWith('foe_')
 
 export interface Draw {
   colour?: THREE.Color
@@ -166,7 +181,8 @@ export class Pool {
   private outline = outlineMaterial()
   private counts = new Map<string, number>()
   private bounds = new Map<string, THREE.Box3>()
-  private hidden = new THREE.MeshBasicMaterial()
+  /** Both sides cast: models leave out faces nobody sees, and light would come in there. */
+  private hidden = new THREE.MeshBasicMaterial({ shadowSide: THREE.DoubleSide })
   private blobs: THREE.InstancedMesh
   private blobCount = 0
   private m = new THREE.Matrix4()
@@ -197,6 +213,7 @@ export class Pool {
     this.counts.clear()
     this.bounds.clear()
     for (const [kind, g] of levels) {
+      for (const geo of g) classify(kind, geo)
       g.forEach((geo, i) => { main.set(`${kind}/${i}`, geo); this.counts.set(`${kind}/${i}`, geo.index!.count / 3) })
       const box = new THREE.Box3()
       for (const geo of g) { geo.computeBoundingBox(); box.union(geo.boundingBox!) }
@@ -259,9 +276,9 @@ export class Pool {
 
   add(kind: string, level: Level, matrix: THREE.Matrix4, o: Draw = {}) {
     const key = `${kind}/${level}`
-    const solid = o.solid ?? 1
-    if (solid < 0.99) { if (solid > 0.02) this.faded.add(`${kind}/${Math.min(1, level)}`, matrix, o.colour ?? WHITE, solid) }
-    else this.main.add(key, matrix, o.colour ?? WHITE, 1 + (o.lit ?? 0))
+    const solid = o.solid ?? 1, colour = o.colour ?? WHITE
+    if (solid < 0.99) { if (solid > 0.02) this.faded.add(`${kind}/${Math.min(1, level)}`, matrix, colour, isPerson(kind), solid) }
+    else this.main.add(key, matrix, colour, isPerson(kind), 1 + (o.lit ?? 0))
     if (o.shadow) this.casters.add(`${kind}/${o.shadow}`, matrix)
     if (o.outline && solid > 0.99) this.outlines.add(key, matrix)
   }
@@ -285,4 +302,4 @@ export class Pool {
   }
 }
 
-const WHITE = new THREE.Color(1, 1, 1), PAINT = new THREE.Vector4()
+const WHITE = new THREE.Color(1, 1, 1)
