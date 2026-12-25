@@ -8,8 +8,11 @@ const NEAR = 0.05
 const IN = 0.08
 const AX = [0, 1, 2] as const
 
-/** Triangles a distant version may end up with: a tenth more than it had, and no more than its share of the full model where it kept to that. */
-export const most = (had: number, full: number, level: number) => { const share = Math.max(100, full * (level === 1 ? 0.23 : 0.055)); return Math.floor(Math.min(had * 1.1, had <= share ? share : Infinity)) }
+/** Triangles a distant version may end up with: a tenth more than it had, and no more than the share of the full model it kept to. The shares are those of tests/models.test.ts. */
+export function most(had: number, full: number, level: number): number {
+  const shares = level === 1 ? [Math.max(100, full * 0.23), Math.max(450, full * 0.66)] : [Math.max(100, full * 0.055), Math.max(250, full * 0.25)]
+  return Math.floor(Math.min(had * 1.1, shares.find((s) => had <= s) ?? Infinity))
+}
 
 interface Piece<F> { faces: F[]; lo: P3; hi: P3; tris: number; cuts: number[][] }
 
