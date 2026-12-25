@@ -78,7 +78,7 @@ let planned = 0
 /** How hard the ducks are, by the room's bot level and how many players there are. */
 export function might(w: World) {
   const { tough } = MISSIONS[w.map.id], n = Math.max(1, w.players.length), level = w.skill === 'easy' ? 0 : w.skill === 'hard' ? 2 : 1
-  return { hurt: [1.4, 2.05, 1.95][level] * tough * (0.75 + n * 0.0625), wait: [1.2, 1, 0.85][level], life: [0.85, 1, 1.15][level] * (0.8 + n * 0.05), crowd: [0.9, 1.05, 1.15][level] * (0.4 + n * 0.15), level, n }
+  return { hurt: [1.6, 2.05, 1.95][level] * tough * (0.75 + n * 0.0625), wait: [1.2, 1, 0.85][level], life: [0.85, 1, 1.15][level] * (0.8 + n * 0.05), crowd: [0.9, 1.05, 1.15][level] * (0.4 + n * 0.15), level, n }
 }
 
 export function addFoe(w: World, kind: FoeKind, pos: Vec3): LiveFoe | null {
