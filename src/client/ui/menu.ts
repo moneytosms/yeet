@@ -19,6 +19,7 @@ import {
   CLASS_IDS,
   DEFAULT_RULES,
   MAP_PICKS,
+  MAP_PREVIEWS,
   MAP_THUMBS,
   MODE_IDS,
   MODE_LINES,
@@ -48,6 +49,7 @@ const portraitSrc = (cls: ClassId) => `${BASE()}${HAS_STUDIO_ART ? `art/class-${
 const gunSrc = (id: string): string | null => HAS_STUDIO_ART ? `${BASE()}art/gun-${id}.webp` : null
 const abilitySrc = (cls: ClassId): string | null => HAS_STUDIO_ART ? `${BASE()}art/ability-${cls}.webp` : null
 const logoSrc = (): string | null => HAS_STUDIO_ART ? `${BASE()}art/logo.webp` : null
+const mapPreviewStyle = (id: MapId) => `background-image:url("${MAP_PREVIEWS[id]}");background-size:cover;background-position:center`
 
 function renderLogo(): HTMLElement {
   const src = logoSrc()
@@ -178,7 +180,7 @@ function mapCardStrip(initial: MapPick, onPick: (m: MapPick) => void, compact = 
     const media = id === 'shuffle'
       ? h('div', { class: 'm-map-mosaic', 'aria-hidden': 'true' },
           ...READY.map((rid) => h('img', { src: mapSrc(rid), alt: '', loading: 'lazy', decoding: 'async' })))
-      : h('img', { class: 'm-map-img', src: mapSrc(id), alt: '', loading: 'lazy', decoding: 'async' })
+      : h('img', { class: 'm-map-img', src: mapSrc(id), alt: '', style: mapPreviewStyle(id), loading: 'lazy', decoding: 'async' })
 
     const btn = h('button', {
       type: 'button',
@@ -607,6 +609,7 @@ export function startScreen(o: StartOptions) {
     class: 'm-preview-bg',
     src: mapSrc(initialMapId),
     alt: '',
+    style: mapPreviewStyle(initialMapId),
     decoding: 'async',
   }) as HTMLImageElement
   previewBg.addEventListener('error', () => { previewBg.hidden = true })
@@ -657,6 +660,7 @@ export function startScreen(o: StartOptions) {
     class: 'y-poster-img',
     src: mapSrc(initialMapId),
     alt: '',
+    style: mapPreviewStyle(initialMapId),
     decoding: 'async',
   }) as HTMLImageElement
   posterImg.addEventListener('error', () => { posterImg.hidden = true })
@@ -682,8 +686,10 @@ export function startScreen(o: StartOptions) {
   const refreshPoster = () => {
     const shownMap: MapId = map === 'shuffle' ? 'island' : map
     posterImg.hidden = false
+    posterImg.style.backgroundImage = `url("${MAP_PREVIEWS[shownMap]}")`
     posterImg.src = mapSrc(shownMap)
     previewBg.hidden = false
+    previewBg.style.backgroundImage = `url("${MAP_PREVIEWS[shownMap]}")`
     previewBg.src = mapSrc(shownMap)
     el.setAttribute('data-map', map)
     text(posterStamp, map === 'shuffle' ? 'Shuffle · 4 maps' : mapPickLabel(map))
@@ -1153,6 +1159,7 @@ export function roomPanel(o: RoomOptions) {
     class: 'm-preview-bg',
     src: mapSrc(initialMapId),
     alt: '',
+    style: mapPreviewStyle(initialMapId),
     decoding: 'async',
   }) as HTMLImageElement
   previewBg.addEventListener('error', () => { previewBg.hidden = true })

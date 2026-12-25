@@ -31,6 +31,14 @@ export const MAP_THUMBS: Partial<Record<MapId, string>> = {
   city: 'maps/city.webp',
 }
 
+/** Tiny inline 24x14 WebP previews sampled from public/maps/*.webp so cards show map colours immediately. */
+export const MAP_PREVIEWS: Record<MapId, string> = {
+  island: 'data:image/webp;base64,UklGRqYAAABXRUJQVlA4IJoAAACwBACdASoYAA4APqlEnEkmI6KhMAgAwBUJbACdMoGv/gPK6XObjL2zjGOs+aOgAP7yA+z+SwVexG/9ovx1lzCgpgUpjMIXj9MMrYEdOQ27inp8IfO5kzfgm1Ab6hfmiEgz55oGrFugK1VOnzDn/U7KAdAWZSyjIX7p+jZKlZbe5nqlrZDYtFFdsKm6G2xjGaQgwlSaKIFT/oAA',
+  volcano: 'data:image/webp;base64,UklGRpQAAABXRUJQVlA4IIgAAABQBACdASoYAA4APqlEm0kmI6KhMAgAwBUJYgCdMoMYAD0xd1o0eo/MPZ8gAP7nk4CrHiJDv5IF4kNrLCCP3r6zFXtNJ9qT709d9+ERj1RTnE07oQixo+MUgqkqf9xR2KwwNP8CiJdlVpivKIyh3RA/HY9occGmUfisV1vRZQp8JEe35N93AAAA',
+  canyon: 'data:image/webp;base64,UklGRqgAAABXRUJQVlA4IJwAAAAwBACdASoYAA4APqlCm0kmI6KhMAgAwBUJYgCdMoAlwRf09NMz/+C6BQAA/vHQ7hG2QvWz6uUbG77fOGzI1HMC2IWJxS1ppCrROSoceOzYuvy4aLSPjIv5plifLgTAv0r0UY13BMBYvf2FQiCssJRyUERbWjVztFQ2x5JPc445qrBSerL/ZRaXCi5IYCIht/IYq3C+AdOQUIxyQAA=',
+  city: 'data:image/webp;base64,UklGRpoAAABXRUJQVlA4II4AAACQBACdASoYAA4APqlEnEkmI6KhMAgAwBUJZACdMoMjbEmjAtCRsd3/sUvp3SAA/vLDUFaiOZ+Kx9dsihQkupunS4VP+yfvPa61Y40HiACF22Fp/YLac/knI56ZSdLA/MIKzSFSwHv/bL2OWKtAk0yCM/M2DGtu3lbCiSTLXOnMw5y5WFkE85ku4gSe8gAA',
+}
+
 /** Short punchy line (<= 6 words) for every mode card, ready for all nine modes. */
 export const MODE_LINES: Record<ModeId, string> = {
   ffa: 'Everyone out for themselves',

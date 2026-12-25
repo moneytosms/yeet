@@ -56,7 +56,7 @@ h3 { font-size: 18px; }
 .text::placeholder { color: var(--drift); }
 
 .screen { position: absolute; inset: 0; padding: var(--top) var(--right) var(--bottom) var(--left); }
-.slab { pointer-events: auto; background: var(--plaster); border-radius: 4px; padding: 16px; box-shadow: 0 0 0 2px var(--ink), 0 8px 0 var(--drift), 0 8px 0 2px var(--ink); max-height: 100%; overflow: auto; touch-action: pan-y; }
+.slab { pointer-events: auto; background: var(--plaster); border-radius: 4px; padding: 16px; box-shadow: 0 0 0 2px var(--ink), 0 8px 0 var(--drift), 0 8px 0 2px var(--ink); max-height: 100%; overflow: auto; touch-action: pan-y; scrollbar-width: thin; scrollbar-color: var(--drift) transparent; }
 
 /* Start: everything keeps to the left, the island stays in view. */
 .start { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 18px; padding-left: max(32px, env(safe-area-inset-left)); }
