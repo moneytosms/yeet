@@ -153,10 +153,10 @@ export function gyroAim(alpha: number, beta: number, gamma: number): { yaw: numb
 }
 
 export type TouchButton = 'fire' | 'grapple' | 'ability' | 'aim' | 'jump' | 'slide' | 'reload' | 'use' | 'weapon' | 'build'
-/** Centre from the button side, centre from the bottom, size: an arc round the fire button. */
+/** Centre from the button side, centre from the bottom, size: ergonomic thumb arc round a generous fire button. */
 const ARC: Record<TouchButton, [number, number, number]> = {
-  fire: [58, 100, 84], grapple: [58, 190, 60], ability: [128, 170, 60], aim: [150, 104, 60], jump: [122, 36, 60],
-  slide: [190, 36, 56], reload: [50, 28, 56], use: [218, 118, 56], weapon: [196, 182, 56], build: [264, 180, 56],
+  fire: [60, 108, 92], grapple: [56, 192, 58], ability: [126, 178, 58], aim: [150, 106, 60], jump: [120, 34, 60],
+  slide: [188, 34, 56], reload: [42, 28, 56], use: [218, 114, 56], weapon: [198, 182, 56], build: [262, 178, 56],
 }
 export type BuildButton = 'wall' | 'floor' | 'ramp' | 'turn'
 /** What takes the place of the gun buttons while building. */

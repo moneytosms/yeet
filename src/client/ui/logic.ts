@@ -148,7 +148,7 @@ export function speedStreakIntensity(me: Player | undefined): number {
 export function pickHint(o: {
   click: boolean
   buggy: 'enter' | 'exit' | null
-  teach: 'grapple' | 'ability' | null
+  teach: 'grapple' | 'ability' | 'camera' | null
   cls: ClassId
   touch: boolean
 }): string | null {
@@ -274,9 +274,10 @@ export function markers(s: Snapshot, me: Player): Marker[] {
   return out
 }
 
-/** First-time hint strings, one for grapple and one for class ability. */
-export function firstTimeHint(kind: 'grapple' | 'ability', cls: ClassId, touch: boolean): string {
+/** First-time hint strings, one each for grapple, class ability and camera. */
+export function firstTimeHint(kind: 'grapple' | 'ability' | 'camera', cls: ClassId, touch: boolean): string {
   if (kind === 'grapple') return touch ? 'Hook: hold to swing, tap to zip' : 'E: hold to swing, tap to zip'
+  if (kind === 'camera') return touch ? 'Cam button switches view' : 'V: switch camera'
   const ability = CLASSES[cls].ability
   return touch ? `Tap Skill for ${ability}` : `Q: ${ability}`
 }

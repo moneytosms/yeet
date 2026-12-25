@@ -92,6 +92,34 @@ function setGunSvg(s: SVGSVGElement, id: WeaponId) {
   s.innerHTML = GUN_PATHS[id]
 }
 
+/** Compact silhouettes for non-weapon kill causes (viewBox 0 0 24 24). */
+const CAUSE_ICONS: Partial<Record<KillWeapon, string>> = {
+  bomb: '<circle cx="12" cy="14" r="6.5"/><path d="M12 7.5V4.5M14.5 5l2-2M9.5 5l-2-2" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/>',
+  turret: '<rect x="6" y="7" width="12" height="6" rx="1.5"/><path d="M18 9h4v2h-4zM12 13v3M12 16l-5 5M12 16l5 5M12 16v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  buggy: '<path d="M4 13l2-5h11l3 5v4H4z"/><circle cx="8" cy="17.5" r="2.2"/><circle cx="16.5" cy="17.5" r="2.2"/>',
+  zone: '<circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-dasharray="4 3"/><circle cx="12" cy="12" r="2.4"/>',
+  fall: '<path d="M12 4v12M7 12l5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
+  lava: '<path d="M12 3c2 4 6 6.5 6 11a6 6 0 1 1-12 0c0-3 2-5.5 3.5-7 0 2 1 3 2 3.5-.3-2.5.5-5.5.5-7.5z"/>',
+  ball: '<circle cx="12" cy="13" r="6.5"/><circle cx="17" cy="9" r="3.5"/><path d="M20 9.5l3 1-3 1z"/>',
+  foe: '<circle cx="9" cy="12" r="4"/><circle cx="16.5" cy="13.5" r="3.2"/><path d="M19.5 13.5l2.5.7-2.5.8z"/>',
+}
+
+function killIcon(id: KillWeapon, cls = 'feed-ico'): SVGSVGElement {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  if (id in GUN_PATHS) {
+    s.setAttribute('viewBox', '0 0 64 24')
+    s.setAttribute('class', `${cls} is-gun`)
+    s.innerHTML = GUN_PATHS[id as WeaponId]
+  } else {
+    s.setAttribute('viewBox', '0 0 24 24')
+    s.setAttribute('class', `${cls} is-sym`)
+    s.innerHTML = CAUSE_ICONS[id] ?? CAUSE_ICONS.fall!
+  }
+  s.setAttribute('aria-hidden', 'true')
+  s.setAttribute('fill', 'currentColor')
+  return s
+}
+
 function readKeyUses(): Record<KeyId, number> {
   const out: Record<KeyId, number> = { aim: 0, hook: 0, ability: 0, use: 0, camera: 0, map: 0 }
   try {
@@ -105,6 +133,14 @@ function readKeyUses(): Record<KeyId, number> {
 
 function writeKeyUses(uses: Record<KeyId, number>) {
   try { localStorage.setItem('hud:keys', JSON.stringify(uses)) } catch { /* ignore */ }
+}
+
+function readHintFlag(key: string): boolean {
+  try { return localStorage.getItem(key) === '1' } catch { return false }
+}
+
+function writeHintFlag(key: string) {
+  try { localStorage.setItem(key, '1') } catch { /* ignore */ }
 }
 
 export interface HudOptions {
@@ -157,24 +193,27 @@ function cdSlot(keycap: string, label: string, cls: string) {
   ring.appendChild(fill)
   const keyEl = h('em', { class: 'cd-key' }, keycap)
   const numEl = h('b', { class: 'cd-sec' })
-  const readyEl = h('span', { class: 'cd-ready' }, 'READY')
   const lblEl = h('span', { class: 'cd-lbl' }, label)
   const el = h('div', { class: `cd-slot ${cls}` },
     h('div', { class: 'cd-dial' }, ring, keyEl, numEl),
-    h('div', { class: 'cd-meta' }, lblEl, readyEl))
+    lblEl)
+  let wasCooling = false
+  let pulseUntil = -1e9
   return {
     el,
     setKey(k: string) {
       text(keyEl, k)
       keyEl.classList.toggle('wide', k.length >= 2)
     },
-    update(wait: number, max: number, nextLabel?: string) {
+    update(wait: number, max: number, t: number, nextLabel?: string) {
       const cooling = wait > 0.05 && max > 0
+      if (wasCooling && !cooling) pulseUntil = t + 420
+      wasCooling = cooling
       el.classList.toggle('cooling', cooling)
+      el.classList.toggle('just-ready', !cooling && t < pulseUntil)
       const frac = cooling ? Math.max(0, Math.min(1, 1 - wait / max)) : 1
       fill.setAttribute('stroke-dashoffset', (CD_C * (1 - frac)).toFixed(2))
       text(numEl, cooling ? (wait >= 1 ? String(Math.ceil(wait)) : wait.toFixed(1)) : '')
-      readyEl.hidden = cooling
       numEl.hidden = !cooling
       keyEl.hidden = cooling
       if (nextLabel) text(lblEl, nextLabel)
@@ -259,6 +298,9 @@ export function createHud(o: HudOptions) {
   // The view through a scope
   const scope = createScope()
 
+  const lowHpVignette = div('low-hp-vignette')
+  lowHpVignette.setAttribute('aria-hidden', 'true')
+
   // Hook target marker (where the grapple hook will bite when in reach).
   const hookTarget = div('hook-target',
     h('i', { class: 'ht-tl' }), h('i', { class: 'ht-tr' }),
@@ -266,16 +308,16 @@ export function createHud(o: HudOptions) {
     h('b', { class: 'ht-dot' }))
   hookTarget.hidden = true
 
-  // Lower-left: class + bold health card, with bigger Hook & Ability dials directly above.
+  // Lower-left: quiet health bar with draining damage trail + compact Hook & Ability dials beside it.
   const clsLabel = h('span', { class: 'cls-tag' })
-  const hp = h('b'), hpFill = h('i')
-  const hpBar = div('bar', hpFill, h('u', { class: 'tk tk1' }), h('u', { class: 'tk tk2' }), h('u', { class: 'tk tk3' }))
+  const hp = h('b'), hpGhost = h('i', { class: 'hp-ghost' }), hpFill = h('i', { class: 'hp-fill' })
+  const hpBar = div('bar', hpGhost, hpFill)
   const health = div('health', clsLabel, div('hp-row', hp, hpBar))
-  const vitals = div('vitals', health)
 
   const hookSlot = cdSlot('E', 'Hook', 'hook')
   const abilitySlot = cdSlot('Q', 'Ability', 'ability')
   const cooldowns = div('cooldowns', hookSlot.el, abilitySlot.el)
+  const vitals = div('vitals', health, cooldowns)
 
   // Bottom-right (desktop) / compact bar bottom-center (phone): weapon slots 1 2 3 + ammo block.
   const slotEls = ([0, 1, 2] as const).map((idx) => {
@@ -326,16 +368,33 @@ export function createHud(o: HudOptions) {
   // Active gadget health bar for your own gadget(s).
   const gadgets = div('gadgets')
 
-  // Death screen below middle: killer info, countdown + bar, and 6 class portrait cards.
+  // Death screen below middle: killer + weapon icon, circular back-in ring, and 6 one-tap class cards.
   const downWho = h('div', { class: 'down-who' })
   const downKiller = h('strong', { class: 'down-killer' })
+  const downIconSlot = h('span', { class: 'down-wico' })
   const downCause = h('span', { class: 'down-cause' })
   const downShout = h('p', { class: 'down-shout' })
-  add(downWho, div('down-meta', downKiller, downCause), downShout)
+  add(downWho, div('down-meta', downKiller, downIconSlot, downCause), downShout)
 
+  const DR_R = 20
+  const DR_C = 2 * Math.PI * DR_R
+  const downRingSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  downRingSvg.setAttribute('viewBox', '0 0 48 48')
+  downRingSvg.setAttribute('class', 'dr-svg')
+  downRingSvg.setAttribute('aria-hidden', 'true')
+  const drTrack = document.createElementNS('http://www.w3.org/2000/svg', 'circle')
+  drTrack.setAttribute('cx', '24'); drTrack.setAttribute('cy', '24'); drTrack.setAttribute('r', String(DR_R))
+  drTrack.setAttribute('class', 'dr-track')
+  const drFill = document.createElementNS('http://www.w3.org/2000/svg', 'circle')
+  drFill.setAttribute('cx', '24'); drFill.setAttribute('cy', '24'); drFill.setAttribute('r', String(DR_R))
+  drFill.setAttribute('class', 'dr-fill')
+  drFill.setAttribute('stroke-dasharray', DR_C.toFixed(2))
+  drFill.setAttribute('stroke-dashoffset', '0')
+  downRingSvg.appendChild(drTrack)
+  downRingSvg.appendChild(drFill)
+  const downNum = h('b', { class: 'dr-num' }, '3')
+  const downRing = div('down-ring', downRingSvg, downNum)
   const downText = h('div', { class: 'down-text' })
-  const downFill = h('i')
-  const downBar = div('down-bar', downFill)
 
   const respawnTags: HTMLElement[] = []
   const respawnButtons = CLASS_IDS.map((id, n) => {
@@ -352,9 +411,9 @@ export function createHud(o: HudOptions) {
     h('span', { class: 'rc-name' }, CLASSES[id].name))
   })
   const respawnPick = div('respawn-pick',
-    h('span', { class: 'respawn-lbl' }, 'Pick next class'),
+    h('span', { class: 'respawn-lbl' }, 'Switch class'),
     div('respawn-row', ...respawnButtons))
-  const down = div('down', div('down-head', downWho, div('down-timer', downText, downBar)), respawnPick)
+  const down = div('down', div('down-head', downWho, div('down-timer', downRing, downText)), respawnPick)
 
   const board = div('board'), results = div('results')
   const tools = div('tools',
@@ -362,8 +421,8 @@ export function createHud(o: HudOptions) {
     h('button', { type: 'button', class: 'btn', onclick: o.onPause }, 'Menu'))
 
   const el = h('section', { class: 'hud' },
-    speedLines, scope.el, minimap.el, ping, top, marks, duckArrow, chaosSlam, banner, feedWrap,
-    hookTarget, hint, cooldowns, gadgets, vitals, ammoWrap, keyStrip,
+    speedLines, scope.el, lowHpVignette, minimap.el, ping, top, marks, duckArrow, chaosSlam, banner, feedWrap,
+    hookTarget, hint, gadgets, vitals, ammoWrap, keyStrip,
     down, tools, board, results)
 
   const kills = createKillTracker(now)
@@ -371,6 +430,12 @@ export function createHud(o: HudOptions) {
   const awards = createAwardTracker()
   let usedGrapple = o.hints?.grapple ?? false
   let usedAbility = o.hints?.ability ?? false
+  let usedCamera = readHintFlag('hud:hint:camera')
+  let playElapsed = 0
+  let teachAt = { grapple: -1, ability: -1, camera: -1 }
+  let hpGhostPct = 100
+  let hpGhostHold = 0
+  let lastHpPct = 100
   let pendingClass: ClassId | null = null
   let fixedAwards: Award[] | null = null
   let scopeDistance: number | null = null
@@ -396,7 +461,8 @@ export function createHud(o: HudOptions) {
   let held = false, toggled = false
   let boardAt = -1e9, resultsShown = false
   let bannerAt = -1e9, shoutAt = -1e9, reloadAt: number | null = null, diedAt: number | null = null
-  let lastDeath: { killer: string; cause: string; shout: string | null } | null = null
+  let lastDeath: { killer: string; cause: string; weapon: KillWeapon; shout: string | null } | null = null
+  let resultsEndLeft = 10
   let markKey = ''
   let lastMissionH = -1
   let gadgetKey = ''
@@ -535,9 +601,9 @@ export function createHud(o: HudOptions) {
         const k = killLines[kIdx++]
         const mine = k.by === self || k.to === self
         const line = div(mine ? 'line me' : 'line',
-          ...(k.by === null || k.by === k.to ? [] : [h('b', {}, name(k.by))]),
-          h('span', {}, k.cause),
-          h('b', {}, name(k.to)))
+          ...(k.by === null || k.by === k.to ? [] : [h('b', { class: 'k-by' }, name(k.by))]),
+          killIcon(e.weapon),
+          h('b', { class: 'k-to' }, name(k.to)))
         add(feed, line)
         lines.push({ el: line, at: t })
         if (lines.length > (o.touch ? 2 : 4)) lines.shift()!.el.remove()
@@ -551,7 +617,7 @@ export function createHud(o: HudOptions) {
           const killerPlayer = k.by !== null && k.by !== self ? view?.players.find((p) => p.id === k.by) : undefined
           if (killerPlayer) minimap.setKiller(killerPlayer.pos)
           const sum = deathSummary(e.weapon, k.by, self, view, name)
-          lastDeath = { ...sum, shout: k.shout }
+          lastDeath = { ...sum, weapon: e.weapon, shout: k.shout }
         }
       } else if (e.t === 'objective') {
         text(banner, e.text)
@@ -592,12 +658,16 @@ export function createHud(o: HudOptions) {
       if (lastVehicle !== null && me.vehicle !== lastVehicle) bumpKey('use')
       lastVehicle = me.vehicle
     }
-    if (lastCamMode !== null && cam.mode !== lastCamMode) bumpKey('camera')
+    if (lastCamMode !== null && cam.mode !== lastCamMode) {
+      bumpKey('camera')
+      if (!usedCamera) { usedCamera = true; writeHintFlag('hud:hint:camera') }
+    }
     lastCamMode = cam.mode
     if (cam.aiming && !lastAiming) bumpKey('aim')
     lastAiming = cam.aiming
 
     const playing = s.phase === 'playing'
+    if (playing && !paused && me?.alive) playElapsed += dt
     el.classList.toggle('over', !playing)
     el.classList.toggle('paused-keys', paused)
     el.classList.toggle('duckball', s.mode === 'duckball')
@@ -778,8 +848,28 @@ export function createHud(o: HudOptions) {
       const cDef = CLASSES[me.cls]
       text(clsLabel, pendingClass && pendingClass !== me.cls ? `${cDef.name} → ${CLASSES[pendingClass].name}` : cDef.name)
       text(hp, String(Math.ceil(me.hp)))
-      hpFill.style.width = `${Math.max(0, Math.min(100, me.hp / cDef.hp * 100))}%`
+      const hpPct = Math.max(0, Math.min(100, (me.hp / cDef.hp) * 100))
+      hpFill.style.width = `${hpPct.toFixed(1)}%`
+      // Lost-health trailing drain bar: holds briefly on hit, then eases down smoothly.
+      if (hpPct < lastHpPct - 0.5) {
+        hpGhostHold = 0.24
+      } else if (hpPct > lastHpPct) {
+        hpGhostPct = Math.max(hpGhostPct, hpPct)
+      }
+      lastHpPct = hpPct
+      if (hpGhostPct > hpPct) {
+        if (hpGhostHold > 0) hpGhostHold -= dt
+        else hpGhostPct += (hpPct - hpGhostPct) * (1 - Math.exp(-5.5 * (dt || 0.016)))
+        if (hpGhostPct - hpPct < 0.4) hpGhostPct = hpPct
+      } else {
+        hpGhostPct = hpPct
+      }
+      hpGhost.style.width = `${hpGhostPct.toFixed(1)}%`
       health.classList.toggle('low', me.hp <= cDef.hp * 0.35)
+      // Soft low-health edge vignette (no alarming red walls).
+      const lowRatio = alive ? Math.max(0, Math.min(1, (0.42 - hpPct / 100) / 0.34)) : 0
+      lowHpVignette.style.opacity = (lowRatio * 0.62).toFixed(2)
+      lowHpVignette.classList.toggle('on', lowRatio > 0.02)
 
       const def = WEAPONS[me.weapon]
       const melee = !!def.melee
@@ -822,8 +912,8 @@ export function createHud(o: HudOptions) {
         })
       }
 
-      hookSlot.update(me.hookWait, HOOK.cooldown)
-      abilitySlot.update(me.abilityWait, cDef.cooldown, cDef.ability)
+      hookSlot.update(me.hookWait, HOOK.cooldown, t)
+      abilitySlot.update(me.abilityWait, cDef.cooldown, t, cDef.ability)
 
       // Key strip on laptop/pad: fades each action after 3 uses; contextual Use always shows when usable; all return in pause.
       applyBindings()
@@ -870,17 +960,29 @@ export function createHud(o: HudOptions) {
       })
     } else gadgetKey = ''
 
-    // Keep single center hint strictly for click-to-aim (desktop) or buggy on touch.
+    // Single quiet hint: click-to-aim (desktop), buggy/swap prompt, or first-30s teach hints (hook, ability, camera).
     const click = unlocked && playing && !!me?.alive && cam.mode !== 'top'
     const swap = me && playing ? pickupInReach(view, me) : null
+    let teach: 'grapple' | 'ability' | 'camera' | null = null
+    if (playing && me?.alive && !paused && !scoped && !click && !buggy && (!swap || swap.kind === 'health')) {
+      const wantTeach = (kind: 'grapple' | 'ability' | 'camera', startAt: number, used: boolean) => {
+        if (used || playElapsed < startAt) return false
+        if (teachAt[kind] < 0) teachAt[kind] = playElapsed
+        return playElapsed - teachAt[kind] < 5.5
+      }
+      if (wantTeach('grapple', 2.5, usedGrapple)) teach = 'grapple'
+      else if (wantTeach('ability', usedGrapple ? 9 : 11, usedAbility)) teach = 'ability'
+      else if (wantTeach('camera', usedGrapple && usedAbility ? 17 : 20, usedCamera)) teach = 'camera'
+    }
     const hintText = me && playing && !scoped
-      ? pickHint({ click, buggy: o.touch ? buggy : null, teach: null, cls: me.cls, touch: o.touch })
+      ? pickHint({ click, buggy: o.touch ? buggy : null, teach, cls: me.cls, touch: o.touch })
         ?? (swap && swap.kind !== 'health' ? `${o.touch ? 'Tap Use' : 'Press F'} to swap for the ${WEAPON_NAMES[swap.kind].toLowerCase()}` : null)
       : null
+    hint.classList.toggle('is-click', click && hintText === 'Click to aim')
     show(hint, hintText !== null)
     if (hintText !== null) text(hint, hintText)
 
-    // Death screen below middle: killer + weapon + countdown + 6 class portrait cards.
+    // Death screen below middle: killer + weapon icon + circular back-in ring + 6 one-tap class cards.
     const dead = !!me && !me.alive && playing
     show(down, dead)
     el.classList.toggle('is-dead', dead)
@@ -889,13 +991,21 @@ export function createHud(o: HudOptions) {
     } else {
       diedAt ??= t
       const wait = RULES[s.mode].respawnSeconds ?? RESPAWN_SECONDS, leftSec = Math.max(0, wait - (t - diedAt) / 1000), noLives = s.mode === 'missions' && s.objective.mission?.lives === 0
-      text(downText, s.mode === 'zone' ? 'Out until next match' : noLives ? 'No lives left. Win the stage and you are back' : `Back in ${Math.max(1, Math.ceil(leftSec))}`)
-      show(downBar, s.mode !== 'zone' && !noLives)
-      downFill.style.width = `${Math.max(0, Math.min(1, leftSec / wait)) * 100}%`
+      const showRing = s.mode !== 'zone' && !noLives
+      show(downRing, showRing)
+      if (showRing) {
+        const frac = Math.max(0, Math.min(1, leftSec / Math.max(0.1, wait)))
+        drFill.setAttribute('stroke-dashoffset', (DR_C * (1 - frac)).toFixed(2))
+        text(downNum, String(Math.max(1, Math.ceil(leftSec))))
+        text(downText, 'Back in')
+      } else {
+        text(downText, s.mode === 'zone' ? 'Out until next match' : 'No lives left. Win the stage and you are back')
+      }
 
       show(downWho, !!lastDeath)
       if (lastDeath) {
         text(downKiller, lastDeath.killer)
+        downIconSlot.replaceChildren(killIcon(lastDeath.weapon, 'down-ico'))
         text(downCause, lastDeath.cause)
         show(downCause, !!lastDeath.cause)
         show(downShout, !!lastDeath.shout)
@@ -908,26 +1018,40 @@ export function createHud(o: HudOptions) {
     const open = playing && (held || toggled)
     show(board, open)
     show(results, !playing)
+    if (!playing && s.timeLeft > resultsEndLeft) resultsEndLeft = Math.max(10, Math.ceil(s.timeLeft))
     if ((open || !playing) && (t - boardAt > 250 || resultsShown === playing)) {
       boardAt = t
       resultsShown = !playing
       if (open) board.replaceChildren(h('h2', {}, modeName), table(s, self))
       else {
         const list = fixedAwards ?? awards.pick(s.players, 3)
-        const awardCards = h('div', { class: 'awards' },
-          ...list.map((a) => h('div', { class: `award${a.playerId === self ? ' me' : ''}` },
-            h('span', { class: 'aw-title' }, a.title),
-            h('strong', {}, a.playerName),
-            h('em', {}, a.stat),
-            h('small', {}, a.line))))
+        // Podium ordering: 2nd | 1st (featured & lifted) | 3rd.
+        const podiumOrder = list.length === 3 ? [list[1], list[0], list[2]] : list
+        const podiumSlots = list.length === 3 ? [2, 1, 3] : list.map((_, i) => i + 1)
+        const awardCards = h('div', { class: 'awards podium' },
+          ...podiumOrder.map((a, i) => {
+            const rank = podiumSlots[i]
+            return h('div', { class: `award rank-${rank}${a.playerId === self ? ' me' : ''}` },
+              h('span', { class: 'aw-rank' }, `#${rank}`),
+              h('span', { class: 'aw-title' }, a.title),
+              h('strong', {}, a.playerName),
+              h('em', {}, a.stat),
+              h('small', {}, a.line))
+          }))
         const headline = s.mode === 'infection'
           ? (s.winner?.team === SURVIVOR_TEAM ? 'Survivors win' : s.winner?.team === INFECTED_TEAM ? 'Infected win' : 'Draw')
           : verdict(s, self)
+        const nextFill = h('i')
+        nextFill.style.width = `${Math.max(0, Math.min(100, (s.timeLeft / Math.max(1, resultsEndLeft)) * 100)).toFixed(1)}%`
         results.replaceChildren(
-          h('h2', {}, headline),
+          h('div', { class: 'res-head' },
+            h('span', { class: 'res-kicker' }, modeName),
+            h('h2', {}, headline)),
           awardCards,
           table(s, self),
-          h('p', { class: 'next-match' }, `Next match in ${Math.max(0, Math.ceil(s.timeLeft))}`))
+          div('next-match',
+            h('span', {}, `Next match in ${Math.max(0, Math.ceil(s.timeLeft))}`),
+            div('next-bar', nextFill)))
       }
     }
   }
@@ -976,7 +1100,7 @@ export function createHud(o: HudOptions) {
     resetMatch() {
       awards.reset(); kills.reset(); minimap.reset()
       fixedAwards = null; lastDeath = null; markKey = ''; gadgetKey = ''; slotKey = ''; pipMag = -1; pipLeft = -1; chaosKindShown = null; smoothSpeed = 0
-      hookTx = hookTy = null
+      hookTx = hookTy = null; playElapsed = 0; teachAt = { grapple: -1, ability: -1, camera: -1 }; hpGhostPct = 100; hpGhostHold = 0; lastHpPct = 100; resultsEndLeft = 10
     },
     dispose() { removeEventListener('keydown', onKeyDown) },
   }

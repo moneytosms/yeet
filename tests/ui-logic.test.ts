@@ -82,6 +82,8 @@ test('map pick, class marks and first-time hints', () => {
   expect(firstTimeHint('grapple', 'trooper', false)).toMatch(/E/)
   expect(firstTimeHint('grapple', 'trooper', true)).toMatch(/Hook/)
   expect(firstTimeHint('ability', 'engineer', false)).toMatch(/Turret/)
+  expect(firstTimeHint('camera', 'trooper', false)).toMatch(/V/)
+  expect(firstTimeHint('camera', 'trooper', true)).toMatch(/Cam/)
 })
 
 test('plain class words, single-hint priority and speed streak triggers', () => {
