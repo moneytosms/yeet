@@ -36,6 +36,8 @@ export function createLoop(deps: Pick<GameDeps, 'renderer' | 'input' | 'audio'>,
   let turn = true
   let lastMap = ''
   let pilot: { yaw: number; pitch: number } | null = null
+  /** Time of the pictures themselves: when one is shown, not when its script happened to run. */
+  let shown = 0
   const film: number[][] = AUTO ? (window as unknown as { __film: number[][] }).__film = [] : []
   session.onEvents((ev) => {
     if (ev.some((e) => e.t === 'spawn' && e.id === session.selfId)) turn = true
@@ -81,6 +83,7 @@ export function createLoop(deps: Pick<GameDeps, 'renderer' | 'input' | 'audio'>,
       beat.now += ms + (Math.abs(late) > 100 ? late : late * 0.03)
       session.beat = beat
       advance(Math.max(0, ms - played))
+      shown += ms
       quiet = played = 0
       const view = session.view()
       if (!view) return null
@@ -108,7 +111,7 @@ export function createLoop(deps: Pick<GameDeps, 'renderer' | 'input' | 'audio'>,
       if (!loading) renderer.frame(view, session.selfId, cam, dt)
       if (AUTO && me && !loading) {
         const { from, dir } = renderer.aim(), car = view.vehicles.find((v) => v.id === me.vehicle), at = car?.pos ?? me.pos
-        film.push([performance.now(), from.x, from.y, from.z, dir.x, dir.y, dir.z, at.x, at.y, at.z, me.alive ? 1 : 0, car ? 1 : 0, me.hook ? 1 : 0])
+        film.push([shown, from.x, from.y, from.z, dir.x, dir.y, dir.z, at.x, at.y, at.z, me.alive ? 1 : 0, car ? 1 : 0, me.hook ? 1 : 0])
       }
       audio.update(view, session.selfId, dt)
       return { view, cam }
