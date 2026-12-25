@@ -423,7 +423,7 @@
 
 /* Hide intro layer while pause/settings/loading covers screen. */
 #ui:has(.sheet:not(.intro-ready-sheet)) .intro-layer,
-#ui:has(.m-map-load) .intro-layer {
+#ui:has(.load) .intro-layer {
   visibility: hidden;
 }
 
@@ -524,3 +524,23 @@
     text-align: center;
   }
 }
+
+/* Field day: the task is a printed card taped up, praise is a stamp, and the end is a poster. */
+.intro-card {
+  background: var(--plaster, #efe3cc) var(--paper); border: 0; border-radius: 2px;
+  box-shadow: 0 6px 0 var(--terracotta, #b0502f), 0 12px 28px rgb(10 18 14 / .4);
+}
+.intro-card::before { content: ''; position: absolute; top: -8px; left: 50%; width: 70px; height: 17px; margin-left: -35px; rotate: -2deg; background: rgb(233 216 187 / .92); box-shadow: 0 1px 2px rgb(10 18 14 / .25); }
+.intro-card.is-happy { background-color: #e9f2ee; box-shadow: 0 6px 0 var(--teal, #3c7871), 0 12px 28px rgb(10 18 14 / .4); }
+.intro-prompt, .intro-ready h2, .intro-happy span { font-family: var(--font-display), 'Shoulders', sans-serif; }
+.intro-happy { background: var(--teal, #3c7871); box-shadow: inset 0 0 0 4px var(--teal, #3c7871), inset 0 0 0 6px rgb(246 238 221 / .7); border-radius: 0; }
+.intro-ready-sheet { background: var(--green, #1f3b2f) url('/art/win.webp') center / cover; }
+.intro-ready.slab { background: var(--plaster, #efe3cc) var(--paper); border-radius: 2px; rotate: -.8deg; box-shadow: 0 10px 0 var(--terracotta, #b0502f), 0 24px 50px rgb(10 18 14 / .45); }
+.intro-ready-badge { rotate: -4deg; border: 3px double var(--teal, #3c7871); background: none; color: var(--teal, #3c7871); }
+@media (prefers-reduced-motion: no-preference) {
+  .intro-happy span { animation: stampIn .24s cubic-bezier(.2, 1.4, .4, 1) both; }
+  .intro-ready { animation: riseIn .28s cubic-bezier(.2, 1.2, .4, 1) both; }
+}
+
+/* Practice has no clock and no score to chase. */
+#ui:has(.intro-layer) .hud > .top { display: none; }

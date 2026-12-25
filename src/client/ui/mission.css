@@ -51,3 +51,7 @@
 }
 @media (prefers-reduced-motion: no-preference) { .mi-lives.lost { animation: lifeLost .5s ease-out; } }
 @keyframes lifeLost { 0%, 60% { background: var(--plaster-light); color: #8f2f1c; } }
+
+/* The same paper and stamped type as the rest of the match. */
+.mi-task { background: var(--plaster-light) var(--paper); }
+.mi-stage, .mi-boss strong { font-family: var(--font-display), 'Shoulders', sans-serif; }

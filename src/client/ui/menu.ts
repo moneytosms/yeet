@@ -4,7 +4,7 @@
 import './menu.css'
 import { renderSVG } from 'uqr'
 import { BUILD_MODES, CLASSES, GAME_NAME, LENGTH_MODES, MAX_PLAYERS, MODES } from '../../shared/constants.ts'
-import { MAPS, READY, type MapPick } from '../../shared/maps.ts'
+import { READY, type MapPick } from '../../shared/maps.ts'
 import { NAME_MAX } from '../../shared/protocol.ts'
 import type { BotSkill, ClassId, MapId, MatchLength, ModeId, Player, Rules } from '../../shared/types.ts'
 import { ACTIONS, RESERVED, bindings, boundKey, keyLabel, type ActionId, type ControlSettings, type Keys } from '../input/keys.ts'
@@ -518,38 +518,6 @@ export function classPanel(o: ClassOptions) {
 }
 
 // ---------------------------------------------------------------------------
-// Map loading screen (kept intact; screens moves this into loading.ts)
-// ---------------------------------------------------------------------------
-
-export function loadingScreen(mapId: MapId) {
-  const info = MAPS[mapId]
-  const img = h('img', { class: 'm-load-img', src: mapSrc(mapId), alt: '', decoding: 'async' }) as HTMLImageElement
-  img.addEventListener('error', () => { img.hidden = true })
-  const title = h('h2', {}, info.name)
-  const line = h('p', {}, info.line)
-  const fill = h('b')
-  const el = h('section', { class: 'screen m-map-load', role: 'status', 'aria-live': 'polite' },
-    img,
-    h('div', { class: 'm-load-shade', 'aria-hidden': 'true' }),
-    h('div', { class: 'm-load-content' },
-      h('span', { class: 'm-load-kicker' }, 'DROPPING INTO'),
-      title,
-      line,
-      h('div', { class: 'm-load-bar' }, fill)))
-  return {
-    el,
-    set(nextMap: MapId, done: number) {
-      const m = MAPS[nextMap]
-      img.hidden = false
-      img.src = mapSrc(nextMap)
-      text(title, m.name)
-      text(line, m.line)
-      fill.style.width = `${Math.round(Math.max(0.05, Math.min(1, done)) * 100)}%`
-    },
-  }
-}
-
-// ---------------------------------------------------------------------------
 // Home screen (one match poster, huge PLAY, Friends, hero right + class switch)
 // ---------------------------------------------------------------------------
 
@@ -895,9 +863,8 @@ export function startScreen(o: StartOptions) {
     classHost.hidden = false
   }
 
-  // Minimal painted pips with zero images fetched on Home (keeps desktop play.mjs /scout/i working).
   const pipRow = h('div', { class: 'y-class-pips', role: 'group', 'aria-label': 'Choose your class' },
-    ...CLASS_IDS.map((id, i) => {
+    ...CLASS_IDS.map((id) => {
       const b = h('button', {
         type: 'button',
         class: `y-class-pip${id === cls ? ' active' : ''}`,
@@ -906,7 +873,7 @@ export function startScreen(o: StartOptions) {
         'aria-label': CLASSES[id].name,
         title: `${CLASSES[id].name} — ${CLASSES[id].ability}`,
         onclick: () => pickLobbyClass(id),
-      }, h('span', {}, String(i + 1)))
+      }, h('img', { src: `${BASE()}portraits/${id}.webp`, alt: '', draggable: 'false' }))
       classPips.set(id, b)
       return b
     }))

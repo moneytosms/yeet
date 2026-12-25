@@ -1040,30 +1040,6 @@
 .m-qr-code { font-family: var(--font-display); font-size: 22px; letter-spacing: .12em; color: var(--terracotta); }
 
 /* ==========================================================================
-   MAP LOADING SCREEN (kept intact while screens extracts loading.ts)
-   ========================================================================== */
-.m-map-load {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  background: var(--green);
-  pointer-events: auto;
-  overflow: hidden;
-  padding: max(24px, var(--top)) max(28px, var(--right)) max(28px, var(--bottom)) max(28px, var(--left));
-}
-.m-load-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; z-index: 0; }
-.m-load-shade { position: absolute; inset: 0; z-index: 1; background: linear-gradient(to top, rgb(23 38 31 / .88) 0%, rgb(23 38 31 / .36) 45%, rgb(23 38 31 / .18) 100%); pointer-events: none; }
-.m-load-content { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; width: min(680px, 100%); }
-.m-load-kicker { display: inline-block; padding: 5px 14px; background: var(--coral); color: var(--plaster-light); border: 3px solid var(--ink); box-shadow: 0 4px 0 var(--ink); font-size: 15px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; transform: skewX(-6deg); }
-.m-load-content h2 { font-family: var(--font-display); font-weight: 400; font-size: clamp(36px, 7vw, 72px); line-height: .96; color: var(--plaster-light); text-shadow: 0 5px 0 var(--ink); }
-.m-load-content p { font-size: clamp(18px, 2.4vw, 24px); font-weight: 800; color: var(--plaster); text-shadow: 0 2px 0 var(--ink); }
-.m-load-bar { width: 100%; height: 18px; margin-top: 6px; background: var(--plaster-light); border: 3px solid var(--ink); border-radius: 3px; box-shadow: 0 5px 0 var(--ink); overflow: hidden; transform: skewX(-6deg); }
-.m-load-bar b { display: block; height: 100%; width: 12%; background: var(--coral); transition: width .16s ease; }
-
-/* ==========================================================================
    PAUSE MENU
    ========================================================================== */
 .m-pause-sheet { background: rgb(16 28 23 / .66); }

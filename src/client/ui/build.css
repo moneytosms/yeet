@@ -47,3 +47,8 @@
   left: max(50%, calc(var(--left) + var(--touch-arc-w, 220px) + 12px + 82px));
 }
 @media (max-height: 480px) { .bb-kind { width: 64px; padding: 4px 0 3px; } .bb-kind svg { width: 26px; height: 26px; } }
+
+/* Pieces are painted crate tags. */
+.bb-kind { background: var(--green) var(--cloth); background-blend-mode: multiply; border-radius: 3px; }
+.bb-kind.on { background: var(--plaster) var(--crate); }
+.bb-why { rotate: -1deg; }

@@ -21,7 +21,8 @@ import { createHud } from './ui/hud.ts'
 import { CLASS_IDS, cleanName, explain, inviteLink, parseClass, parseCode, parseMapPick, parseMode, parseRules, parseSettings, randomName, serverAddress } from './ui/logic.ts'
 import { drawLobby } from './lobby/stage.ts'
 import { createLoop } from './ui/loop.ts'
-import { classPanel, loadingScreen, pausePanel, roomPanel, settingsPanel, startScreen } from './ui/menu.ts'
+import { loadingScreen } from './ui/loading.ts'
+import { classPanel, pausePanel, roomPanel, settingsPanel, startScreen } from './ui/menu.ts'
 
 export type { GameAudio, GameDeps, GameInput, Quality, Settings } from './ui/deps.ts'
 
@@ -413,6 +414,7 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
       },
       onPause: showPause,
       onScores: () => hud.toggle(),
+      onPlayAgain: session.host ? () => { const v = session.view(); if (v?.phase === 'results') session.setMode(v.mode) } : undefined,
       onPickClass: pickClass,
       onPickSlot: (n) => input.slot?.(n),
     })
