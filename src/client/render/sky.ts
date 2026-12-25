@@ -1,6 +1,7 @@
 // Sky, sun or moon, stars, clouds and whatever drifts in the air. All colours come from the map's look.
 import * as THREE from 'three'
 import type { Box, MapDef, MapLook } from '../../shared/types.ts'
+import { SHADE } from './shade.ts'
 
 export function noise(x: number, z: number): number {
   const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453
@@ -9,82 +10,116 @@ export function noise(x: number, z: number): number {
 
 export const sunDirection = (look: MapLook) => new THREE.Vector3(look.sun.x, look.sun.y, look.sun.z).normalize()
 
-export function sky(look: MapLook): THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial> {
+/** Width and height of the painted clouds, and how high up the sky they reach, in radians. */
+const PANO = [2048, 512], RISE = 1.25
+
+/** Clouds painted once, all round the horizon: heaped puffs with flat feet, wisps above. Red: how lit, green: wisps, alpha: puffs. */
+function paintClouds(gl: THREE.WebGLRenderer, look: MapLook): THREE.WebGLRenderTarget {
+  const target = new THREE.WebGLRenderTarget(PANO[0], PANO[1], { depthBuffer: false, wrapS: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter })
+  const puffs: THREE.Vector4[] = [], sun = sunDirection(look)
+  for (let c = 0; c < 13; c++) {
+    const az = (c / 13 + noise(c, 1) * 0.05) * Math.PI * 2, wide = 0.1 + noise(c, 2) * 0.17, foot = 0.07 + noise(c, 3) ** 1.5 * 0.5
+    for (let p = 0; p < 11; p++) {
+      const t = (p / 10) * 2 - 1, big = wide * (0.2 + 0.24 * noise(c, p + 20)) * (1.15 - t * t * 0.8)
+      puffs.push(new THREE.Vector4(az + t * wide, foot + big * 0.35 + (1 - t * t) * wide * 0.32 * noise(p, c + 40), big, foot))
+    }
+  }
+  const mat = new THREE.ShaderMaterial({
+    depthTest: false, depthWrite: false, uniforms: { puffs: { value: puffs }, uSun: { value: new THREE.Vector2(Math.atan2(sun.z, sun.x), Math.asin(sun.y)) } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: `uniform vec4 puffs[${puffs.length}]; uniform vec2 uSun; varying vec2 vUv;
+      float hash(vec2 p){ p.x = mod(p.x, 512.0); vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+      float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
+      float fbm(vec2 p){ float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * vnoise(p); p *= 2.0; a *= 0.5; } return s; }
+      void main(){
+        float az = vUv.x * 6.28319, el = vUv.y * ${RISE};
+        vec2 at = vec2(vUv.x * 64.0, el * 10.0);
+        // Ragged by a little noise, so the puffs are not balls.
+        vec2 w = (vec2(fbm(at), fbm(at + 71.0)) - 0.5) * 0.05 + (vec2(vnoise(at * 6.0), vnoise(at * 6.0 + 9.0)) - 0.5) * 0.008;
+        float body = 0.0, top = -1.0, light = 0.0, weight = 0.0;
+        for (int i = 0; i < ${puffs.length}; i++) {
+          vec4 p = puffs[i]; float dx = az + w.x - p.x; dx -= 6.28319 * floor(dx / 6.28319 + 0.5); dx *= cos(el);
+          vec2 d = vec2(dx, el + w.y - p.y) / p.z; float r = dot(d, d);
+          float foot = smoothstep(p.w - 0.004, p.w + 0.016, el + w.y * 0.35);
+          body = max(body, (1.0 - smoothstep(0.62, 1.05, r)) * foot);
+          if (r < 1.0) {
+            float h = sqrt(1.0 - r), k = exp(h * p.z * 60.0); float turn = uSun.x - p.x; vec3 l = normalize(vec3(sin(turn) * 0.6, 0.75, 0.25 + 0.35 * -cos(turn)));
+            light += k * (dot(vec3(d, h), l) * 0.5 + 0.5) * (0.62 + 0.38 * smoothstep(0.0, 0.09, el - p.w)); weight += k;
+          }
+        }
+        float wisp = smoothstep(0.5, 0.86, fbm(vec2(vUv.x * 16.0 + fbm(at * 0.5) * 1.4, el * 9.0)) ) * smoothstep(0.25, 0.6, el) * (1.0 - smoothstep(0.95, ${RISE}, el));
+        gl_FragColor = vec4(weight > 0.0 ? light / weight : 0.7, wisp, 0.0, body);
+      }`,
+  })
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat), scene = new THREE.Scene(), was = gl.getRenderTarget()
+  quad.frustumCulled = false
+  scene.add(quad)
+  gl.setRenderTarget(target)
+  gl.render(scene, new THREE.Camera())
+  gl.setRenderTarget(was)
+  quad.geometry.dispose()
+  mat.dispose()
+  return target
+}
+
+export interface Sky { mesh: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>; dispose(): void }
+export function sky(gl: THREE.WebGLRenderer, look: MapLook): Sky {
+  const clouds = paintClouds(gl, look), white = new THREE.Color(look.sunColour).lerp(new THREE.Color(0xffffff), 0.55), low = new THREE.Color(look.skyLow), top = new THREE.Color(look.skyTop)
+  const { night, air } = look
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: {
-      uSun: { value: sunDirection(look) }, uNight: { value: look.night ? 1 : 0 }, sunColour: { value: new THREE.Color(look.sunColour) },
-      haze: { value: new THREE.Color(look.haze) }, low: { value: new THREE.Color(look.skyLow) }, top: { value: new THREE.Color(look.skyTop) },
+      ...SHADE, sunColour: { value: new THREE.Color(look.sunColour) }, low: { value: low }, top: { value: top }, uClouds: { value: clouds.texture }, uTime: { value: 0 },
+      bright: { value: night ? low.clone().multiplyScalar(1.5) : air === 'ash' ? white.clone().multiplyScalar(0.8) : white.multiplyScalar(1.08) },
+      shaded: { value: night ? top.clone().multiplyScalar(1.3) : low.clone().lerp(top, air === 'ash' ? 0.62 : 0.42).multiplyScalar(air === 'ash' ? 0.62 : 0.86) },
     },
     vertexShader: `varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position.z = gl_Position.w; }`,
-    fragmentShader: `uniform vec3 uSun, haze, low, top, sunColour; uniform float uNight; varying vec3 vD;
+    fragmentShader: `uniform vec3 uHaze, uSunGlow, uSunDir, low, top, sunColour, bright, shaded; uniform sampler2D uClouds; uniform float uTime; varying vec3 vD;
       float hash(vec3 p){ return fract(sin(dot(p, vec3(12.99, 78.23, 37.72))) * 43758.55); }
       void main(){ vec3 d = normalize(vD);
-        vec3 c = mix(haze, low, smoothstep(-0.02, 0.1, d.y));
-        c = mix(c, mix(low, top, 0.6), smoothstep(0.06, 0.3, d.y)); c = mix(c, top, smoothstep(0.22, 0.8, d.y));
-        float s = max(dot(d, uSun), 0.0);
-        if (uNight < 0.5) c += sunColour * (pow(s, 8.0) * 0.14 + pow(s, 700.0) * 1.4 + smoothstep(0.9993, 0.9996, s) * 3.0);
-        else {
-          // A round moon with darker seas, and stars that thin out towards the horizon.
-          vec3 side = normalize(cross(uSun, vec3(0.0, 1.0, 0.0))), up = cross(side, uSun);
-          vec2 m = vec2(dot(d, side), dot(d, up));
-          float moon = smoothstep(0.044, 0.042, length(m)) * step(0.0, dot(d, uSun));
-          c += sunColour * pow(s, 60.0) * 0.12;
-          c = mix(c, sunColour * (1.1 - 0.3 * step(0.62, hash(vec3(floor(m * 60.0), 2.0)))), moon);
-          vec3 cell = floor(d * 150.0);
-          c += vec3(0.9, 0.95, 1.0) * step(0.9972, hash(cell)) * smoothstep(0.08, 0.5, d.y) * (0.35 + 0.65 * hash(cell + 7.0)) * (1.0 - moon);
+        float s = max(dot(d, uSunDir), 0.0), up = max(d.y, 0.0);
+        // The same haze the land fades into, then low sky, then high sky.
+        vec3 haze = mix(uHaze, uSunGlow, pow(s, 6.0) * 0.7);
+        vec3 c = mix(low, top, 1.0 - exp(-up * 3.4));
+        c = mix(haze, c, 1.0 - exp(-up * 11.0));
+        ${night ? `
+        // A round moon with darker seas and a wide ring of light, and stars that thin out towards the horizon.
+        vec3 side = normalize(cross(uSunDir, vec3(0.0, 1.0, 0.0))), over = cross(side, uSunDir);
+        vec2 m = vec2(dot(d, side), dot(d, over));
+        float moon = smoothstep(0.05, 0.0485, length(m)) * step(0.0, dot(d, uSunDir)), seas = smoothstep(0.012, 0.018, length(m - vec2(0.012, 0.01))) * smoothstep(0.008, 0.013, length(m + vec2(0.016, 0.014)));
+        c += sunColour * (pow(s, 40.0) * 0.1 + pow(s, 400.0) * 0.16);
+        vec3 cell = d * 130.0, id = floor(cell); float star = step(0.9962, hash(id)) * (1.0 - smoothstep(0.05, 0.42, length(fract(cell) - 0.5)));
+        c += vec3(0.85, 1.0, 0.98) * star * smoothstep(0.1, 0.5, d.y) * (0.4 + 0.9 * hash(id + 7.0)) * (1.0 - moon);
+        c = mix(c, sunColour * (1.25 - 0.28 * (1.0 - seas)), moon);` : `
+        c += sunColour * (pow(s, 7.0) * 0.16 + pow(s, 60.0) * 0.22 + pow(s, 900.0) * 1.2 + smoothstep(0.9990, 0.9994, s) * 6.0);`}
+        float around = atan(d.z, d.x) / 6.28319, el = asin(clamp(d.y, -1.0, 1.0)) / ${RISE};
+        if (el > 0.0 && el < 1.0) {
+          vec2 uv = vec2(around + uTime * 0.0004, el), gx = dFdx(uv), gy = dFdy(uv);
+          // Where the circle closes, the step in the angle is not a real one.
+          gx.x = fract(gx.x + 0.5) - 0.5; gy.x = fract(gy.x + 0.5) - 0.5;
+          vec4 t = textureGrad(uClouds, uv, gx, gy);
+          vec3 puff = mix(shaded, bright, smoothstep(0.32, 0.86, t.r)) + sunColour * pow(s, 10.0) * ${night ? '0.1' : '0.3'};
+          c = mix(c, mix(c, bright, ${night ? '0.35' : '0.75'}), t.g * 0.6);
+          c = mix(c, mix(puff, haze, exp(-up * 9.0) * 0.75), t.a * ${night ? '0.75' : '0.96'});
         }
+        ${night ? `
+        // The rest of the city across the water, two rows deep, with some lights still on.
+        if (d.y < 0.2) for (int k = 0; k < 2; k++) {
+          float n = k == 0 ? 150.0 : 96.0, a = (around + 0.5) * n + float(k) * 0.4, id = floor(a), f = fract(a), tall = (k == 0 ? 0.05 : 0.02) + (k == 0 ? 0.075 : 0.055) * pow(hash(vec3(id, 3.0, float(k))), 2.0) * (0.6 + 0.8 * hash(vec3(floor(id / 7.0), 5.0, 1.0)));
+          float inside = step(0.04, f) * step(d.y, tall);
+          c = mix(c, uHaze * (k == 0 ? 0.62 : 0.36), inside);
+          vec2 w = vec2(f * 7.0, d.y * (k == 0 ? 210.0 : 150.0)), wi = floor(w), wf = fract(w);
+          float on = step(0.74, hash(vec3(wi, id + float(k) * 50.0))) * step(0.25, wf.x) * step(wf.x, 0.8) * step(0.3, wf.y) * step(wf.y, 0.78) * step(d.y, tall - 0.006) * step(0.004, d.y);
+          c += inside * on * mix(vec3(1.0, 0.62, 0.3), vec3(0.5, 0.95, 0.85), step(0.8, hash(vec3(id, wi.y, 9.0)))) * (k == 0 ? 0.35 : 0.7);
+        }` : ''}
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
   })
-  const m = new THREE.Mesh(new THREE.SphereGeometry(500, 24, 12), mat)
-  m.frustumCulled = false
-  return m
-}
-
-/** Ten banks of round puffs. Only those in view are drawn. */
-export class Clouds {
-  readonly mesh: THREE.InstancedMesh
-  private banks: { sphere: THREE.Sphere; puffs: THREE.Matrix4[] }[] = []
-  private shown = ''
-  constructor(look: MapLook, radius: number) {
-    const colour = new THREE.Color(look.skyLow).lerp(new THREE.Color(look.night ? look.skyTop : 0xffffff), look.night ? 0.55 : look.air === 'ash' || look.air === 'rain' ? 0.1 : 0.55)
-    // Round puffs with a flat, shaded underside.
-    const puff = new THREE.SphereGeometry(0.5, 12, 5), P = puff.attributes.position, tone: number[] = []
-    for (let i = 0; i < P.count; i++) {
-      const y = P.getY(i), l = look.night ? 1 : THREE.MathUtils.lerp(0.8, 1.04, THREE.MathUtils.smoothstep(y, -0.3, 0.3))
-      P.setY(i, Math.max(-0.16, y))
-      tone.push(l, l, Math.min(1.04, l * 1.03))
-    }
-    puff.setAttribute('color', new THREE.Float32BufferAttribute(tone, 3))
-    this.mesh = new THREE.InstancedMesh(puff, new THREE.MeshBasicMaterial({ color: colour, fog: false, vertexColors: true }), 70)
-    const o = new THREE.Object3D()
-    for (let c = 0; c < 10; c++) {
-      const a = c * 0.63 + noise(c, 1), r = Math.max(230, radius + 110) + noise(c, 2) * 120, y = 62 + radius * 0.12 + noise(c, 3) * 60
-      const puffs: THREE.Matrix4[] = []
-      for (let p = 0; p < 7; p++) {
-        const t = p - 3, big = 13 + (3 - Math.abs(t)) * 5 + noise(p, c) * 7
-        o.position.set(Math.cos(a) * r - Math.sin(a) * t * 9, y, Math.sin(a) * r + Math.cos(a) * t * 9)
-        o.rotation.y = -a
-        o.scale.set(big, big * (0.55 + noise(c, p) * 0.3), big * 1.25)
-        o.updateMatrix()
-        puffs.push(o.matrix.clone())
-      }
-      this.banks.push({ sphere: new THREE.Sphere(new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r), 62), puffs })
-    }
-    this.mesh.frustumCulled = false
-  }
-
-  update(frustum: THREE.Frustum) {
-    const seen = this.banks.filter((b) => frustum.intersectsSphere(b.sphere)), key = seen.map((b) => this.banks.indexOf(b)).join()
-    if (key === this.shown) return
-    this.shown = key
-    seen.flatMap((b) => b.puffs).forEach((m, i) => this.mesh.setMatrixAt(i, m))
-    this.mesh.count = seen.length * 7
-    this.mesh.instanceMatrix.needsUpdate = true
-  }
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(500, 24, 12), mat)
+  mesh.frustumCulled = false
+  return { mesh, dispose: () => clouds.dispose() }
 }
 
 /** Metres of the box of air round the camera that the specks fill. */

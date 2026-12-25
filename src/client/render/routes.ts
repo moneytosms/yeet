@@ -77,7 +77,7 @@ function columns(map: MapDef): THREE.InstancedMesh<THREE.CylinderGeometry, THREE
         // Each lane carries its own streaks at its own speed.
         float run = fract(y / (3.0 + r * 3.0) - uTime * (0.7 + r * 0.6) + r * 7.0);
         float streak = smoothstep(0.55, 0.95, run) * step(run, 0.96) * step(0.35, r);
-        float fade = pow(1.0 - vUv.y, 0.8) * smoothstep(0.0, 0.02, vUv.y + 0.02);
+        float fade = pow(max(1.0 - vUv.y, 0.0), 0.8) * smoothstep(0.0, 0.02, vUv.y + 0.02);
         float a = (0.13 + streak * 0.62) * fade * vKind.y + smoothstep(0.35, 0.0, y) * 0.5 * vKind.y;
         gl_FragColor = vec4(mix(vC, vec3(1.0), streak * 0.5), a);
         #include <tonemapping_fragment>

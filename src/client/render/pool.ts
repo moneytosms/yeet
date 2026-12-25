@@ -3,6 +3,8 @@
 import * as THREE from 'three'
 import type { Level } from './lod.ts'
 import { GUNS } from './models.ts'
+import { lit } from './shade.ts'
+import { classify, SURFACE_COLOUR, SURFACE_FRAGMENT, SURFACE_NORMAL, SURFACE_VERTEX, SURFACE_VERTEX_MAIN, SURFACES } from './surface.ts'
 
 /** Seen only by the shadow camera. */
 export const CASTER_LAYER = 1
@@ -10,7 +12,10 @@ export const CASTER_LAYER = 1
 /** How strongly windows, lamps and signs shine by themselves. Set by the map's look. */
 export const GLOW = { value: 0.3 }
 
-/** Lambert with vertex colours; the instance colour paints only the team parts, and glowing parts light themselves. */
+/**
+ * Lambert with vertex colours; the instance colour paints only the team parts, and glowing parts light themselves.
+ * With `team` it is for a single model on show in the menus; without, for the world, with its light and surfaces.
+ */
 export function paintMaterial(team?: { value: THREE.Color }, shown?: { value: number }): THREE.MeshLambertMaterial {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true })
   m.onBeforeCompile = (s) => {
@@ -22,7 +27,9 @@ export function paintMaterial(team?: { value: THREE.Color }, shown?: { value: nu
       #if defined( USE_COLOR_ALPHA ) || defined( USE_BATCHING_COLOR )
         vColor = vec4( color, 1.0 );
         #ifdef USE_BATCHING_COLOR
-          vColor.rgb *= mix( vec3( 1.0 ), getBatchingColor( getIndirectIndex( gl_DrawID ) ).rgb, mask.x );
+          vec4 own = getBatchingColor( getIndirectIndex( gl_DrawID ) );
+          vColor.rgb *= mix( vec3( 1.0 ), own.rgb, mask.x );
+          ${team ? '' : 'vPerson = 1.0 - own.a;'}
         #endif
       #else
         vColor.rgb = color;
@@ -33,6 +40,12 @@ export function paintMaterial(team?: { value: THREE.Color }, shown?: { value: nu
       // Fades by leaving pixels out, which needs no sorting.
       '#include <color_fragment>' + (shown ? '\n if (fract(52.98 * fract(dot(floor(gl_FragCoord.xy), vec2(0.0671, 0.00584)))) > uShown) discard;' : '')).replace('#include <emissivemap_fragment>',
       '#include <emissivemap_fragment>\n totalEmissiveRadiance += vColor.rgb * vGlow * uGlow;')
+    if (team) return
+    s.uniforms.uSurfaces = SURFACES
+    s.vertexShader = 'flat varying float vPerson;\n' + SURFACE_VERTEX + '\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + SURFACE_VERTEX_MAIN)
+    s.fragmentShader = 'flat varying float vPerson;\n' + SURFACE_FRAGMENT + '\n' + s.fragmentShader
+      .replace('#include <alphamap_fragment>', SURFACE_COLOUR).replace('#include <normal_fragment_maps>', SURFACE_NORMAL)
+    lit(s, { person: 'vPerson > 0.5' })
   }
   m.customProgramCacheKey = () => (team ? 'paint-uniform' : shown ? 'paint-faded' : 'paint-batch')
   return m
@@ -96,18 +109,19 @@ class Fill {
     for (let i = 0; i < max; i++) {
       this.mesh.addInstance(0)
       this.mesh.setVisibleAt(i, false)
-      if (coloured) this.mesh.setColorAt(i, white as unknown as THREE.Color)
+      if (coloured) this.mesh.setColorAt(i, white)
     }
     scene.add(this.mesh)
   }
   begin() { this.n = 0 }
-  add(key: string, matrix: THREE.Matrix4, colour?: THREE.Color) {
+  /** `person` marks who must always stand out; it rides in the colour's fourth number. */
+  add(key: string, matrix: THREE.Matrix4, colour?: THREE.Color, person = false) {
     const geo = this.ids.get(key)
     if (geo === undefined || this.n >= this.max) return
     const i = this.n++
     this.mesh.setGeometryIdAt(i, geo)
     this.mesh.setMatrixAt(i, matrix)
-    if (colour) this.mesh.setColorAt(i, colour)
+    if (colour) this.mesh.setColorAt(i, TINT.set(colour.r, colour.g, colour.b, person ? 0 : 1))
     this.mesh.setVisibleAt(i, true)
   }
   end() {
@@ -120,6 +134,9 @@ class Fill {
     this.mesh.dispose()
   }
 }
+
+const TINT = new THREE.Vector4()
+const isPerson = (kind: string) => kind.startsWith('soldier_') || kind.startsWith('foe_')
 
 export interface Draw {
   colour?: THREE.Color
@@ -143,7 +160,8 @@ export class Pool {
   private outline = outlineMaterial()
   private counts = new Map<string, number>()
   private bounds = new Map<string, THREE.Box3>()
-  private hidden = new THREE.MeshBasicMaterial()
+  /** Both sides cast: models leave out faces nobody sees, and light would come in there. */
+  private hidden = new THREE.MeshBasicMaterial({ shadowSide: THREE.DoubleSide })
   private blobs: THREE.InstancedMesh
   private blobCount = 0
   private m = new THREE.Matrix4()
@@ -174,6 +192,7 @@ export class Pool {
     this.counts.clear()
     this.bounds.clear()
     for (const [kind, g] of levels) {
+      for (const geo of g) classify(kind, geo)
       g.forEach((geo, i) => { main.set(`${kind}/${i}`, geo); this.counts.set(`${kind}/${i}`, geo.index!.count / 3) })
       const box = new THREE.Box3()
       for (const geo of g) { geo.computeBoundingBox(); box.union(geo.boundingBox!) }
@@ -227,8 +246,8 @@ export class Pool {
 
   add(kind: string, level: Level, matrix: THREE.Matrix4, o: Draw = {}) {
     const key = `${kind}/${level}`
-    if (o.faded) this.faded.add(kind, matrix, o.colour ?? WHITE)
-    else this.main.add(key, matrix, o.colour ?? WHITE)
+    if (o.faded) this.faded.add(kind, matrix, o.colour ?? WHITE, isPerson(kind))
+    else this.main.add(key, matrix, o.colour ?? WHITE, isPerson(kind))
     if (o.shadow) this.casters.add(`${kind}/${o.shadow}`, matrix)
     if (o.outline) this.outlines.add(key, matrix)
   }

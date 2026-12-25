@@ -15,10 +15,12 @@ import { createPace } from './pace.ts'
 import { Occluders } from './occlude.ts'
 import { Pieces } from './pieces.ts'
 import { CASTER_LAYER, Pool } from './pool.ts'
+import { Post } from './post.ts'
 import { Quality } from './quality.ts'
 import { Routes } from './routes.ts'
+import { SHADE } from './shade.ts'
 import { ViewModel } from './viewmodel.ts'
-import { grade, World } from './world.ts'
+import { grade, moodOf, World } from './world.ts'
 
 /** How far each gun throws the view up, in radians. */
 const KICK: Record<WeaponId, number> = { rifle: 0.007, shotgun: 0.035, sniper: 0.055, rocket: 0.045, smg: 0.005, lmg: 0.007, burst: 0.009, pistol: 0.012, duck: 0.03, blower: 0.04, claws: 0.006 }
@@ -54,6 +56,8 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
   const rig = new CameraRig()
   rig.reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
   const phone = matchMedia('(pointer: coarse)').matches
+  /** Only while the level asks for it: its pictures take a lot of memory. */
+  let post: Post | null = null
   const quality = new Quality(phone ? 1 : 2, phone ? 1 : 2)
   const detail: Detail = { fov: 65, lodScale: 1, shadows: 0, smallest: 0, budget: 0, used: 0, overview: false }
   const frustum = new THREE.Frustum(), eyes = new THREE.Matrix4()
@@ -74,6 +78,8 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
   }
   const apply = () => {
     const l = quality.level
+    if (l.name === 'high' && Post.works(gl)) post ??= new Post(gl)
+    else { post?.dispose(); post = null }
     resize()
     if (!place) return
     const { world, map } = place
@@ -82,6 +88,8 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     // From the menu's height nothing is near: coarse ground, lod2 models and blobs.
     world.tiers = overview ? { near: 0, mid: l.name === 'low' || map.radius > 120 ? 0 : Infinity, far: Infinity } : l
     world.tufts = overview ? 0 : l.tufts
+    world.setGrass(overview ? 0 : l.grass, l.name === 'high')
+    SHADE.uFine.value = l.name === 'high' ? 1 : 0
     world.haze(overview)
     world.refresh()
     detail.overview = overview
@@ -125,7 +133,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     // On their way while the ground is built.
     const rest = full()
     const pace = createPace()
-    const world = await World.create(scene, map, pace, (done) => tell(0.7 + done * 0.28))
+    const world = await World.create(gl, scene, map, models, pace, (done) => tell(0.7 + done * 0.28))
     // Room for every prop, plus 8 players and as many decoys in pieces with two guns, buggies, pickups, gadgets and what flies.
     const pool = new Pool(scene, map.props.length + 16 * 13 + map.vehicleSpawns.length * 5 + map.pickups.length + map.pads.length + map.vents.length + map.ziplines.length * 2 + 68 + CROWD)
     const next: Place = { map, world, pool, items: new Items(scene, map), routes: new Routes(scene, map), near: new Near(map, 40), walls: new Occluders(map), pieces: new Pieces(scene, map), layer: new Layer(), solid: map }
@@ -136,7 +144,8 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     gl.toneMappingExposure = grade(map).exposure
     actors.setMap(map)
     rig.setMap(map)
-    viewModel.setLook(map.look)
+    viewModel.setLook(moodOf(map))
+    asMade = parts.map((l) => l.intensity)
     building = pace.spent
     place = next
     last = 0
@@ -176,8 +185,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     fx.update(0, camera)
     world.update(camera, frustum, walls, focus, 1, 0, 0)
     gl.info.reset()
-    gl.autoClear = true
-    gl.render(scene, camera)
+    paint()
     gl.autoClear = false
     gl.clearDepth()
     gl.render(viewModel.scene, viewModel.camera)
@@ -186,6 +194,27 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     ctx.flush()
     while (ctx.clientWaitSync(done, 0, 0) === ctx.TIMEOUT_EXPIRED && performance.now() - from < 6000) await new Promise((ok) => setTimeout(ok, 30))
     ctx.deleteSync(done)
+  }
+  /** Draws the world, with the passes the level has. */
+  const paint = () => {
+    if (post) return post.render(scene, rig.camera)
+    gl.autoClear = true
+    gl.render(scene, rig.camera)
+  }
+  /** The gun is lit like whoever holds it. */
+  const hand = new THREE.HemisphereLight(0xffffff, 0x8a8a8a, 0), parts = viewModel.scene.children.filter((o): o is THREE.Light => o instanceof THREE.Light && !(o instanceof THREE.PointLight))
+  viewModel.scene.add(hand)
+  let held = { sky: 1, sun: 1, lamp: new THREE.Color() }, asMade: number[] = []
+  const lightGun = (world: World, dt: number) => {
+    const now = world.lightAt(rig.camera.position), k = 1 - Math.exp(-7 * dt), top = Math.max(...asMade)
+    held.sky += (now.sky - held.sky) * k
+    held.sun += (now.sun - held.sun) * k
+    held.lamp.lerp(now.lamp, k)
+    parts.forEach((l, i) => { l.intensity = asMade[i] * (asMade[i] === top && l instanceof THREE.DirectionalLight ? 0.12 + 0.88 * held.sun : 0.3 + 0.7 * held.sky) })
+    viewModel.scene.environmentIntensity = 0.9 * (0.3 + 0.7 * held.sky)
+    hand.color.copy(held.lamp)
+    hand.groundColor.copy(held.lamp).multiplyScalar(0.5)
+    hand.intensity = 0.7
   }
   const setMap = (map: MapDef, tell: (done: number) => void = () => {}) => {
     wanted = map
@@ -239,12 +268,12 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     pool.end()
     place.pieces.update(view.pieces, angle === null ? cam.build?.plan ?? null : null, dt, camera.position, detail.lodScale >= 1, fx)
     const gun = hidden && !rig.scoped
-    if (gun) viewModel.update(self!, cam, dt)
+    if (gun) { viewModel.update(self!, cam, dt); lightGun(world, dt) }
     fx.update(dt, camera)
     world.update(camera, frustum, walls, focus, rig.zoom, dt, detail.used / detail.budget)
     gl.info.reset()
-    gl.autoClear = true
-    gl.render(scene, camera)
+    if (post) post.bloom = place.map.look.night ? 0.34 : 0.16
+    paint()
     if (gun) {
       gl.autoClear = false
       gl.clearDepth()
@@ -379,6 +408,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     stats: () => ({ calls: gl.info.render.calls, triangles: gl.info.render.triangles, fps: Math.round(1 / smooth), quality: quality.level.name, build: Math.round(building), memory: gl.info.memory.geometries }),
     dispose() {
       clear()
+      post?.dispose()
       for (const s of [scene, viewModel.scene]) s.traverse((o) => {
         const m = o as THREE.Mesh
         if (!m.isMesh) return
