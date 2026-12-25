@@ -9,6 +9,7 @@ import type { BotSkill, ClassId, MapId, MatchLength, ModeId, Player, Rules } fro
 import { ACTIONS, RESERVED, bindings, boundKey, keyLabel, type ActionId, type ControlSettings, type Keys } from '../input/keys.ts'
 import { touchLayout, type TouchButton } from '../input/logic.ts'
 import { LobbyStage } from '../lobby/stage.ts'
+import { RoomLineup } from '../lobby/lineup.ts'
 import type { Settings } from './deps.ts'
 import { h, text } from './dom.ts'
 import { yeetLogo } from './logo.ts'
@@ -69,28 +70,37 @@ const ICONS = {
 /** Optional LAN discovery panel loader. Safe when ./lan.ts has not landed yet. */
 const LAN_MODULES = import.meta.glob('./lan.ts')
 
-async function mountLanSlot(slot: HTMLElement) {
+async function mountLanSlot(slot: HTMLElement, divider: HTMLElement) {
   const loader = LAN_MODULES['./lan.ts']
   if (!loader) {
-    slot.replaceChildren(
-      h('div', { class: 'y-lan-stub' },
-        h('strong', {}, 'Local Wi-Fi'),
-        h('span', {}, 'Nearby room discovery appears here when LAN play is available.')))
+    slot.hidden = true
+    divider.hidden = true
     return
   }
   try {
     const mod = await loader() as { lanPanel?: () => unknown }
-    if (typeof mod?.lanPanel !== 'function') return
+    if (typeof mod?.lanPanel !== 'function') {
+      slot.hidden = true
+      divider.hidden = true
+      return
+    }
     const result = await mod.lanPanel()
-    if (result instanceof HTMLElement) slot.replaceChildren(result)
-    else if (result && typeof result === 'object' && 'el' in result && (result as { el: unknown }).el instanceof HTMLElement) {
-      slot.replaceChildren((result as { el: HTMLElement }).el)
+    const el = result instanceof HTMLElement
+      ? result
+      : result && typeof result === 'object' && 'el' in result && (result as { el: unknown }).el instanceof HTMLElement
+        ? (result as { el: HTMLElement }).el
+        : null
+    if (el) {
+      slot.replaceChildren(el)
+      slot.hidden = false
+      divider.hidden = false
+    } else {
+      slot.hidden = true
+      divider.hidden = true
     }
   } catch {
-    slot.replaceChildren(
-      h('div', { class: 'y-lan-stub' },
-        h('strong', {}, 'Local Wi-Fi'),
-        h('span', {}, 'Nearby room discovery could not start right now.')))
+    slot.hidden = true
+    divider.hidden = true
   }
 }
 
@@ -487,12 +497,13 @@ export function loadingScreen(mapId: MapId) {
   const line = h('p', {}, info.line)
   const fill = h('b')
   const el = h('section', { class: 'screen m-map-load', role: 'status', 'aria-live': 'polite' },
-    h('div', { class: 'slab m-load-card' },
-      h('div', { class: 'm-load-media' }, img, h('span', { class: 'm-load-kicker' }, 'Dropping into')),
-      h('div', { class: 'm-load-body' },
-        title,
-        line,
-        h('div', { class: 'm-load-bar' }, fill))))
+    img,
+    h('div', { class: 'm-load-shade', 'aria-hidden': 'true' }),
+    h('div', { class: 'm-load-content' },
+      h('span', { class: 'm-load-kicker' }, 'DROPPING INTO'),
+      title,
+      line,
+      h('div', { class: 'm-load-bar' }, fill)))
   return {
     el,
     set(nextMap: MapId, done: number) {
@@ -737,8 +748,9 @@ export function startScreen(o: StartOptions) {
     spellcheck: 'false',
   }) as HTMLInputElement
   const friendsError = h('p', { class: 'm-error', role: 'alert' })
-  const lanSlot = h('div', { class: 'y-lan-slot', 'data-slot': 'lan' })
-  void mountLanSlot(lanSlot)
+  const lanDivider = h('div', { class: 'm-divider', hidden: true }, h('span', {}, 'NEARBY'))
+  const lanSlot = h('div', { class: 'y-lan-slot', 'data-slot': 'lan', hidden: true })
+  void mountLanSlot(lanSlot, lanDivider)
 
   const joinAction = named((n) => {
     const c = parseCode(codeInput.value)
@@ -763,7 +775,7 @@ export function startScreen(o: StartOptions) {
         codeInput,
         h('button', { type: 'submit', class: 'btn second' }, 'Join')),
       friendsError,
-      h('div', { class: 'm-divider' }, h('span', {}, 'nearby')),
+      lanDivider,
       lanSlot))
   const friendsSub = friendsModal.querySelector('.y-friends-sub')!
   friendsModal.hidden = true
@@ -795,16 +807,18 @@ export function startScreen(o: StartOptions) {
         onclick: o.onSettings,
       }, icon(ICONS.gear, 'm-ico'), h('span', {}, 'Settings'))))
 
-  // Compact non-blocking intro offer tucked quietly into the top edge (never covers the map center).
+  // Bold eye-catching intro offer for first-time players (sits cleanly over open sky, never blocks map center).
   let introOffer: HTMLElement | null = null
   if (o.intro && !o.invite) {
-    introOffer = h('div', { class: 'y-intro-pill', role: 'region', 'aria-label': 'Playable intro' },
-      h('span', {}, 'First time?'),
+    introOffer = h('div', { class: 'y-intro-callout', role: 'region', 'aria-label': 'Playable intro' },
+      h('div', { class: 'y-intro-text' },
+        h('strong', {}, 'NEW HERE?'),
+        h('span', {}, '75-SECOND PRACTICE · NO SHOOTING')),
       h('button', {
         type: 'button',
         class: 'y-intro-go',
         onclick: () => { if (introOffer) introOffer.hidden = true; o.onIntro?.() },
-      }, '75s intro'),
+      }, 'START INTRO'),
       h('button', {
         type: 'button',
         class: 'y-intro-skip',
@@ -959,13 +973,24 @@ export interface RoomOptions {
 export function roomPanel(o: RoomOptions) {
   let qrOpen = false
   let curMode = o.mode
+  let curMap: MapPick = o.map
   let curRules: Rules = { ...(o.rules ?? DEFAULT_RULES) }
+  const initialMapId: MapId = curMap === 'shuffle' ? 'island' : curMap
+
+  // Picture fallback shown only in ?ui=room preview mode / before live 3D map orbits behind.
+  const previewBg = h('img', {
+    class: 'm-preview-bg',
+    src: mapSrc(initialMapId),
+    alt: '',
+    decoding: 'async',
+  }) as HTMLImageElement
+  previewBg.addEventListener('error', () => { previewBg.hidden = true })
 
   const copy = h('button', {
     type: 'button',
     class: 'btn second m-room-btn',
     onclick: () => {
-      const done = () => text(copyLabel, 'Copied!')
+      const done = () => text(copyLabel, 'COPIED!')
       const byHand = () => {
         const tmp = h('input', { value: o.link, style: 'position:fixed;opacity:0' }) as HTMLInputElement
         document.body.appendChild(tmp)
@@ -975,12 +1000,15 @@ export function roomPanel(o: RoomOptions) {
       }
       navigator.clipboard ? navigator.clipboard.writeText(o.link).then(done, byHand) : byHand()
     },
-  }, icon(ICONS.copy, 'm-ico'), h('span', {}, 'Copy invite'))
+  }, icon(ICONS.copy, 'm-ico'), h('span', {}, 'COPY INVITE'))
   const copyLabel = copy.querySelector('span')!
 
   const qrSvg = h('div', { class: 'm-qr-box', role: 'img', 'aria-label': 'QR code of the invite link' })
   qrSvg.innerHTML = renderSVG(o.link, { border: 2, blackColor: '#17261f', whiteColor: '#f6eedd' })
-  const qrPop = h('div', { class: 'slab m-qr-pop' }, qrSvg, h('p', { class: 'm-sub' }, o.code))
+  const qrPop = h('div', { class: 'slab m-qr-pop' },
+    h('span', { class: 'm-qr-kicker' }, 'SCAN TO JOIN'),
+    qrSvg,
+    h('b', { class: 'm-qr-code' }, o.code))
   qrPop.hidden = true
   const qrBtn = h('button', {
     type: 'button',
@@ -995,7 +1023,15 @@ export function roomPanel(o: RoomOptions) {
 
   const summaryEl = h('span', { class: 'y-room-summary' }, rulesSummary(curMode, curRules))
 
-  const maps = mapCardStrip(o.map, o.onMap, true)
+  const maps = mapCardStrip(curMap, (m) => {
+    curMap = m
+    if (m !== 'shuffle') {
+      previewBg.hidden = false
+      previewBg.src = mapSrc(m)
+      lineup.setMap(m)
+    }
+    o.onMap(m)
+  }, true)
   const rulesControl = rulesPanel(curRules, curMode, (r) => {
     curRules = r
     text(summaryEl, rulesSummary(curMode, curRules))
@@ -1008,44 +1044,84 @@ export function roomPanel(o: RoomOptions) {
     o.onMode(m)
   }, true)
 
-  const whoGrid = h('ul', { class: 'm-who-grid', 'aria-label': 'Players in room' })
   const countEl = h('span', { class: 'm-room-count' }, `0 / ${curRules.players}`)
-  const hostBadge = h('span', { class: 'm-host-badge' }, icon(ICONS.lock, 'm-ico'), h('span', {}, 'Host picks'))
+  const hostBadge = h('span', { class: 'm-host-badge' }, icon(ICONS.lock, 'm-ico'), h('span', {}, 'HOST PICKS'))
+
+  // Living 3D pedestal lineup across the open sky above the bottom dock!
+  const lineupLabels = h('ul', { class: 'y-lineup-labels', 'aria-label': 'Players in room' })
+  const lineupHost = h('div', { class: 'y-lineup-stage' }, lineupLabels)
+  const lineup = new RoomLineup({
+    host: lineupHost,
+    mapId: initialMapId,
+    onFallback: (active) => lineupHost.classList.toggle('is-fallback', active),
+  })
+
+  // Room mobile tab switcher so 667x375 / 844x390 keep lineup + code + PLAY clearly visible!
+  let roomTab: MobileTab = 'map'
+  const rTabDefs: [MobileTab, string][] = [['map', 'MAP'], ['mode', 'MODE'], ['rules', 'RULES']]
+  const rSecMap = h('div', { class: 'y-rcfg-sec', 'data-rsec': 'map' }, maps.el)
+  const rSecMode = h('div', { class: 'y-rcfg-sec', 'data-rsec': 'mode' }, modes.el)
+  const rSecRules = h('div', { class: 'y-rcfg-sec', 'data-rsec': 'rules' }, rulesControl.el)
+  const rTabBtns = rTabDefs.map(([id, label]) =>
+    h('button', {
+      type: 'button',
+      class: 'y-mob-tab',
+      'data-rtab': id,
+      'aria-pressed': String(id === roomTab),
+      onclick: () => { roomTab = id; syncRoomTabs() },
+    }, label))
+  const rTabsBar = h('div', { class: 'y-room-mtabs', role: 'group', 'aria-label': 'Room options' }, ...rTabBtns)
+  const dock = h('div', { class: 'y-room-dock', 'data-rtab': roomTab },
+    rTabsBar,
+    h('div', { class: 'y-room-cfg' }, rSecMap, rSecMode, rSecRules),
+    h('div', { class: 'y-room-actions' },
+      button('LEAVE', o.onLeave, 'quiet y-room-leave'),
+      button('PLAY', o.onPlay, 'primary y-room-play')))
+  const syncRoomTabs = () => {
+    dock.setAttribute('data-rtab', roomTab)
+    rTabBtns.forEach((b, i) => {
+      const on = rTabDefs[i][0] === roomTab
+      b.classList.toggle('active', on)
+      b.setAttribute('aria-pressed', String(on))
+    })
+  }
+  syncRoomTabs()
 
   let shownKey = ''
-  const el = h('section', { class: 'screen sheet m-room-sheet' },
-    h('div', { class: 'slab m-room' },
-      h('div', { class: 'm-room-head' },
-        h('div', { class: 'm-room-id' },
-          h('span', { class: 'm-room-kicker' }, 'Room'),
-          h('b', { class: 'm-room-code' }, o.code)),
-        h('div', { class: 'm-room-invite' },
-          copy,
-          o.share ? h('button', {
-            type: 'button',
-            class: 'btn m-room-btn',
-            onclick: () => { navigator.share({ title: GAME_NAME, url: o.link }).catch(() => {}) },
-          }, icon(ICONS.share, 'm-ico'), h('span', {}, 'Share')) : null,
-          qrBtn),
+  const el = h('section', { class: 'screen sheet y-room-screen' },
+    previewBg,
+    h('header', { class: 'y-room-top' },
+      h('div', { class: 'y-room-id-card' },
+        h('span', { class: 'm-room-kicker' }, 'ROOM'),
+        h('b', { class: 'y-room-code' }, o.code)),
+      h('div', { class: 'm-room-invite' },
+        copy,
+        o.share ? h('button', {
+          type: 'button',
+          class: 'btn m-room-btn',
+          onclick: () => { navigator.share({ title: GAME_NAME, url: o.link }).catch(() => {}) },
+        }, icon(ICONS.share, 'm-ico'), h('span', {}, 'SHARE')) : null,
+        qrBtn),
+      h('div', { class: 'y-room-status' },
+        countEl,
         summaryEl,
-        hostBadge),
-      h('div', { class: 'm-room-body' },
-        h('div', { class: 'm-room-picks' },
-          maps.el,
-          modes.el,
-          rulesControl.el),
-        h('aside', { class: 'm-room-players' },
-          h('div', { class: 'm-players-head' }, h('h3', {}, 'Players'), countEl),
-          whoGrid)),
-      h('div', { class: 'm-room-foot' },
-        button('Leave', o.onLeave, 'quiet'),
-        button('PLAY', o.onPlay, 'primary m-room-play')),
-      qrPop))
+        hostBadge)),
+    lineupHost,
+    dock,
+    qrPop)
 
   return {
     el,
     update(mode: ModeId, map: MapPick, players: Player[], selfId: number, host: boolean, rules?: Rules) {
       curMode = mode
+      if (map !== curMap) {
+        curMap = map
+        if (map !== 'shuffle') {
+          previewBg.hidden = false
+          previewBg.src = mapSrc(map)
+          lineup.setMap(map)
+        }
+      }
       if (rules) curRules = rules
       maps.show(map)
       modes.show(mode)
@@ -1060,28 +1136,39 @@ export function roomPanel(o: RoomOptions) {
       rulesControl.showHumans(Math.max(1, people.length))
       text(summaryEl, rulesSummary(curMode, curRules, Math.max(1, people.length)))
 
-      const key = `${curRules.players}|` + people.map((p) => `${p.id}:${p.name}:${p.cls}`).join('|')
+      const key = `${curRules.players}|` + people.map((p) => `${p.id}:${p.name}:${p.cls}:${p.team}`).join('|')
       if (key === shownKey) return
       shownKey = key
       const total = Math.max(people.length, curRules.players)
-      text(countEl, `${people.length} / ${total}`)
+      text(countEl, `${people.length} / ${total} IN ROOM`)
 
-      const slots: HTMLElement[] = people.map((p) => {
-        const img = h('img', { src: portraitSrc(p.cls), alt: '', width: 44, height: 48, decoding: 'async' }) as HTMLImageElement
-        img.addEventListener('error', () => { img.hidden = true })
-        return h('li', { class: `m-player-slot${p.id === selfId ? ' is-me' : ''}` },
-          h('span', { class: 'm-slot-pic' }, img),
-          h('span', { class: 'm-slot-info' },
+      lineup.syncPlayers(people)
+
+      const cards: HTMLElement[] = people.map((p) => {
+        const pic = lineup.usingFallback
+          ? h('span', { class: 'y-lp-portrait' }, (() => {
+              const img = h('img', { src: portraitSrc(p.cls), alt: '', decoding: 'async' }) as HTMLImageElement
+              img.addEventListener('error', () => { img.hidden = true })
+              return img
+            })())
+          : null
+        return h('li', { class: `y-lp-item${p.id === selfId ? ' is-me' : ''}` },
+          pic,
+          h('div', { class: 'y-lp-tag' },
             h('strong', {}, p.name),
-            h('small', {}, p.id === selfId ? `${CLASSES[p.cls].name} · you` : CLASSES[p.cls].name)))
+            h('small', {}, p.id === selfId ? `${CLASSES[p.cls].name} · YOU` : CLASSES[p.cls].name)))
       })
-      for (let i = people.length; i < MAX_PLAYERS; i++) {
-        const fills = i < curRules.players
-        slots.push(h('li', { class: `m-player-slot is-empty${fills ? '' : ' is-off'}`, 'aria-hidden': 'true' },
-          h('span', { class: 'm-slot-empty-dot' }),
-          h('span', { class: 'm-slot-info' }, h('small', {}, fills ? 'Bot fills' : 'Closed'))))
+      const botCount = Math.max(0, curRules.players - people.length)
+      if (botCount > 0) {
+        cards.push(h('li', { class: 'y-lp-item is-bots', 'aria-hidden': 'true' },
+          h('div', { class: 'y-lp-tag is-bots-tag' },
+            h('strong', {}, `+${botCount} ${botCount === 1 ? 'BOT' : 'BOTS'}`),
+            h('small', {}, 'AUTO-FILL'))))
       }
-      whoGrid.replaceChildren(...slots)
+      lineupLabels.replaceChildren(...cards)
+    },
+    dispose() {
+      lineup.dispose()
     },
   }
 }

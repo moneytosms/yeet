@@ -105,6 +105,7 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
   }
 
   function open(next: typeof overlay, el: HTMLElement | null) {
+    room?.dispose()
     panel?.remove()
     overlay = next
     panel = el
@@ -482,6 +483,12 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
       swapMap(match, view.mapId)
     }
     if (match.loadingMap) return
+
+    // Keep the chosen room map orbiting live in 3D behind the living room screen!
+    if (overlay === 'room') {
+      orbit += dt * 0.06
+      renderer.orbit(view, orbit, dt)
+    }
 
     // Live distance readout when scoped.
     const me = view.players.find((p) => p.id === session.selfId)

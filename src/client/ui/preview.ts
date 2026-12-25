@@ -146,7 +146,7 @@ if (which === 'menu' || which === 'settings') {
   if (which === 'pause') add(root, pausePanel({ solo: false, cls, onResume: none, onClass: none, onInvite: none, onSettings: none, onLeave: none }))
   if (which === 'room') {
     const room = roomPanel({ code: 'KTRMW', link: inviteLink(location.origin, 'KTRMW'), mode: view.mode, map: mapPick, rules: DEFAULT_RULES, share: touch, onMode: none, onMap: none, onPlay: none, onLeave: none })
-    room.update(view.mode, mapPick, players, 1, !params.has('guest'), DEFAULT_RULES)
+    room.update(view.mode, mapPick, players.slice(0, 4), 1, !params.has('guest'), DEFAULT_RULES)
     add(root, room.el)
   }
 }
