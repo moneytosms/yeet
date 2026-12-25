@@ -248,8 +248,10 @@ export class Nav {
     }
     return jump ? 2 : 1
   }
-  /** A long way down onto a spot beside lava, with no room for error. */
+  /** A long way down onto a spot beside lava, with no room for error, or through rising air that carries you back up. */
   private perilous(to: number, from: number): boolean {
+    const low = this.floor[to]
+    if (from - low > 2.5 && this.map.vents.some(v => low < v.top && from > v.pos.y + 1 && Math.hypot(this.x(to) - v.pos.x, this.z(to) - v.pos.z) < v.radius + 0.8)) return true
     return this.map.lava.length > 0 && from - this.floor[to] > 2.5 && this.burns(this.x(to), this.z(to), this.ground(this.x(to), this.z(to)), 3.5)
   }
   /** Highest thing to stand on at (x, z) that one step reaches from y. */

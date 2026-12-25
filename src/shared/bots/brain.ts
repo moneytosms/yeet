@@ -126,6 +126,9 @@ export class Brain implements Bot {
   private stuntAt = 0
   /** At the spot it is meant to hold. */
   private posted = false
+  /** Where it has been for a while, how often it had to get away from there, and the way out. */
+  private pin: { at: Vec3; tick: number; tries: number } = { at: NOWHERE, tick: 0, tries: 0 }
+  private out: { yaw: number; until: number } | null = null
   /** Standing still on purpose. */
   holding = false
   /** The pickup it is close to, and those it gave up on. */
@@ -186,7 +189,7 @@ export class Brain implements Bot {
     const move = still()
     this.holding = false
     if (p.vehicle !== null) this.drive(w, p, move, out)
-    else this.walk(w, p, move)
+    else { this.walk(w, p, move); this.getAway(w, p, move) }
     if (w.build && p.vehicle === null && !this.legs.busy) this.builder.steer(w, p, move)
     this.aim(w, p, move)
     this.press(p, move, out)
@@ -223,6 +226,8 @@ export class Brain implements Bot {
     this.pitch = this.spin = this.tilt = 0
     this.hp = p.hp
     this.alarm = this.shots = this.driveStuck = 0
+    this.pin = { at: { ...p.pos }, tick: w.tick, tries: 0 }
+    this.out = null
     this.reversing = this.coverRest = this.swapAt = this.boarded = this.noDriveUntil = this.flankRest = this.danceUntil = 0
     this.burstUntil = this.restUntil = 0
     this.stuntAt = w.tick + this.me.stunts * this.random() * TICK_RATE
@@ -794,6 +799,35 @@ export class Brain implements Bot {
       if ([0.6, 1].some(k => this.deadly(p, (move.dx || p.vel.x / speed) * speed * t * k, (move.dz || p.vel.z / speed) * speed * t * k))) move.jump = false
     }
     if (move.dx || move.dz) this.heading = yawTo(move.dx, move.dz)
+  }
+
+  /** Two seconds on one spot without meaning to, whatever the reason: drop everything and leave, the second time by hook. */
+  private getAway(w: World, p: Player, move: Move) {
+    const { pin, legs } = this, gone = Math.hypot(p.pos.x - pin.at.x, (p.pos.y - pin.at.y) * 0.4, p.pos.z - pin.at.z)
+    if (gone > 1.5 || this.holding) {
+      this.pin = { at: { ...p.pos }, tick: w.tick, tries: gone > 6 || this.holding ? 0 : pin.tries }
+      if (this.holding) this.out = null
+    } else if (w.tick - pin.tick > 2 * TICK_RATE) {
+      pin.tick = w.tick
+      pin.tries++
+      if (this.goal?.why === 'gun' || this.goal?.why === 'health') this.spurn(w)
+      legs.giveUp()
+      this.goal = this.cover = null
+      if ((pin.tries % 2 === 0 || legs.nav.here(p.pos) < 0) && legs.yank(w, p)) return
+      let top = 0
+      for (let n = 0; n < 12; n++) {
+        const yaw = n * 0.524, x = -Math.sin(yaw), z = -Math.cos(yaw)
+        if ([1, 2.2].some(r => this.deadly(p, x * r, z * r))) continue
+        const room = [0.7, 1.5].map(y => rayWorld(w.map, { x: p.pos.x, y: p.pos.y + y, z: p.pos.z }, { x, y: 0, z }, 8)), score = Math.min(...room) * (0.5 + this.random())
+        if (score > top) { top = score; this.out = { yaw, until: w.tick + TICK_RATE } }
+      }
+    }
+    if (!this.out) return
+    if (w.tick >= this.out.until) { this.out = null; return }
+    move.dx = -Math.sin(this.out.yaw); move.dz = -Math.cos(this.out.yaw)
+    move.jump = this.out.until - w.tick > TICK_RATE / 2
+    move.sprint = true
+    if (this.deadly(p, move.dx, move.dz)) this.out = null
   }
 
   /** Would going this much further end in lava or the sea? */

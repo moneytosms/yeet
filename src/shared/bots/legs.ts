@@ -441,7 +441,7 @@ export class Legs {
   }
 
   /** Throws the hook at something well off, mostly up, to be pulled out of a tight spot. */
-  private yank(w: World, p: Player): boolean {
+  yank(w: World, p: Player): boolean {
     if ((p.hookWait ?? 0) > 0 || this.swing) return false
     const o = { x: p.pos.x, y: p.pos.y + PLAYER.eye, z: p.pos.z }
     let top = 0, at: Vec3 | null = null
@@ -452,6 +452,13 @@ export class Legs {
     }
     if (at) { this.ride = null; this.swing = { at, until: w.tick + 2.6 * TICK_RATE, bit: false, calm: true, to: at } }
     return at !== null
+  }
+
+  /** Nothing worked: this ride, this path and these steps are no good. */
+  giveUp() {
+    if (this.ride) this.avoid.add(-this.ride.index - 1)
+    for (const s of this.path.slice(0, 2)) this.nav.snag(s.node)
+    this.forget()
   }
 
   /** On land too steep to stand on or climb: stop pushing uphill and slide down, or along when lava waits below. */

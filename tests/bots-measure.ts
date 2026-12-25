@@ -13,15 +13,18 @@ const [job, count, id, only] = process.argv.slice(2), n = Number(count), map = g
 const [kind, a, b] = job.split(':')
 if (kind === 'duel') {
   // Two even teams of three. Sides and spawns swap with every seed.
-  let won = 0, lost = 0, kills = [0, 0]
+  let won = 0, lost = 0
+  const kills = [0, 0], first = [0, 0], points = [0, 0]
   for (let seed = 1; seed <= n; seed++) {
     const mix = Array.from({ length: 6 }, (_, k) => (k + seed) % 2 ? a : b) as Difficulty[]
     const r = play({ mode: (only ?? 'tdm') as ModeId, seed, map, skills: mix, skill: a as Difficulty, classes: ['trooper', 'trooper', 'scout', 'scout', 'medic', 'medic'] })
     const side = seed % 2 ? 1 : 2, s = r.w.teamScores
     if (s[side] > s[3 - side]) won++; else if (s[side] < s[3 - side]) lost++
+    if (s[1] !== s[2]) first[s[1] > s[2] ? 0 : 1]++
+    points[0] += s[1]; points[1] += s[2]
     r.killsBy.forEach((k, i) => { kills[mix[i] === a && (i + seed) % 2 ? 0 : 1] += k })
   }
-  console.log(`${id} ${only ?? 'tdm'} ${a} v ${b}: won ${won}, lost ${lost} of ${n}, kills ${kills[0]}:${kills[1]} = ${(kills[0] / Math.max(1, kills[1])).toFixed(2)}`)
+  console.log(`${id} ${only ?? 'tdm'} ${a} v ${b}: won ${won}, lost ${lost} of ${n}, kills ${kills[0]}:${kills[1]} = ${(kills[0] / Math.max(1, kills[1])).toFixed(2)}, team 1 to 2 won ${first.join(':')}, points ${points.join(':')}`)
 } else if (kind === 'infection') {
   let saved = 0; const left: number[] = [], ends: number[] = []
   let still = 0, mean = 0, where = ''
