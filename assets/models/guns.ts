@@ -335,10 +335,10 @@ export const SHELLS = ['rocket_shell', 'duck_shell']
 export function forge(name: string, d: Detail): Forge {
   const g = new Forge(name, d)
   GUNS[name]!(g)
-  if (d === 3) return g
+  if (d === 3) return g.slim(0.00018)
   const root = g.pieces.get(name)!
   for (const [k, piece] of g.pieces) {
-    if (k === name || k === 'muzzle') continue
+    if (k === name || k === 'muzzle' || k === 'hold') continue
     // Coordinates are kept relative to the piece, so shift them back.
     for (const [key, f] of piece.faces) {
       const to = root.faces.get(key) ?? { skin: f.skin, pos: [], nor: [], col: [] }
@@ -349,5 +349,5 @@ export function forge(name: string, d: Detail): Forge {
     }
     g.pieces.delete(k)
   }
-  return g
+  return g.slim([0.012, 0.006, 0.0016][d]!)
 }

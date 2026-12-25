@@ -24,18 +24,32 @@ const bev = (s: Smooth, b = 0.05) => (s.level ? 0 : b)
 const draw = (id: IslandPropId, make: (s: Smooth, solid: Solid[]) => void, ground = true): Drawn => smooth(id, ISLAND_PROPS[id].size[1], (s) => make(s, ISLAND_PROPS[id].solid as Solid[]), { ground })
 
 /** Terracotta edge all round a flat roof, `y` at its underside. */
-const eaves = (s: Smooth, w: number, d: number, y: number, z = 0) => { for (const [a, b, i, j] of [[0, d / 2, w + 0.2, 0.2], [0, -d / 2, w + 0.2, 0.2], [w / 2, 0, 0.2, d], [-w / 2, 0, 0.2, d]] as const) s.box(m.tile, a, y, z + b, i, 0.3, j, bev(s)) }
+const eaves = (s: Smooth, w: number, d: number, y: number, z = 0) => { for (const [a, b, i, j] of [[0, d / 2, w + 0.2, 0.2], [0, -d / 2, w + 0.2, 0.2], [w / 2, 0, 0.2, d], [-w / 2, 0, 0.2, d]] as const) s.box(m.tile, a, y, z + b, i, 0.3, j, bev(s))
+  // A gutter under the long edges, and a pipe down one corner at each end.
+  s.near(() => { for (const e of [-1, 1]) { s.tube(m.white, [[-w / 2 - 0.05, y + 0.02, z + e * (d / 2 + 0.1)], [w / 2 + 0.05, y + 0.02, z + e * (d / 2 + 0.1)]], 0.06, 7); s.tube(m.white, [[e * (w / 2 - 0.1), y, z + e * (d / 2 + 0.1)], [e * (w / 2 - 0.1), 0.05, z + e * (d / 2 + 0.1)]], 0.05, 7) } })
+}
 const vines = (s: Smooth, x: number, y: number, z: number, n: number) => s.near(() => { for (let k = 0; k < n; k++) s.ball(k % 3 ? m.leafB : m.bloom, x + (hash(k, 3) - 0.5) * 0.5, y - k * 0.3, z, 0.17, 0.17, 6) })
 const house = (id: 'house_a' | 'house_c', coat: Coat) => draw(id, (s) => { building(s, ISLAND_PLANS[id], coat); eaves(s, 9, 8, 4.1); light(s, 0, 4, 1); vines(s, 4.2, 3.8, 3.95, 9) })
 const boards = (s: Smooth, x: number, y: number, w: number, h: number, seed: number) => {
   s.box(m.dark, x, y, 0.01, w, h, 0.03, 0, { skip: 'z' })
   s.mid(() => { for (let i = 0; i < 4; i += s.level * 2 + 1) s.at(x, y + (i + 0.5) * h / 4, 0.06, 0, () => s.box(i % 2 ? m.wood : m.woodPale, 0, -h * 0.1, 0, w + 0.3, h * 0.2, 0.06, 0, { skip: 'z' }), 0, (hash(seed, i) - 0.5) * 8) })
 }
-const rock = (id: 'rock_a' | 'rock_b', w: number, h: number, d: number, seed: number) => draw(id, (s) => { s.stone(m.rock, 0, 0, 0, w, h, d, seed); s.near(() => s.stone(m.rockB, w * 0.34, 0, d * 0.32, w * 0.24, h * 0.28, d * 0.22, seed + 4)) })
-/** A leaf bent over in three pieces. */
-const frond = (s: Smooth, a: number, len: number, mt: Mat, y: number) => s.at(0, y, 0, a, () => {
-  const p = [[0, 0, 0.1], [0.3, 0.42, 0.42], [0.72, 0.4, 0.5], [1, -0.35, 0.06]] as const, n = s.level === 2 ? [0, 1, 3] : [0, 1, 2, 3]
-  for (let k = 0; k < n.length - 1; k++) { const [t, h, w] = p[n[k]!]!, [u, g, v] = p[n[k + 1]!]!; for (const e of [-1, 1]) { const q: P3[] = [[0, h, t * len], [0, g, u * len], [e * v, g - v * 0.3, u * len], [e * w, h - w * 0.3, t * len]]; s.sheet(mt, e > 0 ? q : q.reverse()) } }
+const rock = (id: 'rock_a' | 'rock_b', w: number, h: number, d: number, seed: number) => draw(id, (s) => {
+  s.stone(m.rock, 0, 0, 0, w, h, d, seed, 0.12)
+  // A shoulder leaning on it and crumbs at its foot.
+  s.mid(() => s.at(-w * 0.25, 0, d * 0.17, 14, () => s.stone(m.rockB, 0, 0, 0, w * 0.44, h * 0.6, d * 0.54, seed + 2, 0.12)))
+  s.near(() => { s.stone(m.rockB, w * 0.36, 0, d * 0.36, w * 0.24, h * 0.26, d * 0.22, seed + 4); s.stone(m.rock, w * 0.42, 0, -d * 0.3, w * 0.16, h * 0.16, d * 0.18, seed + 6) })
+})
+/** A palm leaf: a rib that rises and bows down under its own weight, with leaflets that fold down and end in teeth. */
+const frond = (s: Smooth, a: number, len: number, mt: Mat, y: number, droop = 1) => s.at(0, y, 0, a, () => {
+  const n = [6, 4, 2][s.level]!, rib = (t: number): P3 => [0, Math.sin(t * 2.1) * 0.55 - t * t * 0.95 * droop, (t - 0.12 * t * t * droop) * len], wide = (t: number) => 0.09 + Math.sin(Math.min(1, t * 1.12) * Math.PI) ** 0.7 * 0.42 * (1 - t * 0.35)
+  for (let k = 0; k < n; k++) for (const e of [-1, 1]) {
+    const t = k / n, u = (k + 1) / n, p = rib(t), q = rib(u), w = wide(t), v = k === n - 1 ? 0.02 : wide(u) * (s.level ? 1 : 0.72), out = (c: P3, by: number, ahead: number): P3 => [c[0] + e * by, c[1] - by * 0.42, c[2] + ahead]
+    const pts: P3[] = [p, q, out(q, v, 0.05), out(p, w, 0.12)], slope = Math.atan2(q[1] - p[1], q[2] - p[2]), nor: P3[] = pts.map((_, i) => [i > 1 ? e * 0.5 : e * 0.12, Math.cos(slope), -Math.sin(slope)])
+    const turn = e > 0 ? [0, 1, 2, 3] : [3, 2, 1, 0]
+    // Lit from above on both sides, darker below.
+    s.face(mt, turn.map((i) => pts[i]!), turn.map((i) => nor[i]!), 0.92 + (k % 2) * 0.08); s.face(mt, [...turn].reverse().map((i) => pts[i]!), [...turn].reverse().map((i) => nor[i]!), 0.72)
+  }
 })
 /** Blades of the windmill and the lattice on them. */
 const sail = (s: Smooth, a: number) => s.at(0, 8.8, 2.85, 0, () => { s.box(m.woodDark, 0, 0.2, 0, 0.16, 4, 0.12); s.box(m.white, 0.42, 1, 0.02, 0.66, 3.1, 0.05).near(() => { for (let n = 0; n < 6; n++) s.box(m.wood, 0.42, 1.1 + n * 0.55, 0.03, 0.72, 0.05, 0.08) }) }, 0, a)
@@ -113,25 +127,33 @@ export const ISLAND_MODELS: Record<string, Drawn> = {
   barrel: draw('barrel', (s) => { s.lathe((i) => (i === 1 || i === 3 ? m.white : m.coral), 0, 0, 0, [[0.38, 0], [0.42, 0.3], [0.43, 0.4], [0.43, 0.8], [0.42, 0.9], [0.38, 1.18], [0.34, 1.2], [0, 1.16]], 12); s.near(() => s.can(m.dark, 0.15, 1.16, 0, 0.07, 0.06, 6)) }),
   wall: draw('wall', (s) => {
     s.box(m.stone, 0, 0, 0, 6, 2.2, 0.5, 0).box(m.cream, 0, 2.2, 0, 6.1, 0.2, 0.62, bev(s)).box(m.stoneDark, 0, 0, 0, 6, 0.35, 0.62, bev(s))
-    s.near(() => { for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) if (hash(r, k, 5) > 0.35) for (const e of [-1, 1]) s.box(r % 2 ? m.rockB : m.rock, -2.4 + k * 1.5 + (r % 2) * 0.35 - 0.1, 0.44 + r * 0.44, e * 0.255, 1.1 + hash(r, k) * 0.3, 0.36, 0.05, 0.02) })
+    s.near(() => { for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) if (hash(r, k, 5) > 0.2) for (const e of [-1, 1]) s.box(hash(r, k, 9) > 0.5 ? m.rockB : m.rock, -2.4 + k * 1.5 + (r % 2) * 0.35 - 0.1, 0.42 + r * 0.44, e * 0.25, 1.2 + hash(r, k) * 0.2, 0.4, 0.08, 0.03, { skip: e > 0 ? 'z' : 'Z' }) })
   }),
   fence: draw('fence', (s) => { for (const x of [-1.9, 0, 1.9]) s.box(m.woodDark, x, 0, 0, 0.16, 1.1, 0.18, bev(s, 0.03)); for (const y of [0.12, 0.48, 0.84]) s.box(m.woodPale, 0, y, 0, 4, 0.18, 0.08, bev(s, 0.02)) }),
   sandbags: draw('sandbags', (s) => {
     if (s.level === 2) { s.box(m.sand, 0, 0, 0, 3, 1.1, 0.85); return }
     for (let r = 0; r < 4; r++) { const n = r % 2 ? 4 : 5; for (let k = 0; k < n; k++) s.box(hash(r, k) > 0.5 ? m.sand : m.sandDark, (k - (n - 1) / 2) * 0.62 + (hash(k, r) - 0.5) * 0.04, r * 0.27, 0, 0.6, 0.29, 0.92 - r * 0.05, s.level ? 0 : 0.1) }
   }),
-  rock_a: rock('rock_a', 3.3, 2.3, 2.75, 3), rock_b: rock('rock_b', 1.75, 1.08, 1.55, 7),
-  bush: draw('bush', (s) => { for (const [x, z, r, q] of [[0, 0, 0.62, m.leaf], [-0.42, 0.2, 0.44, m.leafB], [0.42, -0.1, 0.46, m.leafC]] as const) s.ball(q, x, r * 0.85, z, r, r * 0.85, 9); s.near(() => { for (let n = 0; n < 6; n++) s.ball(m.bloom, Math.sin(n * 2.4) * 0.5, 0.75 + hash(n) * 0.3, Math.cos(n * 2.4) * 0.45, 0.08, 0.08, 6) }) }),
+  rock_a: rock('rock_a', 3.27, 2.4, 2.87, 12), rock_b: rock('rock_b', 1.75, 1.08, 1.55, 7),
+  bush: draw('bush', (s) => {
+    for (const [k, [x, y, z, r, q]] of ([[0, 0.5, 0, 0.6, m.leaf], [-0.5, 0.34, 0.2, 0.42, m.leafB], [0.5, 0.36, -0.1, 0.44, m.leafC], [0.1, 0.32, 0.42, 0.38, m.leaf], [-0.12, 0.34, -0.42, 0.4, m.leafB]] as const).entries()) if (s.level < 2 || k < 3) s.puff(q, x, y, z, r, r * 0.84, k + 2, k ? 10 : 13)
+    s.near(() => { for (let n = 0; n < 7; n++) { const a = n * 2.4, h = 0.25 + hash(n) * 0.6; s.puff(m.bloom, Math.sin(a) * 0.58 * Math.cos(h), 0.52 + Math.sin(h) * 0.5, Math.cos(a) * 0.55 * Math.cos(h), 0.09, 0.08, n, 6) } })
+  }),
   palm: draw('palm', (s) => {
-    const n = s.level === 2 ? 1 : 6
-    s.at(0, 0, 0, 0, () => s.lathe((k) => (k % 2 ? m.bark : m.wood), 0, 0, 0, Array.from({ length: n + 1 }, (_, k) => [0.29 - (k / n) * 0.13, (k / n) * 5.5] as [number, number]), 8), 0, -2.3)
-    const c = s.level === 2 ? 5 : 8
-    s.at(0.22, 5.45, 0, 0, () => { for (let k = 0; k < c; k++) frond(s, (k * 360) / c, 2.3, k % 2 ? m.leaf : m.leafC, (k % 3) * 0.12); s.mid(() => { for (const a of [0, 2.1, 4.2]) s.ball(m.woodDark, Math.sin(a) * 0.24, -0.1, Math.cos(a) * 0.24, 0.16, 0.16, 6) }); s.box(m.leafB, 0, 0.3, 0, 0.12, 1.1, 0.12) })
+    // The trunk leans, thickens at the foot and carries old leaf scars.
+    const n = [7, 4, 1][s.level]!, lean = (y: number) => 0.045 * y * y * 0.16
+    for (let k = 0; k < n; k++) { const y0 = (k / n) * 5.5, y1 = ((k + 1) / n) * 5.5, r = (y: number) => 0.15 + 0.15 * (1 - y / 5.5) ** 2.2, x = lean(y0); s.at(x, y0, 0, 0, () => s.lathe(k % 2 ? m.bark : m.wood, 0, 0, 0, s.level ? [[r(y0), 0], [r(y1), y1 - y0 + 0.03]] : [[r(y0) * 0.97, 0], [r(y1) * 1.13, y1 - y0 - 0.06], [r(y1) * 1.02, y1 - y0 + 0.03]], 7), 0, -(Math.atan2(lean(y1) - x, y1 - y0) * 180) / Math.PI) }
+    s.at(lean(5.5), 5.45, 0, 0, () => {
+      const c = [9, 7, 5][s.level]!
+      for (let k = 0; k < c; k++) frond(s, (k * 360) / c + (k % 2) * 9, 2.35 - (k % 3) * 0.16, k % 2 ? m.leaf : m.leafC, (k % 3) * 0.1, 1.05 - (k % 3) * 0.28)
+      s.mid(() => { for (const a of [0, 2.1, 4.2]) s.ball(m.woodDark, Math.sin(a) * 0.24, -0.12, Math.cos(a) * 0.24, 0.17, 0.17, 7) })
+      s.near(() => { for (const a of [40, 160, 280]) frond(s, a, 1.1, m.leafC, 0.12, -0.5) })
+    })
   }),
   pine: draw('pine', (s) => {
     s.can(m.bark, 0, 0, 0, 0.3, 2.4, 7, 0.22)
-    const rows = [[1.1, 1.9, 2.3, m.pine], [2.6, 1.55, 2.1, m.pineB], [4, 1.2, 1.9, m.pine], [5.3, 0.8, 2.2, m.pineC]] as const
-    for (const [k, [y, r, h, q]] of rows.entries()) s.lathe(q, 0, y, 0, [[0, 0.35], [r, 0], [r * 0.3, h * 0.72], [0, h]], 9, false, k * 0.4)
+    const rows = [[0.95, 1.95, 2.35, m.pine], [2.25, 1.66, 2.15, m.pineB], [3.5, 1.32, 1.95, m.pine], [4.65, 0.98, 1.75, m.pineB], [5.7, 0.62, 1.8, m.pineC]] as const
+    for (const [k, [y, r, h, q]] of rows.entries()) s.skirt(q, 0, y, 0, r, h, k + 1)
   }),
   lamp: draw('lamp', (s) => { s.can(m.dark, -0.3, 0, 0, 0.13, 4.6, 8, 0.08).box(m.dark, 0, 4.55, 0, 0.75, 0.1, 0.1).box(glow.warm, 0.28, 4.22, 0, 0.34, 0.36, 0.34).box(m.dark, 0.28, 4.58, 0, 0.5, 0.12, 0.5, bev(s, 0.03)).box(m.dark, 0.28, 4.16, 0, 0.4, 0.06, 0.4); s.mid(() => s.can(m.dark, 0.28, 4.7, 0, 0.05, 0.25, 6)); s.near(() => s.can(m.dark, -0.3, 0, 0, 0.24, 0.35, 8, 0.16)) }),
   ramp: draw('ramp', (s, solid) => { for (const [x, y, z, w, h, d] of solid) s.box(m.woodPale, x, h - 0.14, z, w, 0.14, d + 0.04, bev(s, 0.03)).box(m.wood, x, y, z, w - 0.12, h - 0.14, d, 0, { skip: 'yY' }) }),
@@ -144,7 +166,7 @@ export const ISLAND_MODELS: Record<string, Drawn> = {
     s.mid(() => { for (const x of [-1, 1]) s.ball(m.white, x * 0.6, 3.75, 0.85, 0.26, 0.26, 8).ball(m.dark, x * 0.65, 3.78, 1.04, 0.12, 0.12, 6); s.ball(m.fishB, 0, 3.1, 0.95, 0.32, 0.14, 8) })
   }),
   windmill: draw('windmill', (s) => {
-    s.lathe((i) => (i === 0 ? m.stone : i === 2 || i === 3 || i === 4 ? m.woodPale : i > 5 ? m.tile : m.cream), 0, 0, 0, [[2.65, 0], [2.5, 0.8], [2.4, 4], [3.4, 4.05], [3.4, 4.4], [2.2, 4.4], [2.05, 8.5], [2.3, 8.5], [2, 9.7], [0, 10.8]], 12)
+    s.lathe((i) => (i === 0 ? m.stone : i === 2 || i === 3 || i === 4 ? m.woodPale : i > 5 ? m.tile : m.cream), 0, 0, 0, [[2.65, 0], [2.5, 0.8], [2.4, 4], [3.4, 4.05], [3.4, 4.4], [2.2, 4.4], [2.05, 8.5], [2.25, 8.5], [1.8, 9.7], [0, 10.8]], 12)
     s.at(0, 0, 2.46, 0, () => boards(s, 0, 0.1, 1.2, 2.2, 3))
     s.box(m.woodDark, 0, 8.55, 2.3, 0.45, 0.45, 1.4, 0)
     for (const a of [12, 102, 192, 282]) sail(s, a)

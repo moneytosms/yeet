@@ -4,14 +4,13 @@ import * as volcano from './volcano.ts'
 import type { Part } from '../glb.ts'
 import { FURNITURE_MODELS } from './rooms.ts'
 import { ISLAND_MODELS } from './island.ts'
-import { soldier } from './soldier.ts'
 import { TOYS } from './toys.ts'
 import { flag } from './gear.ts'
 
 export const MODELS: Record<string, () => Part> = {
   ...Object.fromEntries(Object.entries(ISLAND_MODELS).map(([n, d]) => [n, d.full])),
   ...Object.fromEntries(Object.entries(FURNITURE_MODELS).map(([n, d]) => [n, d.full])),
-  soldier, ...TOYS, flag,
+  ...TOYS, flag,
   ...volcano.MODELS, ...canyon.MODELS, ...city.MODELS,
 }
 

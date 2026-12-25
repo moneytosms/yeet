@@ -13,122 +13,14 @@ const OUT_H = 320
 const RENDER_W = 560
 const RENDER_H = 640
 
-// One pose, gun, team tint and framing tweak per class so each joke and weapon reads clearly.
+// Team tint and camera angle per class. The figure and its grip are the same as in the lobby.
 const SPECS = {
-  trooper: {
-    gun: 'rifle',
-    gunScale: 1.05,
-    team: '#d4503c',
-    yaw: 222,
-    pitch: 8,
-    pose: {
-      body: [-0.03, 0.12, 0],
-      head: [-0.05, -0.26, 0.04],
-      // Rifle held diagonally across chest in clean 3/4 profile
-      arm_r: [1.18, 0.25, -0.26],
-      arm_l: [1.08, -0.62, 0.22],
-      leg_l: [0.22, 0, -0.04],
-      leg_r: [-0.18, 0, 0.04],
-      gun: [-1.18, -0.95, 0.22],
-      gunPos: [0.02, -0.02, -0.04],
-    },
-    frame: { minY: 0.56, maxY: 1.04, pad: 0.05 },
-  },
-  scout: {
-    gun: 'smg',
-    gunScale: 1.0, // real SMG model from origin/main
-    team: '#1f97a2',
-    yaw: 138,
-    pitch: 9,
-    pose: {
-      body: [0.22, -0.14, 0.05],
-      head: [-0.2, 0.28, -0.06],
-      // Gun held low-right so goggles and snorkel stay wide open
-      arm_r: [0.85, -0.28, -0.24],
-      arm_l: [0.65, 0.12, 0.42],
-      leg_l: [0.62, 0, -0.08],
-      leg_r: [-0.5, 0, 0.08],
-      gun: [-0.55, 0.55, -0.18],
-      gunPos: [-0.02, -0.02, -0.04],
-    },
-    frame: { minY: 0.56, maxY: 1.04, pad: 0.05 },
-  },
-  sniper: {
-    gun: 'sniper',
-    gunScale: 0.9,
-    team: '#d4503c',
-    yaw: 218,
-    pitch: 7,
-    pose: {
-      body: [0.04, 0.14, 0],
-      head: [-0.04, -0.24, 0.05],
-      // Sniper rifle angled diagonally up-across so the figure stays big AND the barrel reads
-      arm_r: [1.08, 0.06, -0.22],
-      arm_l: [1.08, -0.62, 0.2],
-      leg_l: [0.22, 0, -0.05],
-      leg_r: [-0.16, 0, 0.06],
-      gun: [-0.68, -0.92, 0.35],
-      gunPos: [0.04, -0.02, -0.06],
-    },
-    frame: { minY: 0.58, maxY: 1.04, pad: 0.05 },
-  },
-  heavy: {
-    gun: 'lmg',
-    gunScale: 1.05, // real LMG model from origin/main
-    team: '#1f97a2',
-    yaw: 208,
-    pitch: 7,
-    pose: {
-      body: [-0.04, 0.06, -0.02],
-      head: [0.02, -0.16, 0.09],
-      // Big LMG slung diagonally across the fridge front
-      arm_r: [0.95, 0.22, -0.32],
-      arm_l: [0.92, -0.58, 0.12],
-      leg_l: [0.12, 0, -0.12],
-      leg_r: [-0.1, 0, 0.12],
-      gun: [-0.72, -1.08, 0.22],
-      gunPos: [0.06, -0.02, -0.06],
-    },
-    frame: { minY: 0.55, maxY: 1.04, pad: 0.05 },
-  },
-  engineer: {
-    gun: 'shotgun',
-    gunScale: 1.08,
-    team: '#d4503c',
-    yaw: 212,
-    pitch: 8,
-    pose: {
-      body: [-0.06, 0.08, 0.02],
-      head: [-0.06, -0.22, -0.06],
-      // Shotgun resting cockily upright over the right shoulder
-      arm_r: [1.18, -0.18, -0.28],
-      arm_l: [0.42, 0.25, 0.36],
-      leg_l: [0.14, 0, -0.08],
-      leg_r: [-0.14, 0, 0.08],
-      gun: [-0.28, -0.35, -0.14],
-      gunPos: [0.02, 0.0, -0.04],
-    },
-    frame: { minY: 0.55, maxY: 1.05, pad: 0.04 },
-  },
-  medic: {
-    gun: 'burst',
-    gunScale: 1.0, // real burst rifle model from origin/main
-    team: '#1f97a2',
-    yaw: 146,
-    pitch: 10,
-    pose: {
-      body: [0.05, -0.1, -0.02],
-      head: [-0.08, 0.22, 0.07],
-      // Burst rifle held clearly across chest, off-arm relaxed near belt
-      arm_r: [1.05, -0.1, -0.22],
-      arm_l: [0.7, 0.38, 0.22],
-      leg_l: [0.28, 0, -0.05],
-      leg_r: [-0.22, 0, 0.05],
-      gun: [-1.08, 1.05, -0.18],
-      gunPos: [-0.02, -0.02, -0.04],
-    },
-    frame: { minY: 0.54, maxY: 1.04, pad: 0.05 },
-  },
+  trooper: { team: '#d4503c', yaw: 222, time: 0.4 },
+  scout: { team: '#1f97a2', yaw: 214, time: 0.3 },
+  sniper: { team: '#d4503c', yaw: 218, time: 0.2 },
+  heavy: { team: '#1f97a2', yaw: 208, time: 0.5 },
+  engineer: { team: '#d4503c', yaw: 212, time: 0.4 },
+  medic: { team: '#1f97a2', yaw: 216, time: 0.6 },
 }
 
 const HTML = `<!doctype html>
@@ -137,10 +29,10 @@ const HTML = `<!doctype html>
 <body>
 <script type="module">
 import * as THREE from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-
-const loader = new GLTFLoader()
-const load = (n) => fetch('/models/' + n + '.glb').then((r) => new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()).then((b) => loader.parseAsync(b, '')).then((g) => g.scene)
+import { Library } from '/src/client/render/models.ts'
+import { paintMaterial } from '/src/client/render/pool.ts'
+import { buildSoldier, applyClassIdle } from '/src/client/lobby/hero.ts'
+import { CLASSES } from '/src/shared/constants.ts'
 
 window.renderPortrait = async (cls, spec, rw, rh, ow, oh, maxBytes) => {
   const canvas = document.createElement('canvas')
@@ -153,36 +45,10 @@ window.renderPortrait = async (cls, spec, rw, rh, ow, oh, maxBytes) => {
   renderer.toneMappingExposure = 1.08
 
   const scene = new THREE.Scene()
-  const obj = await load('soldier_' + cls)
-  const gun = await load(spec.gun)
-  gun.scale.setScalar(spec.gunScale)
-
-  const setRot = (name, r) => {
-    const n = obj.getObjectByName(name)
-    if (n && r) n.rotation.set(r[0], r[1], r[2], 'YXZ')
-  }
-  setRot('body', spec.pose.body)
-  setRot('head', spec.pose.head)
-  setRot('arm_r', spec.pose.arm_r)
-  setRot('arm_l', spec.pose.arm_l)
-  setRot('leg_l', spec.pose.leg_l)
-  setRot('leg_r', spec.pose.leg_r)
-
-  const hand = obj.getObjectByName('hand')
-  if (hand) {
-    gun.rotation.set(spec.pose.gun[0], spec.pose.gun[1], spec.pose.gun[2], 'YXZ')
-    gun.position.set(spec.pose.gunPos[0], spec.pose.gunPos[1], spec.pose.gunPos[2])
-    hand.add(gun)
-  }
-
-  obj.traverse((o) => {
-    if (!o.isMesh) return
-    const mats = Array.isArray(o.material) ? o.material : [o.material]
-    for (const m of mats) {
-      if (m && m.name === 'team') m.color.set(spec.team)
-      if (m && 'roughness' in m) m.roughness = Math.max(0.45, m.roughness ?? 0.85)
-    }
-  })
+  const gun = CLASSES[cls].guns[0], names = ['soldier_' + cls, gun]
+  const models = await (await new Library().load(names, () => {})).full()
+  const built = buildSoldier(models[names[0]][0], models[gun][0], paintMaterial({ value: new THREE.Color(spec.team) })), obj = built.root
+  applyClassIdle(built, cls, spec.time)
 
   scene.add(obj)
   obj.updateMatrixWorld(true)
@@ -192,11 +58,10 @@ window.renderPortrait = async (cls, spec, rw, rh, ow, oh, maxBytes) => {
   const fullCenter = fullBox.getCenter(new THREE.Vector3())
 
   // Crop focus vertically to upper body/waist/head/hat so the figure reads big on cards.
-  const yLo = fullBox.min.y + fullSize.y * (1 - spec.frame.maxY)
   const yHi = fullBox.max.y
   const focusY = THREE.MathUtils.lerp(fullBox.min.y, fullBox.max.y, 0.62)
   const center = new THREE.Vector3(fullCenter.x, focusY, fullCenter.z)
-  const spanY = (yHi - fullBox.min.y) * spec.frame.minY
+  const spanY = (yHi - fullBox.min.y) * 0.56
   const span = Math.max(spanY * 1.15, fullSize.x * 0.85, fullSize.z * 0.85)
 
   // Warm key light, cool rim/fill light, soft hemisphere ambient.
@@ -214,7 +79,7 @@ window.renderPortrait = async (cls, spec, rw, rh, ow, oh, maxBytes) => {
 
   const cam = new THREE.PerspectiveCamera(26, rw / rh, 0.05, 40)
   const a = spec.yaw * Math.PI / 180
-  const p = spec.pitch * Math.PI / 180
+  const p = 8 * Math.PI / 180
   const dist = (span / Math.sin(13 * Math.PI / 180)) * 0.72
   cam.position.set(
     center.x + Math.sin(a) * Math.cos(p) * dist,
@@ -287,7 +152,7 @@ await server.listen()
 const url = `http://127.0.0.1:${server.httpServer.address().port}/__portraits.html`
 const browser = await chromium.launch({
   channel: 'chromium',
-  args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'],
+  args: [...(process.platform === 'darwin' ? ['--use-angle=metal'] : []), '--enable-gpu', '--ignore-gpu-blocklist'],
 })
 
 try {
