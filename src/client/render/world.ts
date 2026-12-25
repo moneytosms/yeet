@@ -361,8 +361,8 @@ export class World {
     t.addScaledVector(up, Math.round(t.dot(up) / texel) * texel - t.dot(up))
     this.sun.target.position.copy(t)
     this.sun.position.copy(t).addScaledVector(d, 100)
-    if (load > 1) this.thrift = Math.max(0.35, this.thrift * 0.95)
-    else if (load < 0.85) this.thrift = Math.min(1, this.thrift * 1.004)
+    if (load > 1) this.thrift = Math.max(0.35, this.thrift * 0.85)
+    else if (load < 0.85) this.thrift = Math.min(1, this.thrift * 1.002)
     const { near, mid, far } = this.tiers
     this.terrain.update(focus, frustum, walls, { near: near * this.thrift, mid: mid * this.thrift, far: far * this.thrift }, zoom)
     for (const s of [this.grass, this.pebbles, this.flowers]) s.mesh.visible = this.tufts > 0 && s.mesh.count > 0
