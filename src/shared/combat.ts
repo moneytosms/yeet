@@ -1,23 +1,22 @@
-import { BUGGY, DT, PLAYER, RESPAWN_SECONDS, REWIND_MS, ROCKET, TICK_RATE, WEAPONS } from './constants.ts'
+import { BUGGY, DT, HELP, PLAYER, RESPAWN_SECONDS, REWIND_MS, ROCKET, TICK_RATE, WEAPONS } from './constants.ts'
 import { blastPieces, hurtPiece, rayPiece } from './build.ts'
 import { blastFoes, flyFoeShot, hurtFoe, isFoeShot, rayFoe, shoveFoes, type LiveFoe } from './foes.ts'
 import { damageGadget, dropBomb, isMine, rayGadget, shielded } from './gadgets.ts'
 import { RULES } from './modes/index.ts'
 import { letGo } from './movement.ts'
-import { random } from './rng.ts'
-import { dropGun, SWITCH_SECONDS, switched } from './guns.ts'
+import { dropGun } from './guns.ts'
 import type { Secret, Shell, World } from './sim.ts'
 import { canSee, rayBox, rayWorld } from './space.ts'
-import { Button, type Gadget, type GameEvent, type Input, type MapDef, type Piece, type Player, type Projectile, type Vec3, type Vehicle, type WeaponId } from './types.ts'
+import { pull, rounds, spreadOf } from './trigger.ts'
+import { Button, type Gadget, type GameEvent, type Input, type MapDef, type Piece, type Player, type Projectile, type Vec3, type Vehicle } from './types.ts'
 
 export { canSee, rayWorld }
+export { equip } from './trigger.ts'
 
 type Cause = Extract<GameEvent, { t: 'kill' }>['weapon']
 /** Where something was at the end of a tick. `low` is a sliding player. */
 export interface Track { tick: number; x: number; y: number; z: number; yaw: number; low: boolean }
 
-/** A click this long before the gun is ready still fires. */
-const CLICK_SECONDS = 0.2
 const REWIND_TICKS = REWIND_MS / 1000 * TICK_RATE
 /** Hull height. Riders stick out above it. */
 const HULL = 1
@@ -25,8 +24,6 @@ const HULL = 1
 const LOW = { height: 1.2, headFrom: 0.85 }
 /** The head during the big heads event: this wide each way, from just below the neck to this far above the usual top. */
 const BIG_HEAD = { radius: 0.7, below: 0.15, above: 0.75 }
-/** Seconds between the rounds of a burst: two ticks. */
-const BURST_GAP = 2 * DT
 /** Damage is full up to this share of the range, then drops to `least` at the end of it. Scoped rifles never lose any. */
 const FALLOFF = { from: 0.4, least: 0.5 }
 /** Speed a hit adds during the bumper event. */
@@ -47,7 +44,8 @@ const BLASTS = {
 /** The air cannon: half angle of its cone as a cosine, and how close a surface must be to push back. */
 const BLOW = { cone: Math.cos(0.42), kick: 5 }
 
-export const eyeOf = (p: { pos: Vec3 }): Vec3 => ({ x: p.pos.x, y: p.pos.y + PLAYER.eye, z: p.pos.z })
+/** Lower while sliding, as the first-person view is. */
+export const eyeOf = (p: { pos: Vec3; sliding?: boolean }): Vec3 => ({ x: p.pos.x, y: p.pos.y + (p.sliding ? 1 : PLAYER.eye), z: p.pos.z })
 export const aimDir = (yaw: number, pitch: number): Vec3 =>
   ({ x: -Math.sin(yaw) * Math.cos(pitch), y: Math.sin(pitch), z: -Math.cos(yaw) * Math.cos(pitch) })
 const along = (o: Vec3, d: Vec3, t: number): Vec3 => ({ x: o.x + d.x * t, y: o.y + d.y * t, z: o.z + d.z * t })
@@ -336,18 +334,34 @@ function blow(w: World, ev: GameEvent[], p: Player, from: Vec3, d: Vec3) {
   ev.push({ t: 'shove', pos: along(from, d, 0.8), dir: d })
 }
 
-function shoot(w: World, ev: GameEvent[], p: Player, i: Input) {
+/** The enemy a round only just missed, if the shooter's device gets help, nothing is in the way and it was close enough. */
+function nearMiss(w: World, p: Player, i: Input, o: Vec3, d: Vec3, max: number, tick: number): { t: number; player: Player } | null {
+  let angle = HELP.angles[(i.buttons & Button.HelpA ? 1 : 0) + (i.buttons & Button.HelpB ? 2 : 0)]
+  if (p.weapon === 'sniper' && i.buttons & Button.Aim) angle = Math.min(angle, HELP.scope)
+  if (!angle || p.bot) return null
+  let best: { t: number; player: Player } | null = null
+  for (const q of w.players) {
+    if (!q.alive || q === p || friends(p, q) || (q.vehicle !== null && q.vehicle === p.vehicle)) continue
+    const at = trackAt(w.tracks.players.get(q.id), tick) ?? { ...q.pos, low: q.sliding }, height = at.low ? LOW.height : PLAYER.height, r = PLAYER.radius
+    const t = Math.max(0, (at.x - o.x) * d.x + (at.y + height / 2 - o.y) * d.y + (at.z - o.z) * d.z), m = Math.min(HELP.most, t * angle)
+    if (t >= (best?.t ?? max) || rayBox(o, d, at.x - r - m, at.y - m, at.z - r - m, at.x + r + m, at.y + height + m, at.z + r + m) >= max) continue
+    // The part of them it went past has to be in plain sight.
+    const near = along(o, d, t), b = { x: Math.max(at.x - r, Math.min(at.x + r, near.x)), y: Math.max(at.y, Math.min(at.y + height, near.y)), z: Math.max(at.z - r, Math.min(at.z + r, near.z)) }
+    if (Math.hypot(b.x - near.x, b.y - near.y, b.z - near.z) > m || !clear(w, p, o, b)) continue
+    const x = b.x - o.x, y = b.y - o.y, z = b.z - o.z, len = Math.hypot(x, y, z) || 1
+    if (rayPiece(w, o, { x: x / len, y: y / len, z: z / len }, len)) continue
+    best = { t, player: q }
+  }
+  return best
+}
+
+/** `heat` is the spread left over from the shots before. */
+function shoot(w: World, ev: GameEvent[], p: Player, i: Input, heat: number) {
   const def = WEAPONS[p.weapon], weapon = p.weapon, from = eyeOf(p)
-  const fwd = aimDir(i.yaw, i.pitch), right = { x: Math.cos(i.yaw), y: 0, z: -Math.sin(i.yaw) }
-  const up = { x: right.y * fwd.z - right.z * fwd.y, y: right.z * fwd.x - right.x * fwd.z, z: right.x * fwd.y - right.y * fwd.x }
-  const spread = i.buttons & Button.Aim ? def.aimSpread : def.spread
   const seen = Math.min(w.tick, Math.max(w.tick - REWIND_TICKS, i.viewTick))
   const to: Vec3[] = [], hurt = new Map<Player, { dmg: number; head: boolean; pos: Vec3; hits: number }>(), wrecked = new Map<Vehicle, number>(), broken = new Map<Gadget, number>()
   const foes = new Map<LiveFoe, { dmg: number; head: boolean; pos: Vec3 }>(), chipped = new Map<Piece, number>()
-  for (let n = 0; n < def.pellets; n++) {
-    const a = random(w) * Math.PI * 2, r = Math.sqrt(random(w)) * spread, rx = Math.cos(a) * r, ry = Math.sin(a) * r
-    const x = fwd.x + right.x * rx + up.x * ry, y = fwd.y + right.y * rx + up.y * ry, z = fwd.z + right.z * rx + up.z * ry
-    const len = Math.hypot(x, y, z), d = { x: x / len, y: y / len, z: z / len }
+  for (const d of rounds(p, i.yaw, i.pitch, spreadOf(p, (i.buttons & Button.Aim) !== 0, heat))) {
     if (weapon === 'rocket' || weapon === 'duck') {
       const speed = weapon === 'duck' ? DUCK.speed : ROCKET.speed, lift = weapon === 'duck' ? DUCK.lift : 0
       w.projectiles.push({ id: w.nextProjectile++, kind: weapon, owner: p.id, pos: { ...from }, vel: { x: d.x * speed, y: d.y * speed + lift, z: d.z * speed } })
@@ -355,7 +369,10 @@ function shoot(w: World, ev: GameEvent[], p: Player, i: Input) {
       continue
     }
     if (weapon === 'blower') { to.push(along(from, d, def.range)); blow(w, ev, p, from, d); continue }
-    const hit = trace(w, p, from, d, def.range, seen), pos = along(from, d, hit.t)
+    const hit = trace(w, p, from, d, def.range, seen)
+    if (!hit.player && !hit.foe && !hit.vehicle && !hit.gadget && !def.melee) Object.assign(hit, nearMiss(w, p, i, from, d, hit.t, seen))
+    if (hit.player) hit.piece = undefined
+    const pos = along(from, d, hit.t)
     const far = weapon === 'sniper' ? 0 : Math.max(0, hit.t / def.range - FALLOFF.from) / (1 - FALLOFF.from)
     const dmg = def.damage * (1 - far * (1 - FALLOFF.least))
     to.push(pos)
@@ -386,40 +403,10 @@ function shoot(w: World, ev: GameEvent[], p: Player, i: Input) {
   for (const [v, dmg] of wrecked) damageVehicle(w, ev, v, p, dmg, weapon)
 }
 
-export function equip(p: Player, s: Secret, weapon: WeaponId) {
-  if (p.weapon === weapon) return
-  p.weapon = weapon
-  p.reloading = false
-  s.click = 0
-  s.burst = 0
-  s.wait = Math.max(s.wait, SWITCH_SECONDS)
-}
-
 /** Switching, reloading and firing for one player. `pressed` holds buttons that went down this tick. */
 export function useWeapon(w: World, ev: GameEvent[], p: Player, s: Secret, i: Input, pressed: number) {
-  // Leftover time below zero carries into the next shot, so the average rate is right at 30 ticks a second.
-  s.wait = Math.max(-DT, s.wait - DT)
-  s.click = pressed & Button.Fire ? CLICK_SECONDS : Math.max(0, s.click - DT)
-  equip(p, s, switched(Object.keys(p.ammo) as WeaponId[], p.weapon, pressed))
-  const def = WEAPONS[p.weapon]
-  if (p.reloading && (s.reload -= DT) <= 1e-9) {
-    p.reloading = false
-    p.ammo[p.weapon] = def.mag
-  }
-  const left = p.ammo[p.weapon] ?? 0
-  const wants = s.burst > 0 || s.click > 0 || (def.auto && (i.buttons & Button.Fire) !== 0)
-  if (!p.reloading && left < def.mag && (pressed & Button.Reload || (left === 0 && s.wait <= 0))) {
-    p.reloading = true
-    s.reload = def.reload
-    ev.push({ t: 'reload', by: p.id })
-  }
-  if (p.reloading || left === 0 || w.phase !== 'playing') { s.burst = 0; return }
-  if (!wants || s.wait > 1e-9) return
-  const rounds = def.burst ?? 1
-  s.burst = (s.burst || rounds) - 1
-  s.wait += s.burst > 0 ? BURST_GAP : def.interval - (rounds - 1) * BURST_GAP
-  s.click = 0
   // The rockets event never runs dry.
-  if (w.chaos?.kind !== 'rockets' && !def.melee) p.ammo[p.weapon] = left - 1
-  shoot(w, ev, p, i)
+  const did = pull(p, s, i.buttons, pressed, w.phase === 'playing', w.chaos?.kind === 'rockets')
+  if (did.reload) ev.push({ t: 'reload', by: p.id })
+  if (did.fired !== null) shoot(w, ev, p, i, did.fired)
 }

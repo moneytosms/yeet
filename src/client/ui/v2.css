@@ -181,7 +181,7 @@
 .hud > .tools { z-index: 8; }
 .hud > .down, .hud > .board, .hud > .results { z-index: 22; }
 .hud.scoped > .marks { opacity: .35; }
-.hud.scoped > .hint, .hud.scoped > .reload, .hud.scoped > .speed-lines, .hud.scoped > .hook-target, .hud.scoped > .key-strip { display: none !important; }
+.hud.scoped > .hint, .hud.scoped > .speed-lines, .hud.scoped > .hook-target, .hud.scoped > .key-strip { display: none !important; }
 .hud.over > .speed-lines { display: none !important; }
 
 /* Minimap: top-left circular radar (132 px laptop / 90 px phone) at 85% opacity; expands to centered north-up soft-cornered map on M or tap. */
@@ -273,19 +273,6 @@
   35% { opacity: .9; }
   100% { transform: translateX(-34px) rotate(var(--tilt, 0deg)) scaleX(1.25); opacity: 0; }
 }
-
-/* Crosshair ammo arc hugging lower-right quadrant. */
-.ch-ammo {
-  position: absolute; left: 0; top: 0; width: 64px; height: 64px;
-  margin: -32px 0 0 -32px; pointer-events: none;
-  transform: rotate(8deg);
-  overflow: visible;
-}
-.ch-ammo circle { fill: none; stroke-linecap: round; }
-.ch-arc-track { stroke: rgb(23 38 31 / .6); stroke-width: 3.8; }
-.ch-arc-fill { stroke: rgb(246 238 221 / .9); stroke-width: 2.2; transition: stroke-dasharray .08s linear; }
-.ch-ammo.low .ch-arc-fill { stroke: #ee6a3c; }
-.ch-ammo.reloading .ch-arc-fill { stroke: #9ad1c9; }
 
 /* Hook target marker: crisp diamond brackets where the grapple will bite. */
 .hook-target {

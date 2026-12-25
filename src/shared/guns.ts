@@ -6,21 +6,13 @@ import type { LivePickup, World } from './sim.ts'
 import { rayWorld } from './space.ts'
 import { Button, type GameEvent, type Pickup, type Player, type Snapshot, type WeaponId } from './types.ts'
 
-export const SWITCH_SECONDS = 0.25
+export { SWITCH_SECONDS, switched } from './trigger.ts'
 const HEAL = 50
 /** Metres over the ground, and up or down. */
 const REACH = 1.4, TALL = 1.8
 /** Ids of dropped guns run round above those of the map's own pickups. */
 const FIRST_DROP = 1000, DROP_IDS = 60000
 const DOWN = { x: 0, y: -1, z: 0 }
-
-/** The gun in hand after these buttons went down. Slots nobody fills change nothing. */
-export function switched(guns: readonly WeaponId[], weapon: WeaponId, pressed: number): WeaponId {
-  const slot = pressed & Button.Slot1 ? 0 : pressed & Button.Slot2 ? 1 : pressed & Button.Slot3 ? 2 : -1
-  if (slot >= 0) return guns[slot] ?? weapon
-  const step = (pressed & Button.Next ? 1 : 0) - (pressed & Button.Prev ? 1 : 0)
-  return step && guns.length ? guns[(guns.indexOf(weapon) + step + guns.length) % guns.length] : weapon
-}
 
 const near = (p: Player, k: Pickup) => Math.hypot(p.pos.x - k.pos.x, p.pos.z - k.pos.z) < REACH && Math.abs(p.pos.y - k.pos.y) < TALL
 /** On foot, and not holding a rocket launcher only for the length of an event. */

@@ -1,6 +1,6 @@
 import { ISLAND } from '../src/shared/map.ts'
 import { describe, expect, test } from 'vitest'
-import { aimAssist, aimDistance, aimPoint, direction, lookAt, rayWorld, rebase, screenToYaw, stick } from '../src/client/input/logic.ts'
+import { aimDistance, aimPoint, direction, lookAt, rayWorld, rebase, screenToYaw, stick } from '../src/client/input/logic.ts'
 import type { MapDef, Player } from '../src/shared/types.ts'
 
 const map: MapDef = { id: 'island', look: ISLAND.look, places: [], ziplines: [], pads: [], vents: [], lava: [], radius: 90, waterY: -1, heightAt: () => 0, props: [], boxes: [], spawns: [], vehicleSpawns: [], pickups: [], hills: [], flags: [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }] }
@@ -56,24 +56,6 @@ describe('aiming', () => {
     const eye = { x: 0, y: 1.6, z: 0 }
     const hit = aimPoint({ x: 0, y: 1.6, z: 3 }, { x: 0, y: 0, z: -1 }, eye, [player(2, 0, -10)], player(1, 0, 0), { ...map, boxes: [behind] })
     expect(hit.z).toBeCloseTo(-9.6)
-  })
-  test('assist pulls towards a near enemy, without overshooting', () => {
-    const self = player(1, 0, 0), foe = player(2, -0.8, -12)
-    let a = { yaw: 0, pitch: -0.04 }
-    const want = lookAt({ x: 0, y: 1.6, z: 0 }, { x: -0.8, y: 1.15, z: -12 })
-    const first = aimAssist(a.yaw, a.pitch, [self, foe], self, map, 1 / 60)
-    expect(first.yaw).toBeGreaterThan(0)
-    expect(first.yaw).toBeLessThan(want.yaw)
-    for (let i = 0; i < 240; i++) a = aimAssist(a.yaw, a.pitch, [self, foe], self, map, 1 / 60)
-    expect(a.yaw).toBeCloseTo(want.yaw, 3)
-  })
-  test('assist ignores teammates, hidden and far-off-crosshair players', () => {
-    const still = { yaw: 0, pitch: 0 }
-    const self = player(1, 0, 0, 1)
-    const run = (p: Player, m = map) => aimAssist(0, 0, [self, p], self, m, 1 / 60)
-    expect(run(player(2, -0.5, -12, 1))).toEqual(still)
-    expect(run(player(2, -0.5, -12, 2), { ...map, boxes: [wall] })).toEqual(still)
-    expect(run(player(2, -6, -12, 2))).toEqual(still)
   })
   test('aimDistance reports distance to enemies and walls under crosshair', () => {
     const eye = { x: 0, y: 1.6, z: 0 }

@@ -50,7 +50,7 @@ try {
   ff('-f', 'concat', '-i', `${dir}/list.txt`, '-vf', 'fps=30,scale=trunc(iw/2)*2:trunc(ih/2)*2', '-pix_fmt', 'yuv420p', `shots/film/${name}.mp4`)
   ff('-i', `shots/film/${name}.mp4`, '-vf', `fps=2,scale=480:-2,tile=5x${Math.ceil(+seconds * 2 / 5)}`, '-frames:v', '1', '-q:v', '3', `shots/film/${name}.jpg`)
   // Columns: time, camera xyz, camera direction xyz, body xyz, alive, driving, hooked.
-  const gaps = [], jolts = [], pumps = []
+  const gaps = [], jolts = [], pumps = [], knocks = []
   for (let i = 2; i < film.length; i++) {
     const [a, b, c] = [film[i - 2], film[i - 1], film[i]], d1 = (b[0] - a[0]) / 1000, d2 = (c[0] - b[0]) / 1000
     gaps.push(d2 * 1000)
@@ -60,6 +60,9 @@ try {
     // Camera speed changing by this many metres a second within one picture is felt as a jolt.
     const kick = Math.hypot(...[1, 2, 3].map((k) => (c[k] - b[k]) / d2 - (b[k] - a[k]) / d1))
     if (kick > 6) jolts.push([at, +kick.toFixed(1)])
+    // The same for the body, which the camera can only follow. Landing is meant to be felt, so only over the ground.
+    const knock = Math.hypot(...[7, 9].map((k) => (c[k] - b[k]) / d2 - (b[k] - a[k]) / d1))
+    if (knock > 6) knocks.push([at, +knock.toFixed(1)])
     const pump = Math.abs(back(c) - back(b)) / d2
     if (pump > 12) pumps.push([at, +pump.toFixed(1)])
   }
@@ -68,6 +71,7 @@ try {
   const show = (l) => l.sort((a, b) => b[1] - a[1]).slice(0, 8).map(([t, v]) => `${t}s:${v}`).join(' ')
   console.log(`${name}: picture time ms median ${q(0.5)} p95 ${q(0.95)} p99 ${q(0.99)}; ${stats.triangles} triangles, ${stats.calls} calls, ${stats.quality}`)
   console.log(`  jolts (camera speed jumps > 6 m/s): ${jolts.length} in ${seconds}s  worst ${show(jolts)}`)
+  console.log(`  body knocks (same, over the ground): ${knocks.length}  worst ${show(knocks)}`)
   console.log(`  zoom pumping (camera to body > 12 m/s): ${pumps.length}  worst ${show(pumps)}`)
   console.log(`  shots/film/${name}.mp4  ${name}.jpg  ${name}/ (${frames.length} frames)`)
 } finally { await browser.close(); await server.close() }
