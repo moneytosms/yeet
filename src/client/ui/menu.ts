@@ -1,9 +1,9 @@
 // Living YEET lobby: start screen, room screen, friends sheet (+ LAN slot),
-// class picker, loading screen, pause menu and tabbed settings.
+// class picker, pause menu and tabbed settings.
 import './menu.css'
 import { renderSVG } from 'uqr'
 import { BUILD_MODES, CLASSES, GAME_NAME, LENGTH_MODES, MAX_PLAYERS, MODES } from '../../shared/constants.ts'
-import { MAPS, READY, type MapPick } from '../../shared/maps.ts'
+import { READY, type MapPick } from '../../shared/maps.ts'
 import { NAME_MAX } from '../../shared/protocol.ts'
 import type { BotSkill, ClassId, MapId, MatchLength, ModeId, Player, Rules } from '../../shared/types.ts'
 import { ACTIONS, RESERVED, bindings, boundKey, keyLabel, type ActionId, type ControlSettings, type Keys } from '../input/keys.ts'
@@ -483,38 +483,6 @@ export function classPanel(o: ClassOptions) {
     if (/^[1-6]$/.test(e.key)) { e.preventDefault(); o.onPick(CLASS_IDS[Number(e.key) - 1]) }
   })
   return section
-}
-
-// ---------------------------------------------------------------------------
-// Map loading screen
-// ---------------------------------------------------------------------------
-
-export function loadingScreen(mapId: MapId) {
-  const info = MAPS[mapId]
-  const img = h('img', { class: 'm-load-img', src: mapSrc(mapId), alt: '', decoding: 'async' }) as HTMLImageElement
-  img.addEventListener('error', () => { img.hidden = true })
-  const title = h('h2', {}, info.name)
-  const line = h('p', {}, info.line)
-  const fill = h('b')
-  const el = h('section', { class: 'screen m-map-load', role: 'status', 'aria-live': 'polite' },
-    img,
-    h('div', { class: 'm-load-shade', 'aria-hidden': 'true' }),
-    h('div', { class: 'm-load-content' },
-      h('span', { class: 'm-load-kicker' }, 'DROPPING INTO'),
-      title,
-      line,
-      h('div', { class: 'm-load-bar' }, fill)))
-  return {
-    el,
-    set(nextMap: MapId, done: number) {
-      const m = MAPS[nextMap]
-      img.hidden = false
-      img.src = mapSrc(nextMap)
-      text(title, m.name)
-      text(line, m.line)
-      fill.style.width = `${Math.round(Math.max(0.05, Math.min(1, done)) * 100)}%`
-    },
-  }
 }
 
 // ---------------------------------------------------------------------------

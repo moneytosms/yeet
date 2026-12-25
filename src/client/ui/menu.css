@@ -1268,85 +1268,6 @@
 .m-bar-word { font-style: normal; font-size: 12px; font-weight: 600; color: #5b4b38; white-space: nowrap; }
 .m-class-card.active .m-bar-word { color: #d8ccb6; }
 
-/* Full-screen "Dropping into" loading screen */
-.m-map-load {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  background: var(--green);
-  pointer-events: auto;
-  overflow: hidden;
-  padding: max(24px, var(--top)) max(28px, var(--right)) max(28px, var(--bottom)) max(28px, var(--left));
-}
-.m-load-img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-  z-index: 0;
-}
-.m-load-shade {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  background: linear-gradient(to top, rgb(23 38 31 / .88) 0%, rgb(23 38 31 / .36) 45%, rgb(23 38 31 / .18) 100%);
-  pointer-events: none;
-}
-.m-load-content {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  width: min(680px, 100%);
-}
-.m-load-kicker {
-  display: inline-block;
-  padding: 5px 14px;
-  background: #d95f45;
-  color: var(--plaster-light);
-  border: 3px solid var(--ink);
-  box-shadow: 0 4px 0 var(--ink);
-  font-size: 15px;
-  font-weight: 800;
-  letter-spacing: .16em;
-  text-transform: uppercase;
-  transform: skewX(-6deg);
-}
-.m-load-content h2 {
-  font-size: clamp(46px, 9vw, 86px);
-  line-height: .9;
-  text-transform: uppercase;
-  color: var(--plaster-light);
-  -webkit-text-stroke: 2.5px var(--ink);
-  paint-order: stroke fill;
-  text-shadow: 0 6px 0 var(--ink);
-}
-.m-load-content p {
-  font-size: clamp(18px, 2.4vw, 24px);
-  font-weight: 800;
-  color: #e9d8bb;
-  text-shadow: 0 2px 0 var(--ink);
-}
-.m-load-bar {
-  width: 100%;
-  height: 18px;
-  margin-top: 6px;
-  background: var(--plaster-light);
-  border: 3px solid var(--ink);
-  border-radius: 3px;
-  box-shadow: 0 5px 0 var(--ink);
-  overflow: hidden;
-  transform: skewX(-6deg);
-}
-.m-load-bar b { display: block; height: 100%; width: 12%; background: #d95f45; transition: width .16s ease; }
-
 /* Pause menu — clean coastal slab with crisp forest header */
 .m-pause-sheet { background: rgb(16 26 22 / .64); }
 .m-pause {
@@ -1375,25 +1296,6 @@
 #ui .m-pause .primary { background: #d95f45; box-shadow: inset 0 -4px 0 #9f3e25, 0 3px 0 var(--ink); }
 #ui .m-pause-cls { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .m-pause-pic { width: 26px; height: 30px; object-fit: contain; object-position: bottom center; }
-
-/* Results podium panel: clean soft shadow and balanced header */
-.results {
-  border: 2px solid var(--ink) !important;
-  box-shadow: 0 16px 40px rgb(10 18 14 / .4) !important;
-  background: rgb(239 227 204 / .97) !important;
-}
-.results h2 {
-  display: inline-block;
-  padding: 4px 18px;
-  background: #d95f45;
-  color: var(--plaster-light);
-  border: 2px solid var(--ink);
-  border-radius: 6px;
-  box-shadow: 0 3px 0 rgb(23 38 31 / .65);
-  transform: none;
-  font-size: 32px;
-  letter-spacing: .04em;
-}
 
 /* --------------------------------------------------------------------------
    SETTINGS (unified calm coastal console style)

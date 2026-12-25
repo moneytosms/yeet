@@ -423,7 +423,7 @@
 
 /* Hide intro layer while pause/settings/loading covers screen. */
 #ui:has(.sheet:not(.intro-ready-sheet)) .intro-layer,
-#ui:has(.m-map-load) .intro-layer {
+#ui:has(.load) .intro-layer {
   visibility: hidden;
 }
 
