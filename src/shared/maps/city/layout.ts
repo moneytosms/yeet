@@ -1,5 +1,7 @@
 // Every prop in the city. Five by five blocks: the outer columns mirror each other, the middle one is all landmarks.
-import { propBoxes } from '../../props.ts'
+import { propBoxes, PROPS } from '../../props.ts'
+import { CITY_PLANS } from '../../props/city-plans.ts'
+import { furnish } from '../../props/plan.ts'
 import type { Box, Prop, PropId } from '../../types.ts'
 import { PADS, VENTS, ZIPLINES } from './moves.ts'
 import { BUGGIES, FREE, HILLS, HOME, PICKUPS } from './spots.ts'
@@ -20,13 +22,20 @@ type Item = [PropId, number, number, number?, number?]
 const all = (y: number, items: Item[]) => { for (const [m, x, z, rot, up = 0] of items) put(m, x, y + up, z, rot) }
 
 const STOREY = {
-  s: ['city_shop', 4], a: ['city_flat_a', 4], b: ['city_flat_b', 4], x: ['city_flat_x', 4], // walk in
-  G: ['city_base', 4], M: ['city_mass_a', 8], N: ['city_mass_b', 8], // solid
+  s: 'city_shop', e: 'city_diner', w: 'city_wash', g: 'city_garage',
+  a: 'city_flat_a', b: 'city_flat_b', c: 'city_flat_c', d: 'city_flat_d', l: 'city_loft_a', k: 'city_loft_b', o: 'city_office_a', p: 'city_office_b', x: 'city_flat_x',
+  // Shut for good
+  G: 'city_base', M: 'city_mass_a',
 } as const
+/** A storey or a whole floor with its furniture. */
+function floor(model: PropId, x: number, y: number, z: number, rot = 0) {
+  put(model, x, y, z, rot)
+  if (model in CITY_PLANS) for (const [m, i, j, k, r] of furnish(CITY_PLANS[model as keyof typeof CITY_PLANS], x, y, z, rot)) put(m, i, j, k, r)
+}
 /** A building on a 14 m plot, ground floor first. `edge` dresses its roof. Returns the roof height. */
 function build(x: number, z: number, rot: number, storeys: string, edge: '' | 'a' | 'b' = 'a'): number {
   let y = G
-  for (const c of storeys as Iterable<keyof typeof STOREY>) { put(STOREY[c][0], x, y, z, rot); y += STOREY[c][1] }
+  for (const c of storeys as Iterable<keyof typeof STOREY>) { floor(STOREY[c], x, y, z, rot); y += PROPS[STOREY[c]].size[1] }
   ROOFS.push([x, y, z])
   if (edge) put(edge === 'a' ? 'city_edge_a' : 'city_edge_b', x, y, z, rot)
   return y
@@ -47,20 +56,20 @@ const plank = (x: number, z: number, y: number, rot = 0) => put('city_plank', x,
 for (const m of [1, -1]) {
   const b = (x: number, z: number, rot: number, s: string, edge?: '' | 'a' | 'b') => build(x * m, z, m < 0 && rot % 2 ? rot + 2 : rot, s, edge)
   // Sock Row
-  b(-97, -97, 3, 'sab'); b(-79, -97, 2, 'GN', 'b'); b(-97, -79, 3, 'GM', 'b'); b(-79, -79, 0, 'GN')
+  b(-97, -97, 3, 'sac'); b(-79, -97, 2, 'wbd', 'b'); b(-97, -79, 3, 'GM', 'b'); b(-79, -79, 0, 'eca')
   climb(-88 * m, -88, 3, -m); plank(-88 * m, -79, 12); plank(-88 * m, -100, 12)
-  b(-53, -97, 2, 'sabab'); b(-35, -97, 2, 'MN', 'b'); b(-53, -79, 0, 'GM', 'b'); b(-35, -79, 0, 'sab')
+  b(-53, -97, 2, 'eacbd'); b(-35, -97, 2, 'gkld', 'b'); b(-53, -79, 0, 'GM', 'b'); b(-35, -79, 0, 'wcb')
   climb(-44 * m, -88, 4, -m); plank(-44 * m, -79, 12); plank(-44 * m, -103, 16)
   // Offices
-  b(-97, -53, 3, 'sab'); b(-79, -53, 1, 'GMN', 'b'); b(-97, -35, 3, 'GN', 'b'); b(-79, -35, 0, 'GM')
+  b(-97, -53, 3, 'sop'); b(-79, -53, 1, 'epolk', 'b'); b(-97, -35, 3, 'gpo', 'b'); b(-79, -35, 0, 'wkl')
   climb(-88 * m, -44, 5, -m); plank(-88 * m, -35, 12)
-  for (let n = 0; n < 3; n++) put('city_hall', -44 * m, G + n * 4, -44, 0)
+  for (let n = 0; n < 3; n++) floor(m > 0 ? 'city_hall' : 'city_hotel', -44 * m, G + n * 4, -44)
   // Team corners
-  b(-97, -9, 2, 'sab'); b(-97, 9, 3, 'GN', 'b'); b(-79, 9, 1, 'M', 'b')
+  b(-97, -9, 2, 'ebd'); b(-97, 9, 3, 'wac', 'b'); b(-79, 9, 1, 'gl', 'b')
   climb(-88 * m, 0, 2, m); plank(-86 * m, 1.6, 8, 1)
-  b(-53, -9, 2, 'N', 'b'); b(-35, -9, 1, 'sax'); b(-53, 9, 0, 'sb'); b(-35, 9, 0, 'GM', '')
+  b(-53, -9, 2, 'gk', 'b'); b(-35, -9, 1, 'sax'); b(-53, 9, 0, 'ec'); b(-35, 9, 0, 'wdb', '')
   climb(-44 * m, 0, 3, -m); plank(-44 * m, -7, 12)
-  b(-97, 35, 3, 'GM', 'b'); b(-79, 35, 1, 'sab'); b(-97, 53, 3, 'NM', 'b'); b(-79, 53, 0, 'GM', 'b')
+  b(-97, 35, 3, 'gkl', 'b'); b(-79, 35, 1, 'wda'); b(-97, 53, 3, 'scbd', 'b'); b(-79, 53, 0, 'GM', 'b')
   climb(-88 * m, 44, 4, -m, 1); plank(-79 * m, 44, 12, 1); plank(-88 * m, 35, 12)
   // Bridges between roofs 12 m up: a full round trip without touching the street.
   all(15.5, ([[-97, -66, 0], [-97, -22, 0], [-97, 22, 0], [-35, -66, 0], [-35, -22, 0], [-35, 22, 0], [-66, -79, 1], [-66, -35, 1], [-66, 35, 1]] as const).map(([x, z, r]) => ['city_skybridge', x * m, z, r]))
@@ -76,7 +85,7 @@ for (let n = 1; n < 9; n++) all(G + n * 4, n % 2 ? [['sandbags', -4, -79, 0], ['
 all(40, [['crate', -8, -88], ['sandbags', 5, -86, 0], ['crate', 8, -78]])
 
 // Slurp Tower and its smaller neighbours
-build(-9, -53, 2, 'sababab'); build(9, -53, 2, 'GN', 'b'); build(-9, -35, 3, 'GMN', 'b'); build(9, -35, 0, 'sabab')
+build(-9, -53, 2, 'ecbdakc'); build(9, -53, 2, 'GM', 'b'); build(-9, -35, 3, 'gpolk', 'b'); build(9, -35, 0, 'wacbd')
 plank(0, -33, 20); all(15.5, [['city_skybridge', 22, -53, 1]])
 
 // Gutterball Lanes on the west hall, the Duck Hotel pool on the east one
@@ -84,13 +93,12 @@ const HALL = G + 12
 all(HALL, [['city_lane', -52, -44], ['city_lane', -46, -44], ['city_ball', -52, -36, 0, 0.3], ['city_ball', -45.5, -40, 0, 0.3], ['city_ac', -38, -52], ['city_ac', -34, -40, 1], ['city_skylight', -39, -44, 1]])
 for (const x of [-52, -46]) for (const [i, j] of [[0, 0], [-0.9, -1.5], [0.9, -1.5], [-1.8, -3], [0, -3], [1.8, -3]]) if (!(x > -50 && i > 0 && j === -1.5)) put('city_pin', x + i, HALL + 0.3, -50 + j)
 all(HALL, [['city_pool', 44, -51], ['city_duck', 46, -51, 0, 0.25], ['city_ac', 33, -36, 1], ['city_skylight', 44, -36], ['city_planter', 34, -50, 1], ['city_planter', 54, -46, 1], ['city_ac', 55, -34]])
-for (const m of [1, -1]) for (let n = 0; n < 3; n++) all(G + n * 4, n % 2 ? [['city_vending', -36 * m, -38, 1], ['crate', -50 * m, -42], ['city_planter', -42 * m, -34], ['city_planter', -54 * m, -50, 1]] : [['city_planter', -44 * m, -43], ['crate', -54 * m, -38], ['city_vending', -33 * m, -50], ['city_planter', -34 * m, -34, 1]])
 
 // Noodle market, half of it on the lid of the tunnel
-build(-9, -9, 2, 'sa'); build(9, -9, 2, 'sx')
+build(-9, -9, 2, 'ec'); build(9, -9, 2, 'sx')
 for (const x of [-21.5, -8.5, 8.5, 21.5]) put('city_deck', x, 3.55, TUNNEL.z)
 all(G, [
-  ['city_stall_a', -12, 3, 2], ['city_stall_b', -6, 3, 2], ['city_stall_a', 12, 3, 2], ['city_canopy', -10, 12], ['city_canopy', 10, 12], ['city_stall_b', -13, 12, 1], ['city_stall_a', 13.5, 11, 3],
+  ['city_stall_a', -12, 3, 2], ['city_stall_b', -6, 3, 2], ['city_stall_a', 12, 3, 2], ['city_canopy', -10, 12], ['city_canopy', 10, 12], ['city_stall_b', -13, 12, 1], ['city_stall_a', 15.6, 11, 3],
   ['city_stall_b', 7, 12, 3], ['city_vending', -4.5, 12, 1], ['city_bowl', 0, 7], ['city_planter', 0, 14.4], ['crate', 4.4, 2.4], ['barrel', -8.5, 7],
 ])
 all(4.05, [['city_canopy', -10, 21, 0], ['city_canopy', 11, 23, 0], ['city_stall_a', -11, 26, 2], ['city_stall_b', 9, 18, 0], ['city_planter', 4.2, 20, 1], ['city_planter', -4.2, 24, 1]])
@@ -104,24 +112,22 @@ for (let n = 0; n < 11; n++) put('city_duckling', -1.5 + (n % 6) * 1.6 + (n > 5 
 // The car park, and Karaoke Hall to land on
 for (let n = 0; n < 3; n++) put('city_park', -44, G + n * 4, 44)
 all(16, [['ramp', -31.1, 40, 3], ['city_taxi', -54, 32], ['city_taxi', -50.5, 32], ['city_taxi', -44, 32, 2], ['city_ac', -34, 50, 1]])
-all(G, [['city_taxi', -54, 33], ['city_taxi', -47, 33], ['city_dumpster', -34, 34], ['city_taxi', -34, 42, 1]])
+all(G, [['city_taxi', -55, 33], ['city_taxi', -47, 33], ['city_dumpster', -32.6, 36], ['city_taxi', -34, 42, 1]])
 all(G + 4, [['city_taxi', -50, 33], ['city_taxi', -38, 33, 2], ['barrel', -32, 38], ['city_taxi', -55, 44, 1]])
-all(G + 8, [['city_taxi', -54, 33], ['city_taxi', -41, 33], ['city_dumpster', -33, 44, 1]])
-for (let n = 0; n < 2; n++) put('city_hall', 0, G + n * 4, 44, 0)
-all(4.05, [['city_planter', -8, 40, 1], ['city_planter', 0, 52, 0], ['crate', 9, 46]])
-all(8, [['city_planter', 0, 42, 0], ['crate', -10, 50], ['city_vending', 10, 36, 1], ['crate', 9, 53]])
+all(G + 8, [['city_taxi', -55, 33], ['city_taxi', -41, 33], ['city_dumpster', -33, 44, 1]])
+for (let n = 0; n < 2; n++) floor('city_hall', 0, G + n * 4, 44)
 all(12, [['city_ac', -12, 55], ['city_skylight', 3, 54], ['city_ac', 12, 33, 1], ['city_skylight', -8, 32]])
-build(35, 35, 3, 'sab'); build(53, 35, 2, 'GN'); build(35, 53, 3, 'GMN', 'b'); build(53, 53, 0, 'sabx')
+build(35, 35, 3, 'sop'); build(53, 35, 2, 'elk'); build(35, 53, 3, 'gpolo', 'b'); build(53, 53, 0, 'wcbx')
 climb(44, 44, 5, -1, 1); plank(44, 35, 12); plank(44, 53, 20)
 
 // Harbour
-build(-53, 79, 2, 'sa'); build(-35, 79, 2, 'GN', 'b'); build(35, 79, 2, 'GM', 'b'); build(53, 79, 2, 'sb')
+build(-53, 79, 2, 'ec'); build(-35, 79, 2, 'gkl', 'b'); build(35, 79, 2, 'GM', 'b'); build(53, 79, 2, 'wd')
 climb(-44, 88, 3, 1); climb(44, 88, 3, -1)
 all(G, [
   ['warehouse', -88, 80, 1], ['city_escape', -97.1, 82], ['crate', -97.1, 78.8, 0, 4], ['container', -98, 96, 1], ['container', -98, 96, 1, 2.6], ['container', -90, 98, 0], ['container', -80, 95, 1], ['container', -80, 98, 1], ['container', -80, 95, 1, 2.6], ['crate', -86, 92], ['crate', -92.5, 91], ['crate', -92.5, 91, 0, 1.4], ['ramp', -73, 95, 3 - 2],
-  ['tower', 96, 96], ['ramp', 90.4, 100.5], ['city_escape', 90.4, 93.5, 0, 2.5], ['city_escape', 92.4, 93.5, 2, 6.5], ['container', 80, 78, 1], ['container', 80, 81, 1], ['container', 80, 78, 1, 2.6], ['container', 80, 78, 1, 5.2], ['container', 90, 82, 0], ['container', 90, 82, 0, 2.6], ['ramp', 86.8, 78.2, 1], ['crate', 84, 93], ['container', 78, 96, 1], ['barrel', 87.4, 95],
-  ['container', -52, 95, 1], ['container', -52, 95, 1, 2.6], ['crate', -46, 96], ['container', -36, 96, 0], ['ramp', -57.6, 95, 3], ['crate', -30, 93],
-  ['container', 52, 95, 1], ['container', 44, 97, 0], ['container', 44, 97, 0, 2.6], ['ramp', 57.6, 95, 1], ['crate', 36, 94], ['crate', 36, 95.4], ['crate', 36, 94, 0, 1.4],
+  ['tower', 96, 96], ['ramp', 90.4, 100.5], ['city_escape', 90.4, 93.5, 0, 2.5], ['city_escape', 92.4, 93.5, 2, 6.5], ['container', 80, 78, 1], ['container', 80, 81, 1], ['container', 80, 78, 1, 2.6], ['container', 80, 78, 1, 5.2], ['container', 90, 82, 0], ['container', 90, 82, 0, 2.6], ['ramp', 86.8, 77.6, 1], ['crate', 84, 93], ['container', 78, 96, 1], ['barrel', 87.4, 95],
+  ['container', -52, 95, 1], ['container', -52, 95, 1, 2.6], ['crate', -46, 96], ['container', -36, 96, 0], ['ramp', -58, 95, 3], ['crate', -30, 93],
+  ['container', 52, 95, 1], ['container', 44, 97, 0], ['container', 44, 97, 0, 2.6], ['ramp', 58, 95, 1], ['crate', 36, 94], ['crate', 36, 95.4], ['crate', 36, 94, 0, 1.4],
   ['city_stall_a', -8, 78, 0], ['city_stall_b', 8, 78, 0], ['city_planter', -13, 83, 1], ['city_planter', 13, 83, 1],
 ])
 for (const x of [-7, 7]) for (const z of [109, 119]) put('bridge', x, 0.45, z, 1)
@@ -185,7 +191,7 @@ for (const s of [-1, 1]) { kerb(113.5 * s, -88, 88, true, 5.4, 11); kerb(113.5 *
 // Sodium lamps, one every other crossing side. The ground glows under them, see look.ts.
 export const LAMPS: { x: number; z: number }[] = []
 for (const s of STREETS) for (let n = 0; n < 8; n++) for (const east of [true, false]) {
-  const at = -88 + n * 25 + (east ? 0 : 6), side = n % 2 ? 5.4 : -5.4, [x, z] = east ? [at, s + side] : [s + side, at], y = heightAt(x, z)
+  const at = -88 + n * 25 + (east ? 0 : 6), side = n % 2 ? 4.9 : -4.9, [x, z] = east ? [at, s + side] : [s + side, at], y = heightAt(x, z)
   if (y !== G || boxes.some(b => b.min.y < y + 6.4 && b.max.y > y && gap(b, x, z) < 0.6)) continue
   // The arm reaches over the street.
   put('city_lamp', x, y, z, east ? (side > 0 ? 1 : 3) : side > 0 ? 2 : 0)

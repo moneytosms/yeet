@@ -70,13 +70,14 @@ export async function writeGlb(root: Part, path: string, tint: Tint = PLAIN): Pr
   const materials = { voxel: plain('voxel'), team: null as ReturnType<typeof plain> | null, glow: null as ReturnType<typeof plain> | null }
   const prim = (m: Mesh, name: 'voxel' | 'team' | 'glow') => {
     const k = name === 'team' ? tint.team : tint.voxel
-    const wide = m.pos.length / 3 > 65535
+    const wide = m.pos.length / 3 > 65535, shade = (max: number) => m.col.map((c) => Math.round(Math.min(1, c * k) * max))
     return doc.createPrimitive()
       .setIndices(doc.createAccessor().setArray(wide ? new Uint32Array(m.idx) : new Uint16Array(m.idx)).setBuffer(buffer))
       .setAttribute('POSITION', doc.createAccessor().setType('VEC3').setArray(new Float32Array(m.pos)).setBuffer(buffer))
       .setAttribute('NORMAL', doc.createAccessor().setType('VEC3').setArray(new Float32Array(m.nor)).setBuffer(buffer))
       .setAttribute('COLOR_0', doc.createAccessor().setType('VEC3').setNormalized(true)
-        .setArray(new Uint16Array(m.col.map((c) => Math.round(Math.min(1, c * k) * 65535)))).setBuffer(buffer))
+        // Smooth models have few tones and many corners: a byte each will do.
+        .setArray(root.mesh ? new Uint8Array(shade(255)) : new Uint16Array(shade(65535))).setBuffer(buffer))
       .setMaterial(materials[name] ??= plain(name))
   }
   let triangles = 0

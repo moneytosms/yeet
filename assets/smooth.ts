@@ -154,7 +154,7 @@ export class Smooth {
     }
     return this
   }
-  /** Raised letters on a wall facing +Z at depth z, centred on x. `px` is the size of one stroke. */
+  /** Flat letters just off a wall facing +Z at depth z, centred on x. `px` is the size of one stroke. */
   text(m: Mat, str: string, x: number, y: number, z: number, px: number, deep = 0.05): this {
     const left = x - wide(str, px) / 2
     ;[...str].forEach((ch, n) => {
@@ -163,8 +163,7 @@ export class Smooth {
         let run = 1
         while (i + run < 3 && g[j * 3 + i + run] === '1') run++
         const [bx, by] = [left + (n * 4 + i + run / 2) * px, y + (4 - j) * px]
-        if (this.level) this.face(m, [[bx - run * px / 2, by, z + deep], [bx + run * px / 2, by, z + deep], [bx + run * px / 2, by + px, z + deep], [bx - run * px / 2, by + px, z + deep]])
-        else this.box(m, bx, by, z + deep / 2, run * px, px, deep, 0, { skip: 'z', ghost: true })
+        this.face(m, [[bx - run * px / 2, by, z + deep], [bx + run * px / 2, by, z + deep], [bx + run * px / 2, by + px, z + deep], [bx - run * px / 2, by + px, z + deep]])
       }
     })
     return this
@@ -238,7 +237,7 @@ export class Smooth {
       let best = { S: us, T: vs }
       for (const [S, T] of [[[0, 1], [0, 1]], [us, [0, 1]], [[0, 1], vs]] as [number[], number[]][]) {
         const g = T.map((t) => S.map((s) => l[vs.indexOf(t)]![us.indexOf(s)]!))
-        if (vs.every((t, j) => us.every((s, i) => Math.abs(at(s, t, g, S, T) - l[j]![i]!) < 0.12))) { best = { S, T }; break }
+        if (vs.every((t, j) => us.every((s, i) => Math.abs(at(s, t, g, S, T) - l[j]![i]!) < 0.16))) { best = { S, T }; break }
       }
       for (let j = 0; j < best.T.length - 1; j++) for (let i = 0; i < best.S.length - 1; i++) {
         const q = ([[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]] as const).map(([x, y]) => [best.S[x]!, best.T[y]!] as const)

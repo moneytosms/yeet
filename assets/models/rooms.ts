@@ -25,7 +25,7 @@ const DRAW: Record<FurnitureId, (s: Smooth, cloth: Mat) => void> = {
   },
   counter(s, cloth) {
     s.box(cloth, 0, 0.08, 0, 2.9, 0.97, 0.6, 0.02).box(f.woodPale, 0, 1.05, 0, 3, 0.1, 0.7, 0.03)
-    s.near(() => { s.box(f.dark, 0, 0, 0, 2.8, 0.08, 0.5); for (let n = -2; n <= 2; n++) s.box(cloth, n * 0.57, 0.18, 0.31, 0.48, 0.76, 0.03, 0.012, { tone: 1.08 }); s.box(f.steel, -0.9, 1.15, 0, 0.5, 0.28, 0.4, 0.04).box(glow.mint, -0.9, 1.24, 0.21, 0.36, 0.12, 0.02) })
+    s.near(() => { s.box(f.dark, 0, 0, 0, 2.8, 0.08, 0.5); for (let n = -2; n <= 2; n++) s.box(cloth, n * 0.57, 0.18, 0.31, 0.48, 0.76, 0.03, 0.012, { tone: 1.08 }); s.box(f.steel, -0.9, 1.15, 0, 0.5, 0.15, 0.4, 0.04) })
   },
   shelf(s) {
     s.box(f.woodDark, 0, 0, -0.27, 2.4, 2.2, 0.06, 0.01)
@@ -53,6 +53,7 @@ const DRAW: Record<FurnitureId, (s: Smooth, cloth: Mat) => void> = {
     s.mid(() => s.box(f.dark, 0, 0, 0, 2.8, 0.05, 0.7))
   },
   desk(s, cloth) {
+    s.box(f.wood, -0.3, 0, 0.12, 0.9, 0.42, 0.62, 0.03)
     s.box(f.woodPale, 0, 0.7, 0, 2, 0.08, 0.9, 0.02).box(cloth, 0, 0, -0.5, 2, 1.4, 0.12, 0.03).box(f.cream, -0.92, 0, 0, 0.1, 0.7, 0.8).box(f.cream, 0.72, 0, 0, 0.5, 0.7, 0.8, 0.02)
     s.mid(() => { s.box(f.dark, -0.2, 0.86, -0.22, 0.72, 0.44, 0.05, 0.015).box(glow.mint, -0.2, 0.9, -0.19, 0.64, 0.36, 0.01).box(f.dark, -0.2, 0.78, -0.22, 0.12, 0.1, 0.12) })
     s.near(() => { s.box(f.cream, -0.2, 0.78, 0.18, 0.6, 0.03, 0.2, 0.01).can(f.coral, 0.6, 0.78, 0.1, 0.05, 0.11, 8); for (const y of [0.08, 0.38]) s.box(f.white, 0.72, y, 0.41, 0.42, 0.26, 0.03, 0.01) })
@@ -178,9 +179,8 @@ export function blind(s: Smooth, x: number, y: number, w: number, h: number, c: 
   const lit = c.glass[Math.floor(hash(seed, Math.round(x * 10), Math.round(y * 10)) * c.glass.length)]!
   s.face(lit, [[x - w / 2, y, 0.02], [x + w / 2, y, 0.02], [x + w / 2, y + h, 0.02], [x - w / 2, y + h, 0.02]])
   s.mid(() => {
-    const b = s.level ? 0 : 0.02
-    for (const e of [-1, 1]) s.box(c.frame, x + e * w / 2, y, 0.03, 0.1, h, 0.09, b)
-    s.box(c.frame, x, y - 0.08, 0.06, w + 0.3, 0.1, 0.16, b).box(c.frame, x, y + h - 0.02, 0.04, w + 0.2, 0.12, 0.12, b)
+    for (const e of [-1, 1]) s.box(c.frame, x + e * w / 2, y, 0.03, 0.1, h, 0.09, 0, { skip: 'zyY' })
+    s.box(c.frame, x, y - 0.08, 0.06, w + 0.3, 0.1, 0.16, 0, { skip: 'z' }).box(c.frame, x, y + h - 0.02, 0.04, w + 0.2, 0.12, 0.12, 0, { skip: 'z' })
   })
   s.near(() => { for (let n = 0; n < 6; n++) { const q = h / 6; s.face(lit, [[x - w / 2 + 0.05, y + n * q, 0.05], [x + w / 2 - 0.05, y + n * q, 0.05], [x + w / 2 - 0.05, y + n * q + q * 0.9, 0.03], [x - w / 2 + 0.05, y + n * q + q * 0.9, 0.03]], undefined, 0.92) } })
 }
@@ -208,22 +208,24 @@ export function building(s: Smooth, p: Plan, c: Coat): void {
     tiles(s, q, c.floor)
     // A cornice round the outside edge of every storey.
     if (!deep) s.mid(() => {
-      const b = s.level ? 0 : 0.05, t = 0.1
+      const b = 0, t = 0.1
       if (z + d / 2 > Z - 0.3) s.box(c.trim, x, y - 0.04, z + d / 2 + 0.02, w + 0.1, h, t, b)
       if (z - d / 2 < -Z + 0.3) s.box(c.trim, x, y - 0.04, z - d / 2 - 0.02, w + 0.1, h, t, b)
       if (x + w / 2 > X - 0.3) s.box(c.trim, x + w / 2 + 0.02, y - 0.04, z, t, h, d + 0.1, b)
       if (x - w / 2 < -X + 0.3) s.box(c.trim, x - w / 2 - 0.02, y - 0.04, z, t, h, d + 0.1, b)
     })
   }
-  for (const [x, y, z, w, h, d] of p.steps ?? []) {
+  if (s.level === 2) for (const [x, y, z, w, h, d] of p.steps?.filter((_, n) => n % 2) ?? []) s.box(c.step, x, y, z, w, h, d, 0, { skip: 'yxzZ' })
+  else for (const [x, y, z, w, h, d] of p.steps ?? []) {
     const alongX = w < d, lip = s.level ? 0 : 0.06
-    s.box(c.step, x, y + h - 0.16, z, w + (alongX ? lip : 0), 0.16, d + (alongX ? 0 : lip)).box(c.trim, x, y, z, w, h - 0.16, d, 0, { tone: 0.9 })
+    s.box(c.step, x, s.level ? y : y + h - 0.16, z, w + (alongX ? lip : 0), s.level ? h : 0.16, d + (alongX ? 0 : lip))
+    if (!s.level) s.box(c.trim, x, y, z, w, h - 0.16, d, 0, { tone: 0.9 })
   }
   for (const q of p.posts ?? []) { const [x, y, z, w, h, d] = q; s.box(c.post, x, y, z, w, h, d, 0.06); s.mid(() => s.box(c.trim, x, y, z, w + 0.12, 0.25, d + 0.12, 0.03).box(c.trim, x, y + h - 0.22, z, w + 0.12, 0.22, d + 0.12, 0.03)) }
   for (const q of p.rails ?? []) rail(s, q, c.rail)
   if (!c.bare) s.mid(() => {
     const h = Math.max(...outer.map((w) => (w.y ?? 0) + w.h)), low = Math.min(...outer.map((w) => w.y ?? 0))
-    for (const i of [-1, 1]) for (const j of [-1, 1]) if (outer.some((w) => w.z !== undefined && Math.sign(w.z) === j && (i < 0 ? w.from : w.to) * i > X - 0.6 && Math.abs(w.z) > Z - 0.5)) s.box(c.trim, i * (X - 0.2), low, j * (Z - 0.2), 0.5, h - low, 0.5, s.level ? 0 : 0.05)
+    for (const i of [-1, 1]) for (const j of [-1, 1]) if (outer.some((w) => w.z !== undefined && Math.sign(w.z) === j && (i < 0 ? w.from : w.to) * i > X - 0.6 && Math.abs(w.z) > Z - 0.5)) s.box(c.trim, i * (X - 0.2), low, j * (Z - 0.2), 0.5, h - low, 0.5)
   })
 }
 /** A railing filling a solid: top bar, posts and a panel. */
