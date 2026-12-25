@@ -110,7 +110,7 @@ const house = (o: Style) => (b: Smooth) => {
   // Downspout on front corner + chimney with cap
   downspout(b, -3.9, 0.05, 7.3, 3.6)
   b.box(o.posh ? p.brick : p.stoneDark, 2.6, 8, -1.2, 0.72, 2.1, 0.72, { r: 0.03, keep: true }).box(p.stone, 2.6, 10.05, -1.2, 0.94, 0.16, 0.94, { r: 0.04, upto: 1 }).cyl(clay, 'y', 2.6, 10.18, -1.2, 0.18, 0.34, { n: 10, r2: 0.14, upto: 0 })
-  { const [x, , z, w, h, d] = T.table!; b.box(o.stair, x, h - 0.1, z, w, 0.1, d, { upto: 1 }).box(o.stair, x, 0, z, 0.3, h - 0.1, 0.3, { r: 0.05, upto: 0 }).box(o.stair, x, 0.08, z, w * 0.9, 0.36, d * 0.85, { r: 0.04, boards: ['y', 0.18], upto: 0 }).cyl(clay, 'y', x + 0.2, h, z, 0.16, 0.2, { n: 10, r2: 0.22, upto: 0 }) }
+  { const [x, , z, w, h, d] = T.table!; b.box(o.stair, x, h - 0.1, z, w, 0.1, d, { upto: 1 }).box(o.stair, x, 0, z, 0.3, h - 0.1, 0.3, { r: 0.05, upto: 0 }).box(o.stair, x, 0.08, z, w * 0.9, 0.36, d * 0.85, { r: 0.04, boards: ['y', 0.18], upto: 0 }).cyl(clay, 'y', x + 0.2, h - 0.04, z, 0.14, 0.16, { n: 10, r2: 0.18, upto: 0 }) }
   block(b, o.board, T.dresser!, { r: 0.04, boards: ['y', 0.48], upto: 1 }); for (const y of [0.5, 1, 1.4]) b.ball(enamel, 0.2, y, -2.68, 0.05, 0.05, 0.04, { n: 0, upto: 0 })
   { const [x, y, z, w, , d] = T.bed!; b.box(o.stair, x, y, z, w, 0.4, d, { r: 0.05, upto: 1 }).box(p.linen, x, y + 0.36, z, w - 0.08, 0.22, d - 0.08, { r: 0.08, upto: 0 }).box(o.cloth, x + 0.3, y + 0.42, z, w - 0.7, 0.18, d, { r: 0.07, upto: 0 }).box(o.stair, x - w / 2 + 0.05, y, z, 0.1, 1.1, d, { r: 0.04, upto: 0 }) }
   if (!o.posh) patches(b, [[HOUSE.walls[1]!, 1.6, 0.8, 2, 1.5, sheet, 0.05], [HOUSE.walls[3]!, -1.4, 0.6, 1.8, 2, sheetPale, -0.03]])

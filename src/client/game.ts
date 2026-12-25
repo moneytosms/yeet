@@ -52,6 +52,8 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
   document.body.classList.toggle('is-touch', touch)
 
   let settings = parseSettings(read(local, 'prefs'))
+  // First person became the usual view in 1.1: everyone starts there once.
+  if (read(local, 'eyes') !== '1') { write(local, 'eyes', '1'); if (settings.camera === 'third') settings.camera = 'first' }
   let name = read(local, 'name') ?? ''
   if (!name) { name = randomName(); write(local, 'name', name) }
   let mode: ModeId = parseMode(read(local, 'mode'))

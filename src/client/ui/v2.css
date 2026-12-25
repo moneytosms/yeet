@@ -368,6 +368,7 @@
 .chaos-bar i { display: block; height: 100%; background: var(--plaster-light); }
 
 .hud.chaos-slamming .marks { opacity: 0; pointer-events: none; }
+.is-touch .hud.chaos-slamming .feed-wrap { opacity: 0; pointer-events: none; }
 
 /* Objective & teammate markers with verticality arrows. */
 .marks { top: calc(var(--top) + 68px); flex-wrap: nowrap; justify-content: center; gap: 12px; max-width: calc(100vw - 460px); transition: opacity .15s ease; }
@@ -841,7 +842,9 @@
 .is-touch .mm-legend { font-size: 11px; gap: 4px 8px; padding-top: 5px; }
 
 /* Slim health bar parked top-left beside the 90 px circular radar (keeps middle-left completely clear for left thumb). */
-.is-touch .vitals { top: var(--top); left: calc(var(--left) + 98px); right: auto; bottom: auto; }
+.is-touch .tools { gap: 10px; }
+#ui .is-touch .tools .btn, .is-touch #ui .tools .btn { min-height: 48px; min-width: 64px; padding: 0 13px; }
+.is-touch .vitals { top: var(--top); left: calc(var(--left) + 104px); right: auto; bottom: auto; }
 .is-touch .vitals .health { padding: 0; gap: 1px; }
 .is-touch .cls-tag { font-size: 10px; }
 .is-touch .hp-row { gap: 6px; }
@@ -891,8 +894,8 @@
   font-size: 10px; letter-spacing: .06em; opacity: .88;
 }
 #ui .touch button[data-b=camera] {
-  top: calc(var(--top) + 46px); right: var(--right);
-  width: 40px; height: 40px;
+  top: calc(var(--top) + 58px); right: var(--right);
+  width: 48px; height: 48px;
 }
 #ui .touch svg.cd circle { stroke-width: 3.5; }
 #ui .touch svg.cd .cd-track { stroke: rgb(246 238 221 / .16); }
@@ -924,24 +927,31 @@
   box-shadow: 0 0 0 3px rgb(226 106 68 / .35);
 }
 
-/* Narrow ammo + gun slots stacked cleanly at bottom centre, clear of both the left-thumb stick zone and right touch buttons. */
+/* Ammo + 48 px gun slots stacked cleanly at bottom centre, nudging clear of the thumb arc on narrow/notched phones. */
 .is-touch .ammo-wrap {
-  left: 50%; right: auto; bottom: max(8px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+  left: min(50%, calc(100vw - var(--right) - var(--touch-arc-w, 220px) - 12px - 82px));
+  right: auto; bottom: var(--bottom); transform: translateX(-50%);
   flex-direction: column; align-items: center; gap: 3px;
 }
-.is-touch .w-slots { gap: 4px; }
+.is-touch:has(.touch.lefty) .ammo-wrap {
+  left: max(50%, calc(var(--left) + var(--touch-arc-w, 220px) + 12px + 82px));
+}
+.is-touch .w-slots { gap: 10px; }
 #ui .is-touch .w-slot, .is-touch #ui .w-slot {
-  width: 40px; height: 30px; padding: 2px 4px;
+  width: 48px; height: 48px; padding: 4px;
 }
 #ui .is-touch .w-slot.active, .is-touch #ui .w-slot.active {
   transform: translateY(-2px);
   background: rgb(246 238 221 / .82);
 }
-.is-touch .slot-ico { width: 30px; height: 14px; }
+.is-touch .slot-ico { width: 38px; height: 18px; }
 .is-touch .hud.scoped .w-slots { display: none; }
-.is-touch .hud.scoped .ammo-wrap { left: var(--left); bottom: var(--bottom); transform: none; align-items: flex-start; }
+.is-touch .hud.scoped .ammo-wrap { left: var(--left); right: auto; bottom: var(--bottom); transform: none; align-items: flex-start; }
+.is-touch:has(.touch.lefty) .hud.scoped .ammo-wrap { left: auto; right: var(--right); align-items: flex-end; }
 .is-touch .hud.scoped .ammo-card { align-items: flex-start; }
+.is-touch:has(.touch.lefty) .hud.scoped .ammo-card { align-items: flex-end; }
 .is-touch .hud.scoped .ammo-top, .is-touch .hud.scoped .ammo-num-row, .is-touch .hud.scoped .ammo-pips { justify-content: flex-start; }
+.is-touch:has(.touch.lefty) .hud.scoped .ammo-top, .is-touch:has(.touch.lefty) .hud.scoped .ammo-num-row, .is-touch:has(.touch.lefty) .hud.scoped .ammo-pips { justify-content: flex-end; }
 .is-touch .ammo-card { min-width: 108px; align-items: center; padding: 0; gap: 1px; }
 .is-touch .ammo-top { justify-content: center; gap: 5px; }
 .is-touch .ammo-ico { width: 26px; height: 11px; margin-right: 0; }
@@ -953,12 +963,12 @@
 .is-touch .ammo-pips { height: 4px; gap: 1px; justify-content: center; }
 .is-touch .ammo-rbar { height: 3px; }
 
-/* Mirror gadgets/feed/camera in left-handed mode (minimap + slim health stay top-left, ammo stays bottom-center). */
-#ui .touch.lefty [data-b=camera] { left: auto; right: var(--right); top: calc(var(--top) + 46px); }
-.is-touch:has(.touch.lefty) .gadgets { left: auto; right: var(--right); top: calc(var(--top) + 96px); }
-.is-touch:has(.touch.lefty) .feed-wrap { left: var(--left); right: auto; top: calc(var(--top) + 102px); align-items: flex-start; max-width: 190px; }
-.is-touch:has(.touch.lefty) .feed-wrap .feed { align-items: flex-start; }
-.is-touch:has(.touch.lefty) .shout { text-align: left; }
+/* Left-handed mode: keep camera and gadgets on the open right side (clear of the left-hand action arc); feed stays top-right left of camera. */
+#ui .touch.lefty [data-b=camera] { left: auto; right: var(--right); top: calc(var(--top) + 58px); }
+.is-touch:has(.touch.lefty) .gadgets { left: auto; right: var(--right); top: calc(var(--top) + 116px); }
+.is-touch:has(.touch.lefty) .feed-wrap { left: auto; right: calc(var(--right) + 58px); top: calc(var(--top) + 58px); align-items: flex-end; }
+.is-touch:has(.touch.lefty) .feed-wrap .feed { align-items: flex-end; }
+.is-touch:has(.touch.lefty) .shout { text-align: right; }
 
 /* Duck ball: big painted stadium scoreboard & off-screen arrow pointing to the rubber duck. */
 .hud.duckball .score {
@@ -1009,22 +1019,23 @@
 
 /* On touch, keep middle-left 100% spotless for the floating thumb stick: feed rides top-right under Scores/Menu,
    left of Camera button; compact gadget bar rides right beneath the 90px top-left radar. */
-.is-touch .gadgets { left: var(--left); bottom: auto; top: calc(var(--top) + 98px); width: 104px; }
+.is-touch .gadgets { left: var(--left); bottom: auto; top: calc(var(--top) + 104px); width: 104px; }
 .is-touch .gadget .g-top { font-size: 10px; }
 .is-touch .feed-wrap {
-  left: auto; right: calc(var(--right) + 48px); top: calc(var(--top) + 48px);
-  align-items: flex-end; max-width: 210px; gap: 2px;
+  left: auto; right: calc(var(--right) + 58px); top: calc(var(--top) + 58px);
+  align-items: flex-end; max-width: 170px; max-height: 56px; overflow: hidden; gap: 2px;
 }
+.is-touch .hud:has(.minimap.large) > :not(.minimap, .tools) { visibility: hidden; }
 .is-touch .feed-wrap .feed { align-items: flex-end; font-size: 12px; gap: 2px; }
 .is-touch .feed .line { gap: 4px; padding: 1px 6px; max-width: 100%; overflow: hidden; white-space: nowrap; }
 .is-touch .feed-ico.is-gun { width: 24px; height: 9px; }
 .is-touch .feed-ico.is-sym { width: 12px; height: 12px; }
-.is-touch .shout { text-align: right; font-size: 11px; padding: 1px 4px; }
+.is-touch .shout { text-align: right; font-size: 11px; padding: 1px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 
 .is-touch .timer { font-size: 22px; }
 .is-touch .score { font-size: 12px; }
 .is-touch .score small { font-size: 11px; }
-.is-touch .marks { top: calc(var(--top) + 48px); max-width: calc(100vw - 380px); gap: 8px; }
+.is-touch .marks { top: calc(var(--top) + 48px); max-width: calc(100vw - var(--left) - var(--right) - 340px); overflow: hidden; gap: 8px; }
 .is-touch .marks .mark:nth-child(n+3) { display: none; }
 .is-touch .mark { font-size: 11px; gap: 3px; }
 .is-touch .elev { font-size: 10px; padding: 1px 4px; }
@@ -1041,8 +1052,14 @@
 .is-touch .chaos-slam strong { font-size: 18px; line-height: 1; }
 .is-touch .chaos-slam span { display: none; }
 .is-touch .chaos-bar { height: 4px; margin-top: 3px; }
-/* Hint sits strictly above bottom-center ammo + slots so it never overlaps at 740x360 or 844x390. */
-.is-touch .hint { bottom: calc(var(--bottom) + 92px); font-size: 12px; padding: 3px 10px; }
+/* Hint sits strictly above bottom-center ammo + 48 px slots so it never overlaps on any phone. */
+.is-touch .hint {
+  left: min(50%, calc(100vw - var(--right) - var(--touch-arc-w, 220px) - 12px - 82px));
+  bottom: calc(var(--bottom) + 102px); font-size: 12px; padding: 3px 10px;
+}
+.is-touch:has(.touch.lefty) .hint {
+  left: max(50%, calc(var(--left) + var(--touch-arc-w, 220px) + 12px + 82px));
+}
 
 /* Short landscape phones (667x375, 844x390, 932x430). */
 @media (max-height: 500px) {
@@ -1097,8 +1114,8 @@
   .results th small { font-size: 12px; }
   .next-match { margin-top: 5px; font-size: 14px; }
 
-  /* Compact death bar below middle on phones so the kill camera stays clear. */
-  .down { bottom: var(--bottom); gap: 5px; width: min(640px, calc(100vw - 20px)); }
+  /* Compact death bar below middle on phones so the kill camera stays clear, respecting notch safe areas and 10 px card gaps. */
+  .down { bottom: var(--bottom); gap: 5px; width: min(640px, calc(100vw - var(--left) - var(--right))); }
   .down-head { padding: 5px 10px; gap: 8px; }
   .down-killer { font-size: 18px; }
   .down-cause { font-size: 11px; }
@@ -1106,31 +1123,31 @@
   .down-ring { width: 36px; height: 36px; }
   .dr-num { font-size: 16px; }
   .down-text { font-size: 12px; }
-  .respawn-pick { padding: 5px 7px 6px; gap: 4px; }
+  .respawn-pick { padding: 5px 10px 7px; gap: 4px; }
   .respawn-lbl { font-size: 11px; }
-  .respawn-row { gap: 5px; padding-top: 16px; }
-  #ui .respawn-cls { height: 64px; padding: 0; }
+  .respawn-row { gap: 10px; padding-top: 16px; }
+  #ui .respawn-cls { height: 64px; min-height: 48px; padding: 0; }
   .rc-img { width: 54px; height: 60px; bottom: 19px; }
   .rc-name { font-size: 11px; padding: 2px 2px; }
 }
 
 /* Very compact landscape phone (667x375 & 740x360). */
 @media (max-width: 760px) {
-  .is-touch .vitals { left: calc(var(--left) + 96px); }
+  .is-touch .vitals { left: calc(var(--left) + 104px); }
   .is-touch .vitals .bar { width: 50px; }
   .is-touch .vitals .health b { font-size: 22px; min-width: 24px; }
-  .is-touch .ammo-wrap { left: 50%; transform: translateX(-50%); }
-  .is-touch #ui .w-slot { width: 38px; height: 30px; padding: 2px; }
-  .is-touch .slot-ico { width: 28px; height: 13px; }
+  .is-touch #ui .w-slot, .is-touch .w-slot { width: 48px; height: 48px; padding: 4px; }
+  .is-touch .slot-ico { width: 36px; height: 17px; }
   .is-touch .ammo-card { min-width: 98px; }
   .is-touch .ammo-ico { width: 22px; height: 10px; }
   .is-touch .ammo-cur { font-size: 24px; }
   .is-touch .ammo-mag { font-size: 11px; }
   .is-touch .ammo-name { font-size: 10px; }
-  .is-touch .feed-wrap { max-width: 170px; right: calc(var(--right) + 44px); }
-  .is-touch .marks { max-width: calc(100vw - 320px); }
+  .is-touch .feed-wrap { max-width: 145px; max-height: 52px; right: calc(var(--right) + 58px); }
+  .is-touch .marks { max-width: calc(100vw - var(--left) - var(--right) - 340px); }
+  .is-touch .marks .mark:nth-child(n+2) { display: none; }
   .is-touch .chaos-slam { width: min(230px, calc(100vw - 290px)); }
-  .is-touch .hint { bottom: calc(var(--bottom) + 86px); }
+  .is-touch .hint { bottom: calc(var(--bottom) + 102px); }
   .class-grid { row-gap: 24px; margin-top: 18px; }
   #ui .class-card { min-height: 92px; padding: 5px 7px; }
   .cc-portrait { width: 76px; height: 90px; right: -4px; }
@@ -1142,6 +1159,12 @@
   .settings { gap: 6px 14px; }
   .settings .field { grid-template-columns: 78px 1fr auto; gap: 6px; font-size: 16px; }
   #ui .seg button { font-size: 15px; padding: 0 3px; }
+}
+
+/* Short phones: cap the kill feed slightly lower so it never drops onto the Build button. */
+@media (max-height: 370px) {
+  .is-touch .feed-wrap { max-height: 44px; }
+  .is-touch .shout { display: none; }
 }
 
 @media (orientation: portrait) {

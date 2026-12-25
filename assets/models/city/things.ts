@@ -13,7 +13,7 @@ const bev = (s: Smooth, b = 0.04) => (s.level ? 0 : b)
 
 /** Smooth duck, any size: higher-segment body, rounded wings, head, shiny eyes with highlight dot and curved bill. */
 const duckling = (s: Smooth, k: number, y: number, z: number, n = 22) => {
-  s.lathe(c.duck, 0, y, z - 0.4 * k, ([[0, 0], [2.3, 0], [2.85, 0.8], [2.95, 1.7], [2.6, 2.7], [1.8, 3.4], [0, 3.8]] as [number, number][]).map(([r, h]) => [r * k, h * k]), n, true)
+  s.lathe(c.duck, 0, y, z - 0.4 * k, ([[0, 0], [2.3, 0], [2.85, 0.8], [2.95, 1.7], [2.6, 2.7], [1.8, 3.4], [0, 3.8]] as [number, number][]).map(([r, h]) => [r * k, h * k]), Math.min(n, 12), true)
   s.ball(c.duck, 0, y + 5.4 * k, z + 1.2 * k, 1.95 * k, 2.05 * k, Math.min(n, 14))
   // Smooth sculpted tail wedge
   s.prism(c.duck, 'x', -0.9 * k, 0.9 * k, [[z - 2.2 * k, y + 2.2 * k], [z - 3.65 * k, y + 3.35 * k], [z - 2.0 * k, y + 3.3 * k]])
