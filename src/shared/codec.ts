@@ -23,7 +23,7 @@ const GADGETS: GadgetKind[] = ['bomb', 'decoy', 'shield', 'turret', 'heal']
 const SHELLS: Projectile['kind'][] = ['rocket', 'duck', 'bomb']
 const MOVE_KEYS = Object.keys(ZERO_MOVE) as (keyof MoveState)[]
 const WEAPON_IDS: WeaponId[] = ['rifle', 'shotgun', 'sniper', 'rocket', 'smg', 'lmg', 'burst', 'pistol', 'duck', 'blower', 'claws']
-const PICKUPS: PickupKind[] = ['health', 'shotgun', 'sniper', 'rocket', 'duck', 'blower']
+const PICKUPS: PickupKind[] = ['health', 'shotgun', 'sniper', 'rocket', 'duck', 'blower', 'rifle', 'smg', 'lmg', 'burst', 'pistol']
 const KILLERS = [...WEAPON_IDS, 'buggy', 'zone', 'fall', 'lava', 'bomb', 'turret', 'foe', 'ball'] as const
 const FOE_KINDS: FoeKind[] = ['nipper', 'gunner', 'roller', 'flyer', 'boss']
 const ACTS: Foe['act'][] = ['walk', 'wind', 'hit', 'stun']
@@ -113,17 +113,16 @@ export function encodeSnap(s: Snapshot, ev: GameEvent[], pieces = true): ArrayBu
   list(s.players, (p) => {
     w.u16(p.id)
     w.str(p.name)
-    w.u16((p.bot ? 1 : 0) | (p.grounded ? 2 : 0) | (p.sliding ? 4 : 0) | (p.alive ? 8 : 0) | (p.reloading ? 16 : 0) | (p.seat << 5) | (p.team << 6) | (p.hook ? 256 : 0) | (p.zip !== null ? 512 : 0))
-    w.u8(CLASS_IDS.indexOf(p.cls))
+    w.u16((p.bot ? 1 : 0) | (p.grounded ? 2 : 0) | (p.sliding ? 4 : 0) | (p.alive ? 8 : 0) | (p.reloading ? 16 : 0) | (p.seat << 5) | (p.team << 6) | (p.hook ? 256 : 0) | (p.zip !== null ? 512 : 0) | (CLASS_IDS.indexOf(p.cls) << 10))
     if (p.hook) w.vec(p.hook)
     if (p.zip !== null) w.u8(p.zip)
     w.u8(Math.min(255, Math.ceil(p.hookWait * 10))); w.u8(Math.min(255, Math.ceil(p.abilityWait * 10)))
     w.vec(p.pos); w.vec(p.vel); w.yaw(p.yaw); w.i16(p.pitch * 10000)
     w.u8(Math.max(0, Math.min(255, Math.ceil(p.hp))))
-    w.u8(WEAPON_IDS.indexOf(p.weapon))
-    const owned = WEAPON_IDS.filter((id) => p.ammo[id] !== undefined)
-    w.u16(owned.reduce((m, id) => m | (1 << WEAPON_IDS.indexOf(id)), 0))
-    for (const id of owned) w.u8(p.ammo[id]!)
+    if (p.reloading) w.u8(p.reload * 255)
+    // Slot order matters, so guns go one by one.
+    w.u8(WEAPON_IDS.indexOf(p.weapon) | (p.guns.length << 4))
+    for (const id of p.guns) { w.u8(WEAPON_IDS.indexOf(id)); w.u8(p.ammo[id] ?? 0) }
     w.id(p.vehicle)
     w.u16(p.kills); w.u16(p.deaths); w.f32(p.score); w.u32(p.lastSeq)
   })
@@ -133,7 +132,7 @@ export function encodeSnap(s: Snapshot, ev: GameEvent[], pieces = true): ArrayBu
     w.id(v.seats[0]); w.id(v.seats[1])
   })
   list(s.projectiles, (p) => { w.u16(p.id); w.u8(SHELLS.indexOf(p.kind)); w.u16(p.owner); w.vec(p.pos); w.vec(p.vel) })
-  list(s.pickups, (p) => { w.u16(p.id); w.u8(PICKUPS.indexOf(p.kind) | (p.available ? 128 : 0)); w.vec(p.pos) })
+  list(s.pickups, (p) => { w.u16(p.id); w.u8(PICKUPS.indexOf(p.kind) | (p.available ? 128 : 0) | (p.rounds !== undefined ? 64 : 0)); w.vec(p.pos); if (p.rounds !== undefined) w.u8(p.rounds) })
 
   list(s.gadgets, (g) => {
     w.u16(g.id); w.u8(GADGETS.indexOf(g.kind)); w.u16(g.owner); w.u8(g.team); w.vec(g.pos); w.yaw(g.yaw)
@@ -227,16 +226,15 @@ export function decodeSnap(buf: ArrayBuffer): { s: Snapshot; ev: GameEvent[]; ke
   }
 
   s.players = r.list(() => {
-    const id = r.u16(), name = r.str(), f = r.u16(), cls = CLASS_IDS[r.u8()]
+    const id = r.u16(), name = r.str(), f = r.u16(), cls = CLASS_IDS[f >> 10]
     const hook = f & 256 ? r.vec() : null, zip = f & 512 ? r.u8() : null, hookWait = r.u8() / 10, abilityWait = r.u8() / 10
     const pos = r.vec(), vel = r.vec(), yaw = r.yaw(), pitch = r.i16() / 10000
-    const hp = r.u8(), weapon = WEAPON_IDS[r.u8()], owned = r.u16()
-    const ammo: Partial<Record<WeaponId, number>> = {}
-    WEAPON_IDS.forEach((w, i) => { if (owned & (1 << i)) ammo[w] = r.u8() })
+    const hp = r.u8(), reload = f & 16 ? r.u8() / 255 : 0, held = r.u8(), weapon = WEAPON_IDS[held & 15]
+    const ammo: Partial<Record<WeaponId, number>> = {}, guns = Array.from({ length: held >> 4 }, () => { const id = WEAPON_IDS[r.u8()]; ammo[id] = r.u8(); return id })
     return {
       id, name, cls, hook, zip, hookWait, abilityWait, bot: !!(f & 1), grounded: !!(f & 2), sliding: !!(f & 4), alive: !!(f & 8), reloading: !!(f & 16),
       seat: ((f >> 5) & 1) as 0 | 1, team: ((f >> 6) & 3) as 0 | 1 | 2,
-      pos, vel, yaw, pitch, hp, weapon, ammo, vehicle: r.id(),
+      pos, vel, yaw, pitch, hp, weapon, guns, ammo, reload, vehicle: r.id(),
       kills: r.u16(), deaths: r.u16(), score: r.f32(), lastSeq: r.u32(),
     }
   })
@@ -247,7 +245,7 @@ export function decodeSnap(buf: ArrayBuffer): { s: Snapshot; ev: GameEvent[]; ke
   s.projectiles = r.list(() => ({ id: r.u16(), kind: SHELLS[r.u8()], owner: r.u16(), pos: r.vec(), vel: r.vec() }))
   s.pickups = r.list(() => {
     const id = r.u16(), k = r.u8()
-    return { id, kind: PICKUPS[k & 127], pos: r.vec(), available: k > 127 }
+    return { id, kind: PICKUPS[k & 63], pos: r.vec(), available: k > 127, ...(k & 64 && { rounds: r.u8() }) }
   })
 
   s.gadgets = r.list(() => ({ id: r.u16(), kind: GADGETS[r.u8()], owner: r.u16(), team: team(), pos: r.vec(), yaw: r.yaw(), hp: r.u16(), left: r.u8() / 10 }))

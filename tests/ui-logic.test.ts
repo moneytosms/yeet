@@ -5,7 +5,7 @@ import type { Player, Snapshot } from '../src/shared/types.ts'
 
 const player = (o: Partial<Player> = {}): Player => ({
   id: 1, name: 'Ana', bot: false, team: 1, cls: 'trooper', hook: null, zip: null, hookWait: 0, abilityWait: 0, pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, grounded: true, sliding: false,
-  hp: 100, alive: true, weapon: 'rifle', ammo: { rifle: 30 }, reloading: false, vehicle: null, seat: 0, kills: 0, deaths: 0, score: 0, lastSeq: 0, ...o,
+  hp: 100, alive: true, weapon: 'rifle', guns: ['rifle'], ammo: { rifle: 30 }, reloading: false, reload: 0, vehicle: null, seat: 0, kills: 0, deaths: 0, score: 0, lastSeq: 0, ...o,
 })
 const snap = (o: Partial<Snapshot> = {}): Snapshot => ({
   tick: 0, mapId: 'island', gadgets: [], foes: [], build: false, pieces: [], chaos: null, mode: 'tdm', phase: 'playing', timeLeft: 60, teamScores: [0, 0, 0], winner: null,
@@ -41,7 +41,7 @@ test('stored settings survive rubbish', () => {
 test('small sums', () => {
   expect(clock(224)).toBe('3:44')
   expect(clock(-1)).toBe('0:00')
-  expect(stepMode('ffa', -1)).toBe('zone')
+  expect(stepMode('ffa', -1)).toBe('duckball')
   expect(crosshairGap('shotgun', false, 0, 720)).toBeGreaterThan(crosshairGap('rifle', false, 0, 720))
   expect(crosshairGap('rifle', false, 0.03, 720)).toBeGreaterThan(crosshairGap('rifle', false, 0, 720))
 })

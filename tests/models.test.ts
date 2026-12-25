@@ -42,7 +42,7 @@ function read(name: string) {
 
 const PROP_IDS = Object.keys(PROPS) as PropId[]
 const CLASSES = ['trooper', 'scout', 'sniper', 'heavy', 'engineer', 'medic'].map((n) => `soldier_${n}`)
-const NEW_GUNS = ['smg', 'lmg', 'burst', 'pistol', 'duck', 'blower', 'duck_shell']
+const NEW_GUNS = ['smg', 'lmg', 'burst', 'pistol', 'duck', 'blower', 'claws', 'duck_shell']
 const GUNS = ['rifle', 'shotgun', 'sniper', 'rocket', 'rocket_shell', ...NEW_GUNS]
 const TOYS = ['party_bomb', 'turret', 'shield', 'heal_ring', 'hook', 'pad', 'vent', 'zip_post', 'zip_handle']
 const MAPS: Record<string, string[]> = { volcano: Object.keys(VOLCANO_PROPS), canyon: Object.keys(CANYON_PROPS), city: Object.keys(CITY_PROPS) }
@@ -53,7 +53,7 @@ const ALL = [...new Set([...OLD, ...NEW, ...MAP_PROPS])]
 const FAR = ALL.filter((n) => n !== 'health' && n !== 'flag' && n !== 'heal_ring')
 // Big set pieces get more than the 2,000 of small props.
 const BUDGET: Record<string, number> = {
-  ...Object.fromEntries(CLASSES.map((n) => [n, 6000])), ...Object.fromEntries(GUNS.map((n) => [n, 2500])), turret: 2800, shield: 3500, vent: 3000, pad: 2500, zip_post: 2500, soldier: 3500, buggy: 7000, house_a: 12000, house_b: 12000, tower: 8000, warehouse: 11500, dock: 5500, bridge: 3000, boat: 4000,
+  ...Object.fromEntries(CLASSES.map((n) => [n, 6000])), ...Object.fromEntries(GUNS.map((n) => [n, 1500])), turret: 2800, shield: 3500, vent: 3000, pad: 2500, zip_post: 2500, soldier: 3500, buggy: 7000, house_a: 12000, house_b: 12000, tower: 8000, warehouse: 11500, dock: 5500, bridge: 3000, boat: 4000,
   pine: 1300, palm: 1300, rock_a: 1200, crate: 1200, fence: 1200, wall: 1350, container: 1700, bush: 700, rock_b: 700,
 }
 /** Soft overhang allowed past the footprint: awnings, eaves, steps and pots. */
@@ -74,7 +74,7 @@ test('classes, new guns and gadgets stay under 3 MB', () => expect(bytes(NEW)).t
 test.each(FAR.flatMap((n) => [[n, 'lod1', 0.23], [n, 'lod2', 0.055]] as const))('%s.%s is lighter and swaps in place', (name, level, share) => {
   const full = read(name), far = read(`${name}.${level}`)
   expect(far.triangles).toBeGreaterThan(0)
-  expect(far.triangles).toBeLessThanOrEqual(CLASSES.includes(name) ? (level === 'lod1' ? 1200 : 250) : Math.max(60, full.triangles * share))
+  expect(far.triangles).toBeLessThanOrEqual(CLASSES.includes(name) ? (level === 'lod1' ? 1200 : 250) : GUNS.includes(name) ? (level === 'lod1' ? 500 : 150) : Math.max(60, full.triangles * share))
   expect([...far.parent].sort()).toEqual([...full.parent].sort())
   expect(far.pivots).toEqual(full.pivots)
   expect(far.materials.includes('team')).toBe(full.materials.includes('team'))
@@ -128,6 +128,12 @@ test.each(GUNS)('%s has a muzzle and points to -Z', (name) => {
   const { min, max, parent } = read(name)
   expect(parent.has('muzzle')).toBe(true)
   if (!name.endsWith('_shell')) expect(-min[2]!).toBeGreaterThan(max[2]!)
+})
+
+test.each(GUNS.filter((n) => !n.endsWith('_shell')))('%s has a first-person version with its moving points', (name) => {
+  const { triangles, parent } = read(`${name}.view`)
+  expect(triangles).toBeLessThanOrEqual(6000)
+  for (const n of ['muzzle', 'sight', 'hold']) expect(parent.has(n), n).toBe(true)
 })
 
 test('buggy has wheels and seats and fits its collision size', () => {

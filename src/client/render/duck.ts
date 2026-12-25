@@ -344,7 +344,7 @@ export class DuckView {
   private prevVel = new THREE.Vector3()
   private openChute = 0
 
-  constructor(private scene: THREE.Scene, private map: MapDef) {
+  constructor(scene: THREE.Scene, private map: MapDef) {
     this.duck.visible = false
     this.duck.add(this.parachute)
     this.shadow = new THREE.Mesh(

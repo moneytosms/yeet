@@ -33,7 +33,9 @@ export const PICKUPS: [PickupKind, Spot][] = [
   ['duck', p(65, -7.4)], ['duck', p(0, 65.6, 37.6)],
   ['blower', p(-66.4, 9)], ['blower', p(0, 0, 27)],
   ['sniper', a(8, 48, 46)], ['sniper', a(188, 48, 46)],
-  ['shotgun', p(99, 3.4)], ['shotgun', p(-99, -3.4)], ['shotgun', p(5.4, 128)], ['shotgun', p(0, -91, 17)],
+  ['shotgun', p(99, 3.4)], ['shotgun', p(-99, -3.4)], ['smg', p(5.4, 128)], ['shotgun', p(0, -91, 17)],
+  // Inside the crater wall.
+  ['lmg', a(98, 36, 27)], ['burst', a(278, 36, 27)],
   // Kits near every fight, never in the middle of one.
   ['health', a(90, 36, 27)], ['health', a(270, 36, 27)], ['health', p(48, 7)], ['health', p(-48, -7)], ['health', p(137.6, 6.4)], ['health', p(-137.6, -6.4)],
   ['health', a(128, 47, 46)], ['health', a(308, 47, 46)], ['health', p(-6.6, 88)], ['health', p(13, -80.4)], ['health', p(-5.6, 134)], ['health', p(20, -124)],

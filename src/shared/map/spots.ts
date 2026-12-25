@@ -25,7 +25,7 @@ export const BUGGIES: SpawnSpot[] = [[-44, 21, -43, 10], [60, 22, 60, 0], [-6, -
 export const PICKUPS: [PickupKind, number, number][] = [
   ['rocket', 0, -19], ['rocket', -6, 92],
   ['sniper', 41, -53], ['sniper', -50, -47],
-  ['shotgun', -53, 7], ['shotgun', 63.5, 12], ['shotgun', -9, 28],
+  ['shotgun', -53, 7], ['smg', 63.5, 12], ['shotgun', -9, 28], ['lmg', -28, -8], ['burst', 33, 47],
   ['health', -73, 22], ['health', 81.5, 9], ['health', 0, -71], ['health', -32, -39], ['health', 15, 66], ['health', 28, 46], ['health', 24, -34],
 ]
 export const HILLS: [number, number, number][] = [[0, -8, 6], [0, -64, 6], [0, 36, 6], [3, 71, 6]]

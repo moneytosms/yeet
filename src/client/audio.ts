@@ -152,6 +152,9 @@ const WEAPON_REMOTE_RANGE: Record<WeaponId, [number, number, number]> = {
   claws: [4, 0.1, 40],
 }
 
+/** Small guns click, big ones clunk. */
+const RELOAD_RATE: Partial<Record<WeaponId, number>> = { pistol: 1.3, smg: 1.15, burst: 1.05, shotgun: 0.9, sniper: 0.82, lmg: 0.68, rocket: 0.62, duck: 0.72, blower: 0.8 }
+
 /** Every weapon now has its own dedicated CC0 recording. */
 const SHOT: Record<WeaponId, SoundId> = {
   rifle: 'rifle',
@@ -236,6 +239,8 @@ export function createAudio() {
   const recentBombs: { pos: Vec3; left: number }[] = []
   let bombGoneAt = -10
   let lastSnapshot: Snapshot | null = null
+  /** Your gun a moment ago, to hear it change. */
+  let inHand: WeaponId | null = null
 
   const getCachedMap = (id: MapId): MapDef => {
     if (cachedMapId !== id || !cachedMap) {
@@ -615,7 +620,8 @@ export function createAudio() {
         startVoice('boom', { gain: 0.92, pitchVar: 0.04, spatial: s, priority: s.dist < 22 ? PRIO_SELF : PRIO_WORLD })
         duckAmbience(s.dist)
       } else if (e.t === 'reload' && e.by === selfId) {
-        startVoice('reload', { gain: 0.46, pitchVar: 0.03, priority: PRIO_SELF })
+        const gun = lastSnapshot?.players.find(p => p.id === selfId)?.weapon
+        startVoice('reload', { gain: 0.46, rate: (gun && RELOAD_RATE[gun]) ?? 1, pitchVar: 0.03, priority: PRIO_SELF })
       } else if (e.t === 'jump' && e.by === selfId) {
         startVoice('jump', { gain: 0.34, pitchVar: 0.04, priority: PRIO_SELF })
       } else if (e.t === 'pickup' && e.by === selfId) {
@@ -698,6 +704,10 @@ export function createAudio() {
 
     const map = getCachedMap(view.mapId)
     const self = view.players.find(p => p.id === selfId)
+    if (self?.alive && self.weapon !== inHand) {
+      if (inHand) startVoice('reload', { gain: 0.2, rate: 1.7, pitchVar: 0.05, priority: PRIO_SELF })
+      inHand = self.weapon
+    }
     if (self) lastListener = { pos: self.pos, yaw: self.yaw }
 
     // Chaos audio processing: moon muffles & slows; speed nudges pitch/rate up
@@ -936,6 +946,12 @@ export function createAudio() {
       const inside = horiz <= vent.radius + 0.5
       const proximity = inside ? 1 : 1 - (horiz - vent.radius) / 9
       if (proximity > bestVent) bestVent = proximity
+    }
+    // The same wind in your ears when you fly fast, rising with speed.
+    const flyer = view.players.find((p) => p.id === selfId)
+    if (flyer?.alive && !flyer.grounded && flyer.vehicle == null) {
+      const rush = Math.min(1, (Math.hypot(flyer.vel.x, flyer.vel.y, flyer.vel.z) - 13) / 17)
+      if (rush > bestVent) bestVent = rush
     }
     if (bestVent > 0.02) {
       const gain = 0.34 * bestVent

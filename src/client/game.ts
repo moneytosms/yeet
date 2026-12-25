@@ -423,7 +423,7 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
     down = !!me && !me.alive && view.phase === 'playing'
     if (down && document.pointerLockElement) document.exitPointerLock()
     if (wasDown && !down && me?.alive && overlay === 'none') input.capture?.()
-    if (me?.alive && cam.aiming && WEAPONS[me.weapon].zoom && cam.mode !== 'top') {
+    if (me?.alive && cam.scoped) {
       const { from, dir } = renderer.aim()
       const dist = aimDistance(from, dir, eyeOf(me), view.players, me, getMap(view.mapId), WEAPONS[me.weapon].range)
       hud.setScopeDistance(dist)

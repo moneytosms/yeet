@@ -42,7 +42,8 @@ const players: Player[] = names.map((name, i) => ({
   grounded: true, sliding: false, hp: i ? 100 : 72, alive: !(isRespawn && i === 0),
   weapon: i === 0 && scopeWeapon ? scopeWeapon : i === 0 ? 'shotgun' : 'rifle',
   ammo: { rifle: 18, shotgun: 4, sniper: 5, burst: 21, pistol: 12 },
-  reloading: false,
+  guns: ['rifle', 'pistol', i === 0 ? 'shotgun' : 'sniper'],
+  reloading: false, reload: 0,
   vehicle: null, seat: 0, kills: 12 - i, deaths: 3 + i, score: 12 - i, lastSeq: 0,
 }))
 
@@ -97,7 +98,7 @@ if (which === 'menu' || which === 'settings') {
   })
   add(root, hud.el)
 
-  const cam = { mode: 'third' as const, yaw: 0, pitch: 0, aiming: !!scopeWeapon }
+  const cam = { mode: 'third' as const, yaw: 0, pitch: 0, aiming: !!scopeWeapon, scoped: !!scopeWeapon }
   if (scopeWeapon) hud.setScopeDistance(146)
   if (chaosAgeParam !== null) hud.setChaosAge(Number(chaosAgeParam) * 1000)
   if (showSpeed) hud.setSpeedStreaks(0.92)
