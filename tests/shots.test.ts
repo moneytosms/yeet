@@ -79,3 +79,28 @@ test('switching and emptying the magazine stay in step with the server', () => {
   expect(left).toEqual(truth)
   expect(spare).toEqual(held)
 })
+
+test('reloads and swings are told once and stay in step', () => {
+  const { w, p: [me] } = setup(1), lag = 4
+  put(me, 0, 0, 40); me.ammo.rifle = 11
+  const shots = new Shots(() => TEST_MAP, () => {}), up: Input[] = [], down: { s: ReturnType<typeof snapshot>; ev: GameEvent[] }[] = []
+  let view = structuredClone(snapshot(w))
+  const mine: string[] = [], theirs: string[] = [], stray: GameEvent[] = [], told = (e: GameEvent) => e.t === 'reload' || e.t === 'swing'
+  for (let n = 0; n < 240; n++) {
+    const now = 1000 + n * DT * 1000, press = n === 5 ? Button.Reload : n === 20 ? Button.Melee : n === 24 ? Button.Reload : n === 120 ? Button.Melee : n > 150 && n < 170 ? Button.Fire : 0
+    const i = input({ seq: n + 1, buttons: press }), v = structuredClone(view)
+    shots.tick(v, v.players[0], i, now)
+    mine.push(...shots.take().filter(told).map((e) => e.t))
+    up.push(i)
+    const got = up.length > lag ? up.shift()! : null, ev = step(w, new Map(got ? [[me.id, got]] : []))
+    theirs.push(...ev.filter(told).map((e) => e.t))
+    down.push({ s: structuredClone(snapshot(w)), ev })
+    if (down.length > lag) { const d = down.shift()!; view = d.s; stray.push(...shots.heard(d.ev, me.id).filter(told)) }
+  }
+  expect(theirs).toEqual(['reload', 'swing', 'reload', 'swing'])
+  expect(mine).toEqual(theirs)
+  expect(stray).toHaveLength(0)
+  const v = structuredClone(view)
+  shots.dress(v.players[0])
+  expect([v.players[0].ammo, v.players[0].spare]).toEqual([me.ammo, me.spare])
+})

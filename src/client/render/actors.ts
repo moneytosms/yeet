@@ -240,6 +240,8 @@ export class Actors {
     for (const j of soldier) if (j.geo && !(level === 2 && SMALL.has(j.name))) pool.add(`soldier_${cls}:${j.name}`, level, j.name ? m[j.name as 'body'] : m.root, SMALL.has(j.name) ? plain : draw)
     a.hand.setFromMatrixPosition(m.hand_l)
     if (!armed) return
+    // Half as big again: a joke has to be seen from across the field.
+    if (weapon === 'bonk') m.gun.scale(size.setScalar(1.5))
     pool.add(gun, level, m.gun, { solid: draw.solid })
     // The next gun hangs across the back.
     const spare = guns.find((g) => g !== weapon && g !== 'pistol' && g !== 'claws')
