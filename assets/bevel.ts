@@ -1,6 +1,7 @@
 // Smooth low-poly toolkit: bevelled boxes, turned and extruded shapes, tubes, and shading baked from what stands near.
 // A model is one drawing function, run once per detail level, so near and far versions always line up.
 import type { Part } from './glb.ts'
+import { mend, most } from './mend.ts'
 import { blend } from './solids.ts'
 import { emptyMeshes, type Mat, type Meshes } from './voxel.ts'
 
@@ -34,12 +35,23 @@ export class Smooth {
   private solid: Box[] = []
   private turn: { at: P3; m: number[] }[] = []
   private boxes = 0
-  constructor(readonly level: Level, private o: { ground: boolean; dark: number }) {}
+  /** What this level leaves out, in case the outline needs it. */
+  private spare: Face[] = []
+  constructor(public level: Level, private o: { ground: boolean; dark: number }) {}
 
   /** Only drawn up close. */
-  near(draw: () => void): this { if (this.level === 0) draw(); return this }
+  near(draw: () => void): this { return this.upto(0, draw) }
   /** Left out of the farthest version. */
-  mid(draw: () => void): this { if (this.level < 2) draw(); return this }
+  mid(draw: () => void): this { return this.upto(1, draw) }
+  private upto(level: Level, draw: () => void): this {
+    if (this.level <= level) { draw(); return this }
+    // As coarse as it goes: it only comes back where triangles are short.
+    const { faces, solid, level: own } = this
+    this.faces = this.spare; this.solid = []; this.level = 2
+    draw()
+    this.faces = faces; this.solid = solid; this.level = own
+    return this
+  }
   /** Draws in a space moved to (x, y, z), then turned by yaw, pitch and roll in degrees. */
   at(x: number, y: number, z: number, yaw: number, draw: () => void, pitch = 0, roll = 0): this {
     const [a, b, c] = [yaw, pitch, roll].map((d) => (d * Math.PI) / 180) as P3
@@ -248,6 +260,25 @@ export class Smooth {
     return sum / RAYS.length
   }
 
+  /** Faces that belong together: one box, or whatever shares corners. */
+  private static pieces(faces: Face[]): Face[][] {
+    const by = new Map<string, Face[]>(), out = new Set<Face[]>()
+    for (const f of faces) {
+      const keys = f.box >= 0 ? [`b${f.box}`] : f.pts.map((p) => p.map((v) => Math.round(v * 1000)).join())
+      const found = [...new Set(keys.map((k) => by.get(k)).filter((l): l is Face[] => !!l))], list = found[0] ?? []
+      for (const l of found.slice(1)) { list.push(...l); out.delete(l); for (const [k, v] of by) if (v === l) by.set(k, list) }
+      list.push(f); out.add(list)
+      for (const k of keys) by.set(k, list)
+    }
+    return [...out]
+  }
+  /** Puts right what leaving things out did to the outline of a distant version. */
+  mend(full: Smooth, room: number): this {
+    const kept = Smooth.pieces(this.faces), back = mend(kept, Smooth.pieces(this.spare), full.faces, room)
+    this.faces = [...kept.flat(), ...back.flat()]
+    return this
+  }
+
   done(height: number): Meshes {
     const out = emptyMeshes(), { dark } = this.o
     for (const f of this.faces) {
@@ -309,6 +340,13 @@ export class Smooth {
 export interface Drawn { full: () => Part; far: { lod1: () => Part; lod2: () => Part } }
 /** A model and its two distant versions from one drawing. `height` is where the baked light is brightest. */
 export function smooth(name: string, height: number, draw: (s: Smooth) => void, o: { ground?: boolean; dark?: number } = {}): Drawn {
-  const at = (level: Level) => (): Part => { const s = new Smooth(level, { ground: o.ground ?? true, dark: o.dark ?? 0.46 }); draw(s); return { name, mesh: s.done(height) } }
+  const drawn = (level: Level) => { const s = new Smooth(level, { ground: o.ground ?? true, dark: o.dark ?? 0.46 }); draw(s); return s }
+  const count = (m: Meshes) => (m.voxel.idx.length + m.team.idx.length) / 3
+  const at = (level: Level) => (): Part => {
+    let mesh = drawn(level).done(height)
+    // What stood against something that moved may show again, so count afterwards.
+    if (level) for (let limit = most(count(mesh), count(drawn(0).done(height)), level), room = limit - count(mesh); room >= 0; room -= 4) { const m = drawn(level).mend(drawn(0), room).done(height); if (count(m) <= limit) { mesh = m; break } }
+    return { name, mesh }
+  }
   return { full: at(0), far: { lod1: at(1), lod2: at(2) } }
 }

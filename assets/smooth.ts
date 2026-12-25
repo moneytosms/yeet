@@ -2,11 +2,12 @@
 import type { Part } from './glb.ts'
 import type { Meshes, Mat, RGB } from './voxel.ts'
 import { hash, noise } from './voxel.ts'
+import { mend, most } from './mend.ts'
 
 export type V3 = [number, number, number]
 type M3 = [V3, V3, V3]
-/** 0 is close by, 2 the farthest; 3 only draws a shape coarser still. */
-type Level = 0 | 1 | 2 | 3
+/** 0 is close by, 2 the farthest; 3 only draws a shape coarser still, and 4 as coarse as it goes. */
+type Level = 0 | 1 | 2 | 3 | 4
 /** Flat convex face. `lap` darkens single corners, `tones` gives each corner a tone of its own. */
 interface Poly { pts: V3[]; nor: V3[]; m: Mat; tone: number; lap?: number[]; tones?: number[] }
 interface Shape { polys(level: Level): Poly[]; inside(p: V3): boolean; lo: V3; hi: V3; box?: { c: V3; h: V3; m: M3 | null }; m: Mat; o: Opt; area: number }
@@ -77,6 +78,8 @@ function sphere(n: number): Ball {
 
 export class Smooth {
   readonly shapes: Shape[] = []
+  /** Triangles of the full model. */
+  private size = 0
   constructor(readonly name: string, readonly ground = true) {}
 
   private put(m: Mat, o: Opt, local: Omit<Shape, 'm' | 'o' | 'area' | 'lo' | 'hi'> & { lo: V3; hi: V3 }, c: V3): this {
@@ -152,7 +155,7 @@ export class Smooth {
     for (const k of [u, v]) { lo[k]! -= big; hi[k]! += big }
     const pick = o.tone ?? hash(Math.round(x * 40), Math.round(y * 40), Math.round(z * 40), 8)
     const polys = (level: Level): Poly[] => {
-      const n = level >= 2 ? Math.min(5, o.n ?? 12) : level ? Math.max(Math.min(6, o.n ?? 12), Math.round((o.n ?? 12) * 0.6)) : (o.n ?? 12) > 8 && big > 0.12 ? Math.round((o.n ?? 12) * 1.4) : o.n ?? 12, out: Poly[] = [], b = level ? 0 : Math.min(o.r ?? 0.03, l / 3, Math.min(r, r2 || r) / 3)
+      const n = level === 4 ? 3 : level >= 2 ? Math.min(5, o.n ?? 12) : level ? Math.max(Math.min(6, o.n ?? 12), Math.round((o.n ?? 12) * 0.6)) : (o.n ?? 12) > 8 && big > 0.12 ? Math.round((o.n ?? 12) * 1.4) : o.n ?? 12, out: Poly[] = [], b = level ? 0 : Math.min(o.r ?? 0.03, l / 3, Math.min(r, r2 || r) / 3)
       const ring = (t: number, rad: number, i: number): V3 => { const a = ((i + 0.5) / n) * Math.PI * 2, p = [...start] as V3; p[ax]! += t; p[u]! += Math.cos(a) * rad; p[v]! += Math.sin(a) * rad; return p }
       const away = (i: number): V3 => { const a = ((i + 0.5) / n) * Math.PI * 2, p: V3 = [0, 0, 0]; p[ax] = (r - r2) / l; p[u] = Math.cos(a); p[v] = Math.sin(a); return unit(p) }
       const up: V3 = [0, 0, 0], down: V3 = [0, 0, 0]; up[ax] = 1; down[ax] = -1
@@ -205,7 +208,7 @@ export class Smooth {
       return [0, 1, 2].map((a) => c[a]! + Math.max(-1, Math.min(1, p[a]! * k * j * (1 + rough * 0.6))) * R[a]!) as V3
     }
     const polys = (level: Level): Poly[] => {
-      const s = sphere(level === 3 ? 0 : Math.max(Math.min(1, o.n ?? 2), (o.n ?? 2) - level)), pts = s.pts.map(place)
+      const s = sphere(level >= 3 ? 0 : Math.max(Math.min(1, o.n ?? 2), (o.n ?? 2) - level)), pts = s.pts.map(place)
       // Worn round: every corner leans on all the faces that meet there, except over a real edge.
       const lean = pts.map((): V3 => [0, 0, 0])
       for (const t of s.tris) { const f = cross(sub(pts[t[1]]!, pts[t[0]]!), sub(pts[t[2]]!, pts[t[0]]!)); for (const i of t) for (const k of [0, 1, 2]) lean[i]![k]! += f[k]! }
@@ -328,6 +331,9 @@ export class Smooth {
           if (best) { first.add(best); if (!shapes.includes(best)) shapes = [...shapes, best] }
         }
       }
+      const spare = real.filter((s) => !s.o.from && !kept.some((k) => k.s === s)).map((s) => ({ s, list: s.polys(4) })), sum = kept.reduce((a, k) => a + cost(k.list), 0)
+      const back = mend(kept.map((k) => k.list), spare.map((k) => k.list), real.filter((s) => !s.o.from).flatMap((s) => s.polys(0)), most(sum, this.size ||= this.paint({ voxel: { pos: [], nor: [], col: [], idx: [] }, team: { pos: [], nor: [], col: [], idx: [] } }, 0, tol), level) - sum)
+      kept.push(...spare.filter((k) => back.includes(k.list)))
       for (const { s, list } of kept) {
         const wide = solid.filter((o) => touch(o, s.lo, s.hi, REACH))
         for (const q of list) { const round = q.nor.some((n) => n !== q.nor[0]) && !q.m.glow, mid = q.pts.reduce((a, p) => add(a, p, 1 / q.pts.length), [0, 0, 0] as V3), l = q.m.glow || round ? 1 : this.light(mid, q.nor[0]!, s, wide); emit(q, q.pts.map((p, i) => (round ? this.light(p, q.nor[i]!, s, wide) : l))) }
