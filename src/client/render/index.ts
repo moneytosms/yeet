@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { Layer } from '../../shared/build.ts'
 import { direction, rayWorld } from '../input/logic.ts'
-import type { GameEvent, MapDef, Snapshot, Vec3, WeaponId } from '../../shared/types.ts'
+import type { GameEvent, MapDef, Player, Snapshot, Vec3, WeaponId } from '../../shared/types.ts'
 import type { CameraState, CreateRenderer, GameRenderer } from './api.ts'
 import { Actors, kinds, type Frame } from './actors.ts'
 import { CameraRig } from './camera.ts'
@@ -69,6 +69,21 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
   let seen: Snapshot | null = null
   /** Who to watch while waiting to respawn. */
   let killer: number | null = null
+  /** Seconds you have been out, and who is followed from behind once it is clear that you are not about to be back. */
+  let out = 0, watched: Player | undefined
+  const eyesOn: CameraState = { mode: 'third', yaw: 0, pitch: 0, aiming: false }
+  /** From behind whoever did it, or else a friend or whoever is nearest, for as long as they last. */
+  function follow(view: Snapshot, self: Player, dt: number) {
+    const far = (p: Player) => Math.hypot(p.pos.x - self.pos.x, p.pos.z - self.pos.z) + (self.team && p.team === self.team ? 0 : 1000), was = watched?.id
+    const alive = view.players.filter((p) => p.alive)
+    watched = alive.find((p) => p.id === was) ?? alive.find((p) => p.id === killer) ?? alive.sort((a, b) => far(a) - far(b))[0]
+    if (!watched) return false
+    const turn = watched.yaw - eyesOn.yaw, k = watched.id === was ? 1 - Math.exp(-6 * dt) : 1
+    eyesOn.yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * k
+    eyesOn.pitch += (watched.pitch * 0.6 - 0.08 - eyesOn.pitch) * k
+    rig.update(view, watched, eyesOn, dt)
+    return true
+  }
 
   const resize = () => {
     const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight
@@ -257,9 +272,10 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
       actors.setSolids(solid)
     }
     const self = view.players.find((p) => p.id === selfId)
-    if (self?.alive) killer = null
+    if (self?.alive) { killer = null; watched = undefined }
+    out = self && !self.alive ? out + dt : 0
     if (angle !== null) rig.overview(angle)
-    else if (self) rig.update(view, self, cam, dt, view.players.find((p) => p.id === killer), actors.bodyOf(selfId))
+    else if (self && !(out > 4.5 && follow(view, self, dt))) rig.update(view, self, cam, dt, view.players.find((p) => p.id === killer), actors.bodyOf(selfId))
     const walking = !!self && self.alive && self.vehicle === null
     hidden = walking && (cam.mode === 'first' || rig.scoped)
     near.follow(focus.x, focus.z)
