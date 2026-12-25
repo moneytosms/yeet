@@ -1,7 +1,7 @@
 // Loose things: the duck and everybody who works for it, food, traffic and rubbish.
 import { CITY_PROPS, type CityPropId } from '../../../src/shared/props/city.ts'
 import type { Part as Solid } from '../../../src/shared/props/def.ts'
-import { smooth, type Smooth } from '../../smooth.ts'
+import { smooth, type Smooth } from '../../bevel.ts'
 import type { Mat } from '../../voxel.ts'
 import { FURN as f } from '../rooms.ts'
 import { c, city, type CityModel } from './kit.ts'

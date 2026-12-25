@@ -1,265 +1,372 @@
-// Smooth low-poly toolkit: bevelled boxes, turned and extruded shapes, tubes, and shading baked from what stands near.
-// A model is one drawing function, run once per detail level, so near and far versions always line up.
+// Smooth low-poly models: bevelled boxes, cylinders, balls, prisms and rocks with baked shade, and lighter versions made from the same shapes.
 import type { Part } from './glb.ts'
-import { blend } from './solids.ts'
-import { emptyMeshes, hash, type Mat, type Meshes } from './voxel.ts'
+import type { Meshes, Mat, RGB } from './voxel.ts'
+import { hash, noise } from './voxel.ts'
 
-export type P3 = [number, number, number]
-export type Level = 0 | 1 | 2
-type Box = { min: P3; max: P3; id: number }
-interface Face { pts: P3[]; nor: P3[]; m: Mat; tone: number; box: number }
-/** One material, or one per side of a box. Sides: x X y Y z Z, capitals on the positive side. */
-export type Skin = Mat | Partial<Record<'x' | 'X' | 'y' | 'Y' | 'z' | 'Z' | 'all', Mat>>
+export type V3 = [number, number, number]
+type M3 = [V3, V3, V3]
+/** 0 is close by, 2 the farthest; 3 only draws a shape coarser still. */
+type Level = 0 | 1 | 2 | 3
+/** Flat convex face. `lap` darkens single corners. */
+interface Poly { pts: V3[]; nor: V3[]; m: Mat; tone: number; lap?: number[] }
+interface Shape { polys(level: Level): Poly[]; inside(p: V3): boolean; lo: V3; hi: V3; box?: { c: V3; h: V3; m: M3 | null }; m: Mat; o: Opt; area: number }
+export interface Opt {
+  /** Bevel, metres. Slats thinner than a thumb is long get none. */
+  r?: number
+  /** Turned round its middle, radians about x, then y, then z. */
+  turn?: V3
+  /** Faces to leave out: x X y Y z Z, capitals on the positive side. */
+  skip?: string
+  /** Boards on the side faces: running level ('y') or upright ('u'), or on top along x or z. Width in metres. */
+  boards?: ['y' | 'u' | 'x' | 'z', number]
+  /** Which of the material's tones, 0 to 1. Picked by position when missing. */
+  tone?: number
+  /** Sides of a cylinder, or how fine a ball or rock is. */
+  n?: number
+  /** Radius at the far end of a cylinder. */
+  r2?: number
+  /** First kept when the distant versions are thinned out. */
+  keep?: boolean
+  /** Highest level it shows at: 0 only close by. */
+  upto?: Level
+  /** Only for the farthest version. */
+  far?: boolean
+  /** Casts no baked shade: cloth, leaves, thin wire. */
+  thin?: boolean
+}
 
 const lin = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
-const sub = (a: P3, b: P3): P3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-const cross = (a: P3, b: P3): P3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
-const unit = (a: P3): P3 => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l] }
-const mid = (a: P3, b: P3, t: number): P3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
-const RAYS: P3[] = Array.from({ length: 28 }, (_, i) => { const r = Math.sqrt((i + 0.5) / 28), a = i * 2.399963 + 0.3; return [r * Math.cos(a), r * Math.sin(a), Math.sqrt(1 - r * r)] })
-/** How far shade reaches from a corner, metres. */
-const REACH = 1.7
-
-const FONT: Record<string, string> = {
-  A: '010101111101101', B: '110101110101110', C: '011100100100011', D: '110101101101110', E: '111100110100111', F: '111100110100100', G: '011100101101011', H: '101101111101101',
-  I: '111010010010111', J: '001001001101010', K: '101101110101101', L: '100100100100111', M: '101111111101101', N: '110101101101101', O: '010101101101010', P: '110101110100100', R: '110101110101101',
-  S: '011100010001110', T: '111010010010010', U: '101101101101111', V: '101101101101010', W: '101101111111101', X: '101101010101101', Y: '101101010010010', Z: '111001010100111', '-': '000000111000000', '!': '010010010000010',
-  0: '111101101101111', 1: '010110010010111', 2: '111001111100111', 3: '111001011001111', 4: '101101111001001', 5: '111100111001111', 6: '111100111101111', 7: '111001010010010', 8: '111101111101111', 9: '111101111001111',
+const add = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k]
+const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+const len = (a: V3) => Math.hypot(a[0], a[1], a[2])
+const unit = (a: V3): V3 => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l] }
+const mix = (a: V3, b: V3, t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
+const apply = (m: M3, v: V3): V3 => [m[0][0] * v[0] + m[0][1] * v[1] + m[0][2] * v[2], m[1][0] * v[0] + m[1][1] * v[1] + m[1][2] * v[2], m[2][0] * v[0] + m[2][1] * v[1] + m[2][2] * v[2]]
+const back = (m: M3, v: V3): V3 => [m[0][0] * v[0] + m[1][0] * v[1] + m[2][0] * v[2], m[0][1] * v[0] + m[1][1] * v[1] + m[2][1] * v[2], m[0][2] * v[0] + m[1][2] * v[1] + m[2][2] * v[2]]
+function turning([x, y, z]: V3): M3 {
+  const [a, b, c, d, e, f] = [Math.cos(x), Math.sin(x), Math.cos(y), Math.sin(y), Math.cos(z), Math.sin(z)]
+  return [[c * e, b * d * e - a * f, a * d * e + b * f], [c * f, b * d * f + a * e, a * d * f - b * e], [-d, b * c, a * c]]
 }
-export const wide = (text: string, px: number) => (text.length * 4 - 1) * px
+const RAYS: V3[] = Array.from({ length: 44 }, (_, i) => { const r = Math.sqrt((i + 0.5) / 44), a = i * 2.399963229728653 + 0.3; return [r * Math.cos(a), r * Math.sin(a), Math.sqrt(1 - r * r)] })
+const REACH = 1.7, DARK = 0.42
+
+/** Corners of a unit icosahedron, split `n` times. Shared, so rocks and balls stay closed. */
+const spheres = new Map<number, Ball>()
+interface Ball { pts: V3[]; tris: V3[] }
+function sphere(n: number): Ball {
+  let s = spheres.get(n)
+  if (s) return s
+  if (!n) {
+    const t = (1 + Math.sqrt(5)) / 2
+    s = { pts: ([[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]] as V3[]).map(unit),
+      tris: [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]] }
+  } else {
+    const from = sphere(n - 1), pts = [...from.pts], mids = new Map<string, number>(), tris: V3[] = []
+    const mid = (a: number, b: number) => { const k = a < b ? `${a},${b}` : `${b},${a}`; let i = mids.get(k); if (i === undefined) { i = pts.length; pts.push(unit(mix(pts[a]!, pts[b]!, 0.5))); mids.set(k, i) } return i }
+    for (const [a, b, c] of from.tris) { const x = mid(a, b), y = mid(b, c), z = mid(c, a); tris.push([a, x, z], [b, y, x], [c, z, y], [x, y, z]) }
+    s = { pts, tris }
+  }
+  spheres.set(n, s)
+  return s
+}
 
 export class Smooth {
-  private faces: Face[] = []
-  private solid: Box[] = []
-  private turn: { at: P3; m: number[] }[] = []
-  private boxes = 0
-  constructor(readonly level: Level, private o: { ground: boolean; dark: number }) {}
+  readonly shapes: Shape[] = []
+  constructor(readonly name: string, readonly ground = true) {}
 
-  /** Only drawn up close. */
-  near(draw: () => void): this { if (this.level === 0) draw(); return this }
-  /** Left out of the farthest version. */
-  mid(draw: () => void): this { if (this.level < 2) draw(); return this }
-  /** Draws in a space moved to (x, y, z), then turned by yaw, pitch and roll in degrees. */
-  at(x: number, y: number, z: number, yaw: number, draw: () => void, pitch = 0, roll = 0): this {
-    const [a, b, c] = [yaw, pitch, roll].map((d) => (d * Math.PI) / 180) as P3
-    const [ca, sa, cb, sb, cc, sc] = [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b), Math.cos(c), Math.sin(c)]
-    // Y, then X, then Z.
-    this.turn.push({ at: [x, y, z], m: [ca * cc + sa * sb * sc, -ca * sc + sa * sb * cc, sa * cb, cb * sc, cb * cc, -sb, -sa * cc + ca * sb * sc, sa * sc + ca * sb * cc, ca * cb] })
-    draw()
-    this.turn.pop()
+  private put(m: Mat, o: Opt, local: Omit<Shape, 'm' | 'o' | 'area' | 'lo' | 'hi'> & { lo: V3; hi: V3 }, c: V3): this {
+    let { polys, inside, lo, hi } = local, box = local.box
+    if (o.turn) {
+      const M = turning(o.turn), p0 = polys, i0 = inside, out = (p: V3) => add(apply(M, sub(p, c)), c)
+      polys = (l) => p0(l).map((q) => ({ ...q, pts: q.pts.map(out), nor: q.nor.map((n) => apply(M, n)) }))
+      inside = (p) => i0(add(back(M, sub(p, c)), c))
+      const corners = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => out([i & 1 ? hi[0] : lo[0], i & 2 ? hi[1] : lo[1], i & 4 ? hi[2] : lo[2]]))
+      lo = [0, 1, 2].map((k) => Math.min(...corners.map((p) => p[k]!))) as V3; hi = [0, 1, 2].map((k) => Math.max(...corners.map((p) => p[k]!))) as V3
+      box = { c, h: [0, 1, 2].map((k) => (local.hi[k]! - local.lo[k]!) / 2) as V3, m: M }
+    }
+    box ??= { c: mix(lo, hi, 0.5), h: [0, 1, 2].map((k) => (hi[k]! - lo[k]!) / 2) as V3, m: null }
+    const d = sub(hi, lo).sort((a, b) => b - a)
+    this.shapes.push({ polys, inside, lo, hi, box, m, o, area: d[0]! * d[1]! + d[1]! * d[2]! })
     return this
   }
-  private spin(p: P3, move: boolean): P3 {
-    for (let n = this.turn.length - 1; n >= 0; n--) {
-      const { at, m } = this.turn[n]!, k = move ? 1 : 0
-      p = [m[0]! * p[0] + m[1]! * p[1] + m[2]! * p[2] + at[0] * k, m[3]! * p[0] + m[4]! * p[1] + m[5]! * p[2] + at[1] * k, m[6]! * p[0] + m[7]! * p[1] + m[8]! * p[2] + at[2] * k]
-    }
-    return p
-  }
-  /** Corners run anticlockwise seen from outside. */
-  face(m: Mat, pts: P3[], nor?: P3[], tone = 1, box = -1): this {
-    const p = pts.map((q) => this.spin(q, true)), flat = unit(cross(sub(p[1]!, p[0]!), sub(p[2]!, p[0]!)))
-    if (Number.isFinite(flat[0])) this.faces.push({ pts: p, nor: nor ? nor.map((n) => unit(this.spin(n, false))) : p.map(() => flat), m, tone, box })
-    return this
-  }
-  /** Seen from both sides, lit from above: cloth and leaves. */
-  sheet(m: Mat, pts: P3[], tone = 1): this { this.face(m, pts, undefined, tone); return this.face(m, [...pts].reverse(), undefined, tone * 0.86) }
 
-  /** Same numbers as a solid part: centre, bottom, centre, then sizes. `bevel` cuts every free edge. */
-  box(skin: Skin, x: number, y: number, z: number, w: number, h: number, d: number, bevel = 0, o: { skip?: string; tone?: number; ghost?: boolean } = {}): this {
-    const id = ++this.boxes, lo: P3 = [x - w / 2, y, z - d / 2], hi: P3 = [x + w / 2, y + h, z + d / 2], tone = o.tone ?? 1
-    const all = 'id' in skin ? (skin as Mat) : undefined, pick = (s: string) => all ?? (skin as Record<string, Mat>)[s] ?? (skin as Record<string, Mat>).all!
-    if (!o.ghost) {
-      const c = [0, 1, 2, 3, 4, 5, 6, 7].map((n) => this.spin([n & 1 ? hi[0] : lo[0], n & 2 ? hi[1] : lo[1], n & 4 ? hi[2] : lo[2]], true))
-      // Turned pieces only shade as much as fits inside them.
-      const square = this.turn.every((t) => t.m.every((v) => Math.abs(v) < 0.01 || Math.abs(v) > 0.99))
-      if (square) this.solid.push({ min: [0, 1, 2].map((k) => Math.min(...c.map((q) => q[k]!))) as P3, max: [0, 1, 2].map((k) => Math.max(...c.map((q) => q[k]!))) as P3, id })
-    }
-    const b = this.level === 2 ? 0 : Math.min(bevel, w * 0.45, h * 0.45, d * 0.45), skip = (o.skip ?? '') + (this.o.ground && !this.turn.length && y < 0.01 ? 'y' : '')
-    const cut = (ax: number, up: number) => (skip.includes('xXyYzZ'[ax * 2 + up]!) ? 0 : b)
-    const edge = (ax: number, up: number, bx: number, bu: number) => Math.min(cut(ax, up), cut(bx, bu))
-    const make = (f: (k: number) => number): P3 => [f(0), f(1), f(2)]
-    for (let ax = 0; ax < 3; ax++) for (const up of [0, 1]) {
-      const u = (ax + 1) % 3, v = (ax + 2) % 3, side = 'xXyYzZ'[ax * 2 + up]!
-      if (skip.includes(side)) continue
-      const at = (i: number, j: number) => make((k) => k === ax ? (up ? hi : lo)[ax]! : k === u ? (i ? hi[u]! - edge(ax, up, u, 1) : lo[u]! + edge(ax, up, u, 0)) : j ? hi[v]! - edge(ax, up, v, 1) : lo[v]! + edge(ax, up, v, 0))
-      const pts = [at(0, 0), at(1, 0), at(1, 1), at(0, 1)]
-      this.face(pick(side), up ? pts : pts.reverse(), undefined, tone, id)
-      // One bevel per pair of sides, coloured like the upper or first of them.
-      if (b) for (const w2 of [0, 1]) if (edge(ax, up, u, w2)) {
-        const other = 'xXyYzZ'[u * 2 + w2]!, skinOf = ax === 1 ? side : u === 1 ? other : side
-        const c = (on: boolean, j: number) => make((k) => k === ax ? (up ? hi[ax]! - (on ? 0 : b) : lo[ax]! + (on ? 0 : b)) : k === u ? (w2 ? hi[u]! - (on ? b : 0) : lo[u]! + (on ? b : 0)) : j ? hi[v]! - (cut(v, 1) ? b : 0) : lo[v]! + (cut(v, 0) ? b : 0))
-        const q = [c(true, 0), c(false, 0), c(false, 1), c(true, 1)]
-        this.face(pick(skinOf), up === w2 ? q : q.reverse(), undefined, tone * 1.05, id)
+  /** Middle of the bottom, and size, as solid parts are written. */
+  box(m: Mat, x: number, y: number, z: number, w: number, h: number, d: number, o: Opt = {}): this {
+    const lo: V3 = [x - w / 2, y, z - d / 2], hi: V3 = [x + w / 2, y + h, z + d / 2], c: V3 = [x, y + h / 2, z], r = Math.min(w, h, d) < 0.095 ? 0 : Math.min(o.r ?? 0.03, w / 2.5, h / 2.5, d / 2.5)
+    const pick = o.tone ?? hash(Math.round(x * 40), Math.round(y * 40), Math.round(z * 40), 7)
+    const polys = (level: Level): Poly[] => {
+      const out: Poly[] = [], b = level ? 0 : r, at = (s: V3, inset: V3): V3 => [0, 1, 2].map((k) => (s[k]! > 0 ? hi[k]! - inset[k]! : lo[k]! + inset[k]!)) as V3
+      const left = (ax: number, s: number) => o.skip?.includes(s > 0 ? 'XYZ'[ax]! : 'xyz'[ax]!)
+      for (let ax = 0; ax < 3; ax++) for (const s of [1, -1]) {
+        if (left(ax, s)) continue
+        const u = ((ax + 1) % 3) as 0 | 1 | 2, v = ((ax + 2) % 3) as 0 | 1 | 2, n: V3 = [0, 0, 0]; n[ax] = s
+        const inset: V3 = [b, b, b]; inset[ax] = 0
+        const corner = (i: number, j: number): V3 => { const q: V3 = [0, 0, 0]; q[ax] = s; q[u] = i; q[v] = j; return at(q, inset) }
+        const pts = [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)]
+        if (s < 0) pts.reverse()
+        const kind = o.boards?.[0], across: 0 | 1 | 2 | null = kind === undefined || level ? null : ax === 1 ? (kind === 'x' ? 2 : kind === 'z' ? 0 : null) : kind === 'y' ? 1 : kind === 'u' ? (ax === 0 ? 2 : 0) : null
+        if (across === null) { out.push({ pts, nor: pts.map(() => n), m, tone: pick }); continue }
+        const from = lo[across]! + b, to = hi[across]! - b, count = Math.max(1, Math.round((to - from) / o.boards![1]))
+        for (let i = 0; i < count; i++) {
+          const a0 = from + ((to - from) * i) / count, a1 = from + ((to - from) * (i + 1)) / count, q = pts.map((p) => { const c2 = [...p] as V3; c2[across] = p[across]! <= from + 1e-6 ? a0 : a1; return c2 })
+          // The lower edge of a level board lies in the shade of the one above; others have a dark seam.
+          out.push({ pts: q, nor: q.map(() => n), m, tone: hash(i, Math.round(x * 8 + z * 8), ax, 11), lap: q.map((p) => (across === 1 ? (p[1] === a1 ? 0.84 : 1.03) : p[across] === a0 ? 0.88 : 1.02)) })
+        }
       }
-    }
-    if (b) for (const i of [0, 1]) for (const j of [0, 1]) for (const k of [0, 1]) if (cut(0, i) && cut(1, j) && cut(2, k)) {
-      const c = (n: number) => make((a) => { const s = [i, j, k][a]!; return s ? hi[a]! - (a === n ? 0 : b) : lo[a]! + (a === n ? 0 : b) }), t = [c(0), c(1), c(2)]
-      this.face(pick(j ? 'Y' : 'y'), (i + j + k) % 2 ? t : t.reverse(), undefined, tone * 1.05, id)
-    }
-    return this
-  }
-
-  /** Turned about the Y axis: profile of [radius, height] from bottom to top. `soft` rounds the shading between rings. */
-  lathe(m: Mat | ((ring: number, n: number) => Mat), x: number, y: number, z: number, profile: [number, number][], sides = 12, soft = false, phase = 0): this {
-    const n = Math.max(4, this.level === 0 ? sides : this.level === 1 ? Math.round(sides * 0.6) : Math.round(sides * 0.4)), rings = this.level === 2 && soft && profile.length > 4 ? profile.filter((_, i) => i % 2 === 0 || i === profile.length - 1) : profile
-    const slope = rings.slice(1).map(([r, h], i) => { const [q, g] = rings[i]!, dr = r - q, dh = h - g, l = Math.hypot(dr, dh) || 1; return [dh / l, -dr / l] as const })
-    for (let i = 0; i < rings.length - 1; i++) for (let s = 0; s < n; s++) {
-      const a0 = ((s + phase) / n) * Math.PI * 2, a1 = ((s + 1 + phase) / n) * Math.PI * 2, [r0, h0] = rings[i]!, [r1, h1] = rings[i + 1]!
-      const at = (r: number, h: number, a: number): P3 => [x + Math.sin(a) * r, y + h, z + Math.cos(a) * r]
-      const nor = (ring: number, a: number): P3 => { const f = slope[i]!, g = soft ? slope[ring === 0 ? i - 1 : i + 1] ?? f : f; return unit([Math.sin(a) * (f[0] + g[0]), f[1] + g[1], Math.cos(a) * (f[0] + g[0])]) }
-      const mat = typeof m === 'function' ? m(i, s / n) : m
-      if (r0 < 1e-4) this.face(mat, [at(0, h0, a0), at(r1, h1, a1), at(r1, h1, a0)], [nor(0, (a0 + a1) / 2), nor(1, a1), nor(1, a0)])
-      else if (r1 < 1e-4) this.face(mat, [at(r0, h0, a0), at(r0, h0, a1), at(0, h1, a0)], [nor(0, a0), nor(0, a1), nor(1, (a0 + a1) / 2)])
-      else this.face(mat, [at(r0, h0, a0), at(r0, h0, a1), at(r1, h1, a1), at(r1, h1, a0)], [nor(0, a0), nor(0, a1), nor(1, a1), nor(1, a0)])
-    }
-    return this
-  }
-  /** Upright cylinder with closed, slightly cut ends. */
-  can(m: Mat, x: number, y: number, z: number, r: number, h: number, sides = 12, top = r, cut = Math.min(0.05, r * 0.2)): this {
-    const c = this.level ? 0 : Math.min(cut, h * 0.3)
-    return this.lathe(m, x, y, z, c ? [[0, 0], [r - c, 0], [r, c], [top, h - c], [top - c, h], [0, h]] : [[0, 0], [r, 0], [top, h], [0, h]], sides)
-  }
-  ball(m: Mat, x: number, y: number, z: number, r: number, ry = r, sides = 12): this {
-    const k = Math.max(4, Math.round(sides / 2))
-    return this.lathe(m, x, y, z, Array.from({ length: k + 1 }, (_, i) => { const a = (i / k) * Math.PI; return [Math.sin(a) * r, -Math.cos(a) * ry] as [number, number] }), sides, true)
-  }
-  /** A flat outline pulled along an axis. Points are (z, y) along x, (x, z) along y, (x, y) along z, and convex. */
-  prism(skin: Mat | { side: Mat | Mat[]; end: Mat }, axis: 'x' | 'y' | 'z', from: number, to: number, outline: [number, number][], o: { shade?: boolean } = {}): this {
-    const at = ([a, b]: [number, number], t: number): P3 => (axis === 'x' ? [t, b, a] : axis === 'y' ? [a, t, b] : [a, b, t])
-    const area = outline.reduce((s, [a, b], i) => { const [c, d] = outline[(i + 1) % outline.length]!; return s + a * d - c * b }, 0)
-    // Bring every outline to anticlockwise seen from the far end of the axis.
-    const ring = (axis === 'z' ? area > 0 : area < 0) ? outline : [...outline].reverse(), n = ring.length
-    const end = 'id' in skin ? skin : skin.end, side = (i: number) => ('id' in skin ? skin : Array.isArray(skin.side) ? skin.side[i % skin.side.length]! : skin.side)
-    for (let i = 0; i < n; i++) { const a = ring[i]!, b = ring[(i + 1) % n]!; this.face(side(i), [at(a, from), at(b, from), at(b, to), at(a, to)]) }
-    for (let i = 1; i < n - 1; i++) {
-      this.face(end, [at(ring[0]!, to), at(ring[i]!, to), at(ring[i + 1]!, to)])
-      this.face(end, [at(ring[0]!, from), at(ring[i + 1]!, from), at(ring[i]!, from)])
-    }
-    if (o.shade) {
-      const c = [...outline.map((p) => this.spin(at(p, from), true)), ...outline.map((p) => this.spin(at(p, to), true))]
-      this.solid.push({ min: [0, 1, 2].map((k) => Math.min(...c.map((q) => q[k]!))) as P3, max: [0, 1, 2].map((k) => Math.max(...c.map((q) => q[k]!))) as P3, id: 0 })
-    }
-    return this
-  }
-  /** A round pipe or rope through some points. */
-  tube(m: Mat, pts: P3[], r: number, sides = 6): this {
-    const n = this.level === 0 ? sides : this.level === 1 ? 4 : 3
-    for (let i = 0; i < pts.length - 1; i++) {
-      const a = pts[i]!, b = pts[i + 1]!, d = unit(sub(b, a)), u = unit(cross(d, Math.abs(d[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0])), v = cross(d, u)
-      const dir = (k: number): P3 => { const q = (k / n) * Math.PI * 2; return [0, 1, 2].map((c) => u[c]! * Math.cos(q) + v[c]! * Math.sin(q)) as P3 }
-      const on = (p: P3, k: number): P3 => { const q = dir(k); return [p[0] + q[0] * r, p[1] + q[1] * r, p[2] + q[2] * r] }
-      for (let k = 0; k < n; k++) this.face(m, [on(a, k), on(a, k + 1), on(b, k + 1), on(b, k)], [dir(k), dir(k + 1), dir(k + 1), dir(k)])
-      if (r > 0.04) for (const [p, s] of [[a, -1], [b, 1]] as const) for (let k = 1; k < n - 1; k++) this.face(m, s > 0 ? [on(p, 0), on(p, k), on(p, k + 1)] : [on(p, 0), on(p, k + 1), on(p, k)])
-    }
-    return this
-  }
-  /** Flat letters just off a wall facing +Z at depth z, centred on x. `px` is the size of one stroke. */
-  text(m: Mat, str: string, x: number, y: number, z: number, px: number, deep = 0.05): this {
-    const left = x - wide(str, px) / 2
-    ;[...str].forEach((ch, n) => {
-      const g = FONT[ch]
-      if (g) for (let j = 0; j < 5; j++) for (let i = 0; i < 3; i++) if (g[j * 3 + i] === '1' && (i === 0 || g[j * 3 + i - 1] !== '1')) {
-        let run = 1
-        while (i + run < 3 && g[j * 3 + i + run] === '1') run++
-        const [bx, by] = [left + (n * 4 + i + run / 2) * px, y + (4 - j) * px]
-        this.face(m, [[bx - run * px / 2, by, z + deep], [bx + run * px / 2, by, z + deep], [bx + run * px / 2, by + px, z + deep], [bx - run * px / 2, by + px, z + deep]])
+      if (!b) return out
+      // Bevels carry the direction of the faces they join, so an edge catches the light like a rounded one.
+      for (let ax = 0; ax < 3; ax++) for (const i of [-1, 1]) for (const j of [-1, 1]) {
+        const u = (ax + 1) % 3, v = (ax + 2) % 3
+        if (left(u, i) || left(v, j)) continue
+        const p = (e: number, side: 0 | 1): V3 => { const s: V3 = [0, 0, 0]; s[ax] = e; s[u] = i; s[v] = j; const k: V3 = [b, b, b]; k[side ? v : u] = 0; return at(s, k) }
+        const nu: V3 = [0, 0, 0], nv: V3 = [0, 0, 0]; nu[u] = i; nv[v] = j
+        const pts = [p(-1, 0), p(1, 0), p(1, 1), p(-1, 1)], nor = [nu, nu, nv, nv]
+        if (i * j > 0) { pts.reverse(); nor.reverse() }
+        // Make sure it faces out whatever the signs.
+        if (dotOut(pts, c) < 0) { pts.reverse(); nor.reverse() }
+        out.push({ pts, nor, m, tone: Math.min(0.999, pick + 0.12) })
       }
-    })
-    return this
-  }
-  /** A rounded, lumpy stone filling w by h by d. */
-  stone(m: Mat, x: number, y: number, z: number, w: number, h: number, d: number, seed = 1, rough = 0.09): this {
-    const n = this.level === 0 ? 9 : this.level === 1 ? 7 : 5, rows: [number, number][] = this.level === 2 ? [[1, 0], [1, 0.6], [0.66, 1]] : [[0.96, 0], [1.03, 0.3], [0.98, 0.68], [0.82, 0.92], [0.5, 1]]
-    const at = (r: number, s: number): P3 => {
-      const [k, t] = rows[r]!, a = (s % n) / n * Math.PI * 2, sx = Math.sin(a), cz = Math.cos(a), j = 1 + (hash(r, s % n, seed) - 0.5) * 2 * rough
-      // Between a circle and a square, so it fills its box.
-      const q = 1 / (Math.abs(sx) ** 3.4 + Math.abs(cz) ** 3.4) ** (1 / 3.4)
-      return [x + sx * q * k * j * w / 2, y + (t - (r === rows.length - 1 ? hash(s % n, seed, 5) * 0.07 : 0)) * h, z + cz * q * k * j * d / 2]
+      for (const i of [-1, 1]) for (const j of [-1, 1]) for (const k of [-1, 1]) {
+        if (left(0, i) || left(1, j) || left(2, k)) continue
+        const s: V3 = [i, j, k], pts = [at(s, [0, b, b]), at(s, [b, 0, b]), at(s, [b, b, 0])], nor: V3[] = [[i, 0, 0], [0, j, 0], [0, 0, k]]
+        if (dotOut(pts, c) < 0) { pts.reverse(); nor.reverse() }
+        out.push({ pts, nor, m, tone: pick })
+      }
+      return out
     }
-    for (let r = 0; r < rows.length - 1; r++) for (let s = 0; s < n; s++) { const t = 0.95 + hash(r, s, seed + 9) * 0.1; this.face(m, [at(r, s), at(r, s + 1), at(r + 1, s + 1)], undefined, t); this.face(m, [at(r, s), at(r + 1, s + 1), at(r + 1, s)], undefined, t) }
-    const top = rows.length - 1, c: P3 = [x, y + h, z]
-    for (let s = 0; s < n; s++) this.face(m, [at(top, s), at(top, s + 1), c])
-    this.solid.push({ min: this.spin([x - w * 0.42, y, z - d * 0.42], true), max: this.spin([x + w * 0.42, y + h * 0.8, z + d * 0.42], true), id: 0 })
-    return this
+    return this.put(m, o, { polys, lo, hi, inside: (p) => p[0] > lo[0] && p[0] < hi[0] && p[1] > lo[1] && p[1] < hi[1] && p[2] > lo[2] && p[2] < hi[2] }, c)
+  }
+  /** The same from corners: x0 x1 y0 y1 z0 z1. */
+  span(m: Mat, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, o: Opt = {}): this { return this.box(m, (x0 + x1) / 2, y0, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0, o) }
+
+  /** Round bar or cone from the middle of one end, along an axis. Its rims are bevelled. */
+  cyl(m: Mat, axis: 'x' | 'y' | 'z', x: number, y: number, z: number, r: number, l: number, o: Opt = {}): this {
+    const ax = 'xyz'.indexOf(axis) as 0 | 1 | 2, u = (ax + 1) % 3, v = (ax + 2) % 3, start: V3 = [x, y, z], end = [...start] as V3, r2 = o.r2 ?? r, big = Math.max(r, r2)
+    end[ax]! += l
+    const lo = [...start] as V3, hi = [...end] as V3
+    for (const k of [u, v]) { lo[k]! -= big; hi[k]! += big }
+    const pick = o.tone ?? hash(Math.round(x * 40), Math.round(y * 40), Math.round(z * 40), 8)
+    const polys = (level: Level): Poly[] => {
+      const n = level >= 2 ? Math.min(5, o.n ?? 12) : level ? Math.max(Math.min(5, o.n ?? 12), Math.round((o.n ?? 12) / 2)) : o.n ?? 12, out: Poly[] = [], b = level ? 0 : Math.min(o.r ?? 0.03, l / 3, Math.min(r, r2 || r) / 3)
+      const ring = (t: number, rad: number, i: number): V3 => { const a = ((i + 0.5) / n) * Math.PI * 2, p = [...start] as V3; p[ax]! += t; p[u]! += Math.cos(a) * rad; p[v]! += Math.sin(a) * rad; return p }
+      const away = (i: number): V3 => { const a = ((i + 0.5) / n) * Math.PI * 2, p: V3 = [0, 0, 0]; p[ax] = (r - r2) / l; p[u] = Math.cos(a); p[v] = Math.sin(a); return unit(p) }
+      const up: V3 = [0, 0, 0], down: V3 = [0, 0, 0]; up[ax] = 1; down[ax] = -1
+      const e = (t: number) => r + (r2 - r) * (t / l), top = o.skip?.includes(axis.toUpperCase()), low = o.skip?.includes(axis)
+      for (let i = 0; i < n; i++) {
+        const j = i + 1, side = (t0: number, a0: number, n0: (i: number) => V3, t1: number, a1: number, n1: (i: number) => V3) => {
+          if (a0 < 1e-3 && a1 < 1e-3) return
+          const pts = [ring(t0, a0, i), ring(t0, a0, j), ring(t1, a1, j), ring(t1, a1, i)], nor = [n0(i), n0(j), n1(j), n1(i)]
+          if (a1 < 1e-3) { pts.pop(); nor.pop() } else if (a0 < 1e-3) { pts.shift(); nor.shift() }
+          out.push({ pts, nor, m, tone: pick })
+        }
+        side(b, e(0), away, l - b, e(l), away)
+        if (b) { side(0, e(0) - b, () => down, b, e(0), away); if (r2 > b) side(l - b, e(l), away, l, e(l) - b, () => up) }
+      }
+      const cap = (t: number, rad: number, nn: V3, flip: boolean) => { const pts = Array.from({ length: n }, (_, i) => ring(t, rad, i)); if (flip) pts.reverse(); out.push({ pts, nor: pts.map(() => nn), m, tone: pick }) }
+      if (!low) cap(0, r - b, down, true)
+      if (!top && r2 > b) cap(l, r2 - b, up, false)
+      return out
+    }
+    const inside = (p: V3) => { const t = p[ax]! - start[ax]!; return t > 0 && t < l && Math.hypot(p[u]! - start[u]!, p[v]! - start[v]!) < r + (r2 - r) * (t / l) }
+    return this.put(m, o, { polys, inside, lo, hi }, mix(start, end, 0.5))
+  }
+  /** Straight round bar between two points. */
+  rod(m: Mat, a: V3, b: V3, r: number, o: Opt = {}): this {
+    const d = sub(b, a), l = len(d), c = mix(a, b, 0.5)
+    return this.cyl(m, 'y', c[0], c[1] - l / 2, c[2], r, l, { n: 6, r: 0, ...o, turn: aim(d) })
+  }
+  /** Square beam between two points. */
+  beam(m: Mat, a: V3, b: V3, w: number, t = w, o: Opt = {}): this {
+    const d = sub(b, a), l = len(d), c = mix(a, b, 0.5)
+    return this.box(m, c[0], c[1] - l / 2, c[2], w, l, t, { r: 0.02, ...o, turn: aim(d) })
   }
 
-  /** Light reaching a point from the half sphere over it, 0 to 1. */
-  private open(p: P3, n: P3, near: Box[]): number {
-    const u = unit(cross(n, Math.abs(n[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0])), v = cross(n, u), o: P3 = [p[0] + n[0] * 0.015, p[1] + n[1] * 0.015, p[2] + n[2] * 0.015]
+  /** Smooth ellipsoid. */
+  ball(m: Mat, x: number, y: number, z: number, rx: number, ry: number, rz: number, o: Opt = {}): this {
+    const c: V3 = [x, y, z], R: V3 = [rx, ry, rz], pick = o.tone ?? 0.5
+    const polys = (level: Level): Poly[] => {
+      const s = sphere(Math.max(0, (o.n ?? 2) - level))
+      return s.tris.map((t) => ({ pts: t.map((i) => add(c, s.pts[i]!.map((v, k) => v * R[k]!) as V3)), nor: t.map((i) => unit(s.pts[i]!.map((v, k) => v / R[k]!) as V3)), m, tone: pick }))
+    }
+    return this.put(m, o, { polys, inside: (p) => ((p[0] - x) / rx) ** 2 + ((p[1] - y) / ry) ** 2 + ((p[2] - z) / rz) ** 2 < 1, lo: sub(c, R), hi: add(c, R) }, c)
+  }
+
+  /** Faceted stone that fills most of a box standing on y. `square` near 1 keeps the corners of the box. Tones run in level bands. */
+  rock(m: Mat, x: number, y: number, z: number, w: number, h: number, d: number, o: Opt & { seed?: number; square?: number; rough?: number; band?: number; cap?: Mat } = {}): this {
+    const c: V3 = [x, y + h / 2, z], R: V3 = [w / 2, h / 2, d / 2], sq = o.square ?? 0.6, seed = o.seed ?? 1, rough = o.rough ?? 0.14
+    const place = (p: V3): V3 => {
+      const cube = Math.max(Math.abs(p[0]), Math.abs(p[1]), Math.abs(p[2])), k = 1 - sq + sq / cube
+      const j = 1 - rough * noise(p[0] * 1.7 + 9, p[1] * 1.7 + 9, p[2] * 1.7 + 9, seed) - rough * 0.5 * noise(p[0] * 4 + 9, p[1] * 4 + 9, p[2] * 4 + 9, seed + 1)
+      return [0, 1, 2].map((a) => c[a]! + Math.max(-1, Math.min(1, p[a]! * k * j * (1 + rough * 0.6))) * R[a]!) as V3
+    }
+    const polys = (level: Level): Poly[] => {
+      const s = sphere(Math.max(0, (o.n ?? 2) - level)), pts = s.pts.map(place)
+      return s.tris.map((t) => {
+        const q = t.map((i) => pts[i]!), n = unit(cross(sub(q[1]!, q[0]!), sub(q[2]!, q[0]!))), mid = (q[0]![1] + q[1]![1] + q[2]![1]) / 3
+        return { pts: q, nor: q.map(() => n), m: o.cap && n[1] > 0.75 ? o.cap : m, tone: hash(Math.floor((mid + noise(q[0]![0] / 2, 0, q[0]![2] / 2, seed) * 0.4) / (o.band ?? 0.5)), 3, 0, seed) }
+      })
+    }
+    return this.put(m, o, { polys, inside: (p) => { const q = [0, 1, 2].map((k) => Math.abs((p[k]! - c[k]!) / R[k]!)); return Math.max(...q) < 0.92 && Math.hypot(...q) < 1 + sq * 0.55 }, lo: sub(c, R), hi: add(c, R) }, c)
+  }
+
+  /** A flat convex outline pushed along an axis. Points are [u, v]: x runs over [z, y], y over [x, z], z over [x, y]. */
+  prism(m: Mat, axis: 'x' | 'y' | 'z', from: number, to: number, pts: [number, number][], o: Opt = {}): this {
+    const ax = 'xyz'.indexOf(axis) as 0 | 1 | 2, at = (p: [number, number], t: number): V3 => (ax === 0 ? [t, p[1], p[0]] : ax === 1 ? [p[0], t, p[1]] : [p[0], p[1], t])
+    const all = pts.flatMap((p) => [at(p, from), at(p, to)]), lo = [0, 1, 2].map((k) => Math.min(...all.map((p) => p[k]!))) as V3, hi = [0, 1, 2].map((k) => Math.max(...all.map((p) => p[k]!))) as V3, c = mix(lo, hi, 0.5)
+    const pick = o.tone ?? hash(Math.round(c[0] * 40), Math.round(c[1] * 40), Math.round(c[2] * 40), 9)
+    const face = (q: V3[], tone: number, lap?: number[]): Poly => { let n = unit(cross(sub(q[1]!, q[0]!), sub(q[2]!, q[0]!))); if (n[0] * (q[0]![0] - c[0]) + n[1] * (q[0]![1] - c[1]) + n[2] * (q[0]![2] - c[2]) < 0) { q = [...q].reverse(); lap = lap && [...lap].reverse(); n = [-n[0], -n[1], -n[2]] } return { pts: q, nor: q.map(() => n), m, tone, ...(lap && { lap }) } }
+    const polys = (level: Level): Poly[] => {
+      const out = [face(pts.map((p) => at(p, from)), pick), face(pts.map((p) => at(p, to)), pick)]
+      pts.forEach((a, i) => {
+        const b = pts[(i + 1) % pts.length]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = o.boards && !level && l > o.boards[1] * 1.6 ? Math.round(l / o.boards[1]) : 1
+        for (let k = 0; k < n; k++) { const p = (t: number): [number, number] => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], e = p(k / n), f = p((k + 1) / n); out.push(face([at(e, from), at(f, from), at(f, to), at(e, to)], n > 1 ? hash(i, k, 5, 12) : pick, n > 1 ? [e[1] < f[1] ? 1.03 : 0.86, e[1] < f[1] ? 0.86 : 1.03, e[1] < f[1] ? 0.86 : 1.03, e[1] < f[1] ? 1.03 : 0.86] : undefined)) }
+      })
+      return out
+    }
+    const inside = (p: V3) => {
+      if (p[ax]! <= from || p[ax]! >= to) return false
+      const [u, v] = ax === 0 ? [p[2], p[1]] : ax === 1 ? [p[0], p[2]] : [p[0], p[1]]
+      let sign = 0
+      for (let i = 0; i < pts.length; i++) { const a = pts[i]!, b = pts[(i + 1) % pts.length]!, k = (b[0] - a[0]) * (v - a[1]) - (b[1] - a[1]) * (u - a[0]); if (Math.abs(k) < 1e-9) continue; if (sign && Math.sign(k) !== sign) return false; sign = Math.sign(k) }
+      return true
+    }
+    return this.put(m, o, { polys, inside, lo, hi }, c)
+  }
+
+  /** Thin sheet seen from both sides: cloth, leaves. Corners in order. */
+  sheet(m: Mat, pts: V3[], o: Opt = {}): this {
+    const n = unit(cross(sub(pts[1]!, pts[0]!), sub(pts[2]!, pts[0]!))), up: V3 = n[1] < 0 ? [-n[0], -n[1], -n[2]] : n, q = n[1] < 0 ? [...pts].reverse() : pts, tone = o.tone ?? hash(Math.round(pts[0]![0] * 30), Math.round(pts[0]![1] * 30), Math.round(pts[0]![2] * 30), 13)
+    const lo = [0, 1, 2].map((k) => Math.min(...pts.map((p) => p[k]!))) as V3, hi = [0, 1, 2].map((k) => Math.max(...pts.map((p) => p[k]!))) as V3
+    const polys = (): Poly[] => [{ pts: q, nor: q.map(() => up), m, tone }, { pts: [...q].reverse(), nor: q.map(() => up), m, tone, lap: q.map(() => 0.8) }]
+    return this.put(m, { ...o, thin: true }, { polys, inside: () => false, lo, hi }, mix(lo, hi, 0.5))
+  }
+
+  // ---------- baking ----------
+
+  private light(p: V3, n: V3, self: Shape | null, near: Shape[]): number {
+    const a: V3 = Math.abs(n[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], u = unit(cross(a, n)), v = cross(n, u), o = add(p, n, 0.012)
     let sum = 0
     for (const r of RAYS) {
-      const d: P3 = [u[0] * r[0] + v[0] * r[1] + n[0] * r[2], u[1] * r[0] + v[1] * r[1] + n[1] * r[2], u[2] * r[0] + v[2] * r[1] + n[2] * r[2]]
-      let t = this.o.ground && d[1] < -1e-3 ? Math.min(REACH, Math.max(0, -o[1] / d[1])) : REACH
-      for (const { min, max } of near) {
-        let a = 0, b = t
-        for (let k = 0; k < 3 && a <= b; k++) {
-          const q = d[k]!, c = o[k]!
-          if (Math.abs(q) < 1e-9) { if (c < min[k]! || c > max[k]!) a = 9; continue }
-          const s = (min[k]! - c) / q, e = (max[k]! - c) / q
-          a = Math.max(a, Math.min(s, e)); b = Math.min(b, Math.max(s, e))
+      const d: V3 = [u[0] * r[0] + v[0] * r[1] + n[0] * r[2], u[1] * r[0] + v[1] * r[1] + n[1] * r[2], u[2] * r[0] + v[2] * r[1] + n[2] * r[2]]
+      let l = 1
+      if (this.ground && d[1] < 0) l = Math.min(1, Math.max(0.5, -o[1] / d[1] / REACH))
+      for (const s of near) {
+        if (s === self) continue
+        const b = s.box!, q = sub(o, b.c), oo = b.m ? back(b.m, q) : q, dd = b.m ? back(b.m, d) : d
+        let t0 = 0, t1 = REACH
+        for (let k = 0; k < 3 && t0 <= t1; k++) {
+          if (Math.abs(dd[k]!) < 1e-9) { if (Math.abs(oo[k]!) > b.h[k]!) t0 = Infinity; continue }
+          const e = (-b.h[k]! - oo[k]!) / dd[k]!, f = (b.h[k]! - oo[k]!) / dd[k]!
+          t0 = Math.max(t0, Math.min(e, f)); t1 = Math.min(t1, Math.max(e, f))
         }
-        // From inside a piece nothing is learnt: it is pressed against the wall.
-        if (a <= b && (a > 0 || b > 0.06)) t = a
+        if (t0 <= t1) l = Math.min(l, t0 === 0 ? 0.5 : t0 / REACH)
       }
-      sum += t / REACH
+      sum += l
     }
-    return sum / RAYS.length
+    return DARK + (1 - DARK) * Math.min(1, (sum / RAYS.length) * 1.06) ** 1.15
   }
 
-  done(height: number): Meshes {
-    const out = emptyMeshes(), { dark } = this.o
-    for (const f of this.faces) {
-      const lo = [0, 1, 2].map((k) => Math.min(...f.pts.map((p) => p[k]!))), hi = [0, 1, 2].map((k) => Math.max(...f.pts.map((p) => p[k]!))), n = f.nor[0]!
-      const near = this.solid.filter((b) => [0, 1, 2].every((k) => b.min[k]! < hi[k]! + REACH && b.max[k]! > lo[k]! - REACH))
-      const ax = [0, 1, 2].findIndex((k) => Math.abs(n[k]!) > 0.999)
-      // Pressed flat against another piece: never seen.
-      if (ax >= 0 && f.box >= 0 && near.some((b) => b.id !== f.box && [0, 1, 2].every((k) => k === ax ? b.min[k]! < lo[k]! + n[k]! * 0.012 && b.max[k]! > lo[k]! + n[k]! * 0.012 : b.min[k]! <= lo[k]! + 1e-3 && b.max[k]! >= hi[k]! - 1e-3))) continue
-      if (f.m.glow) { this.put(out, f, f.pts, f.nor, f.pts.map(() => 1), height); continue }
-      const shade = (p: P3, nor: P3) => dark + (1 - dark) * Math.min(1, this.open(p, nor, near) * 1.1)
-      if (f.pts.length === 3 || this.level) {
-        // One even shade from afar, taken a little in from the corners.
-        const c = f.pts.reduce<P3>((a, p) => [a[0] + p[0] / f.pts.length, a[1] + p[1] / f.pts.length, a[2] + p[2] / f.pts.length], [0, 0, 0])
-        if (this.level) { const l = f.pts.reduce((a, p) => a + shade(mid(p, c, 0.35), n), 0) / f.pts.length; this.put(out, f, f.pts, f.nor, f.pts.map(() => l), height) }
-        else this.put(out, f, f.pts, f.nor, f.pts.map((p, i) => shade(mid(p, c, 0.04), f.nor[i]!)), height)
-        continue
+  paint(out: Meshes, level: Level, tol: number, limit = Infinity): number {
+    let shapes = this.shapes.filter((s) => (level === 2 ? s.o.upto === undefined || s.o.upto === 2 : !s.o.far && (s.o.upto ?? 2) >= level))
+    const top = Math.max(...this.shapes.map((s) => s.hi[1])), low = this.ground ? 0 : Math.min(...this.shapes.map((s) => s.lo[1]))
+    const solid = shapes.filter((s) => !s.o.thin), touch = (s: Shape, lo: V3, hi: V3, by: number) => [0, 1, 2].every((k) => s.lo[k]! < hi[k]! + by && s.hi[k]! > lo[k]! - by)
+    const hidden = (q: Poly, s: Shape, near: Shape[]) => {
+      if (this.ground && q.pts.every((p) => p[1] < 0.025) && q.nor[0]![1] < -0.5) return true
+      const [a, b, c, d = c] = q.pts as [V3, V3, V3, V3], n = unit(add(add(q.nor[0]!, q.nor[1]!), q.nor[2]!)), k = Math.min(7, Math.max(2, Math.ceil(Math.max(len(sub(b, a)), len(sub(c, b))) / 0.35)))
+      if (q.pts.length > 4) return q.pts.every((p) => { const e = add(add(p, sub(mix(s.lo, s.hi, 0.5), p), 0.06), n, 0.02); return near.some((o) => o !== s && o.inside(e)) })
+      for (let i = 0; i < k; i++) for (let j = 0; j < k; j++) {
+        const p = add(mix(mix(a, b, (i + 0.5) / k), mix(d, c, (i + 0.5) / k), (j + 0.5) / k), n, 0.012)
+        if (this.ground && p[1] < 0) continue
+        if (!near.some((o) => o !== s && o.inside(p))) return false
       }
-      const [a, b, c, d] = f.pts as [P3, P3, P3, P3], U = Math.hypot(...sub(b, a)), V = Math.hypot(...sub(d, a)), E = 0.55
-      const flat = f.nor.every((q) => Math.hypot(...sub(q, n)) < 1e-6)
-      const cuts = (L: number) => (flat && L > 1.5 ? [0, E / L, 1 - E / L, 1] : [0, 1]), us = cuts(U), vs = cuts(V)
-      const pos = (s: number, t: number) => mid(mid(a, b, s), mid(d, c, s), t), inset = (s: number) => Math.min(0.995, Math.max(0.005, s))
-      const l = vs.map((t) => us.map((s) => shade(pos(inset(s), inset(t)), flat ? n : f.nor[s < 0.5 ? (t < 0.5 ? 0 : 3) : t < 0.5 ? 1 : 2]!)))
-      // Straight lines between the corners are enough wherever they come close.
-      const at = (s: number, t: number, g: number[][], S: number[], T: number[]) => {
-        const i = Math.max(0, S.findIndex((q) => q >= s) - 1), j = Math.max(0, T.findIndex((q) => q >= t) - 1), x = (s - S[i]!) / (S[i + 1]! - S[i]!), y = (t - T[j]!) / (T[j + 1]! - T[j]!)
-        return (g[j]![i]! * (1 - x) + g[j]![i + 1]! * x) * (1 - y) + (g[j + 1]![i]! * (1 - x) + g[j + 1]![i + 1]! * x) * y
-      }
-      let best = { S: us, T: vs }
-      for (const [S, T] of [[[0, 1], [0, 1]], [us, [0, 1]], [[0, 1], vs]] as [number[], number[]][]) {
-        const g = T.map((t) => S.map((s) => l[vs.indexOf(t)]![us.indexOf(s)]!))
-        if (vs.every((t, j) => us.every((s, i) => Math.abs(at(s, t, g, S, T) - l[j]![i]!) < 0.16))) { best = { S, T }; break }
-      }
-      for (let j = 0; j < best.T.length - 1; j++) for (let i = 0; i < best.S.length - 1; i++) {
-        const q = ([[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]] as const).map(([x, y]) => [best.S[x]!, best.T[y]!] as const)
-        const light = q.map(([s, t]) => l[vs.indexOf(t)]![us.indexOf(s)]!), turn = Math.abs(light[0]! - light[2]!) > Math.abs(light[1]! - light[3]!), k = turn ? [1, 2, 3, 0] : [0, 1, 2, 3]
-        this.put(out, f, k.map((x) => pos(...q[x]!)), flat ? k.map(() => n) : k.map((x) => f.nor[x]!), k.map((x) => light[x]!), height)
-      }
+      return true
     }
-    return out
-  }
-  private put(out: Meshes, f: Face, pts: P3[], nor: P3[], light: number[], height: number) {
-    const m = f.m.team ? out.team : out.voxel, first = m.pos.length / 3, [r, g, b] = blend([f.m]).tones[0]!
-    pts.forEach((p, i) => {
-      const l = f.m.glow ? 1 : light[i]! * f.tone * (0.95 + 0.07 * Math.min(1, Math.max(0, p[1] / height)))
-      m.pos.push(...p); m.nor.push(...nor[i]!); m.col.push(lin(r) * l ** 0.9, lin(g) * l, lin(b) * l ** 1.05)
-    })
-    for (let i = 1; i < pts.length - 1; i++) m.idx.push(first, first + i, first + i + 1)
+    let count = 0
+    const emit = (q: Poly, light: number[]) => {
+      const to = q.m.team ? out.team : out.voxel, first = to.pos.length / 3, tones = q.m.tones, c: RGB = level ? (tones.reduce<number[]>((a, t) => a.map((v, k) => v + t[k]! / tones.length), [0, 0, 0]) as RGB) : tones[Math.min(tones.length - 1, Math.floor(q.tone * tones.length))]!
+      q.pts.forEach((p, i) => {
+        const g = q.m.glow ? 1 : light[i]! * (q.lap?.[i] ?? 1) * (0.9 + 0.14 * Math.min(1, Math.max(0, (p[1] - low) / Math.max(3, top - low)))), w = q.m.glow ? [1, 1, 1] : [g ** 0.88, g, g ** 1.06]
+        to.pos.push(...p); to.nor.push(...q.nor[i]!); to.col.push(lin(c[0]) * w[0]!, lin(c[1]) * w[1]!, lin(c[2]) * w[2]!)
+      })
+      for (let i = 1; i + 1 < q.pts.length; i++) to.idx.push(first, first + i, first + i + 1)
+      count += q.pts.length - 2
+    }
+    if (level) {
+      // Biggest first, until the count is used up. What was asked to be kept comes before everything.
+      const seen = (list: Poly[]) => { const out = [0, 1, 2].flatMap(() => [Infinity, -Infinity]); for (const q of list) for (const p of q.pts) for (let k = 0; k < 3; k++) { out[k * 2] = Math.min(out[k * 2]!, p[k]!); out[k * 2 + 1] = Math.max(out[k * 2 + 1]!, p[k]!) } return out }
+      const real = this.shapes.filter((s) => !s.o.far), full = seen(real.flatMap((s) => s.polys(0))), slack = [0, 1, 2].map((k) => Math.max(0.17, (full[k * 2 + 1]! - full[k * 2]!) * 0.07)), first = new Set<Shape>()
+      const cost = (l: Poly[]) => l.reduce((a, q) => a + q.pts.length - 2, 0)
+      let kept: { s: Shape; list: Poly[] }[] = []
+      for (let round = 0; round < 7; round++) {
+        const want = [...first, ...shapes.map((s) => ({ s, k: s.area * (s.o.keep || s.o.far ? 1e6 : 1) })).sort((a, b) => b.k - a.k).map(({ s }) => s).filter((s) => !first.has(s))]
+        kept = []
+        let sum = 0
+        for (const s of want) {
+          const near = solid.filter((o) => touch(o, s.lo, s.hi, 0.05)), draw = (l: Level) => s.polys(l).filter((q) => !hidden(q, s, near))
+          // Too fine to fit: try it coarser. The first shape always stays, so nothing vanishes far away.
+          let list = draw(first.has(s) && level === 2 ? 3 : level)
+          for (let l = level + 1; l <= 3 && sum + cost(list) > limit; l++) list = draw(l as Level)
+          if (sum && sum + cost(list) > limit) continue
+          kept.push({ s, list }); sum += cost(list)
+        }
+        // The outline must stay: whatever reaches furthest on a side that came out short goes first next time.
+        const now = seen(kept.flatMap((k) => k.list)), short = [0, 1, 2, 3, 4, 5].filter((i) => Math.abs(now[i]! - full[i]!) > slack[i >> 1]!)
+        if (!short.length) break
+        for (const i of short) {
+          const k = i >> 1, reach = (s: Shape) => seen(s.polys(3))[i]!, there = real.filter((s) => !first.has(s) && Math.abs(reach(s) - full[i]!) < slack[k]!)
+          const best = there.sort((a, b) => b.area - a.area)[0]
+          if (best) { first.add(best); if (!shapes.includes(best)) shapes = [...shapes, best] }
+        }
+      }
+      for (const { s, list } of kept) {
+        const wide = solid.filter((o) => touch(o, s.lo, s.hi, REACH))
+        for (const q of list) { const mid = q.pts.reduce((a, p) => add(a, p, 1 / q.pts.length), [0, 0, 0] as V3), l = q.m.glow ? 1 : this.light(mid, q.nor[0]!, s, wide); emit(q, q.pts.map(() => l)) }
+      }
+      return count
+    }
+    for (const s of shapes) {
+      const near = solid.filter((o) => touch(o, s.lo, s.hi, 0.05)), wide = solid.filter((o) => touch(o, s.lo, s.hi, REACH)), seen = new Map<string, number>()
+      const at = (p: V3, n: V3) => { const k = [...p, ...n].map((v) => Math.round(v * 500)).join(); let l = seen.get(k); if (l === undefined) seen.set(k, l = s.m.glow ? 1 : this.light(p, n, s, wide)); return l }
+      const split = (q: Poly, deep: number) => {
+        if (hidden(q, s, near)) return
+        const [a, b, c, d] = q.pts as [V3, V3, V3, V3], L = q.pts.map((p, i) => at(p, q.nor[i]!))
+        if (q.pts.length === 4 && deep < 7 && !s.m.glow) {
+          const n = q.nor[0]!, w = Math.max(len(sub(b, a)), len(sub(c, d))), h = Math.max(len(sub(d, a)), len(sub(c, b))), flat = q.nor.every((m) => m === n)
+          const off = (p: V3, want: number) => Math.abs(at(p, n) - want)
+          if (flat && Math.max(w, h) > 0.9) {
+            const mid = off(mix(mix(a, b, 0.5), mix(d, c, 0.5), 0.5), (L[0]! + L[1]! + L[2]! + L[3]!) / 4)
+            const eu = Math.max(mid, off(mix(a, b, 0.5), (L[0]! + L[1]!) / 2), off(mix(d, c, 0.5), (L[2]! + L[3]!) / 2)), ev = Math.max(mid, off(mix(a, d, 0.5), (L[0]! + L[3]!) / 2), off(mix(b, c, 0.5), (L[1]! + L[2]!) / 2))
+            // Boards are only split along their length.
+            const byU = (eu > tol || (q.lap && w > h && mid > tol)) && w > 0.9, byV = ev > tol && h > 0.9
+            const lap = (i: number, j: number) => ((q.lap?.[i] ?? 1) + (q.lap?.[j] ?? 1)) / 2, laps = (v: number[]) => (q.lap ? { lap: v } : {}), one = [0, 1, 2, 3].map((i) => q.lap?.[i] ?? 1)
+            if (byU && (w >= h || !byV)) { const e = mix(a, b, 0.5), f = mix(d, c, 0.5); split({ ...q, pts: [a, e, f, d], ...laps([one[0]!, lap(0, 1), lap(2, 3), one[3]!]) }, deep + 1); split({ ...q, pts: [e, b, c, f], ...laps([lap(0, 1), one[1]!, one[2]!, lap(2, 3)]) }, deep + 1); return }
+            if (byV) { const e = mix(a, d, 0.5), f = mix(b, c, 0.5); split({ ...q, pts: [a, b, f, e], ...laps([one[0]!, one[1]!, lap(1, 2), lap(0, 3)]) }, deep + 1); split({ ...q, pts: [e, f, c, d], ...laps([lap(0, 3), lap(1, 2), one[2]!, one[3]!]) }, deep + 1); return }
+          }
+          // Split along the diagonal that differs less.
+          if (Math.abs(L[0]! - L[2]!) > Math.abs(L[1]! - L[3]!)) { emit({ ...q, pts: [b, c, d, a], nor: [q.nor[1]!, q.nor[2]!, q.nor[3]!, q.nor[0]!], ...(q.lap && { lap: [q.lap[1]!, q.lap[2]!, q.lap[3]!, q.lap[0]!] }) }, [L[1]!, L[2]!, L[3]!, L[0]!]); return }
+        }
+        emit(q, L)
+      }
+      for (const q of s.polys(0)) split(q, 0)
+    }
+    return count
   }
 }
+/** Euler turn that lays +Y along a direction. */
+const aim = (d: V3): V3 => { const n = unit(d); return [Math.atan2(Math.hypot(n[0], n[2]), n[1]), Math.atan2(n[0], n[2]), 0] }
+const dotOut = (pts: V3[], c: V3) => { const n = cross(sub(pts[1]!, pts[0]!), sub(pts[2]!, pts[0]!)), d = sub(pts[0]!, c); return n[0] * d[0] + n[1] * d[1] + n[2] * d[2] }
 
-export interface Drawn { full: () => Part; far: { lod1: () => Part; lod2: () => Part } }
-/** A model and its two distant versions from one drawing. `height` is where the baked light is brightest. */
-export function smooth(name: string, height: number, draw: (s: Smooth) => void, o: { ground?: boolean; dark?: number } = {}): Drawn {
-  const at = (level: Level) => (): Part => { const s = new Smooth(level, { ground: o.ground ?? true, dark: o.dark ?? 0.46 }); draw(s); return { name, mesh: s.done(height) } }
-  return { full: at(0), far: { lod1: at(1), lod2: at(2) } }
+export interface Made { full: () => Part; lod1: () => Part; lod2: () => Part }
+/** A model and its two distant versions from one drawing. `tol` is the shade error allowed on a face: higher is lighter. */
+export function smooth(name: string, draw: (s: Smooth) => void, { ground = true, tol = 0.09 }: { ground?: boolean; tol?: number } = {}): Made {
+  let s: Smooth | undefined, total = 0
+  const get = () => { if (!s) draw(s = new Smooth(name, ground)); return s }
+  const part = (paint: (out: Meshes) => void): Part => ({ name, solids: { unit: 1, origin: [0, 0, 0], blocks: [], paint } })
+  const size = () => { if (!total) { const out: Meshes = { voxel: { pos: [], nor: [], col: [], idx: [] }, team: { pos: [], nor: [], col: [], idx: [] } }; total = get().paint(out, 0, tol) } return total }
+  return {
+    full: () => part((out) => { total = get().paint(out, 0, tol) }),
+    lod1: () => part((out) => { get().paint(out, 1, tol, Math.max(60, size() * 0.22)) }),
+    lod2: () => part((out) => { get().paint(out, 2, tol, Math.max(60, size() * 0.053)) }),
+  }
 }

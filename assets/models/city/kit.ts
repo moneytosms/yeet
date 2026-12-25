@@ -1,6 +1,6 @@
 // Shared by the city models: night colours, a grid addressed in the same metres as the props file, and distant versions built from the solids.
 import type { Part } from '../../glb.ts'
-import type { Drawn } from '../../smooth.ts'
+import type { Drawn } from '../../bevel.ts'
 import { match, measure } from '../../lod.ts'
 import { blend, type Block } from '../../solids.ts'
 import { CITY_PROPS, type CityPropId } from '../../../src/shared/props/city.ts'

@@ -2,7 +2,7 @@
 import { CITY_PLANS } from '../../../src/shared/props/city-plans.ts'
 import { CITY_PROPS } from '../../../src/shared/props/city.ts'
 import type { Part as Solid } from '../../../src/shared/props/def.ts'
-import { smooth, type Smooth } from '../../smooth.ts'
+import { smooth, type Smooth } from '../../bevel.ts'
 import { hash, type Mat } from '../../voxel.ts'
 import { building, glow, lamp, type Coat } from '../rooms.ts'
 import { c, city, one, type CityModel } from './kit.ts'

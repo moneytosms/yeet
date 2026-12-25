@@ -1,7 +1,7 @@
 // Draws a floor plan (src/shared/props/plan.ts) as a smooth building: walls with real frames, floors, stairs and furniture.
 import type { Part as Solid } from '../../src/shared/props/def.ts'
 import { FURNITURE, pieces, THICK, topOf, type FurnitureId, type Plan, type Wall } from '../../src/shared/props/plan.ts'
-import { smooth, type Drawn, type Skin, type Smooth } from '../smooth.ts'
+import { smooth, type Drawn, type Skin, type Smooth } from '../bevel.ts'
 import { flat, hash, mat, type Mat } from '../voxel.ts'
 
 const one = (c: string) => mat(c, { pattern: flat, steps: [0] })

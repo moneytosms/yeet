@@ -18,11 +18,14 @@ export function blend(mats: Mat[], share: number[] = mats.map(() => 1)): Mat {
 export type Block = [x: number, y: number, z: number, w: number, h: number, d: number, m: Mat, skip?: string]
 /** Double sided and lit from above, for fronds. */
 export type Quad = { pts: [number, number, number][]; m: Mat }
-export interface Solids { unit: number; origin: [number, number, number]; blocks: Block[]; quads?: Quad[] }
+export interface Solids { unit: number; origin: [number, number, number]; blocks: Block[]; quads?: Quad[]
+  /** Draws anything else straight into the mesh, in metres. */
+  paint?: (out: Meshes) => void }
 
 const lin = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
 
 export function solidMesh(s: Solids, out: Meshes): void {
+  s.paint?.(out)
   const top = Math.max(...s.blocks.map((b) => b[1] + b[4])), low = Math.min(...s.blocks.map((b) => b[1]))
   const quad = (pts: number[][], n: number[], m: Mat, light: (y: number) => number) => {
     const tone = blend([m]).tones[0]!, to = m.team ? out.team : out.voxel, first = to.pos.length / 3

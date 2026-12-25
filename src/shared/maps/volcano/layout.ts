@@ -125,7 +125,7 @@ export function layOut(): { props: Prop[]; boxes: Box[] } {
   // ---- Upper terrace ------------------------------------------------------------------------------------------
   // South: the cable car. North: the temple's view point, with a fallen arch.
   put('station', 0, 67, 0)
-  group(put, 0, 67, [['gondola', -4, -1.5], ['basalt_a', 9.6, 0.4], ['crate', 4.6, 2.6], ['crate', 4.6, 2.6, 0, 1.4], ['barrel', 3.2, 3], ['torch', -8, 5], ['torch', 8, 5.2], ['sandbags', -9.5, 1, 1]])
+  group(put, 0, 67, [['gondola', -4, -1.5], ['basalt_a', 10, 0.4], ['crate', 4.6, 2.6], ['crate', 4.6, 2.6, 0, 1.4], ['barrel', 3.2, 3], ['torch', -8, 5], ['torch', 8, 5.2], ['sandbags', -9.5, 1, 1]])
   group(put, 0, -67.5, [['ruin_arch', -7, 0, 1], ['ruin_arch', 7, 0, 1], ['idol', 0, 2.6, 2], ['ruin_wall', -2.5, -4.4], ['ruin_wall', 4, -4.6, 2], ['basalt_a', 11.5, 1], ['pillar', -11, -3], ['pillar', -11, 3], ['torch', 3, 1], ['torch', -3, 1]])
   ring(both, [
     ['ember_rock', 22, 64], ['basalt_a', 27, 70], ['ember_rock', 32, 63.5, 1], ['basalt_b', 42, 69], ['basalt_a', 63, 69, 1],
@@ -133,8 +133,8 @@ export function layOut(): { props: Prop[]; boxes: Box[] } {
   ])
 
   // ---- Middle terrace -----------------------------------------------------------------------------------------
-  put('temple', 0, -88.4, 0)
-  group(put, 0, -89, [['idol', -13.6, 3, 0], ['idol', 13.6, 3, 0], ['ruin_wall', -16.6, 1.6, 1], ['ruin_wall', 17, 1.6, 3], ['pillar', -11.6, -4.6], ['pillar', 11.6, -4.6], ['crate', 9.6, -4.4]])
+  add('temple', 0, 16.6, -88.7)
+  group(put, 0, -89, [['idol', -14, 3, 0], ['idol', 14, 3, 0], ['ruin_wall', -16.6, 1.6, 1], ['ruin_wall', 17, 1.6, 3], ['pillar', -11.6, -4.6], ['pillar', 11.6, -4.6], ['crate', 9.6, -4.4]])
   // Upstairs pools with a view, for guests who paid extra.
   group(put, 0, 91, [['tub', -9, -3], ['tub', -4.6, 0.6], ['tub', 0.6, -3.4], ['tub', 7.4, -0.4], ['parasol', -6.6, -4.4], ['parasol', 4, -2], ['sunbed', -2.2, -5], ['sunbed', 7.6, -4.6], ['sunbed', 3, 1.4], ['hut', 15, -2.4, 3], ['basalt_a', -14, -2.6], ['torch', -12, 1.4], ['torch', 10.6, 2.6]])
   ring(both, [
@@ -145,34 +145,36 @@ export function layOut(): { props: Prop[]; boxes: Box[] } {
 
   bothAt('ember_rock', 101.3, MID, 0.4, 1); bothAt('ruin_wall', 91.4, MID, 9.6, 1)
   ring(both, [['ruin_wall', 134.6, 124.6, 1]])
-  ring(put, [['container', 61, 124.6, 1], ['basalt_b', 256, 124.4]])
+  ring(put, [['basalt_a', 61, 126, 0], ['basalt_b', 256, 124.4]])
 
   // ---- Villages -----------------------------------------------------------------------------------------------
   // East, and the same again in the west.
   group(both, 134, 0, [
-    ['stilt_hut', 0, -1, 1], ['ramp', -6.4, -1, 3], ['hut', -1, -15, 1], ['hut', 2, 14.5, 1], ['hut', -4, 27.5, 2], ['hut', -5, -29, 0],
+    ['stilt_hut', 0, -1, 1], ['ramp', -6.4, -1, 3], ['hut', -1, -15, 3], ['tiki_bar', 1, 14.5, 3], ['hut', -4, 27.5, 2], ['hut', -5, -29, 0],
     ['crate', -8, -9], ['crate', -8, -7.6], ['crate', -8, -9, 0, 1.4], ['barrel', -6.8, -9.6], ['sandbags', -8.6, 6, 1], ['sandbags', -9, 17, 1],
-    ['basalt_a', -7, 11.6], ['torch', -10.8, -4], ['torch', -10.8, 4], ['barrel', 5, 7.4], ['barrel', 6, 7.8], ['crate', 5, -7.6], ['parasol', 8, -12], ['sunbed', 9, -14.4], ['sunbed', 9.2, -10.2],
+    ['basalt_a', -6.4, 22], ['torch', -10.8, -4], ['torch', -10.8, 4], ['barrel', 5, 7.4], ['barrel', 6, 7.8], ['crate', 5, -7.6], ['parasol', 8, -12], ['sunbed', 9, -14.4], ['sunbed', 9.2, -10.2],
     ['boat', 8, 25.5, 0], ['crate', -9, -20.6], ['ember_rock', -9.6, 24.6], ['idol', -21.4, -11, 1], ['idol', -21.4, 11, 1], ['parasol', 8, 5], ['sunbed', 8.6, 2.6],
   ])
 
   // ---- South beach: the Simmering Arms --------------------------------------------------------------------------
   put('spa_house', 0, 131, 0)
   group(put, 0, 131, [
-    ['basalt_a', 10.4, 3.4, 1], ['tub', -13, 2], ['tub', -12, -5], ['tub', 14, -3.6], ['parasol', -15.4, -2], ['sunbed', -15.6, 4.6], ['sunbed', -10.4, 5.4, 1], ['parasol', 17, 0], ['sunbed', 17, -2.6], ['sunbed', 17.4, 2.6],
+    ['basalt_a', 11, 3.4, 1], ['tub', -13, 2], ['tub', -12, -5], ['tub', 14, -3.6], ['parasol', -15.4, -2], ['sunbed', -15.6, 4.6], ['sunbed', -10.4, 5.4, 1], ['parasol', 17, 0], ['sunbed', 17, -2.6], ['sunbed', 17.4, 2.6],
     ['torch', -4, 7.6], ['torch', 4, 7.6], ['torch', -4, -7.6], ['torch', 4, -7.6], ['hut', 24, 2, 3], ['hut', -25, 1, 1], ['crate', 20, 7], ['barrel', -19, 6.6], ['ember_rock', -8, -8.4], ['ember_rock', 8.6, -8.6], ['crate', 6.4, 9.2], ['parasol', 7, 10.8], ['sunbed', -5, 10.4],
   ])
   // ---- North beach: Plan B ------------------------------------------------------------------------------------
   group(put, 0, -131, [
-    ['boat', 5, -4, 1], ['boat', -13, 1, 1], ['hut', 16, 1, 1], ['container', -3.4, 4.6, 1], ['container', 8, 5, 0], ['crate', 1.4, 5], ['crate', 1.4, 3.6], ['crate', -3.4, 4.6, 0, 2.6], ['barrel', 10.4, 0.6], ['barrel', 10.4, 1.7],
-    ['basalt_a', -7.4, 7.4], ['sandbags', -4, -2.4, 1], ['idol', -21, -1, 3], ['hut', -27, 1, 3], ['crate', 24, -4], ['torch', -8, -6], ['torch', 11.6, -7], ['warning', 0, -9.6, 2],
+    ['boat', 5, -4, 1], ['boat', -13, 1, 1], ['hut', 16, 1, 1], ['container', -3.4, 4.6, 1], ['container', 8, 5, 0], ['crate', 3, 5], ['crate', 3, 3.6], ['barrel', 10.4, 0.6], ['barrel', 10.4, 1.7],
+    ['basalt_a', -10, 7.4], ['sandbags', -4, -2.4, 1], ['idol', -21, -1, 3], ['hut', -27, 1, 3], ['crate', 24, -4], ['torch', -8, -6], ['torch', 11.6, -7], ['warning', 0, -9.6, 2],
   ])
+  // Beams over the ring roads, to swing along from terrace to terrace.
+  ring(both, [['swing', 31, 119, 0], ['swing', 149, 119, 0], ['swing', 76, 119, 1], ['swing', 105, 119, 1]])
   const dock = (deg: number, rot: Rot) => { const [x, z] = polar(deg, coastAt(deg) + 4); add('dock', x, WATER_Y + 0.3, z, rot) }
   dock(90, 0); dock(270, 0); dock(8, 1); dock(188, 1)
   for (const [deg, r, rot] of [[12.4, 156, 0], [192.4, 156, 2], [93.4, 158, 0], [266, 158, 2]] as const) { const [x, z] = polar(deg, r); add('boat', x, WATER_Y - 0.4, z, rot) }
 
   // Either side of the chute's landing, and a hoop of palms to aim for.
-  ring(both, [['ember_rock', CHUTE - 5, 126], ['ember_rock', CHUTE + 5, 126.4], ['torch', CHUTE - 3.2, 136], ['torch', CHUTE + 3.2, 136], ['warning', CHUTE - 5, 112, 1], ['palm', CHUTE - 1.6, 158], ['palm', CHUTE + 1.8, 157]])
+  ring(both, [['ember_rock', CHUTE - 7, 126], ['ember_rock', CHUTE + 5, 126.4], ['torch', CHUTE - 3.2, 136], ['torch', CHUTE + 3.2, 136], ['warning', CHUTE - 5, 112, 1], ['palm', CHUTE - 1.6, 158], ['palm', CHUTE + 1.8, 157]])
 
   // ---- Cable ends ---------------------------------------------------------------------------------------------
   for (const z of ZIPS) for (const e of [z.a, z.b]) if (!e.top) add('zip_step', e.x, heightAt(e.x, e.z) - 0.1, e.z)

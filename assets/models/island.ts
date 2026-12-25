@@ -2,7 +2,7 @@
 import { ISLAND_PLANS } from '../../src/shared/props/island-plans.ts'
 import { ISLAND_PROPS, type IslandPropId } from '../../src/shared/props/island.ts'
 import type { Part as Solid } from '../../src/shared/props/def.ts'
-import { smooth, type Drawn, type P3, type Smooth } from '../smooth.ts'
+import { smooth, type Drawn, type P3, type Smooth } from '../bevel.ts'
 import { flat, hash, mat, type Mat } from '../voxel.ts'
 import { building, FURN as f, glow, lamp as light, rail, wall as planWall, type Coat } from './rooms.ts'
 

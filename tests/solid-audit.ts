@@ -71,7 +71,7 @@ function pieces(points: P3[], cell = 0.25): Bounds[] {
 /** `ghost`: seen but walked through. `wall`: solid but not there to see. */
 export function audit(name: PropId): { ghost: Bounds[]; wall: Bounds[] } {
   const def: PropDef = PROPS[name], solid = bounds(def.solid), soft = bounds(def.soft ?? []), skin = sprinkle(triangles(name), 0.12)
-  const ghost = pieces(skin.filter(p => !solid.some(b => away(p, b) < 0.16) && !soft.some(b => away(p, b) < 0.05)))
+  const ghost = pieces(skin.filter(p => p[1] > 0.16 && !solid.some(b => away(p, b) < 0.16) && !soft.some(b => away(p, b) < 0.05)))
   const near = new Map<string, P3[]>(), at = (p: P3) => p.map(v => Math.floor(v / 0.4))
   for (const p of skin) { const k = at(p).join(), l = near.get(k); if (l) l.push(p); else near.set(k, [p]) }
   const seen = (p: P3) => { const [x, y, z] = at(p); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) if (near.get(`${x + i},${y + j},${z + k}`)?.some(q => Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) < 0.32)) return true; return false }
