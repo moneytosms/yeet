@@ -27,7 +27,7 @@ export const GADGETS: Record<GadgetKind, { hp: number; seconds: number; size: [n
 }
 const THROW = { speed: 16, lift: 4 }
 const POP = { radius: 6, push: 15 }
-export const TURRET = { range: 20, damage: 4, interval: 0.25, build: 0.7, turn: 5, spread: 0.03, muzzle: 0.9 }
+export const TURRET = { range: 20, damage: 3, interval: 0.25, build: 0.7, turn: 5, spread: 0.03, muzzle: 0.9 }
 /** Health per beat; `every` in ticks. */
 export const HEAL_RING = { radius: 5, height: 3, amount: 4, every: 8 }
 
