@@ -41,6 +41,7 @@ export interface LobbyStageOptions {
 }
 
 const player = (id: number, cls: ClassId, pos: Vec3, yaw: number): Player => ({
+  spare: {},
   id, name: '', bot: id !== CAMERA, team: 1, cls, pos, vel: { x: 0, y: 0, z: 0 }, yaw, pitch: 0, grounded: true, sliding: false, hook: null, zip: null, hookWait: 0, abilityWait: 0,
   hp: 100, alive: true, weapon: CLASSES[cls].guns[0], guns: [...CLASSES[cls].guns], ammo: {}, reloading: false, reload: 0, vehicle: null, seat: 0, kills: 0, deaths: 0, score: 0, lastSeq: 0,
 })

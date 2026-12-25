@@ -72,7 +72,7 @@ test('a near miss is a body hit for people, never for bots or through walls', ()
   const mouse = helpBits('mouse', 1), touch = helpBits('touch', 1)
   let edge = 0
   while (beside(edge, 0).length) edge += 0.01
-  expect(beside(edge + 0.06, mouse)).toMatchObject([{ head: false, dmg: 12 }])
+  expect(beside(edge + 0.06, mouse)).toMatchObject([{ head: false, dmg: 14 }])
   expect(beside(edge + 0.16, mouse)).toHaveLength(0)
   expect(beside(edge + 0.16, touch)).toHaveLength(1)
   expect(beside(edge + HELP.most + 0.05, touch)).toHaveLength(0)

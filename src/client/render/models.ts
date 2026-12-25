@@ -19,7 +19,7 @@ export type Models = Record<ModelName, Lods>
 
 export const CLASS_IDS = Object.keys(CLASSES) as ClassId[]
 /** The silly thing looks different for each class. */
-export type GunName = Exclude<WeaponId, 'bonk'> | `bonk_${ClassId}`
+export type GunName = ModelName & (WeaponId | `bonk_${ClassId}`)
 export const gunOf = (weapon: WeaponId, cls: ClassId): GunName => weapon === 'bonk' ? `bonk_${cls}` : weapon
 export const GUNS = [...(Object.keys(WEAPONS) as WeaponId[]).filter((w) => w !== 'bonk'), ...CLASS_IDS.map((c) => `bonk_${c}` as const)] as GunName[]
 /** Models light enough to have no distant versions. */

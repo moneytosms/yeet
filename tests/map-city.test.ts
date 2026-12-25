@@ -157,7 +157,7 @@ test('buggies can lap the streets, take the underpass, climb the car park and ju
   }
   drive(-66, 4, -5, Math.PI, [[-66, 60], [-60, 66], [60, 66], [66, 60], [66, -60], [60, -66], [-60, -66], [-66, -60], [-66, -44]])
   drive(60, 4, 22, Math.PI / 2, [[47, 26], [38, 26], [20, 22], [0, 22], [-20, 22], [-38, 26], [-47, 26], [-60, 22]])
-  const floor: [number, number][] = [[-48, 56.8], [-39, 56.8], [-35, 50], [-38, 41], [-48, 41], [-55, 48], [-56, 56]]
+  const floor: [number, number][] = [[-48, 56.8], [-39, 56.8], [-35, 50], [-38, 41], [-48, 41], [-52, 49], [-56, 55], [-55, 57]]
   expect(drive(-56, 4, 56.8, -Math.PI / 2, [...floor, ...floor, ...floor].slice(0, -1), 6)).toBeGreaterThan(15)
   // Off the roof, over the street, onto Karaoke Hall.
   expect(drive(-50, 16, 40, -Math.PI / 2, [[-40, 40], [-31, 40], [-14, 41], [-8, 42]])).toBeGreaterThan(11.9)

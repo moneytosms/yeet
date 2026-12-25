@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { PROPS } from '../../shared/props.ts'
 import type { ClassId, MapId, PropId, WeaponId } from '../../shared/types.ts'
 
-export type ModelName = PropId | `soldier_${ClassId}` | WeaponId | 'buggy' | 'rocket_shell' | 'duck_shell' | 'party_bomb'
+export type ModelName = PropId | `soldier_${ClassId}` | Exclude<WeaponId, 'bonk'> | `bonk_${ClassId}` | 'buggy' | 'rocket_shell' | 'duck_shell' | 'party_bomb'
   | 'foe_nipper' | 'foe_gunner' | 'foe_roller' | 'foe_flyer' | 'foe_nest' | 'foe_boss' | `hat_${MapId}` | 'generator' | 'duck_cart' | 'mission_key' | 'cork_shell' | 'egg_shell' | 'magma_shell'
   | 'turret' | 'shield' | 'heal_ring' | 'pad' | 'vent' | 'zip_post' | 'zip_handle' | 'hook' | 'health' | 'flag'
 

@@ -72,7 +72,7 @@ function makePlayer(i: number): Player {
   const cls = CLS[i % CLS.length], weapon = CLASSES[cls].guns[0]
   return {
     id: i + 1, name: NAMES[i], team: TEAMS[i], cls, weapon, hook: null, zip: null, hookWait: 0, abilityWait: 0, bot: i > 0, pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0,
-    grounded: true, sliding: false, hp: 100, alive: true, guns: [...CLASSES[cls].guns], ammo: { [weapon]: 20 }, reloading: false, reload: 0, vehicle: null, seat: 0, kills: 0, deaths: i, score: 0, lastSeq: 0,
+    grounded: true, sliding: false, hp: 100, alive: true, guns: [...CLASSES[cls].guns], ammo: { [weapon]: 20 }, spare: { [weapon]: WEAPONS[weapon].spare }, reloading: false, reload: 0, vehicle: null, seat: 0, kills: 0, deaths: i, score: 0, lastSeq: 0,
   }
 }
 
@@ -109,7 +109,8 @@ export async function run(canvas: HTMLCanvasElement, ui: HTMLElement, query: URL
   if (query.has('cls')) { self.cls = query.get('cls') as ClassId; self.weapon = CLASSES[self.cls].guns[0] }
   if (query.has('weapon')) self.weapon = query.get('weapon') as WeaponId
   self.guns = [...new Set([...CLASSES[self.cls].guns, self.weapon])]
-  self.ammo = { [self.weapon]: query.has('reload') ? 0 : WEAPONS[self.weapon].mag }
+  if (self.weapon !== 'bonk') self.ammo = { [self.weapon]: query.has('reload') ? 0 : WEAPONS[self.weapon].mag }
+  self.spare = { [self.weapon]: num('spare', WEAPONS[self.weapon].spare) }
   if (query.has('reload')) Object.assign(self, { reloading: true, reload: num('reload', 0) })
   self.pos = spot(0, 0)
   const driving = has('drive'), chaos = query.get('chaos') as ChaosKind | null
@@ -196,7 +197,7 @@ export async function run(canvas: HTMLCanvasElement, ui: HTMLElement, query: URL
       const from = num('from', 0)
       players.forEach((p, i) => { if (i) { if (i > 5) return gone(p); p.weapon = GUNS[(from + i - 1) % GUNS.length]; p.guns = [p.weapon, GUNS[(from + i + 1) % GUNS.length]]; stand(p, 3.6, (i - 3) * 1.6); p.yaw += i % 2 ? 1.1 : 3.6 } })
       // And as they lie when dropped
-      view.pickups = GUNS.flatMap((kind, i) => (kind === 'claws' ? [] : [{ id: 500 + i, kind, pos: spot(1 + (i % 2) * 0.9, (i - 4.5) * 0.62), available: true, rounds: 5 }]))
+      view.pickups = GUNS.flatMap((kind, i) => (kind === 'claws' || kind === 'bonk' ? [] : [{ id: 500 + i, kind, pos: spot(1 + (i % 2) * 0.9, (i - 4.5) * 0.62), available: true, rounds: 5 }]))
     },
     gadgets(t, dt) {
       players.slice(1).forEach((p, i) => { if (i < 5) stand(p, 9, (i - 2) * 3.6); else gone(p) })

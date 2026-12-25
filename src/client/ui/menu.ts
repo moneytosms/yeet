@@ -1379,12 +1379,13 @@ const SETTING_ROWS: SettingRow[] = [
 
 const ACTION_GROUPS: { title: string; ids: ActionId[] }[] = [
   { title: 'Movement', ids: ['forward', 'back', 'left', 'right', 'jump', 'sprint', 'slide'] },
-  { title: 'Action', ids: ['fire', 'aim', 'reload', 'hook', 'ability', 'use', 'build'] },
-  { title: 'Guns & view', ids: ['gun1', 'gun2', 'gun3', 'camera', 'shoulder'] },
+  { title: 'Action', ids: ['fire', 'aim', 'reload', 'melee', 'hook', 'ability', 'use', 'build'] },
+  { title: 'Guns & view', ids: ['gun1', 'gun2', 'gun3', 'gun4', 'camera', 'shoulder'] },
 ]
 
 const TOUCH_LABELS: Record<TouchButton, string> = {
   fire: 'FIRE',
+  melee: 'BONK',
   grapple: 'HOOK',
   ability: 'SKILL',
   aim: 'SCOPE',

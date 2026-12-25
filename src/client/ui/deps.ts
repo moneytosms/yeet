@@ -21,7 +21,7 @@ export interface GameInput {
   /** What was used last, for hints. */
   readonly device?: 'mouse' | 'touch' | 'pad'
   /** Switches to gun 1, 2 or the picked-up one: for a tap on the HUD's gun slots. */
-  slot?(n: 1 | 2 | 3): void
+  slot?(n: 1 | 2 | 3 | 4): void
   /** Set while there is something to use; false hides the touch Use button. */
   usable?: boolean
   /** Called for the gamepad's Start button. */

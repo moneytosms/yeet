@@ -1,4 +1,5 @@
 import { getMap } from '../shared/maps.ts'
+import { RELOAD, WEAPONS } from '../shared/constants.ts'
 import type { ChaosKind, GameEvent, MapDef, MapId, Snapshot, Vec3, WeaponId } from '../shared/types.ts'
 
 type Listener = { pos: Vec3; yaw: number }

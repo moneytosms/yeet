@@ -4,7 +4,7 @@
 import * as THREE from 'three'
 import { CLASSES } from '../../shared/constants.ts'
 import type { ClassId, MapId, Player, WeaponId } from '../../shared/types.ts'
-import { Library, type Model } from '../render/models.ts'
+import { gunOf, Library, type GunName, type Model } from '../render/models.ts'
 import { paintMaterial } from '../render/pool.ts'
 import { applyClassIdle, applyLobbyLights, buildPedestal, buildSoldier, classTeamColor, CONFETTI_COLOURS, type BuiltSoldier } from './hero.ts'
 
@@ -224,13 +224,13 @@ export class RoomLineup {
     a.mat.dispose()
   }
 
-  private async getHeroPair(cls: ClassId, gunId: WeaponId): Promise<[Model | null, Model | null]> {
+  private async getHeroPair(cls: ClassId, gunId: GunName): Promise<[Model | null, Model | null]> {
     const sKey = `soldier_${cls}` as const
     const cachedS = this.modelCache.get(sKey)
     const cachedG = this.modelCache.get(gunId)
     if (cachedS && cachedG) return [cachedS, cachedG]
     try {
-      const need: (`soldier_${ClassId}` | WeaponId)[] = []
+      const need: (`soldier_${ClassId}` | GunName)[] = []
       if (!cachedS) need.push(sKey)
       if (!cachedG) need.push(gunId)
       const { models, full } = await this.lib.load(need, () => {})
@@ -247,7 +247,7 @@ export class RoomLineup {
 
   private async populate(a: SlotActor, cls: ClassId, animate: boolean) {
     const gunId: WeaponId = CLASSES[cls].guns[0]
-    const [sModel, gModel] = await this.getHeroPair(cls, gunId)
+    const [sModel, gModel] = await this.getHeroPair(cls, gunOf(gunId, cls))
     if (this.disposed || !this.actors.has(a.id) || a.cls !== cls || !sModel) return
     if (a.soldier) {
       if (animate && !this.reduced) {

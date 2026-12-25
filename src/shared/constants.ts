@@ -73,7 +73,7 @@ export const CARRY = 3
 /** Guns dropped by the fallen: seconds they lie there, and how many at most. */
 export const DROP = { seconds: 15, most: 8 }
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
-  rifle: { damage: 12, headMul: 1.6, pellets: 1, spread: 0, aimSpread: 0, move: 0.014, bloom: 0.009, most: 0.026, calm: 0.2, interval: 0.11, mag: 30, spare: 120, reload: 1.6, range: 120, auto: true, zoom: 1.5 },
+  rifle: { damage: 14, headMul: 1.6, pellets: 1, spread: 0, aimSpread: 0, move: 0.014, bloom: 0.009, most: 0.026, calm: 0.2, interval: 0.11, mag: 30, spare: 120, reload: 1.6, range: 120, auto: true, zoom: 1.5 },
   shotgun: { damage: 8, headMul: 1.25, pellets: 9, spread: 0.092, aimSpread: 0.03, move: 0.006, bloom: 0, most: 0, calm: 0.2, interval: 0.8, mag: 6, spare: 24, reload: 2.1, range: 26, auto: false, zoom: 1.25, shove: 7, shells: true },
   sniper: { damage: 85, headMul: 2, pellets: 1, spread: 0.07, aimSpread: 0, move: 0.03, bloom: 0, most: 0, calm: 0.2, interval: 1, mag: 5, spare: 20, reload: 2.4, range: 320, auto: false, zoom: 5, shove: 8 },
   smg: { damage: 10, headMul: 1.4, pellets: 1, spread: 0.002, aimSpread: 0.0065, move: 0.005, bloom: 0.005, most: 0.018, calm: 0.17, interval: 0.075, mag: 45, spare: 180, reload: 1.2, range: 56, auto: true, zoom: 1.3 },

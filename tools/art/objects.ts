@@ -1,7 +1,7 @@
 // Single things on nothing: classes, guns, gadgets and the logo, lit like a studio.
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
-import type { ClassId, WeaponId } from '../../src/shared/types.ts'
+import type { ClassId } from '../../src/shared/types.ts'
 import { CLASSES } from '../../src/shared/constants.ts'
 import { flat, type GunName } from '../../src/client/render/models.ts'
 import type { ModelName } from '../../src/client/render/standins.ts'

@@ -1,7 +1,7 @@
 // Runs in the browser for tools/art.mjs: `art.take(name)` puts one picture on screen at the size of the page.
-import { GUNS } from '../../src/client/render/models.ts'
+import { GUNS, type GunName } from '../../src/client/render/models.ts'
 import { CLASSES } from '../../src/shared/constants.ts'
-import type { ClassId, MapId, WeaponId } from '../../src/shared/types.ts'
+import type { ClassId, MapId } from '../../src/shared/types.ts'
 import { ENDS, MAPS, MODES, TRIES } from './shots.ts'
 import { Stage, type Shot } from './studio.ts'
 import { ability, gun, logo, portrait } from './objects.ts'
@@ -32,7 +32,7 @@ async function take(name: string, over: Partial<Shot> = {}) {
     stage ??= await Stage.open(fresh(), job.map)
     await stage.take({ ...(kind === 'try' ? TRIES[name] : kind === 'mode' ? MODES[id] : kind === 'map' ? MAPS[id] : ENDS[kind]), ...over })
   } else if (kind === 'class') await portrait(fresh(), id as ClassId)
-  else if (kind === 'gun') await gun(fresh(), id as WeaponId)
+  else if (kind === 'gun') await gun(fresh(), id as GunName)
   else if (kind === 'ability') await ability(fresh(), id as ClassId)
   else if (kind === 'logo') await logo(fresh())
   else texture(fresh(), kind)
