@@ -1353,3 +1353,10 @@
   .res-side { padding-top: 8px; gap: 6px; }
   .results .tables tbody th, .results .tables tbody td { height: 18px; }
 }
+
+/* A medal's line wraps rather than being cut off. */
+.is-touch .feed-wrap .shout, .is-touch .feed-wrap .shout[data-kind] { white-space: normal; line-height: 1.1; max-width: 100%; }
+
+/* Pale maps: the clock, score and markers carry their own shade. */
+.hud .timer, .hud .score:not(:empty), .hud .mark { padding: 1px 7px; border-radius: 3px; background: rgb(16 26 22 / .55); }
+.hud.duckball .score, .hud.is-gungame .score, .hud.is-infection .score { background: none; padding: 0; }
