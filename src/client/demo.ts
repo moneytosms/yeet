@@ -263,13 +263,14 @@ export async function run(canvas: HTMLCanvasElement, ui: HTMLElement, query: URL
     },
   }
 
-  let time = num('time', 3), last = performance.now(), acc = 0, frames = 0
+  const until = num('time', 3)
+  let time = has('still') ? Math.max(0, until - 0.8) : until, last = performance.now(), acc = 0, frames = 0
   const act = SCENES[scene] ?? SCENES.match, still = has('still')
   if (chaos) view.chaos = { kind: chaos, left: 20 }
   act(time, 0)
 
   const loop = (now: number) => {
-    const real = Math.min(0.05, (now - last) / 1000), dt = still && frames > 3 ? 0 : real
+    const real = Math.min(0.05, (now - last) / 1000), dt = still ? Math.min(real, Math.max(0, until - time)) : real
     last = now
     time += dt
     view.tick = Math.floor(time * 30)
