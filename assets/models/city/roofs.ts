@@ -19,19 +19,21 @@ const disc = (s: Smooth, m: Mat, x: number, y: number, r: number, up = r, z = 0.
   s.face(m, p)
 }
 
-const board = (id: CityPropId, paper: Mat, art: (s: Smooth) => void) => air(id, (s, [face, walk, ...legs]) => {
+const board = (id: CityPropId, paper: Mat, backWord: string, art: (s: Smooth) => void) => air(id, (s, [face, walk, ...legs]) => {
   s.box(c.trim, ...face!, bev(s, 0.06)).box(paper, 0, 1.7, -0.17, 13.5, 5, 0.06, 0, { skip: 'z' }).box(c.steel, ...walk!)
   for (const l of legs) s.box(c.steel, ...l, bev(s))
   s.near(() => {
-    // Frame lip around billboard border
-    for (const y of [1.62, 6.72]) s.box(c.dark, 0, y, -0.19, 13.7, 0.14, 0.14, 0.02)
-    for (const x of [-6.8, 6.8]) s.box(c.dark, x, 1.62, -0.19, 0.14, 5.2, 0.14, 0.02)
-    // Back trim bar + front spotlights seated close to face
-    for (let x = -6; x <= 6; x += 3) s.box(c.amber, x, 1.8, 0.04, 0.5, 0.1, 0.22, 0, { skip: 'y' })
+    // Frame lip around front billboard border (+Z side, facing catwalk)
+    for (const y of [1.62, 6.72]) s.box(c.dark, 0, y, -0.17, 13.7, 0.14, 0.14, 0.02)
+    for (const x of [-6.8, 6.8]) s.box(c.dark, x, 1.62, -0.17, 0.14, 5.2, 0.14, 0.02)
+    // Spotlights on the catwalk pointing back at the front artwork
+    for (let x = -6; x <= 6; x += 3) s.box(c.amber, x, 1.8, 0.52, 0.5, 0.1, 0.22, 0, { skip: 'y' })
   })
   s.mid(() => {
-    s.at(0, 0, -0.19, 180, () => art(s))
-    s.at(0, 0, -0.12, 0, () => roundedText(s, c.greyPale, 'BACK', 0, 3.3, 0.02, 1.5, 0.03))
+    // Front artwork faces +Z cleanly in front of paper (z = -0.14)
+    s.at(0, 0, -0.135, 0, () => art(s))
+    // High-contrast raised funny short word on the -Z back side (z = -1.00)
+    s.at(0, 0, -1.005, 180, () => roundedText(s, c.paper, backWord, 0, 3.25, 0.035, 1.75, 0.04, 0.2))
   })
 })
 
@@ -130,21 +132,21 @@ export const ROOFS = city({
     s.mid(() => { for (const z of [-4, 0, 4]) s.box(c.warm, 0, -0.06, z, 3, 0.08, 0.5, s.level ? 0 : 0.015) })
     s.near(() => { for (const z of [-4, 0, 4]) s.box(c.dark, 0, -0.02, z, 3.16, 0.06, 0.62, 0.015) })
   }),
-  city_board_a: board('city_board_a', c.creamFlat, (s) => {
+  city_board_a: board('city_board_a', c.creamFlat, 'BACK', (s) => {
     roundedText(s, c.red, 'SLURP', 2.1, 4.1, 0.01, 1.45, 0.04, 0.18)
     roundedText(s, c.trim, 'TWICE A DAY', 2.1, 2.65, 0.01, 0.62, 0.025, 0.16)
     disc(s, c.coralFlat, -4.4, 3.1, 1.6, 1.1)
     disc(s, c.amber, -4.4, 3.85, 1.32, 0.42, 0.045)
     s.near(() => { for (const x of [-3.9, -3.5]) s.tube(c.wood, [[x, 3.8, 0.05], [x + 1.1, 6, 0.05]], 0.055, 8) })
   }),
-  city_board_b: board('city_board_b', c.mintFlat, (s) => {
+  city_board_b: board('city_board_b', c.mintFlat, 'NOPE', (s) => {
     roundedText(s, c.paper, 'DUCK SOAP', -1.8, 4.5, 0.01, 1.0, 0.04, 0.17)
     roundedText(s, c.trim, 'SMELLS LIKE DUCK', -1.8, 2.8, 0.01, 0.5, 0.025, 0.16)
     disc(s, c.duck, 4.6, 3.2, 1.5, 1.02)
     s.at(0, 0, 0.02, 0, () => { disc(s, c.duck, 5.2, 4.9, 0.92, 0.92); disc(s, c.bill, 6.1, 4.8, 0.48, 0.22) })
     s.at(0, 0, 0.045, 0, () => { disc(s, c.dark, 5.4, 5.2, 0.14); disc(s, c.paper, 5.45, 5.25, 0.05, 0.05, 0.04) })
   }),
-  city_board_c: board('city_board_c', c.coralFlat, (s) => {
+  city_board_c: board('city_board_c', c.coralFlat, 'PSST', (s) => {
     roundedText(s, c.paper, 'VOTE', 1.6, 4.65, 0.01, 1.2, 0.04, 0.18)
     roundedText(s, c.warm, 'NOBODY', 1.6, 2.55, 0.01, 1.15, 0.04, 0.18)
     disc(s, c.trim, -4.6, 2.5, 1.5, 0.72)

@@ -128,7 +128,7 @@ function stroke(s: Smooth, m: Mat, pts: Pt2[], x0: number, y0: number, z: number
  * Draw crisp rounded vector letters facing +Z, centred horizontally on `x`, bottom at `y`, front offset by `depth`.
  * `h` is letter height in metres.
  */
-export function roundedText(s: Smooth, m: Mat, str: string, x: number, y: number, z: number, h: number, depth = 0.03, weight = 0.15): void {
+export function roundedText(s: Smooth, m: Mat, str: string, x: number, y: number, z: number, h: number, depth = 0.045, weight = 0.17): void {
   const up = str.toUpperCase()
   const total = textW(up, h)
   const r = h * weight * 0.5
@@ -143,7 +143,7 @@ export function roundedText(s: Smooth, m: Mat, str: string, x: number, y: number
 }
 
 /** Draw rounded vector letters stacked vertically from top downward, centred on `x`. */
-export function roundedDown(s: Smooth, m: Mat, str: string, x: number, top: number, z: number, h: number, step = h * 1.28, depth = 0.04, weight = 0.175): void {
+export function roundedDown(s: Smooth, m: Mat, str: string, x: number, top: number, z: number, h: number, step = h * 1.28, depth = 0.055, weight = 0.19): void {
   const r = h * weight * 0.5
   ;[...str.toUpperCase()].forEach((ch, i) => {
     const g = G[ch]

@@ -118,16 +118,16 @@ const board = (s: Sign) => (b: Smooth) => {
     b.box(post, x, 0, -0.1, 0.4, 5.55, 0.24, { r: 0.04, keep: true })
     b.box(iron, x, 0.02, -0.1, 0.48, 0.22, 0.32, { r: 0.03, upto: 0 })
   }
-  if (s.rough) for (let i = 0; i < 6; i++) b.box(s.board, (hash(i, 5) - 0.5) * 0.12, 1.62 + i * 0.626, 0.02, 7.7 + hash(i, 6) * 0.14, 0.6, 0.22, { r: 0.03, tone: hash(i, 8), upto: 1 })
+  if (s.rough) for (let i = 0; i < 6; i++) b.box(s.board, (hash(i, 5) - 0.5) * 0.12, 1.62 + i * 0.626, 0.02, 7.7 + hash(i, 6) * 0.14, 0.6, 0.22, { r: 0.03, tone: hash(i, 8), upto: 1, keep: true })
   else {
-    b.box(s.board, 0, 1.62, 0.02, 7.8, 3.76, 0.2, { r: 0.04, upto: 1 })
+    b.box(s.board, 0, 1.62, 0.02, 7.8, 3.76, 0.2, { r: 0.04, upto: 1, keep: true })
     for (const y of [1.6, 5.26]) b.box(s.ink, 0, y, 0.04, 7.96, 0.14, 0.26, { r: 0.03, upto: 1 })
     for (const x of [-3.92, 3.92]) b.box(s.ink, x, 1.6, 0.04, 0.14, 3.78, 0.26, { r: 0.03, upto: 1 })
   }
   b.box(s.board, 0, 1.62, 0.02, 7.9, 3.76, 0.22, { r: 0, far: true })
   s.lines.forEach((t, i) => {
     const h = Math.min(room * 0.72, 6.7 / Math.max(1, smoothTextW(t, 1)))
-    signText(b, s.ink, t, 0, 1.82 + (n - i - 0.5) * room, 0.145, h, 'Z', { keep: true, upto: 1 }, 0.21)
+    signText(b, s.ink, t, 0, 1.82 + (n - i - 0.5) * room, 0.145, h, 'Z', { upto: 1 }, 0.21)
   })
   ;(s.rough ? ['OUT OF', 'PAINT', 'SORRY'] : ['STOP', 'READING', 'THE BACK']).forEach((t, i) => {
     signText(b, s.ink, t, 0, 4.55 - i * 0.98, -0.11, 0.58, 'z', { upto: 0 }, 0.17)

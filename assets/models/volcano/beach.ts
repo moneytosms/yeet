@@ -1,13 +1,15 @@
 // Villages, the hot-spring hotel and everything its guests left behind.
 import * as p from '../../palette.ts'
 import { BAR, HUT, STILTS, VOLCANO_PROPS as V } from '../../../src/shared/props/volcano.ts'
-import { block, drawFloor, drawGable, drawStairs, drawWalls, sign, type Skin } from '../../plan.ts'
+import { block, drawFloor, drawGable, drawStairs, drawWalls, type Skin } from '../../plan.ts'
 import { smooth, type Smooth, type V3 } from '../../smooth.ts'
 import { hash, type Mat } from '../../voxel.ts'
 import { bamboo, bambooFlat, basaltDark, cloth, clothFlat, hot, hotter, spring, thatch, thatchDark } from './kit.ts'
-import { hang, letters, textWidth } from './more.ts'
+import { hang } from './more.ts'
 
-const words = (b: Smooth, m: Mat, t: string, x: number, y: number, z: number, k: number, face: 'x' | 'X' | 'z' | 'Z' = 'Z') => sign(b, m, letters(t), textWidth(t), x, y, z, k, face, { keep: true })
+import { signText } from '../canyon/type.ts'
+
+const words = (b: Smooth, m: Mat, t: string, x: number, y: number, z: number, k: number, face: 'x' | 'X' | 'z' | 'Z' = 'Z') => signText(b, m, t, x, y, z, k * 5.1, face, { upto: 1 }, 0.19)
 const REED: Skin = { wall: bamboo, boards: ['u', 0.36], trim: p.beam, corner: p.beam }
 /** Pole laid along a wall top, ends showing. */
 const pole = (b: Smooth, axis: 'x' | 'z', x: number, y: number, z: number, l: number) => axis === 'x' ? b.cyl(bambooFlat, 'x', x - l / 2, y, z, 0.1, l, { n: 7, upto: 0 }) : b.cyl(bambooFlat, 'z', x, y, z - l / 2, 0.1, l, { n: 7, upto: 0 })
@@ -98,9 +100,9 @@ const torch = (b: Smooth) => {
 }
 const warning = (b: Smooth) => {
   for (const s of [-1, 1]) b.box(p.beam, s * 0.9, 0, -0.1, 0.18, 2.25, 0.12, { r: 0.02, keep: true })
-  b.box(p.redPaint, 0, 0.74, 0.03, 2.5, 1.5, 0.14, { r: 0.03, keep: true }).box(p.linen, 0, 0.86, 0.1, 2.26, 1.26, 0.06, { r: 0, upto: 1 })
+  b.box(p.redPaint, 0, 0.74, 0.03, 2.5, 1.5, 0.14, { r: 0.03, keep: true }).box(p.linen, 0, 0.86, 0.1, 2.26, 1.26, 0.06, { r: 0, keep: true, upto: 1 })
   // The smaller print: somebody has corrected it by hand.
-  words(b, p.redPaint, 'NO LAVA', 0, 1.87, 0.15, 0.07); words(b, p.redPaint, 'DIVING', 0, 1.47, 0.15, 0.07); words(b, p.tealDark, 'OK ONCE', 0, 1.08, 0.15, 0.055)
+  words(b, p.redPaint, 'NO LAVA', 0, 1.87, 0.145, 0.066); words(b, p.redPaint, 'DIVING', 0, 1.47, 0.145, 0.066); words(b, p.tealDark, 'OK ONCE', 0, 1.08, 0.145, 0.052)
 }
 /** The Duck of Destiny. It has seen things. It wears shades. */
 const duck = (b: Smooth) => {

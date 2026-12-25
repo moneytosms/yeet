@@ -1,13 +1,15 @@
 // What people have bolted onto the mountain: the research platform and the cable car.
 import * as p from '../../palette.ts'
 import { LAB, VOLCANO_PROPS as V } from '../../../src/shared/props/volcano.ts'
-import { block, drawFloor, drawWalls, sign } from '../../plan.ts'
+import { block, drawFloor, drawWalls } from '../../plan.ts'
 import { smooth, type Smooth } from '../../smooth.ts'
 import { basaltDark, char, cloth, hazard, hot, hotter } from './kit.ts'
 import { hash } from '../../voxel.ts'
-import { hang, letters, textWidth } from './more.ts'
+import { hang } from './more.ts'
 
-const words = (b: Smooth, m: typeof char, t: string, x: number, y: number, z: number, k: number, face: 'x' | 'X' | 'z' | 'Z' = 'Z') => sign(b, m, letters(t), textWidth(t), x, y, z, k, face)
+import { signText } from '../canyon/type.ts'
+
+const words = (b: Smooth, m: typeof char, t: string, x: number, y: number, z: number, k: number, face: 'x' | 'X' | 'z' | 'Z' = 'Z') => signText(b, m, t, x, y, z, k * 5.0, face, { upto: 1 }, 0.19)
 /** Rope bridge. Somebody ran out of planks and used a door. */
 const catwalk = (b: Smooth) => {
   for (let i = 0; i < 16; i++) b.box([p.driftA, p.driftB, p.driftC, p.driftD][Math.floor(hash(i, 4) * 4)]!, (hash(i, 1) - 0.5) * 0.08, 0.1, -3.75 + i * 0.5, 2.9, 0.18, 0.46, { r: 0.02, upto: i > 6 && i < 9 ? 1 : 0 })
@@ -33,7 +35,7 @@ const lab = (b: Smooth) => {
   block(b, p.steelPale, T.desk!, { r: 0.04, upto: 1 }); b.box(p.tealDark, -2.7, 1, -1.4, 0.2, 0.14, 0.9, { r: 0.02, upto: 0 }).cyl(p.glass, 'y', -2.6, 1, -0.95, 0.09, 0.14, { n: 8, upto: 0 })
   // Samples, and the stick.
   { const [x, , z, w, h, d] = T.shelf!; for (const y of [0.05, 0.75, 1.45, 2.12]) b.box(p.steel, x, y, z, w, 0.08, d, { r: 0, upto: 1 }); b.box(p.steel, x + w / 2 - 0.03, 0, z, 0.06, h, d, { r: 0, upto: 1 }); for (let i = 0; i < 9; i++) b.cyl(i % 4 === 1 ? hot : i % 3 ? p.lens : basaltDark, 'y', x - 0.02, 0.15 + Math.floor(i / 3) * 0.7, z - 0.36 + (i % 3) * 0.36, 0.11, 0.34, { n: 8, upto: 0 }) }
-  for (const s of [1, -1]) words(b, char, 'LAB', 0, 3.02, s * 2.52, 0.075, s > 0 ? 'Z' : 'z')
+  for (const s of [1, -1]) words(b, char, 'LAB', 0, 3.12, s * 2.52, 0.072, s > 0 ? 'Z' : 'z')
   hang(b, 0, 3.3, 0)
 }
 const mast = (b: Smooth) => {
