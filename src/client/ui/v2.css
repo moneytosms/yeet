@@ -175,7 +175,7 @@
 .map-load-bar b { display: block; height: 100%; width: 12%; background: var(--terracotta); }
 
 /* HUD stacking & scope cleanup. */
-.hud > :not(.scope):not(.speed-lines):not(.minimap.large) { z-index: 2; }
+.hud > :where(:not(.scope, .speed-lines, .minimap.large)) { z-index: 2; }
 .hud > .speed-lines { z-index: 0; }
 .hud.scoped > .scope { z-index: 1; }
 .hud > .tools { z-index: 8; }
