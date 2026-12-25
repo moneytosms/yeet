@@ -1011,8 +1011,8 @@ export class Brain implements Bot {
 
   /** How far it is clear ahead of one front corner, above what the wheels climb. */
   private feel(v: Vehicle, side: number, reach: number): number {
-    const sin = Math.sin(v.yaw), cos = Math.cos(v.yaw), off = side * BUGGY.width / 2
-    return rayWorld(this.w.map, { x: v.pos.x + cos * off, y: v.pos.y + 1.2, z: v.pos.z - sin * off }, { x: -sin, y: 0, z: -cos }, reach)
+    const sin = Math.sin(v.yaw), cos = Math.cos(v.yaw), off = side * BUGGY.width / 2 * 1.15
+    return rayWorld(this.w.map, { x: v.pos.x + cos * off, y: v.pos.y + 0.75, z: v.pos.z - sin * off }, { x: -sin, y: 0, z: -cos }, reach)
   }
 
   // ---- aim and guns ----
