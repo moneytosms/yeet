@@ -20,7 +20,7 @@ function band(colour: THREE.ColorRepresentation, stripes: boolean): THREE.Mesh<T
     vertexShader: `varying vec2 vUv; varying vec3 vW; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: `uniform vec3 colour; uniform float uTime, uStripes; varying vec2 vUv; varying vec3 vW;
       void main(){
-        float fade = pow(1.0 - vUv.y, uStripes > 0.5 ? 1.6 : 2.2);
+        float fade = pow(max(1.0 - vUv.y, 0.0), uStripes > 0.5 ? 1.6 : 2.2);
         float a = fade * (uStripes > 0.5 ? 0.3 : 0.55) + smoothstep(uStripes > 0.5 ? 0.02 : 0.06, 0.0, vUv.y) * 0.45;
         if (uStripes > 0.5) {
           a += smoothstep(0.85, 1.0, sin((vW.y - uTime * 1.2) * 2.6)) * 0.16 * fade;
