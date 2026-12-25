@@ -103,6 +103,8 @@ export async function run(canvas: HTMLCanvasElement, ui: HTMLElement, query: URL
   const players = NAMES.map((_, i) => makePlayer(i)), self = players[0]
   if (query.has('cls')) { self.cls = query.get('cls') as ClassId; self.weapon = CLASSES[self.cls].guns[0] }
   if (query.has('weapon')) self.weapon = query.get('weapon') as WeaponId
+  self.guns = [...new Set([...CLASSES[self.cls].guns, self.weapon])]
+  if (query.has('reload')) Object.assign(self, { reloading: true, reload: num('reload', 0) })
   self.pos = spot(0, 0)
   const driving = has('drive'), chaos = query.get('chaos') as ChaosKind | null
   let selfVy = 0

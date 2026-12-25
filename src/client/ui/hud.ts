@@ -23,14 +23,7 @@ const USE_PICKUP_REACH = 4.6
 type KeyId = 'aim' | 'hook' | 'ability' | 'use' | 'camera' | 'map'
 const KEY_IDS: KeyId[] = ['aim', 'hook', 'ability', 'use', 'camera', 'map']
 
-const PICKUP_NAMES: Record<PickupKind, string> = {
-  health: 'Health',
-  shotgun: 'Shotgun',
-  sniper: 'Sniper',
-  rocket: 'Rocket launcher',
-  duck: 'Duck launcher',
-  blower: 'Air cannon',
-}
+const PICKUP_NAMES: Record<PickupKind, string> = { health: 'Health', ...WEAPON_NAMES }
 
 const CAUSE_LABELS: Record<KillWeapon, string> = {
   rifle: 'Rifle', shotgun: 'Shotgun', sniper: 'Sniper', rocket: 'Rocket launcher',

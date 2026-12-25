@@ -151,19 +151,18 @@ const sniper: Draw = (g) => {
   g.turn([[-8, 0], [-8, 1.5], [-7.4, 1.9], [14, 1.9], [14.6, 2.1], [18, 2.1], [18.6, 1.6]], Y + 0.6, blued)
   if (g.d >= 2) g.box(1.6, 9.4, 8, 10, 0.12, bore, { x: 1.88, bevel: 0 })
   g.turn([[18, 1.75], [30, 1.6], [70, 1.15]], Y + 0.6, blued)
-  if (g.d === 3) for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; g.rod([Math.cos(a) * 1.32, Y + 0.6 + Math.sin(a) * 1.32, 38], [Math.cos(a) * 1.08, Y + 0.6 + Math.sin(a) * 1.08, 66], 0.22, black) }
   brake(g, 69.6, 78, Y + 0.6, 1.8, black, 4)
   rail(g, -6, 14, 10.3)
   // The scope: long tube, wide front, turrets, rings
   g.turn([[-14, 1.4], [-14, 2.1], [-13.6, 2.3], [-8, 2.3], [-6.4, 1.55], [15, 1.55], [20, 2.9], [28.4, 2.9], [28.8, 2.7], [28.8, 2.45], [27.4, 2.45]], E, black)
   g.turn([[27.4, 0], [27.5, 2.45]], E, glass).turn([[-13.4, 1.4], [-13.5, 0]], E, glass)
-  if (g.d >= 2) { g.rod([0, E, 4], [0, E + 3, 4], 1.1, black).rod([0, E, 4], [3, E, 4], 1.1, black); for (const f of [-3.6, 11]) g.box(f - 0.9, f + 0.9, 10.9, E + 0.2, 2.4, black).turn([[f - 0.8, 1.6], [f - 0.8, 2], [f + 0.8, 2], [f + 0.8, 1.6]], E, black) }
-  if (g.d === 3) { g.turn([[-12, 2.32], [-11.8, 2.5], [-9.6, 2.5], [-9.4, 2.32]], E, rubber); for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; g.rod([Math.cos(a) * 1.1, E + 2, 4 + Math.sin(a) * 1.1], [Math.cos(a) * 1.1, E + 3, 4 + Math.sin(a) * 1.1], 0.14, black) } g.turn([[21, 2.94], [21.2, 3.04], [21.8, 3.04], [22, 2.94]], E, red) }
+  if (g.d >= 2) { g.rod([0, E, 4], [0, E + 3, 4], 1.1, black).rod([0, E, 4], [3, E, 4], 1.1, black); if (g.d === 3) for (const f of [-3.6, 11]) g.box(f - 0.9, f + 0.9, 10.9, E + 0.2, 2.4, black).turn([[f - 0.8, 1.6], [f - 0.8, 2], [f + 0.8, 2], [f + 0.8, 1.6]], E, black) }
+  if (g.d === 3) { g.turn([[-12, 2.32], [-11.8, 2.5], [-9.6, 2.5], [-9.4, 2.32]], E, rubber); for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2; g.rod([Math.cos(a) * 1.1, E + 2, 4 + Math.sin(a) * 1.1], [Math.cos(a) * 1.1, E + 3, 4 + Math.sin(a) * 1.1], 0.14, black) } g.turn([[21, 2.94], [21.2, 3.04], [21.8, 3.04], [22, 2.94]], E, red) }
   g.mark('sight', [0, E, -14])
   // Bipod folded forward
-  if (g.d >= 2) { g.box(32, 35, 3.6, 5.2, 3, black); for (const x of [-1, 1]) g.rod([x * 1.7, 4.2, 33], [x * 1.9, 4.8, 52], 0.5, black).rod([x * 1.9, 4.8, 52], [x * 1.9, 4.9, 56], 0.7, rubber) }
+  if (g.d >= 2) { g.box(32, 35, 3.6, 5.2, 3, black); for (const x of [-1, 1]) g.rod([x * 1.7, 4.2, 33], [x * 1.9, 4.8, 52], 0.5, black); if (g.d === 3) for (const x of [-1, 1]) g.rod([x * 1.9, 4.8, 52], [x * 1.9, 4.9, 56], 0.7, rubber) }
   g.part('mag', [0, 3, 11]); mag(g, 14.6, 4, 6.6, 6.6, 0, 2.6, black, black)
-  if (g.d >= 2) { g.part('bolt', [0, Y + 0.6, 0]); g.rod([1.2, Y + 0.8, 1], [5.2, Y - 1.6, -0.6], 0.42, bright).ball([5.6, Y - 1.9, -0.8], 1, 1, 1, black); if (g.d === 3) g.rod([0, Y + 0.6, -11], [0, Y + 0.6, -8], 1.1, bright).box(1.8, 9.2, 8.2, 9.8, 0.3, bright, { x: 1.8, bevel: 0.1 }) }
+  if (g.d >= 2) { g.part('bolt', [0, Y + 0.6, 0]); g.rod([1.2, Y + 0.8, 1], [5.2, Y - 1.6, -0.6], 0.42, bright).ball([5.6, Y - 1.9, -0.8], 1, 1, 1, black); if (g.d === 3) g.box(-11, -8, Y - 0.4, Y + 1.6, 2, bright, { bevel: 0.4 }).box(1.8, 9.2, 8.2, 9.8, 0.3, bright, { x: 1.8, bevel: 0.1 }) }
   g.mark('muzzle', [0, Y + 0.6, 78.4]); hold(g, [0, 4.6, 25])
 }
 
@@ -278,7 +277,7 @@ const duck: Draw = (g) => {
   g.plate(soften([[25, 5.8], [29.4, 5.8], [28.6, -1.6], [25.8, -1.8]], 0.7, g.d === 3 ? 3 : 1), 2.6, wood, { bevel: 0.7 })
   // Six ducks in the drum
   g.part('mag', [0, Y, 14.6]); g.turn([[8.8, 0], [8.8, 5.8], [9.4, 6.3], [20.4, 6.3], [21, 5.8], [21, 0]], Y, steel, { n: g.d === 3 ? 30 : undefined })
-  if (g.d >= 2) for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + 0.52, x = Math.cos(a) * 3.8, y = Y + Math.sin(a) * 3.8; g.turn([[21.02, 0], [21.04, 1.7]], y, bore, { x }); if (g.d === 3) { duckHead(g, [x, y, 20.6], 1.35); g.rod([Math.cos(a + 0.52) * 6.4, Y + Math.sin(a + 0.52) * 6.4, 11], [Math.cos(a + 0.52) * 6.4, Y + Math.sin(a + 0.52) * 6.4, 19], 0.5, black) } }
+  if (g.d >= 2) for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + 0.52, x = Math.cos(a) * 3.8, y = Y + Math.sin(a) * 3.8; g.turn([[21.02, 0], [21.04, 1.7]], y, bore, { x }); if (g.d === 3) { g.ball([x, y, 20.4], 1.35, 1.3, 1.35, lemon).ball([x, y - 0.3, 21.9], 0.7, 0.25, 0.7, bill) } }
   g.mark('muzzle', [0, Y, 38.6]); hold(g, [0, 2, 27.2])
 }
 

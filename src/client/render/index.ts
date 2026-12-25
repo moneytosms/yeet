@@ -3,7 +3,7 @@ import { rayWorld } from '../input/logic.ts'
 import { WEAPONS } from '../../shared/constants.ts'
 import type { GameEvent, MapDef, Snapshot, Vec3, WeaponId } from '../../shared/types.ts'
 import type { CameraState, CreateRenderer, GameRenderer } from './api.ts'
-import { Actors, kinds, ViewModel, type Frame } from './actors.ts'
+import { Actors, kinds, type Frame } from './actors.ts'
 import { CameraRig } from './camera.ts'
 import { Effects } from './effects.ts'
 import { Gadgets } from './gadgets.ts'
@@ -14,6 +14,7 @@ import { createPace } from './pace.ts'
 import { CASTER_LAYER, Pool } from './pool.ts'
 import { Quality } from './quality.ts'
 import { Routes } from './routes.ts'
+import { ViewModel } from './viewmodel.ts'
 import { World } from './world.ts'
 
 /** How far each gun throws the view up, in radians. */
@@ -38,7 +39,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
 
   const scene = new THREE.Scene()
   const fx = new Effects(scene)
-  const actors = new Actors(scene), gadgets = new Gadgets(), viewModel = new ViewModel()
+  const actors = new Actors(scene), gadgets = new Gadgets(), viewModel = new ViewModel(gl)
   const library = new Library()
   const rig = new CameraRig()
   rig.reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
