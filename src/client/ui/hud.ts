@@ -620,7 +620,9 @@ export function createHud(o: HudOptions) {
           lastDeath = { ...sum, weapon: e.weapon, shout: k.shout }
         }
       } else if (e.t === 'objective') {
-        text(banner, e.text)
+        // Nobody knows their team by number.
+        const own = view?.players.find((p) => p.id === self)?.team
+        text(banner, own ? e.text.replace(/^Team (\d)( flag)?/, (_, n, flag) => `${+n === own ? 'Your' : 'Their'} ${flag ? 'flag' : 'team'}`) : e.text)
         banner.dataset.team = String(e.team)
         bannerAt = t
       }

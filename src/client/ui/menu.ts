@@ -758,7 +758,7 @@ export function startScreen(o: StartOptions) {
       text(friendsError, '')
       return o.onJoin(n, c)
     }
-    text(friendsError, 'Enter a 5-letter room code.')
+    text(friendsError, 'Room codes are 5 letters, never I, L, O or Q.')
     codeInput.focus()
   })
 
