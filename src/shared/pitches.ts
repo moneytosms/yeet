@@ -37,7 +37,7 @@ export interface Pitch {
   stats: PitchStats
 }
 
-const cache = new WeakMap<MapDef, Pitch>()
+const cache = new WeakMap<MapDef, [Pitch, Pitch]>()
 
 /** Forward unit vector for a yaw angle: yaw 0 faces -Z. */
 export const pitchForward = (yaw: number): { x: number; z: number } => ({ x: -Math.sin(yaw), z: -Math.cos(yaw) })
@@ -266,9 +266,15 @@ export function findPitch(map: MapDef, opts?: { length?: number; width?: number 
   return pitch
 }
 
-/** Cached pitch for a map. Deterministic and computed once per MapDef instance. */
-export function getPitch(map: MapDef): Pitch {
+/** Cached pitch for a map. Deterministic and computed once per MapDef instance. `swapped` has the teams at the other ends. */
+export function getPitch(map: MapDef, swapped = false): Pitch {
   let p = cache.get(map)
-  if (!p) cache.set(map, p = findPitch(map))
-  return p
+  if (!p) {
+    const one = findPitch(map), other = (team: 1 | 2) => one.spawns.filter(s => s.team === team).map(s => ({ ...s, team: (3 - team) as 1 | 2 }))
+    cache.set(map, p = [one, { ...one, yaw: one.yaw + Math.PI, goals: [one.goals[1], one.goals[0]], spawns: [...other(2), ...other(1)] }])
+  }
+  return p[swapped ? 1 : 0]
 }
+
+/** Where a team's flag belongs. */
+export const baseOf = (w: { map: MapDef; swapped: boolean }, team: Team): Vec3 => w.map.flags[(team === 1) !== w.swapped ? 0 : 1]

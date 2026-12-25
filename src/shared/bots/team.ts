@@ -1,6 +1,7 @@
 // What the bots of one match agree on without a word: who shoots at whom, who does which job, which ways are taken, and what
 // was heard or called out. Worked out from what can be seen and heard, never from where people hide.
 import { TICK_RATE } from '../constants.ts'
+import { baseOf } from '../pitches.ts'
 import type { World } from '../sim.ts'
 import type { Player, Vec3, WeaponId } from '../types.ts'
 import type { Persona } from './skill.ts'
@@ -120,7 +121,7 @@ export class Huddle {
     this.jobs = new Map()
     // Those plan for themselves.
     if (ball || mission) return
-    for (const team of [1, 2]) {
+    for (const team of [1, 2] as const) {
       const mates = w.players.filter(q => q.team === team), free = mates.filter(q => q.bot && this.members.has(q.id)), people = mates.filter(q => !q.bot && q.alive)
       // Whoever fits best and is close, with a liking for the one who does it already.
       const give = (job: Job, score: (q: Player) => number) => {
@@ -137,7 +138,7 @@ export class Huddle {
       const watch = (at: Vec3) => (q: Player) => (q.cls === 'engineer' ? 40 : q.cls === 'sniper' ? 30 : q.cls === 'heavy' ? 20 : 0) + like(q).high * 15 - like(q).loyal * 10 - Math.min(80, flat(q.pos, at)) * 0.2
 
       if (flags) {
-        const home = w.map.flags[team - 1], theirs = flags[2 - team], runner = mates.find(q => q.id === theirs.carrier)
+        const home = baseOf(w, team), theirs = flags[2 - team], runner = mates.find(q => q.id === theirs.carrier)
         // Someone at home already may be a person.
         if (!people.some(q => flat(q.pos, home) < 18) || mates.length > 4) give({ kind: 'defend' }, watch(home))
         // Stay with the flag, or with a person who goes for it.

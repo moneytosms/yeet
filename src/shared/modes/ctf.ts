@@ -1,5 +1,6 @@
 import { goalOf, TICK_RATE } from '../constants.ts'
 import { floorBelow } from '../gadgets.ts'
+import { baseOf } from '../pitches.ts'
 import type { World } from '../sim.ts'
 import type { Objective, Player, Team, Vec3 } from '../types.ts'
 import type { ModeRules } from './index.ts'
@@ -24,14 +25,14 @@ const carried = (w: World, p: Player) => flags(w).findIndex(f => f.carrier === p
 
 function home(w: World, i: number) {
   const f = flags(w)[i]
-  f.carrier = null; f.home = true; f.pos = { ...w.map.flags[i] }
+  f.carrier = null; f.home = true; f.pos = { ...baseOf(w, (i + 1) as Team) }
 }
 
 export const ctf: ModeRules = {
   respawns: true,
   start(w) {
     w.modeState.ctf = { back: [0, 0] }
-    w.objective = { flags: w.map.flags.map(pos => ({ pos: { ...pos }, carrier: null, home: true })) }
+    w.objective = { flags: ([1, 2] as const).map(team => ({ pos: { ...baseOf(w, team) }, carrier: null, home: true })) }
   },
   tick(w, ev) {
     const s = w.modeState.ctf!
