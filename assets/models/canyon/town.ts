@@ -163,7 +163,7 @@ const tank = (o: Style) => (b: Smooth) => {
 }
 
 /** Boards hide small errors in the shade, so walls need fewer faces. */
-const LIGHT = { tol: 0.15 }
+const LIGHT = { tol: 0.22 }
 export const TOWN = {
   hotel_posh: smooth('hotel_posh', hotel(POSH), LIGHT), hotel_rust: smooth('hotel_rust', hotel(RUST), LIGHT), shop_posh: smooth('shop_posh', shop(POSH), LIGHT), shop_rust: smooth('shop_rust', shop(RUST), LIGHT),
   house_posh: smooth('house_posh', house(POSH), LIGHT), house_rust: smooth('house_rust', house(RUST), LIGHT), cottage_posh: smooth('cottage_posh', cottage(POSH), LIGHT), cottage_rust: smooth('cottage_rust', cottage(RUST), LIGHT),

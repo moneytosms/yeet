@@ -27,7 +27,7 @@ const arch = (b: Smooth) => {
 const boulder = (b: Smooth) => { b.rock(rock, 0, -0.15, 0, 3.55, 2.45, 3.1, { n: 2, seed: 7, square: 0.62, rough: 0.12, band: 0.45, cap: rockTop, keep: true }).rock(rock, 1.35, -0.1, 1.1, 0.8, 0.6, 0.8, { n: 1, seed: 3, upto: 0 }) }
 /** A cap of hard stone on a worn neck. */
 const hoodoo = (b: Smooth) => {
-  b.rock(rock, 0, -0.4, 0, 3.1, 2.3, 3.1, { n: 2, seed: 12, square: 0.5, rough: 0.1, band: 0.4, keep: true }).rock(rock, 0, 1, 0, 2.2, 4.6, 2.2, { n: 2, seed: 15, square: 0.65, rough: 0.1, band: 0.35, keep: true, upto: 1 }).box(rock, 0, 1.2, 0, 1.9, 4, 1.9, { r: 0, far: true })
+  b.rock(rock, 0, -0.18, 0, 3.1, 2.1, 3.1, { n: 2, seed: 12, square: 0.5, rough: 0.1, band: 0.4, keep: true }).rock(rock, 0, 1, 0, 2.2, 4.6, 2.2, { n: 2, seed: 15, square: 0.65, rough: 0.1, band: 0.35, keep: true, upto: 1 }).box(rock, 0, 1.2, 0, 1.9, 4, 1.9, { r: 0, far: true })
   b.rock(rock, 0, 4.85, 0, 3.5, 2.1, 3.4, { n: 2, seed: 21, square: 0.55, rough: 0.12, band: 0.4, cap: rockTop, keep: true }).rock(rock, 0.1, 6.5, 0.1, 1.5, 0.85, 1.3, { n: 1, seed: 24, square: 0.5, cap: rockTop, upto: 1, skip: 'y' })
 }
 export const ROCKS = { mine_cap: smooth('mine_cap', lid('mine_cap'), { ground: false, tol: 0.2 }), mine_cap_short: smooth('mine_cap_short', lid('mine_cap_short'), { ground: false, tol: 0.2 }), mine_cap_hole: smooth('mine_cap_hole', lid('mine_cap_hole'), { ground: false, tol: 0.2 }), arch_half: smooth('arch_half', arch, { ground: false, tol: 0.2 }), boulder: smooth('boulder', boulder), hoodoo: smooth('hoodoo', hoodoo) }

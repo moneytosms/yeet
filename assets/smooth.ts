@@ -148,7 +148,7 @@ export class Smooth {
     for (const k of [u, v]) { lo[k]! -= big; hi[k]! += big }
     const pick = o.tone ?? hash(Math.round(x * 40), Math.round(y * 40), Math.round(z * 40), 8)
     const polys = (level: Level): Poly[] => {
-      const n = level >= 2 ? Math.min(5, o.n ?? 12) : level ? Math.max(5, Math.round((o.n ?? 12) / 2)) : o.n ?? 12, out: Poly[] = [], b = level ? 0 : Math.min(o.r ?? 0.03, l / 3, Math.min(r, r2 || r) / 3)
+      const n = level >= 2 ? Math.min(5, o.n ?? 12) : level ? Math.max(Math.min(5, o.n ?? 12), Math.round((o.n ?? 12) / 2)) : o.n ?? 12, out: Poly[] = [], b = level ? 0 : Math.min(o.r ?? 0.03, l / 3, Math.min(r, r2 || r) / 3)
       const ring = (t: number, rad: number, i: number): V3 => { const a = ((i + 0.5) / n) * Math.PI * 2, p = [...start] as V3; p[ax]! += t; p[u]! += Math.cos(a) * rad; p[v]! += Math.sin(a) * rad; return p }
       const away = (i: number): V3 => { const a = ((i + 0.5) / n) * Math.PI * 2, p: V3 = [0, 0, 0]; p[ax] = (r - r2) / l; p[u] = Math.cos(a); p[v] = Math.sin(a); return unit(p) }
       const up: V3 = [0, 0, 0], down: V3 = [0, 0, 0]; up[ax] = 1; down[ax] = -1
@@ -294,14 +294,32 @@ export class Smooth {
     }
     if (level) {
       // Biggest first, until the count is used up. What was asked to be kept comes before everything.
-      const want = shapes.map((s) => ({ s, k: s.area * (s.o.keep || s.o.far ? 1e6 : 1) })).sort((a, b) => b.k - a.k).map(({ s }) => s)
-      shapes = []
-      for (const s of want) {
-        const near = solid.filter((o) => touch(o, s.lo, s.hi, 0.05)), draw = (l: Level) => s.polys(l).filter((q) => !hidden(q, s, near)), cost = (l: Poly[]) => l.reduce((a, q) => a + q.pts.length - 2, 0)
-        // Too fine to fit: try it coarser. The first shape always stays, so nothing vanishes far away.
-        let list = draw(level)
-        for (let l = level + 1; l <= 3 && count + cost(list) > limit; l++) list = draw(l as Level)
-        if (count && count + cost(list) > limit) continue
+      const seen = (list: Poly[]) => { const out = [0, 1, 2].flatMap(() => [Infinity, -Infinity]); for (const q of list) for (const p of q.pts) for (let k = 0; k < 3; k++) { out[k * 2] = Math.min(out[k * 2]!, p[k]!); out[k * 2 + 1] = Math.max(out[k * 2 + 1]!, p[k]!) } return out }
+      const real = this.shapes.filter((s) => !s.o.far), full = seen(real.flatMap((s) => s.polys(0))), slack = [0, 1, 2].map((k) => Math.max(0.17, (full[k * 2 + 1]! - full[k * 2]!) * 0.07)), first = new Set<Shape>()
+      const cost = (l: Poly[]) => l.reduce((a, q) => a + q.pts.length - 2, 0)
+      let kept: { s: Shape; list: Poly[] }[] = []
+      for (let round = 0; round < 7; round++) {
+        const want = [...first, ...shapes.map((s) => ({ s, k: s.area * (s.o.keep || s.o.far ? 1e6 : 1) })).sort((a, b) => b.k - a.k).map(({ s }) => s).filter((s) => !first.has(s))]
+        kept = []
+        let sum = 0
+        for (const s of want) {
+          const near = solid.filter((o) => touch(o, s.lo, s.hi, 0.05)), draw = (l: Level) => s.polys(l).filter((q) => !hidden(q, s, near))
+          // Too fine to fit: try it coarser. The first shape always stays, so nothing vanishes far away.
+          let list = draw(first.has(s) && level === 2 ? 3 : level)
+          for (let l = level + 1; l <= 3 && sum + cost(list) > limit; l++) list = draw(l as Level)
+          if (sum && sum + cost(list) > limit) continue
+          kept.push({ s, list }); sum += cost(list)
+        }
+        // The outline must stay: whatever reaches furthest on a side that came out short goes first next time.
+        const now = seen(kept.flatMap((k) => k.list)), short = [0, 1, 2, 3, 4, 5].filter((i) => Math.abs(now[i]! - full[i]!) > slack[i >> 1]!)
+        if (!short.length) break
+        for (const i of short) {
+          const k = i >> 1, reach = (s: Shape) => seen(s.polys(3))[i]!, there = real.filter((s) => !first.has(s) && Math.abs(reach(s) - full[i]!) < slack[k]!)
+          const best = there.sort((a, b) => b.area - a.area)[0]
+          if (best) { first.add(best); if (!shapes.includes(best)) shapes = [...shapes, best] }
+        }
+      }
+      for (const { s, list } of kept) {
         const wide = solid.filter((o) => touch(o, s.lo, s.hi, REACH))
         for (const q of list) { const mid = q.pts.reduce((a, p) => add(a, p, 1 / q.pts.length), [0, 0, 0] as V3), l = q.m.glow ? 1 : this.light(mid, q.nor[0]!, s, wide); emit(q, q.pts.map(() => l)) }
       }

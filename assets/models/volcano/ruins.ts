@@ -14,13 +14,13 @@ const masonry = (b: Smooth, s: Solid, seed: number, course = 0.7) => {
   for (let i = 0; i < Math.floor(l * h / 3); i++) { const u = (hash(i, 1, seed) - 0.5) * (l - 1), v = Math.floor(hash(i, 2, seed) * (h / course)) * course, q = hash(i, 3, seed) > 0.5 ? 1 : -1; if (v + course < h) b.box(i % 3 ? ruinPale : ruinBig, along ? x + u : x + q * w / 2, y + v + 0.03, along ? z + q * d / 2 : z + u, along ? 0.9 : 0.1, course - 0.06, along ? 0.1 : 0.9, { r: 0.03, upto: 0 }) }
 }
 /** Clumps of moss on a level top. */
-const moss = (b: Smooth, [x, y, z, w, h, d]: Solid, n: number, seed: number) => { for (let i = 0; i < n; i++) b.ball(i % 3 ? mossy : p.leafPale, x + (hash(i, 1, seed) - 0.5) * (w - 0.3), y + h, z + (hash(i, 2, seed) - 0.5) * (d - 0.2), 0.3 + hash(i, 3, seed) * 0.2, 0.08, 0.2 + hash(i, 4, seed) * 0.14, { n: 1, upto: 0, thin: true }) }
+const moss = (b: Smooth, [x, y, z, w, h, d]: Solid, n: number, seed: number) => { for (let i = 0; i < n; i++) b.ball(i % 3 ? mossy : p.leafPale, x + (hash(i, 1, seed) - 0.5) * (w - 0.9), y + h, z + (hash(i, 2, seed) - 0.5) * (d - 0.4), 0.3 + hash(i, 3, seed) * 0.2, 0.08, 0.2 + hash(i, 4, seed) * 0.14, { n: 1, upto: 0, thin: true }) }
 /** Creeper hanging down a face at z. */
 const vine = (b: Smooth, x: number, top: number, z: number, l: number, seed: number) => { for (let i = 0; i < l / 0.22; i++) { const u = x + Math.sin(i * 1.3 + seed) * 0.12, y = top - i * 0.22; b.sheet(i % 2 ? p.frond : p.frondPale, [[u, y, z], [u + 0.16, y - 0.08, z + 0.05], [u, y - 0.26, z + 0.02], [u - 0.16, y - 0.08, z + 0.05]], { upto: 0 }) } }
 
 const ruinWall = (b: Smooth) => {
   const S = V.ruin_wall.solid.slice(1); S.forEach((s, i) => { masonry(b, s, i + 3, 0.65); moss(b, s, 5, i) })
-  b.box(ruin, 0.2, 1.25, 0, 0.8, 0.62, 0.8, { r: 0.06, upto: 1 }).box(ruinPale, -1.5, 2.72, 0, 3.05, 0.2, 1, { r: 0.05, upto: 1 }); vine(b, -2.3, 2.8, 0.46, 1.8, 2); vine(b, 1.6, 1.3, 0.46, 0.9, 5)
+  b.box(ruin, 0.2, 1.25, 0, 0.8, 0.62, 0.8, { r: 0.06, upto: 1 }).box(ruinPale, -1.5, 2.72, 0, 3.02, 0.2, 1, { r: 0.05, upto: 1 }); vine(b, -2.3, 2.8, 0.46, 1.8, 2); vine(b, 1.6, 1.3, 0.46, 0.9, 5)
 }
 const ruinArch = (b: Smooth) => {
   const S = V.ruin_arch.solid.slice(2); S.forEach((s, i) => masonry(b, s, i + 9, 0.8)); moss(b, S[2]!, 7, 4)

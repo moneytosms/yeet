@@ -152,7 +152,7 @@ export function layOut(): { props: Prop[]; boxes: Box[] } {
   group(both, 134, 0, [
     ['stilt_hut', 0, -1, 1], ['ramp', -6.4, -1, 3], ['hut', -1, -15, 3], ['tiki_bar', 1, 14.5, 3], ['hut', -4, 27.5, 2], ['hut', -5, -29, 0],
     ['crate', -8, -9], ['crate', -8, -7.6], ['crate', -8, -9, 0, 1.4], ['barrel', -6.8, -9.6], ['sandbags', -8.6, 6, 1], ['sandbags', -9, 17, 1],
-    ['basalt_a', -7, 11.6], ['torch', -10.8, -4], ['torch', -10.8, 4], ['barrel', 5, 7.4], ['barrel', 6, 7.8], ['crate', 5, -7.6], ['parasol', 8, -12], ['sunbed', 9, -14.4], ['sunbed', 9.2, -10.2],
+    ['basalt_a', -6.4, 22], ['torch', -10.8, -4], ['torch', -10.8, 4], ['barrel', 5, 7.4], ['barrel', 6, 7.8], ['crate', 5, -7.6], ['parasol', 8, -12], ['sunbed', 9, -14.4], ['sunbed', 9.2, -10.2],
     ['boat', 8, 25.5, 0], ['crate', -9, -20.6], ['ember_rock', -9.6, 24.6], ['idol', -21.4, -11, 1], ['idol', -21.4, 11, 1], ['parasol', 8, 5], ['sunbed', 8.6, 2.6],
   ])
 

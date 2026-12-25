@@ -36,7 +36,7 @@ const stilts = (b: Smooth) => {
 /** The Lava Lounge. The face on the roof is the owner's idea of a small sign. */
 const bar = (b: Smooth) => {
   const F = BAR.floors, T = BAR.things
-  drawWalls(b, BAR, REED); drawFloor(b, p.driftA, F[0]!); drawFloor(b, p.driftB, F[1]!); for (const i of [2, 3, 7, 8, 9, 10]) block(b, p.beam, F[i]!, { r: 0.05, keep: true })
+  drawWalls(b, BAR, REED); drawFloor(b, p.driftA, F[0]!); drawFloor(b, p.driftB, F[1]!); drawFloor(b, p.driftA, F[11]!); for (const i of [2, 3, 7, 8, 9, 10]) block(b, p.beam, F[i]!, { r: 0.05, keep: true })
   for (const i of [4, 5, 6]) { const [x, y, z, w, h, d] = F[i]!, along = w > d, l = along ? w : d; b.box(p.beam, x, y + h - 0.1, z, along ? w : 0.2, 0.1, along ? 0.2 : d, { r: 0.03, keep: true }); for (let k = 0; k < l / 0.3; k++) { const u = (k + 0.5) * 0.3 - l / 2; b.box(bambooFlat, along ? x + u : x, y, along ? z : z + u, 0.14, h - 0.08, 0.14, { r: 0, upto: 0 }) } b.box(bambooFlat, x, y, z, w, h, d, { r: 0, far: true }) }
   drawStairs(b, p.warmX, p.beam, BAR.stairs); block(b, p.driftB, BAR.roof[0]!, { r: 0.04, boards: ['z', 0.4] }); b.box(thatch, 0, 7.44, -1.2, 9.4, 0.12, 6, { r: 0.03, boards: ['z', 0.7], keep: true })
   for (const z of [-4.36, 1.96]) hem(b, 0, 7.25, z, 9.7, 'x'); for (const x of [-4.86, 4.86]) hem(b, x, 7.25, -1.2, 6.3, 'z')

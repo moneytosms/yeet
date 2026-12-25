@@ -14,7 +14,8 @@ const cactus = (b: Smooth) => {
   for (let i = 0; i < 5; i++) { const a = i * 1.256; b.ball(p.bloomFlat, Math.cos(a) * 0.1, 3.36, Math.sin(a) * 0.1, 0.09, 0.05, 0.09, { n: 0, upto: 0, thin: true }) }
 }
 const sagebrush = (b: Smooth) => {
-  for (let i = 0; i < 13; i++) { const a = i * 2.4, r = i ? 0.16 + (i / 13) * 0.36 : 0, s = 0.36 - (i / 13) * 0.14; b.rock(sageLeaf, Math.cos(a) * r, 0.02 + (1 - r) * 0.28 * hash(i, 2), Math.sin(a) * r, s * 1.5, s * 1.7, s * 1.5, { n: 1, seed: i, square: 0.1, rough: 0.35, band: 0.2, thin: true, keep: i < 4 }) }
+  for (let i = 0; i < 13; i++) { const a = i * 2.4, r = i ? 0.16 + (i / 13) * 0.36 : 0, s = 0.36 - (i / 13) * 0.14; b.rock(sageLeaf, Math.cos(a) * r, 0.02 + (1 - r) * 0.28 * hash(i, 2), Math.sin(a) * r, s * 1.5, s * 1.7, s * 1.5, { n: 1, seed: i, square: 0.1, rough: 0.35, band: 0.2, thin: true, upto: 1, keep: i < 4 }) }
+  b.rock(sageLeaf, 0, 0, 0, 1.45, 0.8, 1.45, { n: 2, square: 0.6, rough: 0.1, band: 0.2, far: true, thin: true })
   for (let i = 0; i < 5; i++) { const a = i * 1.3; b.rod(timberPale, [0, 0, 0], [Math.cos(a) * 0.4, 0.4, Math.sin(a) * 0.4], 0.03, { upto: 0, thin: true }) }
 }
 
