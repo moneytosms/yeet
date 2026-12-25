@@ -266,7 +266,7 @@ export class Smooth {
         this.put(out, f, k.map((i) => f.pts[i]!), k.map((i) => f.nor[i]!), k.map((i) => l[i]!), height)
         continue
       }
-      if (f.pts.length === 3 || this.level) {
+      if (f.pts.length !== 4 || this.level) {
         // One even shade from afar, taken a little in from the corners.
         const c = f.pts.reduce<P3>((a, p) => [a[0] + p[0] / f.pts.length, a[1] + p[1] / f.pts.length, a[2] + p[2] / f.pts.length], [0, 0, 0])
         if (this.level) { const l = f.pts.reduce((a, p) => a + shade(mid(p, c, 0.35), n), 0) / f.pts.length; this.put(out, f, f.pts, f.nor, f.pts.map(() => l), height) }

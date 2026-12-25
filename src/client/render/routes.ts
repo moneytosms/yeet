@@ -67,19 +67,24 @@ function columns(map: MapDef): THREE.InstancedMesh<THREE.CylinderGeometry, THREE
   const geo = new THREE.CylinderGeometry(1, 1, 1, 28, 1, true).translate(0, 0.5, 0)
   geo.setAttribute('kind', new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap((c) => [c.height, c.strength])), 2))
   const mat = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uTime: { value: 0 } },
-    vertexShader: `attribute vec2 kind; varying vec2 vUv; varying vec2 vKind; varying vec3 vC;
-      void main(){ vUv = uv; vKind = kind; vC = instanceColor; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `uniform float uTime; varying vec2 vUv; varying vec2 vKind; varying vec3 vC;
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uTime: { value: 0 } },
+    vertexShader: `attribute vec2 kind; varying vec2 vUv, vKind; varying vec3 vC, vN, vTo;
+      void main(){ vUv = uv; vKind = kind; vC = instanceColor; vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0);
+        vN = vec3(position.x, 0.0, position.z); vTo = cameraPosition - w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: `uniform float uTime; varying vec2 vUv, vKind; varying vec3 vC, vN, vTo;
       float hash(vec2 p){ return fract(sin(dot(p, vec2(12.99, 78.23))) * 43758.55); }
+      /** Smooth noise that meets itself after n steps round. */
+      float vnoise(vec2 p, float n){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); float a = mod(i.x, n), b = mod(i.x + 1.0, n);
+        return mix(mix(hash(vec2(a, i.y)), hash(vec2(b, i.y)), f.x), mix(hash(vec2(a, i.y + 1.0)), hash(vec2(b, i.y + 1.0)), f.x), f.y); }
       void main(){
-        float y = vUv.y * vKind.x, lane = floor(vUv.x * 30.0), r = hash(vec2(lane, 1.0));
-        // Each lane carries its own streaks at its own speed.
-        float run = fract(y / (3.0 + r * 3.0) - uTime * (0.7 + r * 0.6) + r * 7.0);
-        float streak = smoothstep(0.55, 0.95, run) * step(run, 0.96) * step(0.35, r);
-        float fade = pow(1.0 - vUv.y, 0.8) * smoothstep(0.0, 0.02, vUv.y + 0.02);
-        float a = (0.13 + streak * 0.62) * fade * vKind.y + smoothstep(0.35, 0.0, y) * 0.5 * vKind.y;
-        gl_FragColor = vec4(mix(vC, vec3(1.0), streak * 0.5), a);
+        float y = vUv.y * vKind.x;
+        // Thick in the middle, nothing at the sides: light in the air, not a glass tube.
+        float body = pow(abs(dot(normalize(vN.xz), normalize(vTo.xz + 1e-4))), 1.8);
+        float rise = vnoise(vec2(vUv.x * 14.0, y * 0.32 - uTime * 1.3), 14.0) * 0.6 + vnoise(vec2(vUv.x * 34.0, y * 0.5 - uTime * 2.1), 34.0) * 0.4;
+        float streak = smoothstep(0.5, 0.88, rise);
+        float fade = pow(max(1.0 - vUv.y, 0.0), 1.3), foot = exp(-y * 1.6);
+        float a = body * vKind.y * (fade * (0.12 + streak * 0.34) + foot * 0.42) * smoothstep(0.6, 3.0, length(vTo.xz));
+        gl_FragColor = vec4(mix(vC, vec3(1.0), 0.2 + streak * 0.35), a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,

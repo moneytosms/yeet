@@ -4,6 +4,8 @@ import * as THREE from 'three'
 import type { PropId } from '../../shared/types.ts'
 import type { Level } from './lod.ts'
 import { GUNS } from './models.ts'
+import { lit } from './shade.ts'
+import { classify, SURFACE_COLOUR, SURFACE_FRAGMENT, SURFACE_NORMAL, SURFACE_VERTEX, SURFACE_VERTEX_MAIN, SURFACES } from './grain.ts'
 import { FADES } from './near.ts'
 
 /** Seen only by the shadow camera. */
@@ -12,30 +14,54 @@ export const CASTER_LAYER = 1
 /** How strongly windows, lamps and signs shine by themselves. Set by the map's look. */
 export const GLOW = { value: 0.3 }
 
-/** Lambert with vertex colours; the instance colour paints only the team parts, and glowing parts light themselves. */
-export function paintMaterial(team?: { value: THREE.Color }, glass = false): THREE.MeshLambertMaterial {
+/** Where your head is, as the camera sees it, and how far round the line to it `cutting` paint leaves everything out, in metres. */
+const CUT = { value: new THREE.Vector4() }
+/** Makes a material leave that out. */
+export function cutOpen(s: THREE.WebGLProgramParametersWithUniforms) {
+  s.uniforms.uCut = CUT
+  s.fragmentShader = 'uniform vec4 uCut;\n' + s.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+    { float far = length( uCut.xyz ), along = dot( -vViewPosition, uCut.xyz / far );
+    if ( along < far - 0.5 && distance( -vViewPosition, uCut.xyz / far * along ) < uCut.w ) discard; }`)
+}
+
+/**
+ * Lambert with vertex colours; the instance colour paints only the team parts, and glowing parts light themselves.
+ * With `team` it is for a single model on show in the menus; without, for the world, with its light and surfaces.
+ */
+export function paintMaterial(team?: { value: THREE.Color }, glass = false, cutting = false): THREE.MeshLambertMaterial {
   // Both sides are drawn: models leave out faces they do not expect to be seen, and a wall with a hole in it is worse than a dark one.
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, ...(glass && { transparent: true, depthWrite: false, forceSinglePass: true }) })
   m.onBeforeCompile = (s) => {
     if (team) s.uniforms.uTeam = team
     s.uniforms.uGlow = GLOW
-    s.vertexShader = 'attribute vec2 mask;\nvarying float vGlow;\n' + (team ? 'uniform vec3 uTeam;\n' : '') + s.vertexShader.replace('#include <color_vertex>', `
+    s.vertexShader = 'attribute vec2 mask;\nvarying float vGlow;\nvarying float vLit;\n' + (team ? 'uniform vec3 uTeam;\n' : '') + s.vertexShader.replace('#include <color_vertex>', `
       vGlow = mask.y;
+      vLit = 0.0;
       #if defined( USE_COLOR_ALPHA ) || defined( USE_BATCHING_COLOR )
         vColor = vec4( color, 1.0 );
         #ifdef USE_BATCHING_COLOR
           vec4 paint = getBatchingColor( getIndirectIndex( gl_DrawID ) );
-          vColor = vec4( vColor.rgb * mix( vec3( 1.0 ), paint.rgb, mask.x ), paint.a );
+          ${team ? '' : 'vPerson = step( 1.9, paint.a ); paint.a -= 2.0 * vPerson;'}
+          vColor = vec4( vColor.rgb * mix( vec3( 1.0 ), paint.rgb, mask.x ), min( paint.a, 1.0 ) );
+          // Past 1 it is a flash.
+          vLit = max( paint.a - 1.0, 0.0 );
         #endif
       #else
         vColor.rgb = color;
       #endif
       ${team ? 'vColor.rgb *= mix( vec3( 1.0 ), uTeam, mask.x );' : ''}
     `)
-    s.fragmentShader = 'varying float vGlow;\nuniform float uGlow;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>',
-      '#include <emissivemap_fragment>\n totalEmissiveRadiance += vColor.rgb * vGlow * uGlow;')
+    s.fragmentShader = 'varying float vGlow;\nvarying float vLit;\nuniform float uGlow;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>',
+      '#include <emissivemap_fragment>\n totalEmissiveRadiance += vColor.rgb * vGlow * uGlow + (vColor.rgb * 0.7 + vec3(0.5, 0.4, 0.32)) * vLit;')
+    if (cutting) cutOpen(s)
+    if (team) return
+    s.uniforms.uSurfaces = SURFACES
+    s.vertexShader = 'flat varying float vPerson;\n' + SURFACE_VERTEX + '\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + SURFACE_VERTEX_MAIN)
+    s.fragmentShader = 'flat varying float vPerson;\n' + SURFACE_FRAGMENT + '\n' + s.fragmentShader
+      .replace('#include <alphamap_fragment>', SURFACE_COLOUR).replace('#include <normal_fragment_maps>', SURFACE_NORMAL)
+    lit(s, { person: 'vPerson > 0.5' })
   }
-  m.customProgramCacheKey = () => (team ? 'paint-uniform' : 'paint-batch')
+  m.customProgramCacheKey = () => (team ? 'paint-uniform' : 'paint-batch') + cutting
   return m
 }
 
@@ -99,18 +125,19 @@ class Fill {
     for (let i = 0; i < max; i++) {
       this.mesh.addInstance(0)
       this.mesh.setVisibleAt(i, false)
-      if (coloured) this.mesh.setColorAt(i, white as unknown as THREE.Color)
+      if (coloured) this.mesh.setColorAt(i, white)
     }
     scene.add(this.mesh)
   }
   begin() { this.n = 0 }
-  add(key: string, matrix: THREE.Matrix4, colour?: THREE.Color | THREE.Vector4) {
+  /** `alpha` below 1 is how solid it is, above 1 how much it lights up (less than 0.9). `person` marks who must always stand out and adds 2. */
+  add(key: string, matrix: THREE.Matrix4, colour?: THREE.Color, person = false, alpha = 1) {
     const geo = this.ids.get(key)
     if (geo === undefined || this.n >= this.max) return
     const i = this.n++
     this.mesh.setGeometryIdAt(i, geo)
     this.mesh.setMatrixAt(i, matrix)
-    if (colour) this.mesh.setColorAt(i, colour as THREE.Color)
+    if (colour) this.mesh.setColorAt(i, TINT.set(colour.r, colour.g, colour.b, alpha + (person ? 2 : 0)))
     this.mesh.setVisibleAt(i, true)
   }
   end() {
@@ -124,6 +151,9 @@ class Fill {
   }
 }
 
+const TINT = new THREE.Vector4()
+const isPerson = (kind: string) => kind.startsWith('soldier_') || kind.startsWith('foe_')
+
 export interface Draw {
   colour?: THREE.Color
   /** Which level casts its shadow; 0 means it casts none. */
@@ -131,6 +161,8 @@ export interface Draw {
   outline?: boolean
   /** Below 1 it is drawn as glass, this solid. Players, guns and what stands in the camera's way only. */
   solid?: number
+  /** Flashes up when hit, 0 to 1. */
+  lit?: number
 }
 
 const BLOBS = 512
@@ -142,12 +174,15 @@ export class Pool {
   private faded!: Fill
   /** The nearest face first, unseen, so that only that one is painted: clean glass instead of a tangle of insides. */
   private fading = [new THREE.MeshBasicMaterial({ transparent: true, colorWrite: false, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }), paintMaterial(undefined, true)]
-  private tint = new THREE.Vector4()
   private material = paintMaterial()
+  /** The same with a hole in it, for the moments a wall is between you and the camera. Apart, since a shader that can leave things out is slower on phones. */
+  private holed = paintMaterial(undefined, false, true)
+  private at = new THREE.Vector3()
   private outline = outlineMaterial()
   private counts = new Map<string, number>()
   private bounds = new Map<string, THREE.Box3>()
-  private hidden = new THREE.MeshBasicMaterial()
+  /** Both sides cast: models leave out faces nobody sees, and light would come in there. */
+  private hidden = new THREE.MeshBasicMaterial({ shadowSide: THREE.DoubleSide })
   private blobs: THREE.InstancedMesh
   private blobCount = 0
   private m = new THREE.Matrix4()
@@ -178,6 +213,7 @@ export class Pool {
     this.counts.clear()
     this.bounds.clear()
     for (const [kind, g] of levels) {
+      for (const geo of g) classify(kind, geo)
       g.forEach((geo, i) => { main.set(`${kind}/${i}`, geo); this.counts.set(`${kind}/${i}`, geo.index!.count / 3) })
       const box = new THREE.Box3()
       for (const geo of g) { geo.computeBoundingBox(); box.union(geo.boundingBox!) }
@@ -213,13 +249,21 @@ export class Pool {
 
   dispose() {
     for (const f of [this.main, this.casters, this.outlines, this.faded]) f.dispose()
-    for (const m of [this.material, this.outline, this.hidden, ...this.fading]) m.dispose()
+    for (const m of [this.material, this.holed, this.outline, this.hidden, ...this.fading]) m.dispose()
     this.blobs.removeFromParent()
     this.blobs.geometry.dispose()
     const mat = this.blobs.material as THREE.MeshBasicMaterial
     mat.map!.dispose()
     mat.dispose()
     this.blobs.dispose()
+  }
+
+  /** Leaves out whatever is between the camera and `head`, this far round the line. 0 for nothing. */
+  cut(camera: THREE.Camera, head: THREE.Vector3, radius: number) {
+    this.main.mesh.material = radius ? this.holed : this.material
+    if (!radius) return
+    const { x, y, z } = this.at.copy(head).applyMatrix4(camera.matrixWorldInverse)
+    CUT.value.set(x, y, z, radius)
   }
 
   begin() {
@@ -232,9 +276,9 @@ export class Pool {
 
   add(kind: string, level: Level, matrix: THREE.Matrix4, o: Draw = {}) {
     const key = `${kind}/${level}`
-    const solid = o.solid ?? 1, c = o.colour ?? WHITE
-    if (solid < 0.99) { if (solid > 0.02) this.faded.add(`${kind}/${Math.min(1, level)}`, matrix, this.tint.set(c.r, c.g, c.b, solid)) }
-    else this.main.add(key, matrix, o.colour ?? WHITE)
+    const solid = o.solid ?? 1, colour = o.colour ?? WHITE
+    if (solid < 0.99) { if (solid > 0.02) this.faded.add(`${kind}/${Math.min(1, level)}`, matrix, colour, isPerson(kind), solid) }
+    else this.main.add(key, matrix, colour, isPerson(kind), 1 + (o.lit ?? 0))
     if (o.shadow) this.casters.add(`${kind}/${o.shadow}`, matrix)
     if (o.outline && solid > 0.99) this.outlines.add(key, matrix)
   }

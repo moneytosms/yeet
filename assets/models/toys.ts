@@ -1,223 +1,372 @@
-// Gadgets and moving parts of the maps. Everything here was something else first.
-import { Vox, type Mat, type Paint } from '../voxel.ts'
+// Smooth, bevelled gadgets and moving parts of the maps.
+import { Smooth, type Level, type P3 } from '../bevel.ts'
 import type { Part } from '../glb.ts'
-import { blend, type Block } from '../solids.ts'
+import { GADGETS, GADGETS_FAR } from './gadgets.ts'
 import * as p from '../palette.ts'
+import type { Mat } from '../voxel.ts'
 
-const LOOK = { tol: 0.2, soft: 2.8, wear: 0.35, dark: 0.36, reach: 8, grad: [0.92, 1.04] as [number, number] }
-const over = (v: Vox, m: Mat): Paint => (x, y, z) => (v.has(x, y, z) ? m : undefined)
-
-/** A mirror ball with a fuse. Rolls, so it is centred on its origin. */
-function partyBomb(): Part {
-  const v = new Vox(20, 26, 20, 4), two = (n: number) => Math.floor(n / 2) * 2 + 1
-  v.fill(0, 0, 0, 20, 20, 20, (x, y, z) => Math.hypot(two(x) - 10, two(y) - 10, two(z) - 10) <= 9.8, p.disco)
-  v.box(0, 9, 0, 20, 2, 20, over(v, p.coralGun))
-  // Cap, fuse, spark
-  v.box(7, 19, 7, 6, 2, 6, p.iron).box(8, 21, 8, 4, 1, 4, p.steelPale)
-  v.box(9, 22, 9, 2, 2, 2, p.rope).box(10, 24, 9, 2, 1, 2, p.rope).box(12, 24, 9, 1, 2, 2, p.rope).box(12, 26, 8, 3, 3, 3, p.ember)
-  // Ribbon round the cap
-  v.box(6, 19, 9, 1, 2, 2, p.redPaint).box(13, 19, 9, 1, 2, 2, p.redPaint).box(4, 18, 9, 2, 3, 2, p.redPaint).box(14, 18, 9, 2, 3, 2, p.redPaint)
-  return { name: 'party_bomb', grids: [{ vox: v, opts: { ...LOOK, size: 0.02, origin: [10, 10, 10] } }] }
+const bev = (s: Smooth, b: number) => (s.level ? 0 : b)
+const make = (level: Level, height: number, draw: (s: Smooth) => void, ground = true, dark = 0.44) => {
+  const s = new Smooth(level, { ground, dark })
+  draw(s)
+  return s.done(height)
+}
+/** Passes a target segment count after bevel.ts's level multiplier ([1.5, 0.75, 0.45]). */
+const seg = (s: Smooth, n0: number, n1: number, n2: number) => {
+  const want = [n0, n1, n2][s.level]!
+  const k = [1.5, 0.75, 0.45][s.level]!
+  return Math.max(4, want < 7 && s.level === 0 ? want : Math.round(want / k))
 }
 
-/** Bar stool below, toaster above. Head turns on its own origin; looks to -Z. */
-function turret(): Part {
-  const s = 0.04, b = new Vox(20, 24, 20, 4)
-  for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
-    for (let i = 0; i < 5; i++) b.box(9 + x * (7 - i), i * 4, 9 + z * (7 - i), 2, i > 3 ? 1 : 4, 2, p.woodGrip)
-    b.box(9 + x * 7, 0, 9 + z * 7, 2, 1, 2, p.rubber)
+/** Sculpted fishing lure grapple hook. Flies to -Z; line ties at origin [0, 0, 0]. */
+function drawHook(s: Smooth) {
+  if (s.level === 2) {
+    s.at(0, 0, -0.02, 0, () => s.lathe((i) => (i === 0 ? p.linen : p.coralGun), 0, 0, 0, [[0, 0], [0.06, 0.14], [0.074, 0.32], [0.04, 0.48], [0, 0.52]], seg(s, 14, 6, 4), true), -90)
+    s.prism(p.teal, 'x', -0.018, 0.018, [[-0.22, 0.065], [-0.36, 0.06], [-0.3, 0.145]])
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2 + Math.PI / 2, cx = Math.cos(a), cy = Math.sin(a)
+      s.tube(p.steelPale, [[cx * 0.04, cy * 0.04, -0.08], [cx * 0.16, cy * 0.16, -0.14], [cx * 0.165, cy * 0.165, -0.26]], 0.016, 3)
+    }
+    return
   }
-  for (const k of [4, 15]) b.box(4, 6, k, 12, 1, 1, p.steel).box(k, 6, 4, 1, 1, 12, p.steel)
-  b.box(7, 6, 5, 6, 1, 1, p.steel)
-  b.cyl(1, 10, 17, 10, 6.4, 1, p.chrome).cyl(1, 10, 18, 10, 7, 2, p.coralGun).cyl(1, 10, 20, 10, 2.6, 3, p.chrome)
-  const h = new Vox(16, 14, 22, 6)
-  // Toaster: rounded chrome shell on a dark plinth, team stripe all the way round
-  h.box(1, 0, 1, 14, 1, 20, p.iron).box(0, 1, 0, 16, 10, 22, p.chrome).box(1, 11, 1, 14, 1, 20, p.chrome)
-  for (const x of [0, 15]) for (const z of [0, 21]) h.box(x, 1, z, 1, 11, 1, null)
-  h.box(0, 4, 0, 16, 3, 22, over(h, p.team))
-  // Slots, and two slices that stay up like ears
-  for (const x of [3, 9]) {
-    h.box(x, 10, 5, 4, 2, 13, p.shadow).box(x, 11, 5, 4, 1, 13, null)
-    h.box(x + 1, 10, 6, 2, 6, 11, p.toast).box(x + 1, 16, 7, 2, 1, 9, p.crust).box(x + 1, 10, 5, 2, 5, 1, p.crust).box(x + 1, 10, 17, 2, 5, 1, p.crust)
+  if (s.level === 1) {
+    s.at(0, 0, -0.02, 0, () => s.lathe((i) => (i === 0 ? p.steel : i === 1 ? p.linen : p.coralGun), 0, 0, 0, [[0, 0], [0.05, 0.12], [0.074, 0.3], [0.04, 0.48], [0, 0.52]], seg(s, 14, 6, 4), true), -90)
+    s.prism(p.teal, 'x', -0.018, 0.018, [[-0.22, 0.065], [-0.36, 0.06], [-0.3, 0.145]])
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2 + Math.PI / 2, cx = Math.cos(a), cy = Math.sin(a)
+      s.tube(p.steelPale, [[cx * 0.04, cy * 0.04, -0.08], [cx * 0.16, cy * 0.16, -0.14], [cx * 0.165, cy * 0.165, -0.26]], 0.016, 3)
+    }
+    return
   }
-  // Twin barrels, one red eye, lever and dial
-  for (const x of [3, 11]) h.box(x, 2, -5, 2, 2, 6, p.gunmetal).box(x, 2, -6, 2, 2, 1, p.iron)
-  h.box(3, 4, -4, 10, 1, 2, p.iron).box(5, 7, -1, 6, 3, 1, p.iron).box(6, 7, -2, 4, 2, 1, p.redGlass)
-  h.box(16, 7, 14, 1, 2, 3, p.rubber).box(-1, 2, 5, 1, 2, 2, p.redPaint).box(-1, 7, 9, 1, 2, 6, p.iron)
-  // Lead with the plug still on
-  h.box(8, 1, 22, 1, 1, 3, p.rubber).box(8, -3, 24, 1, 4, 1, p.rubber).box(7, -5, 24, 3, 2, 1, p.linen)
-  return {
-    name: 'turret', children: [
-      { name: 'base', grids: [{ vox: b, opts: { ...LOOK, size: s, origin: [10, 0, 10], ground: true } }] },
-      { name: 'head', at: [0, 23 * s, 0], grids: [{ vox: h, opts: { ...LOOK, size: s, origin: [8, 0, 11] } }], children: [{ name: 'muzzle', at: [0, 3 * s, -17 * s] }] },
-    ],
-  }
-}
-
-/** Fridge door, washing machine, oven: a kitchen that has had enough. 3.2 m wide, 2.2 m high, faces -Z. */
-function shield(): Part {
-  const v = new Vox(64, 44, 8, 10)
-  // z 3 is the back of the plates, z 0 their front
-  v.box(0, 0, 0, 20, 44, 4, p.enamel).box(21, 0, 0, 22, 44, 4, p.white).box(44, 0, 0, 20, 44, 4, p.tealPale)
-  v.box(20, 1, 1, 1, 42, 3, p.iron).box(43, 1, 1, 1, 42, 3, p.iron)
-  // Fridge: freezer line, handle, magnets
-  v.box(0, 12, 0, 20, 1, 1, p.rubber).box(17, 15, -2, 1, 9, 1, p.chrome).box(17, 15, -1, 1, 1, 1, p.chrome).box(17, 23, -1, 1, 1, 1, p.chrome).box(17, 5, -2, 1, 5, 1, p.chrome).box(17, 5, -1, 1, 1, 1, p.chrome).box(17, 9, -1, 1, 1, 1, p.chrome)
-  v.box(4, 17, -1, 6, 7, 1, p.paper).box(6, 23, -1, 2, 2, 1, p.redPaint).box(5, 18, -1, 4, 1, 1, p.steel).box(5, 20, -1, 3, 1, 1, p.steel).box(12, 19, -1, 2, 2, 1, p.orange).box(3, 4, -1, 2, 2, 1, p.teal).box(7, 6, -1, 2, 2, 1, p.redPaint)
-  // Washing machine: porthole mid-cycle, drawer and dial above
-  const cx = 32, cy = 13, ring = (r: number, z: number, d: number, m: Paint) => v.fill(cx - r, cy - r, z, cx + r + 1, cy + r + 1, z + d, (x, y) => { const a = Math.abs(x - cx), b = Math.abs(y - cy); return Math.max(a, b, (a + b) * 0.72) <= r }, m)
-  ring(9.5, -1, 1, p.chrome); ring(7.5, -1, 1, null); ring(7.5, 0, 1, p.glass)
-  v.box(27, 8, 0, 6, 4, 1, p.redPaint).box(31, 10, 0, 6, 4, 1, p.linen).box(28, 14, 0, 4, 3, 1, p.teal).box(35, 14, 0, 2, 2, 1, p.linen)
-  v.box(23, 24, -1, 8, 3, 1, p.enamel).box(37, 24, -1, 3, 3, 1, p.iron).box(38, 26, -2, 1, 1, 1, p.redPaint)
-  // Oven: Sunday lunch is unaffected
-  v.box(46, 3, -1, 16, 16, 1, p.tealDark).box(48, 5, -1, 12, 11, 1, null).box(48, 5, 0, 12, 11, 1, p.oven).box(48, 7, -1, 12, 1, 1, p.steel)
-  v.box(50, 8, -1, 8, 4, 1, p.toast).box(51, 12, -1, 5, 1, 1, p.toast).box(57, 10, -1, 3, 2, 1, p.crust).box(47, 21, -2, 14, 1, 1, p.chrome).box(47, 21, -1, 1, 1, 1, p.chrome).box(60, 21, -1, 1, 1, 1, p.chrome)
-  for (const x of [47, 51, 55, 59]) v.box(x, 24, -1, 2, 2, 1, p.iron)
-  // View slot with an iron lip
-  v.box(3, 28, -2, 58, 1, 8, p.iron).box(3, 35, -2, 58, 1, 8, p.iron).box(4, 29, -2, 56, 6, 10, null).box(3, 29, -1, 1, 6, 5, p.iron).box(60, 29, -1, 1, 6, 5, p.iron)
-  // Team stripe above it
-  v.box(0, 38, -1, 64, 4, 1, p.team).box(0, 38, 4, 64, 4, 1, p.team)
-  // Dents
-  for (const [x, y] of [[11, 8], [24, 4], [41, 20], [45, 40], [14, 36], [36, 43]] as const) v.box(x, y, 0, 2, 1, 1, null)
-  for (const x of [0, 63]) v.box(x, 43, 0, 1, 1, 4, null).box(x, 0, 0, 1, 1, 4, null)
-  // Back: bed slats, struts and sandbags
-  for (const y of [6, 20, 40]) v.box(2, y, 4, 60, 3, 1, y === 40 ? p.iron : p.driftB)
-  for (const x of [10, 31, 52]) {
-    v.box(x, 0, 4, 3, 28, 2, p.driftA)
-    for (let i = 0; i < 8; i++) v.box(x + 1, 18 - i * 2, 6 + i, 1, 3, 1, p.iron)
-    v.box(x - 3, 0, 9, 9, 3, 6, p.sack[0]!).box(x - 2, 3, 10, 7, 2, 4, p.sack[2]!)
-  }
-  v.box(3, 9, 4, 1, 10, 1, p.rubber)
-  return { name: 'shield', grids: [{ vox: v, opts: { ...LOOK, size: 0.05, origin: [32, 0, 2], ground: true } }] }
-}
-
-/** Flat ring of radius 1 with four crosses. Scale x and z to the healing radius. */
-function healRing(): Part {
-  const v = new Vox(80, 2, 80, 3)
-  v.fill(0, 0, 0, 80, 1, 80, (x, _y, z) => { const d = Math.hypot(x - 40, z - 40); return d <= 40 && d > 37 }, (x, _y, z) => (Math.floor((Math.atan2(z - 39.5, x - 39.5) / Math.PI + 1) * 16) & 1 ? p.teamFlat : p.sock))
-  for (const [x, z] of [[40, 5], [40, 75], [5, 40], [75, 40]] as const) v.box(x - 5, 0, z - 5, 10, 1, 10, null).box(x - 4, 0, z - 1, 8, 2, 2, p.medGreen).box(x - 1, 0, z - 4, 2, 2, 8, p.medGreen)
-  return { name: 'heal_ring', grids: [{ vox: v, opts: { ...LOOK, size: 0.025, origin: [40, 0, 40], ground: true, wear: 0, tol: 1, soft: 9 } }] }
-}
-
-/** Fishing lure on a grapple line. Flies to -Z; the line ties on at the origin. */
-function hook(): Part {
-  const v = new Vox(16, 16, 24, 5)
-  const bar = (z: number, l: number, r: number, m: Paint) => v.cyl(2, 8, 8, z, r, l, m)
-  bar(-1, 2, 1.2, p.chrome); bar(1, 2, 2.4, p.coralGun); bar(3, 7, 3.4, p.coralGun); bar(10, 4, 3.4, p.linen); bar(14, 4, 2.4, p.linen); bar(18, 4, 1.4, p.steel); bar(22, 2, 2.2, p.chrome)
-  for (const x of [4, 11]) v.box(x, 8, 4, 1, 3, 3, p.linen).box(x === 4 ? 3 : 12, 8, 4, 1, 2, 2, p.eye)
-  // A mouth set in a straight line, three scales, a fin
-  v.box(4, 6, 1, 8, 1, 4, over(v, p.shadow)).box(7, 11, 8, 2, 3, 5, p.teal).box(7, 14, 10, 2, 1, 3, p.teal)
-  // Three barbs, swept back then forward
-  for (const [dx, dy] of [[-1, -0.6], [1, -0.6], [0, 1]] as const) {
-    v.line([8 + dx * 1.5, 8 + dy * 1.5, 19], [8 + dx * 7, 8 + dy * 7, 17], 0.9, p.steelPale)
-    v.line([8 + dx * 7, 8 + dy * 7, 17], [8 + dx * 7.6, 8 + dy * 7.6, 11], 0.9, p.steelPale)
-  }
-  return { name: 'hook', grids: [{ vox: v, opts: { ...LOOK, size: 0.022, origin: [8, 8, 23] } }] }
-}
-
-const disc = (v: Vox, c: number, y: number, r: number, h: number, m: Paint, inner = 0) => v.cyl(1, c, y, c, r, h, m, inner)
-
-/** Garden trampoline, radius 1. The arrows are for those who ask. */
-function pad(): Part {
-  const v = new Vox(40, 6, 40, 3)
-  for (const [x, z] of [[4, 12], [4, 26], [34, 12], [34, 26], [12, 4], [26, 4], [12, 34], [26, 34]] as const) v.box(x, 0, z, 2, 3, 2, p.steel)
-  disc(v, 20, 2, 19.8, 2, p.iron, 16.4); disc(v, 20, 4, 20, 1, p.coralGun, 16.4)
-  for (let a = 0; a < 8; a++) { const t = (a + 0.5) * Math.PI / 4; v.fill(0, 4, 0, 40, 5, 40, (x, _y, z) => { const d = Math.hypot(x - 20, z - 20); return d <= 20 && d > 16.4 && Math.abs(Math.atan2(Math.sin(Math.atan2(z - 20, x - 20) - t), Math.cos(Math.atan2(z - 20, x - 20) - t))) < 0.2 }, p.padRing) }
-  disc(v, 20, 3, 15.4, 1, p.net)
-  for (let i = 0; i < 28; i++) { const t = (i / 28) * Math.PI * 2; v.line([20 + Math.cos(t) * 15.4, 3, 20 + Math.sin(t) * 15.4], [20 + Math.cos(t) * 17, 3, 20 + Math.sin(t) * 17], 0.5, p.chrome) }
-  // Double chevron up, on a painted ring
-  disc(v, 20, 3, 12.4, 1, p.padRing, 11)
-  for (const z of [12, 19]) for (let i = 0; i < 7; i++) v.box(19 - i, 3, z + i, 2, 1, 3, p.coralGun).box(19 + i, 3, z + i, 2, 1, 3, p.coralGun)
-  return { name: 'pad', grids: [{ vox: v, opts: { ...LOOK, size: 0.05, origin: [20, 0, 20], ground: true } }] }
-}
-
-/** Floor fan, radius 1. "blades" turns around its own origin. Ribbons show which way is up. */
-function vent(): Part {
-  const v = new Vox(40, 6, 40, 14)
-  disc(v, 20, 0, 20, 2, p.iron); disc(v, 20, 1, 17, 1, p.shadow)
-  disc(v, 20, 2, 20, 3, p.tealGun, 17)
-  // Hazard blocks round the rim
-  for (let i = 0; i < 8; i++) { const t = (i / 8) * Math.PI * 2; v.box(Math.round(20 + Math.cos(t) * 18.2 - 1.5), 4, Math.round(20 + Math.sin(t) * 18.2 - 1.5), 3, 2, 3, p.cream2) }
-  // Guard: one cross and a hub
-  v.box(3, 5, 19, 34, 1, 2, p.iron).box(19, 5, 3, 2, 1, 34, p.iron); v.box(16, 5, 16, 8, 2, 8, p.coralGun)
-  // Streamers tied to the guard
-  for (const [x, z, h, m] of [[8, 19, 10, p.redPaint], [31, 20, 12, p.linen], [19, 8, 13, p.linen], [20, 31, 9, p.redPaint]] as const)
-    for (let i = 0; i < h; i++) v.box(x + Math.round(Math.sin(i * 0.8 + x) * 1.2), 6 + i, z, 1, 1, 1, m)
-  const b = new Vox(32, 3, 32, 2)
-  for (let n = 0; n < 4; n++) b.fill(0, 0, 0, 32, 2, 32, (x, y, z) => {
-    const r = Math.hypot(x - 16, z - 16), t = Math.atan2(z - 16, x - 16) - (n / 4) * Math.PI * 2 - r * 0.03, a = Math.atan2(Math.sin(t), Math.cos(t))
-    return r < 15.6 && a > -0.45 && a < 0.45 && (y > 1 ? a > 0 : a <= 0)
-  }, p.cream2)
-  return {
-    name: 'vent', grids: [{ vox: v, opts: { ...LOOK, size: 0.05, origin: [20, 0, 20], ground: true } }],
-    children: [{ name: 'blades', at: [0, 0.12, 0], grids: [{ vox: b, opts: { ...LOOK, size: 0.05, origin: [16, 0, 16] } }] }],
+  // Streamlined cigar lure body pointing to -Z
+  s.at(0, 0, -0.02, 0, () => {
+    s.lathe(
+      (i) => (i === 0 ? p.chrome : i <= 2 ? p.steel : i <= 4 ? p.linen : i <= 7 ? p.coralGun : p.chrome),
+      0, 0, 0,
+      [[0, 0], [0.044, 0.025], [0.032, 0.075], [0.054, 0.14], [0.074, 0.22], [0.076, 0.34], [0.064, 0.43], [0.042, 0.48], [0.02, 0.51], [0, 0.52]],
+      seg(s, 14, 8, 6),
+      true,
+    )
+  }, -90)
+  // Dorsal fin
+  s.prism(p.teal, 'x', -0.018, 0.018, [[-0.22, 0.065], [-0.36, 0.06], [-0.3, 0.145], [-0.24, 0.13]])
+  // Cute painted cartoon eyes + smile
+  s.near(() => {
+    for (const side of [-1, 1]) {
+      s.ball(p.linen, side * 0.06, 0.018, -0.37, 0.032, 0.032, 8)
+      s.ball(p.eye, side * 0.082, 0.018, -0.376, 0.018, 0.02, 6)
+    }
+    s.box(p.shadow, 0, -0.036, -0.465, 0.08, 0.016, 0.03, 0)
+  })
+  // Three swept-back curved barbed hooks
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 + Math.PI / 2
+    const cx = Math.cos(a), cy = Math.sin(a)
+    s.tube(p.steelPale, [
+      [cx * 0.03, cy * 0.03, -0.08],
+      [cx * 0.11, cy * 0.11, -0.085],
+      [cx * 0.155, cy * 0.155, -0.13],
+      [cx * 0.165, cy * 0.165, -0.2],
+      [cx * 0.155, cy * 0.155, -0.27],
+    ], 0.016, seg(s, 6, 4, 3))
+    s.near(() => s.ball(p.steelPale, cx * 0.155, cy * 0.155, -0.275, 0.018, 0.018, 6))
   }
 }
 
-/** 3 m mast. The cable runs along Z over the wheel at 2.9 m. */
-function zipPost(): Part {
-  const v = new Vox(24, 60, 24, 6)
-  // Barrel full of concrete
-  v.cyl(1, 12, 0, 12, 8.2, 11, p.rust).cyl(1, 12, 1, 12, 8.8, 1, p.iron).cyl(1, 12, 8, 12, 8.8, 1, p.iron).cyl(1, 12, 10, 12, 7.2, 1, p.concrete)
-  v.box(10, 8, 10, 4, 48, 4, p.beamPale)
-  for (const y of [14, 34, 50]) v.box(9, y, 9, 6, 2, 6, p.iron)
-  // Fork and wheel
-  v.box(8, 52, 10, 2, 8, 4, p.iron).box(14, 52, 10, 2, 8, 4, p.iron).box(8, 52, 10, 8, 2, 4, p.iron).cyl(0, 11, 57, 12, 3.6, 2, p.coralGun).cyl(0, 10, 57, 12, 4.4, 1, p.chrome).cyl(0, 13, 57, 12, 4.4, 1, p.chrome).box(7, 56, 11, 10, 2, 2, p.steelPale)
-  // Ladder pegs
-  for (let y = 18; y < 48; y += 6) v.box(6, y, 11, 4, 1, 2, p.steel).box(14, y + 3, 11, 4, 1, 2, p.steel)
-  // "You must be this tall to ride", at knee height
-  v.box(4, 20, 7, 16, 12, 1, p.driftD).box(4, 20, 7, 16, 1, 1, p.driftB).box(5, 21, 6, 14, 10, 1, p.linen).box(10, 25, 8, 4, 2, 2, p.iron)
-  v.box(8, 22, 5, 3, 3, 1, p.teal).box(8, 25, 5, 3, 2, 1, p.skinWarm).box(8, 27, 5, 3, 1, 1, p.redPaint).box(9, 28, 5, 1, 1, 1, p.redPaint)
-  v.box(13, 27, 5, 5, 1, 1, p.redPaint).box(13, 26, 5, 1, 1, 1, p.redPaint).box(13, 28, 5, 1, 1, 1, p.redPaint)
-  // Pennant in cloth
-  for (let i = 0; i < 10; i++) v.box(14 + i, 43 + (i >> 1), 12, 1, 8 - (i >> 1) * 2 + 1, 1, i % 4 < 2 ? p.redPaint : p.linen)
-  return { name: 'zip_post', grids: [{ vox: v, opts: { ...LOOK, size: 0.05, origin: [12, 0, 12], ground: true } }] }
+/** Real round launch pad trampoline, radius 1.0, crisp chevrons readable from 60 m. */
+function drawPad(s: Smooth) {
+  if (s.level === 2) {
+    const n = 10
+    s.lathe((i) => (i === 0 ? p.coralGun : p.net), 0, 0.08, 0, [[1.0, 0], [1.0, 0.17], [0.78, 0.17], [0, 0.17]], seg(s, n, n, n), false)
+    for (const side of [-1, 1]) {
+      const pts: P3[] = [[0, 0.256, -0.4], [side * 0.36, 0.256, -0.12], [side * 0.36, 0.256, 0.04], [0, 0.256, -0.24]]
+      s.face(p.coralGun, side < 0 ? pts : [...pts].reverse())
+    }
+    return
+  }
+  const n = seg(s, 28, 16, 10)
+  // 8 sturdy steel legs with rubber feet (near only keeps lod1 crisp & lean)
+  s.near(() => {
+    for (let i = 0; i < 8; i++) {
+      const a = ((i + 0.5) / 8) * Math.PI * 2, r = 0.89
+      const lx = Math.cos(a) * r, lz = Math.sin(a) * r
+      s.can(p.steel, lx, 0.02, lz, 0.042, 0.15, 8)
+      s.can(p.rubber, lx, 0, lz, 0.054, 0.03, 8)
+    }
+  })
+  // Smooth circular iron chassis ring
+  s.lathe(
+    (i) => (i === 0 ? p.iron : p.rubber),
+    0, s.level === 1 ? 0 : 0.08, 0,
+    s.level === 1 ? [[0.83, 0], [1.0, 0], [1.0, 0.22], [0.81, 0.22]] : [[0.83, 0], [0.99, 0], [1.0, 0.03], [1.0, 0.12], [0.97, 0.15], [0.83, 0.15]],
+    n,
+    false,
+  )
+  // Alternating coral / cream padded bumper rim
+  const segs = 8
+  for (let i = 0; i < n; i++) {
+    const a0 = (i / n) * Math.PI * 2, a1 = ((i + 1) / n) * Math.PI * 2
+    const band = Math.floor(((a0 + a1) * 0.5) / (Math.PI * 2) * segs)
+    const m = band % 2 ? p.padRing : p.coralGun
+    const pt = (r: number, a: number, y: number): P3 => [Math.sin(a) * r, y, Math.cos(a) * r]
+    if (s.level === 1) {
+      s.face(m, [pt(0.81, a0, 0.24), pt(0.99, a0, 0.24), pt(0.99, a1, 0.24), pt(0.81, a1, 0.24)])
+    } else {
+      s.face(m, [pt(0.81, a0, 0.255), pt(0.97, a0, 0.255), pt(0.97, a1, 0.255), pt(0.81, a1, 0.255)])
+      s.face(m, [pt(0.97, a0, 0.20), pt(1.0, a0, 0.228), pt(1.0, a1, 0.228), pt(0.97, a1, 0.20)])
+      s.face(m, [pt(1.0, a0, 0.228), pt(0.97, a0, 0.255), pt(0.97, a1, 0.255), pt(1.0, a1, 0.228)])
+      s.face(m, [pt(0.81, a1, 0.20), pt(0.81, a0, 0.20), pt(0.81, a0, 0.255), pt(0.81, a1, 0.255)])
+    }
+  }
+  // Taut dark rubberized jump mat disc
+  s.lathe(p.net, 0, 0.145, 0, [[0.81, 0], [0.81, 0.068], [0, 0.072]], n, false)
+  // Coiled chrome springs connecting the jump mat to the outer ring
+  s.near(() => {
+    for (let i = 0; i < 20; i++) {
+      const a = (i / 20) * Math.PI * 2
+      s.tube(p.chrome, [
+        [Math.sin(a) * 0.72, 0.205, Math.cos(a) * 0.72],
+        [Math.sin(a) * 0.85, 0.212, Math.cos(a) * 0.85],
+      ], 0.022, 5)
+    }
+  })
+  // Crisp painted ring + bold double chevron pointing up (-Z), winding fixed to face +Y!
+  const rn = seg(s, 24, 14, 8)
+  for (let i = 0; i < rn; i++) {
+    const a0 = (i / rn) * Math.PI * 2, a1 = ((i + 1) / rn) * Math.PI * 2
+    const pt = (r: number, a: number): P3 => [Math.sin(a) * r, 0.226, Math.cos(a) * r]
+    s.face(p.padRing, [pt(0.57, a0), pt(0.66, a0), pt(0.66, a1), pt(0.57, a1)])
+  }
+  const chev = (zTip: number, m: Mat) => {
+    const w = 0.37, d = 0.165, h = 0.28, y = 0.232
+    for (const side of [-1, 1]) {
+      const pts: P3[] = [
+        [0, y, zTip],
+        [side * w, y, zTip + h],
+        [side * w, y, zTip + h + d],
+        [0, y, zTip + d],
+      ]
+      s.face(m, side < 0 ? pts : [...pts].reverse())
+    }
+  }
+  chev(-0.42, p.coralGun)
+  chev(-0.1, p.coralGun)
 }
 
-/** A coat hanger with a wheel. The origin sits on the cable, which runs along Z. */
-function zipHandle(): Part {
-  const v = new Vox(40, 26, 8, 4), wire = (a: number[], b: number[]) => v.line(a, b, 1, p.chrome)
-  // Wheel in its cheeks
-  v.cyl(0, 19, 23, 4, 3.2, 2, p.coralGun).cyl(0, 18, 23, 4, 2.2, 4, p.steelPale).box(17, 18, 3, 1, 7, 2, p.iron).box(22, 18, 3, 1, 7, 2, p.iron).box(17, 17, 3, 6, 2, 2, p.iron)
-  v.box(19, 13, 3, 2, 4, 2, p.chrome)
-  // Shoulders, bar, taped grips
-  wire([20, 13, 4], [3, 5, 4]); wire([20, 13, 4], [37, 5, 4]); wire([3, 5, 4], [3, 2, 4]); wire([37, 5, 4], [37, 2, 4]); v.box(2, 0, 2, 36, 3, 3, p.woodGrip)
-  for (const x of [6, 25]) v.box(x, 0, 2, 9, 3, 3, over(v, p.redPaint)).box(x, -1, 2, 9, 1, 3, p.redPaint).box(x, 0, 1, 9, 3, 1, p.redPaint)
-  // Paper label: dry clean only
-  v.box(18, 3, 2, 4, 5, 1, p.linen).box(19, 5, 1, 2, 1, 1, p.teal)
-  return { name: 'zip_handle', grids: [{ vox: v, opts: { ...LOOK, size: 0.02, origin: [20, 26.5, 4] } }] }
+/** Real round floor fan housing, radius 1.0, streamers, guard cross & hub. */
+function drawVent(s: Smooth) {
+  if (s.level === 2) {
+    s.lathe((i) => (i === 0 ? p.tealGun : p.shadow), 0, 0, 0, [[1.0, 0], [1.0, 0.28], [0.82, 0.28], [0, 0.2]], seg(s, 10, 10, 10), false)
+    s.box(p.coralGun, 0, 0.22, 0, 0.42, 0.12, 0.42, 0)
+    s.sheet(p.redPaint, [[-0.04, 0.28, -0.56], [0.04, 0.28, -0.56], [0.04, 0.96, -0.56], [-0.04, 0.96, -0.56]])
+    return
+  }
+  const n = seg(s, 28, 10, 10)
+  // Solid iron base ring + recessed dark fan pit
+  s.lathe(
+    (i) => (i === 0 ? p.iron : p.shadow),
+    0, 0, 0,
+    s.level === 1 ? [[1.0, 0], [1.0, 0.08], [0, 0.06]] : [[1.0, 0], [1.0, 0.08], [0.86, 0.08], [0, 0.06]],
+    n,
+    false,
+  )
+  // Smooth round teal metal shroud
+  s.lathe(
+    (i) => (i === 1 ? p.tealGun : p.iron),
+    0, 0.07, 0,
+    s.level === 1 ? [[0.85, 0], [1.0, 0], [1.0, 0.22], [0.85, 0.22]] : [[0.85, 0], [1.0, 0.02], [1.0, 0.18], [0.95, 0.22], [0.85, 0.22], [0.83, 0.02]],
+    n,
+    false,
+  )
+  // Painted hazard pads around the top lip
+  const pads = s.level === 1 ? 4 : 8
+  for (let i = 0; i < pads; i++) {
+    const a = (i / pads) * Math.PI * 2, r = 0.91
+    s.at(Math.sin(a) * r, 0.285, Math.cos(a) * r, (a * 180) / Math.PI, () => {
+      s.box(i % 2 ? p.cream2 : p.coralGun, 0, 0, 0, 0.26, 0.045, 0.13, bev(s, 0.012))
+    })
+  }
+  // Cross guard bars + raised coral hub dome
+  s.box(p.iron, 0, 0.24, 0, 1.82, 0.04, 0.08, bev(s, 0.01))
+  s.box(p.iron, 0, 0.24, 0, 0.08, 0.04, 1.82, bev(s, 0.01))
+  s.lathe(p.coralGun, 0, 0.24, 0, [[0.2, 0], [0.22, 0.04], [0.16, 0.1], [0, 0.12]], seg(s, 16, 6, 6), true)
+  // Four fluttering curved cloth streamers tied to the guard
+  const ribbons: [number, number, number, Mat][] = [
+    [-0.56, 0, 0.58, p.redPaint],
+    [0.56, 0, 0.68, p.linen],
+    [0, -0.56, 0.72, p.linen],
+    [0, 0.56, 0.54, p.redPaint],
+  ]
+  for (const [rx, rz, h, m] of ribbons) {
+    const segs = s.level === 0 ? 5 : 1
+    for (let i = 0; i < segs; i++) {
+      const t0 = i / segs, t1 = (i + 1) / segs
+      const w0 = Math.sin(t0 * 3.8 + rx * 4) * 0.09, w1 = Math.sin(t1 * 3.8 + rx * 4) * 0.09
+      const hw = 0.048 * (1 - t0 * 0.35)
+      s.sheet(m, [
+        [rx + w0 - hw, 0.28 + t0 * h, rz],
+        [rx + w0 + hw, 0.28 + t0 * h, rz],
+        [rx + w1 + hw, 0.28 + t1 * h, rz + 0.02],
+        [rx + w1 - hw, 0.28 + t1 * h, rz + 0.02],
+      ])
+    }
+  }
 }
 
-export const TOYS: Record<string, () => Part> = { party_bomb: partyBomb, turret, shield, heal_ring: healRing, hook, pad, vent, zip_post: zipPost, zip_handle: zipHandle }
+/** Spinning pitched fan blades for the vent child node. */
+function drawVentBlades(s: Smooth) {
+  s.can(p.iron, 0, 0, 0, 0.14, 0.09, seg(s, 12, 6, 4))
+  for (let i = 0; i < 4; i++) {
+    s.at(0, 0.045, 0, i * 90, () => {
+      if (s.level >= 1) {
+        s.sheet(p.cream2, [[0.1, 0.01, -0.14], [0.78, 0.01, -0.17], [0.78, 0.01, 0.17], [0.1, 0.01, 0.14]])
+      } else {
+        s.sheet(p.cream2, [[0.09, 0.02, -0.1], [0.46, 0.03, -0.2], [0.76, 0.025, -0.15], [0.79, 0.0, 0.12], [0.48, -0.01, 0.18], [0.09, 0.0, 0.1]])
+      }
+    })
+  }
+}
 
-// ---------- far away ----------
+/** Zipline mast, ~3.05m tall. Cable passes along Z over wheel at y=2.9m. */
+function drawZipPost(s: Smooth) {
+  if (s.level === 2) {
+    s.can(p.rust, 0, 0, 0, 0.42, 0.56, seg(s, 18, 12, 6))
+    s.can(p.beamPale, 0, 0.56, 0, 0.11, 2.1, seg(s, 10, 6, 4))
+    s.box(p.coralGun, 0, 2.66, 0, 0.34, 0.4, 0.34, 0)
+    s.box(p.linen, 0, 1.04, -0.22, 0.72, 0.5, 0.05, 0)
+    s.sheet(p.redPaint, [[0.11, 2.2, 0], [0.58, 2.38, 0.04], [0.11, 2.54, 0]])
+    return
+  }
+  // Smooth rusty concrete-filled steel barrel with hoops
+  s.lathe(
+    (i) => (i === 1 || i === 3 ? p.iron : i === 5 ? p.concrete : p.rust),
+    0, 0, 0,
+    s.level === 1
+      ? [[0.4, 0], [0.42, 0.56], [0, 0.56]]
+      : [[0.4, 0], [0.41, 0.05], [0.43, 0.08], [0.41, 0.1], [0.41, 0.4], [0.43, 0.43], [0.41, 0.46], [0.41, 0.56], [0.36, 0.56], [0, 0.55]],
+    seg(s, 18, 8, 6),
+    false,
+  )
+  // Tapered wooden mast with iron collars
+  s.can(p.beamPale, 0, 0.42, 0, 0.115, 2.38, seg(s, 10, 6, 4), 0.1)
+  s.near(() => {
+    for (const y of [0.75, 1.75, 2.52]) s.can(p.iron, 0, y, 0, 0.135, 0.09, 10)
+  })
+  // Pulley fork + round coral/chrome wheel centred at y=2.9m
+  s.box(p.iron, 0, 2.58, 0, 0.36, 0.08, 0.18, bev(s, 0.015))
+  for (const x of [-0.13, 0.13]) s.box(p.iron, x, 2.64, 0, 0.07, 0.38, 0.16, bev(s, 0.015))
+  s.at(0, 2.9, 0, 0, () => {
+    s.lathe(
+      (i) => (i === 1 ? p.coralGun : p.chrome),
+      0, -0.07, 0,
+      s.level === 1
+        ? [[0.19, 0], [0.19, 0.14], [0, 0.14]]
+        : [[0.19, 0], [0.19, 0.03], [0.14, 0.04], [0.14, 0.1], [0.19, 0.11], [0.19, 0.14], [0.06, 0.14], [0.06, 0]],
+      seg(s, 18, 8, 6),
+      false,
+    )
+    s.near(() => s.can(p.steelPale, 0, -0.17, 0, 0.035, 0.34, 8))
+  }, 0, 90)
+  // Steel ladder pegs
+  s.near(() => {
+    for (let i = 0; i < 6; i++) {
+      const side = i % 2 ? 1 : -1
+      s.can(p.steel, side * 0.18, 0.88 + i * 0.28, 0, 0.025, 0.18, 6)
+    }
+  })
+  // Knee-height "TOO SHORT" sign board with crisp stick person
+  s.box(p.driftD, 0, 1.0, -0.2, 0.78, 0.56, 0.06, bev(s, 0.015))
+  s.box(p.linen, 0, 1.04, -0.24, 0.68, 0.46, 0.03)
+  s.near(() => {
+    s.box(p.teal, -0.15, 1.1, -0.26, 0.14, 0.16, 0.015)
+    s.ball(p.skinWarm, -0.15, 1.32, -0.26, 0.055, 0.055, 6)
+    s.box(p.redPaint, -0.15, 1.36, -0.26, 0.16, 0.045, 0.015)
+    s.box(p.redPaint, 0.13, 1.35, -0.26, 0.24, 0.045, 0.015)
+    s.box(p.redPaint, 0.02, 1.31, -0.26, 0.04, 0.12, 0.015)
+  })
+  // Fluttering triangular striped pennant
+  s.sheet(p.redPaint, [[0.11, 2.2, 0], [0.58, 2.38, 0.04], [0.11, 2.54, 0]])
+  s.near(() => s.sheet(p.linen, [[0.24, 2.25, 0.015], [0.46, 2.34, 0.035], [0.46, 2.41, 0.035], [0.24, 2.49, 0.015]]))
+}
 
-const plain = (name: string, unit: number, origin: [number, number, number], blocks: Block[], children?: Part[]): Part => ({ name, solids: { unit, origin, blocks }, ...(children && { children }) })
+/** Coat hanger pulley handle. Origin [0, 0, 0] sits on the cable running along Z. */
+function drawZipHandle(s: Smooth) {
+  if (s.level === 2) {
+    s.box(p.coralGun, 0, -0.14, 0, 0.1, 0.14, 0.12, 0)
+    s.tube(p.chrome, [[-0.34, -0.49, 0], [0, -0.2, 0], [0.34, -0.49, 0]], 0.02, 3)
+    s.box(p.woodGrip, 0, -0.53, 0, 0.74, 0.06, 0.06, 0)
+    return
+  }
+  if (s.level === 1) {
+    s.at(0, -0.05, 0, 0, () => s.can(p.coralGun, 0, -0.035, 0, 0.075, 0.07, seg(s, 14, 8, 6)), 0, 90)
+    s.tube(p.chrome, [[-0.34, -0.49, 0], [0, -0.2, 0], [0.34, -0.49, 0]], 0.02, 3)
+    s.at(0, -0.5, 0, 0, () => s.can(p.woodGrip, 0, -0.37, 0, 0.034, 0.74, seg(s, 10, 6, 4)), 0, -90)
+    return
+  }
+  // Round coral/steel pulley wheel inside iron cheeks + solid axle pin
+  s.at(0, -0.05, 0, 0, () => {
+    s.lathe(
+      (i) => (i === 1 ? p.coralGun : p.steelPale),
+      0, -0.035, 0,
+      [[0.075, 0], [0.075, 0.018], [0.052, 0.024], [0.052, 0.046], [0.075, 0.052], [0.075, 0.07]],
+      seg(s, 14, 10, 6),
+      false,
+    )
+    s.can(p.iron, 0, -0.06, 0, 0.028, 0.12, 8)
+  }, 0, 90)
+  for (const x of [-0.048, 0.048]) s.box(p.iron, x, -0.15, 0, 0.022, 0.15, 0.05, 0)
+  s.box(p.iron, 0, -0.17, 0, 0.12, 0.03, 0.055, 0)
+  s.can(p.chrome, 0, -0.25, 0, 0.02, 0.09, seg(s, 8, 5, 3))
+  // Curved chrome hanger arms
+  s.tube(p.chrome, [[-0.35, -0.49, 0], [-0.35, -0.42, 0], [0, -0.24, 0], [0.35, -0.42, 0], [0.35, -0.49, 0]], 0.018, seg(s, 6, 4, 3))
+  // Wooden grip bar with red grip wraps
+  s.at(0, -0.5, 0, 0, () => {
+    s.can(p.woodGrip, 0, -0.37, 0, 0.034, 0.74, seg(s, 10, 6, 4))
+    for (const y of [-0.19, 0.19]) s.can(p.redPaint, 0, y - 0.085, 0, 0.039, 0.17, seg(s, 10, 6, 4))
+  }, 0, -90)
+  // Cute hanging dry-clean tag
+  s.box(p.linen, 0, -0.47, -0.04, 0.09, 0.11, 0.012, 0.004)
+  s.box(p.teal, 0, -0.42, -0.048, 0.05, 0.02, 0.008, 0)
+}
+
+const part = (name: string, level: Level, height: number, draw: (s: Smooth) => void, o: { ground?: boolean; dark?: number; at?: P3; children?: Part[] } = {}): Part => ({
+  name,
+  ...(o.at && { at: o.at }),
+  mesh: make(level, height, draw, o.ground ?? true, o.dark ?? 0.44),
+  ...(o.children && { children: o.children }),
+})
+
+const simple = (name: string, height: number, draw: (s: Smooth) => void, ground = true) => ({
+  full: () => part(name, 0, height, draw, { ground }),
+  lod1: () => part(name, 1, height, draw, { ground }),
+  lod2: () => part(name, 2, height, draw, { ground }),
+})
+
+const VENT = {
+  full: () => part('vent', 0, 1.0, drawVent, { children: [part('blades', 0, 0.3, drawVentBlades, { ground: false, at: [0, 0.12, 0] })] }),
+  lod1: () => part('vent', 1, 1.0, drawVent, { children: [part('blades', 1, 0.3, drawVentBlades, { ground: false, at: [0, 0.12, 0] })] }),
+  lod2: () => part('vent', 2, 1.0, drawVent, { children: [part('blades', 2, 0.3, drawVentBlades, { ground: false, at: [0, 0.12, 0] })] }),
+}
+
+const HOOK = simple('hook', 0.25, drawHook, false)
+const PAD = simple('pad', 0.3, drawPad, true)
+const ZIP_POST = simple('zip_post', 3.1, drawZipPost, true)
+const ZIP_HANDLE = simple('zip_handle', 0.55, drawZipHandle, false)
+
+export const TOYS: Record<string, () => Part> = {
+  ...GADGETS,
+  hook: HOOK.full,
+  pad: PAD.full,
+  vent: VENT.full,
+  zip_post: ZIP_POST.full,
+  zip_handle: ZIP_HANDLE.full,
+}
+
 export const TOYS_FAR: Record<string, { lod1?: () => Part; lod2: () => Part }> = {
-  party_bomb: { lod2: () => plain('party_bomb', 0.02, [10, 10, 10], [[1, 3, 3, 18, 14, 14, blend([p.disco])], [3, 0, 3, 14, 20, 14, blend([p.disco]), 'xX'], [3, 3, 0.5, 14, 14, 19, blend([p.disco]), 'xXyY'], [7, 20, 7, 6, 2, 6, p.iron, 'y'], [11, 22, 8, 4, 7, 4, p.ember]]) },
-  turret: {
-    lod2: () => ({
-      name: 'turret', children: [
-        plain('base', 0.04, [10, 0, 10], [[1, 0, 1, 18, 1, 18, p.woodGrip, 'xXzZ'], [6, 0, 6, 8, 18, 8, p.woodGrip, 'yY'], [3.4, 17, 3.4, 13.2, 3, 13.2, p.coralGun], [8, 20, 8, 4, 3, 4, p.chrome, 'yY']]),
-        { ...plain('head', 0.04, [8, 0, 11], [[0, 0, 0, 16, 12, 22, blend([p.chrome])], [-0.1, 4, -0.1, 16.2, 3, 22.2, p.team, 'yY'], [4, 11, 6, 2, 6, 11, p.toast, 'y'], [10, 11, 6, 2, 6, 11, p.toast, 'y'], [3, 2, -6, 10, 2, 6, p.gunmetal, 'Z']]), at: [0, 0.92, 0], children: [{ name: 'muzzle', at: [0, 0.12, -0.68] }] },
-      ],
-    }),
-  },
-  shield: {
-    lod2: () => plain('shield', 0.05, [32, 0, 2], [
-      [0, 0, 0, 20, 28, 4, p.enamel, 'yY'], [20, 0, 0, 24, 28, 4, p.white, 'yYxX'], [44, 0, 0, 20, 28, 4, p.tealPale, 'yY'], [0, 28, -1, 64, 1, 6, p.iron], [0, 35, -1, 64, 1, 6, p.iron], [0, 36, 0, 64, 8, 4, p.enamel, 'y'], [0, 38, -0.6, 64, 4, 5.2, p.team, 'yY'],
-      [0, 29, 0, 4, 6, 4, p.iron, 'yY'], [60, 29, 0, 4, 6, 4, p.iron, 'yY'], [25, 6, -0.6, 14, 14, 0.6, p.glass, 'ZyYxX'], [48, 5, -0.6, 12, 11, 0.6, p.oven, 'ZyYxX'], [7, 0, 4, 50, 4, 11, blend([p.sack[0]!])],
-    ]),
-  },
-  hook: { lod2: () => plain('hook', 0.022, [8, 8, 23], [[4.6, 4.6, 0, 6.8, 6.8, 10, p.coralGun], [4.8, 4.8, 10, 6.4, 6.4, 8, p.linen, 'z'], [7, 7, 18, 2, 2, 6, p.steel, 'z'], [0, 2.6, 11, 16, 1.6, 8, p.steelPale], [7.2, 9, 11, 1.6, 7, 8, p.steelPale]]) },
-  pad: {
-    lod1: () => plain('pad', 0.05, [20, 0, 20], [
-      ...([[0, 13, 40, 14], [2, 8, 36, 24], [5, 5, 30, 30], [8, 2, 24, 36], [13, 0, 14, 40]] as const).flatMap(([x, z, w, d]): Block[] => [[x, 2, z, w, 1.9, d, p.iron], [x, 3.9, z, w, 1.1, d, p.coralGun, 'y']]),
-      [5, 5, 12, 30, 0.08, 16, p.net, 'yxXzZ'], [12, 5, 5, 16, 0.08, 30, p.net, 'yxXzZ'], [8, 5, 8, 24, 0.08, 24, p.net, 'yxXzZ'],
-      ...[11, 18].flatMap((z) => [0, 1, 2, 3].flatMap((i): Block[] => [[18 - i * 2, 5.1, z + i * 2, 2, 0.05, 4, p.coralGun, 'yxXzZ'], [20 + i * 2, 5.1, z + i * 2, 2, 0.05, 4, p.coralGun, 'yxXzZ']])),
-    ]),
-    lod2: () => plain('pad', 0.05, [20, 0, 20], [[0, 2, 8, 40, 3, 24, p.coralGun], [8, 2, 0, 24, 3, 40, p.coralGun], [4, 2, 4, 32, 2.8, 32, p.coralGun, 'y'], [7, 5, 7, 26, 0.1, 26, p.net, 'yxXzZ'], [14, 5.1, 14, 12, 0.1, 12, p.padRing, 'yxXzZ']]),
-  },
-  vent: { lod2: () => plain('vent', 0.05, [20, 0, 20], [[0, 0, 8, 40, 5, 24, p.tealGun, 'y'], [8, 0, 0, 24, 5, 40, p.tealGun, 'y'], [4, 0, 4, 32, 4.9, 32, p.tealGun, 'y'], [6, 5, 6, 28, 0.1, 28, p.shadow, 'yxXzZ'], [16, 5, 16, 8, 2, 8, p.coralGun, 'y'], [7, 5, 19, 1, 9, 1, p.redPaint, 'y'], [31, 5, 20, 1, 9, 1, p.linen, 'y']], [{ ...plain('blades', 0.05, [16, 0, 16], [[2, 2.8, 12, 28, 0.1, 8, p.cream2, 'yxXzZ'], [12, 2.8, 2, 8, 0.1, 28, p.cream2, 'yxXzZ']]), at: [0, 0.12, 0] }]) },
-  zip_post: { lod2: () => plain('zip_post', 0.05, [12, 0, 12], [[4, 0, 4, 16, 11, 16, p.rust, 'y'], [10, 11, 10, 4, 42, 4, p.beamPale, 'yY'], [8, 52, 8, 8, 9.4, 8, blend([p.coralGun, p.chrome, p.iron])], [4, 20, 6, 16, 12, 1.6, p.linen], [14, 45, 12, 8, 5, 1, p.redPaint]]) },
-  zip_handle: { lod2: () => plain('zip_handle', 0.02, [20, 26.5, 4], [[2, -0.6, 1.6, 36, 4, 4, blend([p.woodGrip, p.redPaint])], [10, 7, 3, 20, 2, 2, p.chrome], [2.4, 3, 3, 8, 4.4, 2, p.chrome], [29.6, 3, 3, 8, 4.4, 2, p.chrome], [17, 9, 1, 6, 17.6, 6, blend([p.coralGun, p.iron, p.chrome])]]) },
+  ...GADGETS_FAR,
+  hook: { lod1: HOOK.lod1, lod2: HOOK.lod2 },
+  pad: { lod1: PAD.lod1, lod2: PAD.lod2 },
+  vent: { lod1: VENT.lod1, lod2: VENT.lod2 },
+  zip_post: { lod1: ZIP_POST.lod1, lod2: ZIP_POST.lod2 },
+  zip_handle: { lod1: ZIP_HANDLE.lod1, lod2: ZIP_HANDLE.lod2 },
 }

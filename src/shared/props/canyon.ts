@@ -61,14 +61,14 @@ export const HOUSE: Plan = {
   walls: [
     { along: 'x', at: 3.35, from: -4, to: 4, y: 0, h: 3.6, t: 0.3, holes: [{ u: 1.2, w: 2, y: 0, h: 2.7 }, { u: -2, w: 1.7, y: 0.9, h: 1.9 }] },
     { along: 'x', at: -3.35, from: -4, to: 4, y: 0, h: 3.6, t: 0.3, holes: [{ u: -2.4, w: 1.8, y: 0, h: 2.7 }] },
-    ...[-3.85, 3.85].map((at): Plan['walls'][number] => ({ along: 'z', at, from: -3.2, to: 3.2, y: 0, h: 3.6, t: 0.3, ...(at < 0 && { holes: [{ u: 0.4, w: 1.6, y: 0.9, h: 1.9 }] }) })),
+    ...[-3.85, 3.85].map((at): Plan['walls'][number] => ({ along: 'z', at, from: -3.2, to: 3.2, y: 0, h: at < 0 ? 3.6 : 3.9, t: 0.3, ...(at < 0 && { holes: [{ u: 0.4, w: 1.6, y: 0.9, h: 1.9 }] }) })),
     { along: 'x', at: 3.35, from: -4, to: 4, y: 3.9, h: 3.4, t: 0.3, holes: [{ u: -1, w: 2, y: 0, h: 2.7 }] },
     { along: 'x', at: -3.35, from: -4, to: 4, y: 3.9, h: 3.4, t: 0.3, holes: [{ u: 0, w: 1.7, y: 0.8, h: 2 }] },
     ...[-3.85, 3.85].map((at): Plan['walls'][number] => ({ along: 'z', at, from: -3.2, to: 3.2, y: 3.9, h: 3.4, t: 0.3, holes: [{ u: 0, w: 1.7, y: 0.8, h: 2 }] })),
   ],
-  // Open above the stairs along the right wall.
+  // Open above the stairs along the right wall, which reaches up to the next storey.
   floors: [
-    box(-4, 2, 3.6, 3.9, -3.5, 3.5), box(2, 4, 3.6, 3.9, 1.9, 3.5), box(2, 4, 3.6, 3.9, -3.5, -2.9),
+    box(-4, 2, 3.6, 3.9, -3.5, 3.5), box(2, 3.7, 3.6, 3.9, 1.9, 3.5), box(2, 3.7, 3.6, 3.9, -3.5, -2.9),
     box(-3.6, 1.6, 3.65, 3.9, 3.5, 5), box(-3.6, 1.6, 3.9, 4.8, 4.86, 5), box(-3.6, -3.46, 3.9, 4.8, 3.5, 4.86), box(1.46, 1.6, 3.9, 4.8, 3.5, 4.86), ...[-3.4, 1.4].map(x => box(x - 0.11, x + 0.11, 0, 3.65, 4.7, 4.92)),
   ],
   stairs: stairs('z', -2.8, 1.8, 2.3, 3.7, 0, 3.6, 8, 0.8).map(([x, y, z, w, h, d]): Part => [x, y, -z - 0.6, w, h, d]),
@@ -142,9 +142,10 @@ const SIGN: PropDef = { size: [8, 5.6, 0.5], stand: true, solid: [box(-4, 4, 1.6
 
 export const CANYON_PROPS = {
   // Lids over the mines. Their tops are the streets of the town.
-  mine_cap: { size: [7, 5.4, 8], stand: true, solid: [box(-3.5, 3.5, 0, 5.4, -4, 4)] },
-  mine_cap_short: { size: [7, 5.4, 4], stand: true, solid: [box(-3.5, 3.5, 0, 5.4, -2, 2)] },
-  mine_cap_hole: { size: [7, 5.4, 8], stand: true, solid: [box(-3.5, 3.5, 0, 5.4, -4, -1), box(-3.5, 3.5, 0, 5.4, 1, 4), box(-3.5, -1, 0, 5.4, -1, 1), box(1, 3.5, 0, 5.4, -1, 1)] },
+  // Down to the timbers under them.
+  mine_cap: { size: [7, 5.4, 8], stand: true, solid: [box(-3.5, 3.5, -0.1, 5.4, -4, 4)] },
+  mine_cap_short: { size: [7, 5.4, 4], stand: true, solid: [box(-3.5, 3.5, -0.1, 5.4, -2, 2)] },
+  mine_cap_hole: { size: [7, 5.4, 8], stand: true, solid: [box(-3.5, 3.5, -0.1, 5.4, -4, -1), box(-3.5, 3.5, -0.1, 5.4, 1, 4), box(-3.5, -1, -0.1, 5.4, -1, 1), box(1, 3.5, -0.1, 5.4, -1, 1)] },
   // Braces in its corners.
   mine_frame: { size: [5.4, 4.6, 0.6], stand: false, solid: [box(-2.6, -2.2, 0, 4.2, -0.2, 0.2), box(2.2, 2.6, 0, 4.2, -0.2, 0.2), box(-2.7, 2.7, 4.2, 4.6, -0.25, 0.25), box(-2.2, -1.8, 3.8, 4.2, -0.1, 0.1), box(1.8, 2.2, 3.8, 4.2, -0.1, 0.1)], soft: [lamp(0.4, 4.4, 0)] },
   rail: { size: [2, 0.2, 8], stand: true, solid: [], soft: [box(-1, 1, 0, 0.2, -4, 4)] },

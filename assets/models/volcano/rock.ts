@@ -41,18 +41,43 @@ const lavafall = (b: Smooth) => {
   for (const [y0, y1] of [[0, 10], [11, 22], [23, 34]] as const) { b.box(hot, 0, y0, -3.04, 2.6, y1 - y0, 0.14, { r: 0, keep: true }).box(hotter, -0.3, y0, -3.1, 1, y1 - y0, 0.14, { r: 0, upto: 1 }).box(hotter, 0.9, y0, -3.09, 0.3, (y1 - y0) * 0.7, 0.1, { r: 0, upto: 0 }) }
   for (const y of [10, 22]) b.box(hot, 0, y + 0.98, -3.5, 2.6, 0.06, 1.04, { r: 0, upto: 1 }).box(hot, 0, y - 0.5, -4.02, 2.2, 1.5, 0.07, { r: 0, upto: 1 })
 }
-/** Standing columns that fill a block, one a little shorter than the next. */
+/** Standing basalt columns with chamfered crowns, tone variation and scattered rubble chips around the foot. */
 const columns = (b: Smooth, x: number, z: number, w: number, h: number, n: number, seed: number) => {
   const k = w / n, r = (k / 2) * 1.1
-  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) b.cyl(COLUMN[Math.floor(hash(i, j, seed) * 4)]!, 'y', x - w / 2 + (i + 0.5) * k, 0, z - w / 2 + (j + 0.5) * k, r, h - hash(i, j, seed + 1) * 0.12, { n: 6, r: 0.05, upto: 1, skip: 'y' })
-  b.box(basalt, x, 0, z, w * 0.84, h - 0.13, w * 0.84, { r: 0, tone: hash(seed), whole: true, upto: 1 }).box(basalt, x, 0, z, w * 0.98, h - 0.05, w * 0.98, { r: 0, far: true, tone: hash(seed) })
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    const cx = x - w / 2 + (i + 0.5) * k, cz = z - w / 2 + (j + 0.5) * k
+    const ch = h - hash(i, j, seed + 1) * 0.18
+    const m = COLUMN[Math.floor(hash(i, j, seed) * COLUMN.length)]!
+    b.cyl(m, 'y', cx, 0, cz, r, ch - 0.12, { n: 6, r: 0.04, upto: 1, skip: 'y' })
+    // Chamfered bevelled basalt crown cap (breaks the flat stump top!)
+    b.cyl(m, 'y', cx, ch - 0.13, cz, r * 0.99, 0.13, { n: 6, r2: r * 0.78, r: 0.02, upto: 1, skip: 'y', tone: 0.85 })
+  }
+  b.box(basalt, x, 0, z, w * 0.76, Math.max(0.2, h - 0.36), w * 0.76, { r: 0, tone: hash(seed), whole: true, upto: 1 }).box(basalt, x, 0, z, w * 0.98, h - 0.08, w * 0.98, { r: 0, far: true, tone: hash(seed) })
+  // Small broken basalt chips hugging the foot
+  for (let c = 0; c < 3; c++) {
+    const a = c * 2.1 + seed, dist = w * 0.5
+    b.rock(COLUMN[c % COLUMN.length]!, x + Math.cos(a) * dist, 0, z + Math.sin(a) * dist, 0.24, 0.15, 0.22, { n: 0, seed: seed + c, square: 0.5, upto: 0 })
+  }
 }
 const steps = (b: Smooth) => V.basalt_a.solid.forEach(([x, , z, w, h], i) => columns(b, x, z, w, h, 2, i + 3))
 const clump = (b: Smooth) => columns(b, 0, 0, 2.85, 1.5, 3, 11)
-/** Spat out recently and still cross about it. */
+/** Sculpted volcanic boulder with organic glowing magma fissures hugging the curved contour (no floating bars!). */
 const ember = (b: Smooth) => {
-  b.rock(basalt, 0, -0.1, 0, 2.95, 1.95, 2.65, { n: 2, seed: 31, square: 0.6, rough: 0.12, band: 0.4, keep: true })
-  crack(b, [[-1.1, 0.5, 1.12], [-0.3, 0.9, 1.24], [0.3, 0.6, 1.24], [1, 1, 1.02]], 0.14); crack(b, [[-0.9, 0.9, -1.08], [0, 0.6, -1.24], [0.9, 1.1, -1.02]], 0.14)
+  b.rock(basaltDark, 0, -0.1, 0, 2.95, 1.95, 2.65, { n: 2, seed: 31, square: 0.52, rough: 0.14, band: 0.45, keep: true })
+  // Warm glowing magma fissures hugging the rock perimeter
+  const spots: [V3, V3, typeof hot][] = [
+    [[-0.86, 0.62, 1.12], [0.2, 0.08, 0.1], hot],
+    [[-0.44, 0.78, 1.24], [0.24, 0.07, 0.1], hotter],
+    [[0.02, 0.64, 1.28], [0.22, 0.08, 0.1], hot],
+    [[0.46, 0.82, 1.22], [0.23, 0.07, 0.1], hotter],
+    [[0.88, 0.96, 1.05], [0.18, 0.08, 0.1], hot],
+    [[-0.64, 0.86, -1.16], [0.22, 0.07, 0.1], hot],
+    [[0.02, 0.7, -1.27], [0.26, 0.08, 0.1], hotter],
+    [[0.62, 0.94, -1.14], [0.2, 0.07, 0.1], hot],
+    [[1.36, 0.74, 0.12], [0.1, 0.08, 0.24], hot],
+    [[-1.36, 0.78, -0.18], [0.1, 0.08, 0.22], hotter],
+  ]
+  for (const [[x, y, z], [rx, ry, rz], m] of spots) b.ball(m, x, y, z, rx, ry, rz, { n: 1, upto: 1, thin: true })
 }
 export const ROCK = {
   tunnel: smooth('tunnel', tunnel, { ground: false, tol: 0.2 }), cap: smooth('cap', cap, { ground: false, tol: 0.2 }), mouth: smooth('mouth', mouth), lavafall: smooth('lavafall', lavafall, { tol: 0.2 }),

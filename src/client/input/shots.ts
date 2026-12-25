@@ -90,6 +90,8 @@ export class Shots {
 
   /** Every frame: if the coming tick is sure to fire, shows the shot right away. True when it did. */
   ahead(view: Snapshot, self: Player, buttons: number, aim: () => Aim, now: number): boolean {
+    // News may have come since the last tick: a shot answered along with the reload before it.
+    this.sync(view, self, now)
     if (this.early || this.weapon === null || !this.may(view, self) || now - this.tickAt > 100 || this.t.wait > (now - this.tickAt) / 1000) return false
     const did = pull(this.hands(self), { ...this.t }, buttons, buttons & ~this.held, true, view.chaos?.kind === 'rockets')
     if (did.fired === null || did.loaded || buttons & (Button.Next | Button.Prev | Button.Slot1 | Button.Slot2 | Button.Slot3)) return false

@@ -13,7 +13,7 @@ export function flashCard(): { geo: THREE.BufferGeometry; mat: THREE.ShaderMater
   return {
     geo: new THREE.PlaneGeometry(1, 1),
     mat: new THREE.ShaderMaterial({
-      ...LIGHT,
+      ...LIGHT, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       vertexShader: `varying vec2 vP; varying float vSeed;
         void main() {
           vP = uv * 2.0 - 1.0;
@@ -29,9 +29,11 @@ export function flashCard(): { geo: THREE.BufferGeometry; mat: THREE.ShaderMater
           float r = length(vP), a = atan(vP.y, vP.x);
           float tongues = 0.5 + 0.28 * sin(a * 3.0 + vSeed * 40.0) + 0.22 * sin(a * 5.0 - vSeed * 23.0);
           float body = exp(-r * r * mix(26.0, 7.0, tongues)), core = exp(-r * r * 48.0), halo = pow(max(0.0, 1.0 - r), 3.0) * 0.22;
-          vec3 c = vec3(1.0, 0.34, 0.07) * (halo + body * 0.75) + vec3(1.0, 0.72, 0.34) * body * body + vec3(1.0, 0.93, 0.78) * core;
+          vec3 c = vec3(1.0, 0.34, 0.07) * (halo + body * 0.75) + vec3(1.0, 0.56, 0.24) * body * body + vec3(1.0, 0.93, 0.78) * core;
+          // It covers what is behind it a little, or fire over a green wall turns lime.
           gl_FragColor = vec4(c * smoothstep(1.0, 0.7, r), 1.0);
           ${END}
+          gl_FragColor.a = clamp(body * 1.6 + core, 0.0, 1.0) * smoothstep(1.0, 0.7, r);
         }`,
     }),
   }

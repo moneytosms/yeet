@@ -1,13 +1,15 @@
 // What people have bolted onto the mountain: the research platform and the cable car.
 import * as p from '../../palette.ts'
 import { LAB, VOLCANO_PROPS as V } from '../../../src/shared/props/volcano.ts'
-import { block, drawFloor, drawWalls, sign } from '../../plan.ts'
+import { block, drawFloor, drawWalls } from '../../plan.ts'
 import { smooth, type Smooth } from '../../smooth.ts'
 import { basaltDark, char, cloth, hazard, hot, hotter } from './kit.ts'
 import { hash } from '../../voxel.ts'
-import { hang, letters, textWidth } from './more.ts'
+import { hang } from './more.ts'
 
-const words = (b: Smooth, m: typeof char, t: string, x: number, y: number, z: number, k: number, face: 'x' | 'X' | 'z' | 'Z' = 'Z') => sign(b, m, letters(t), textWidth(t), x, y, z, k, face)
+import { signText } from '../canyon/type.ts'
+
+const words = (b: Smooth, m: typeof char, t: string, x: number, y: number, z: number, k: number, face: 'x' | 'X' | 'z' | 'Z' = 'Z') => signText(b, m, t, x, y, z, k * 5.0, face, { upto: 1 }, 0.19)
 /** Rope bridge. Somebody ran out of planks and used a door. */
 const catwalk = (b: Smooth) => {
   for (let i = 0; i < 16; i++) b.box([p.driftA, p.driftB, p.driftC, p.driftD][Math.floor(hash(i, 4) * 4)]!, (hash(i, 1) - 0.5) * 0.08, 0.1, -3.75 + i * 0.5, 2.9, 0.18, 0.46, { r: 0.02, upto: i > 6 && i < 9 ? 1 : 0 })
@@ -33,13 +35,35 @@ const lab = (b: Smooth) => {
   block(b, p.steelPale, T.desk!, { r: 0.04, upto: 1 }); b.box(p.tealDark, -2.7, 1, -1.4, 0.2, 0.14, 0.9, { r: 0.02, upto: 0 }).cyl(p.glass, 'y', -2.6, 1, -0.95, 0.09, 0.14, { n: 8, upto: 0 })
   // Samples, and the stick.
   { const [x, , z, w, h, d] = T.shelf!; for (const y of [0.05, 0.75, 1.45, 2.12]) b.box(p.steel, x, y, z, w, 0.08, d, { r: 0, upto: 1 }); b.box(p.steel, x + w / 2 - 0.03, 0, z, 0.06, h, d, { r: 0, upto: 1 }); for (let i = 0; i < 9; i++) b.cyl(i % 4 === 1 ? hot : i % 3 ? p.lens : basaltDark, 'y', x - 0.02, 0.15 + Math.floor(i / 3) * 0.7, z - 0.36 + (i % 3) * 0.36, 0.11, 0.34, { n: 8, upto: 0 }) }
-  for (const s of [1, -1]) words(b, char, 'LAB', 0, 3.02, s * 2.52, 0.075, s > 0 ? 'Z' : 'z')
+  for (const s of [1, -1]) words(b, char, 'LAB', 0, 3.16, s * 2.54, 0.068, s > 0 ? 'Z' : 'z')
   hang(b, 0, 3.3, 0)
 }
 const mast = (b: Smooth) => {
-  b.box(p.steel, 0, 0, 0, 0.6, 0.3, 0.6, { r: 0.04 }).cyl(p.steelPale, 'y', 0, 0.2, 0, 0.26, 9.4, { n: 10, r2: 0.16, keep: true }); for (const y of [2.5, 5, 7.5]) b.cyl(p.redPaint, 'y', 0, y, 0, 0.27, 0.8, { n: 10, r2: 0.25, upto: 1 })
-  for (let i = 0; i < 4; i++) b.cyl(i % 2 ? p.linen : cloth, 'x', 0.18 + i * 0.25, 8.9 - i * 0.05, 0, 0.3 - i * 0.045, 0.25, { n: 10, r2: 0.26 - i * 0.045, r: 0, thin: true, upto: 1 })
-  b.ball(p.redGlass, 0, 9.76, 0, 0.16, 0.18, 0.16, { n: 1, thin: true })
+  // Bolted steel base flange + tapered painted beacon mast
+  b.cyl(p.steel, 'y', 0, 0, 0, 0.42, 0.16, { n: 12, r: 0.03, keep: true })
+  b.cyl(p.iron, 'y', 0, 0.14, 0, 0.32, 0.24, { n: 12, r: 0.02, upto: 1 })
+  b.cyl(p.steelPale, 'y', 0, 0.3, 0, 0.24, 9.25, { n: 14, r2: 0.13, keep: true })
+  for (const y of [2.4, 4.9, 7.4]) b.cyl(p.redPaint, 'y', 0, y, 0, 0.24 - y * 0.009, 0.85, { n: 14, r2: 0.23 - y * 0.009, r: 0.015, upto: 1 })
+  // Climbing rungs + guy-wire collar ring
+  for (let i = 0; i < 8; i++) {
+    const side = i % 2 ? 1 : -1
+    b.rod(p.iron, [side * 0.18, 1.3 + i * 0.8, 0], [side * 0.42, 1.3 + i * 0.8, 0], 0.022, { n: 5, upto: 0 })
+  }
+  b.cyl(p.iron, 'y', 0, 6.2, 0, 0.26, 0.12, { n: 12, r: 0.015, upto: 0 })
+  // Hoop-mounted sagging curved striped windsock (fits inside prop footprint)
+  b.rod(p.iron, [0.12, 8.92, 0], [0.34, 8.92, 0], 0.026, { n: 5, upto: 1 })
+  const sock: [number, number, number, number, number][] = [
+    [0.32, 8.92, 0.25, 0.21, 0.22],
+    [0.54, 8.85, 0.21, 0.17, 0.22],
+    [0.76, 8.75, 0.17, 0.13, 0.22],
+    [0.98, 8.63, 0.13, 0.09, 0.2],
+  ]
+  sock.forEach(([x, y, r0, r1, len], i) => {
+    b.cyl(i % 2 ? p.linen : cloth, 'x', x, y, 0, r0, len, { n: 12, r2: r1, r: 0, thin: true, upto: 1 })
+  })
+  // Top warning beacon cap & glowing red dome
+  b.cyl(p.iron, 'y', 0, 9.48, 0, 0.18, 0.16, { n: 12, r: 0.02, upto: 1 })
+  b.ball(p.redGlass, 0, 9.74, 0, 0.16, 0.18, 0.16, { n: 2, thin: true })
 }
 /** Bottom of the ticket: no refunds. */
 const station = (b: Smooth) => {

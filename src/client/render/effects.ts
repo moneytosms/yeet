@@ -1,8 +1,9 @@
-// Pooled voxel particles, tracers and glows. Nothing is allocated per effect.
+// Pooled bits, smoke, tracers and glows. Nothing is allocated per effect.
 import * as THREE from 'three'
 import type { ClassId, Vec3 } from '../../shared/types.ts'
 import { FLASH_SECONDS, flashCard, Marks, Tracers } from './gunfire.ts'
 import { Signs, type Sign } from './signs.ts'
+import { BEHIND, Smoke } from './smoke.ts'
 import type { Surface } from './surface.ts'
 
 interface Bit { life: number; max: number; size: number; grow: number; gravity: number; drag: number; flat: number; spin: number; pos: THREE.Vector3; vel: THREE.Vector3; color: THREE.Color }
@@ -63,9 +64,8 @@ class Cubes {
 
 export class Effects {
   private solid: Cubes
-  /** Round, see-through dust and smoke. */
-  private puff: Cubes
-  private glow: Cubes
+  private puff = new Smoke(260, false)
+  private glow = new Smoke(200, true)
   private brass: Cubes
   private marks: Marks
   private tracers: Tracers
@@ -82,13 +82,10 @@ export class Effects {
   /** Less confetti, no growing rings. */
   calm = false
 
-  constructor(scene: THREE.Scene) {
+  constructor(private scene: THREE.Scene) {
     this.signs = new Signs(scene)
-    const additive = () => new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })
     this.solid = new Cubes(scene, 900, new THREE.MeshLambertMaterial(), new THREE.BoxGeometry(1, 1, 1))
-    this.puff = new Cubes(scene, 260, new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.5, depthWrite: false }), new THREE.SphereGeometry(0.62, 8, 5))
-    this.puff.mesh.renderOrder = 2
-    this.glow = new Cubes(scene, 200, additive(), new THREE.OctahedronGeometry(0.7, 1))
+    scene.add(this.puff.mesh, this.glow.mesh)
     this.brass = new Cubes(scene, 60, new THREE.MeshLambertMaterial(), new THREE.CylinderGeometry(0.5, 0.5, 2.4, 8))
     this.marks = new Marks(scene)
     this.tracers = new Tracers(scene)
@@ -97,6 +94,14 @@ export class Effects {
     this.flashMesh.frustumCulled = false
     this.flashMesh.count = 0
     scene.add(this.flashMesh, this.light)
+  }
+
+  get clouds() { return this.puff.mesh }
+  /** On high, smoke is drawn apart from the rest and thins out where it meets a wall. */
+  soft(on: boolean) {
+    BEHIND.uSoft.value = on ? 1 : 0
+    if (on) this.puff.mesh.removeFromParent()
+    else this.scene.add(this.puff.mesh)
   }
 
   muzzle(p: Vec3, size: number) {
@@ -116,15 +121,15 @@ export class Effects {
     const n = s.normal ?? { x: 0, y: 0.6, z: 0 }, at = { x: p.x + n.x * 0.04, y: p.y + n.y * 0.04, z: p.z + n.z * 0.04 }
     if (s.normal) this.marks.add(p, s.normal, s.colour, size)
     /** Away from the wall. */
-    const off = (b: Bit, speed: number) => { b.vel.x += n.x * speed; b.vel.y += n.y * speed; b.vel.z += n.z * speed; return b }
+    const off = <T extends { vel: THREE.Vector3 }>(b: T, speed: number) => { b.vel.x += n.x * speed; b.vel.y += n.y * speed; b.vel.z += n.z * speed; return b }
     if (s.stuff === 'metal') {
       this.glow.emit(at, 0xffe2b0, 0.09, 0.06, 0, 0, 0)
       for (let i = 0; i < 7; i++) off(this.glow.emit(at, i % 3 ? 0xffb35c : 0xffe9c0, 0.03, 0.2, 5, 1, 13), 2.4)
       return
     }
-    for (let i = 0; i < 3; i++) off(this.puff.emit(at, s.colour, 0.022, 0.24, 1.1, 0.3, -0.2, 1.4, 5), 1 + i)
+    for (let i = 0; i < 3; i++) off(this.puff.emit(at, s.colour, 0.045, 0.34, 1.1, 0.3, -0.2, 1.4, 5), 1 + i)
     if (s.stuff === 'earth') {
-      off(this.puff.emit(at, s.colour, 0.06, 0.4, 0.4, 0.8, 0.4, 2, 3), 1.2)
+      off(this.puff.emit(at, s.colour, 0.11, 0.55, 0.4, 0.8, 0.4, 2, 3), 1.2)
       for (let i = 0; i < 4; i++) off(this.solid.emit(at, s.colour, 0.035, 0.4, 2, 1, 13), 2.2)
     } else if (s.stuff === 'wood') for (let i = 0; i < 6; i++) {
       const b = off(this.solid.emit(at, i % 2 ? s.colour : 0xe0bd8a, 0.075, 0.45, 2.6, 0.7, 11), 2)
@@ -133,7 +138,7 @@ export class Effects {
   }
   /** What hangs in the air after a big gun. */
   wisp(p: Vec3, dir: THREE.Vector3) {
-    for (let i = 0; i < 3; i++) this.puff.emit(p, 0xe8e2d6, 0.016, 0.3, 0.3, 0.4, -0.5, 1.6, 4).vel.addScaledVector(dir, 1.5 + i)
+    for (let i = 0; i < 3; i++) this.puff.emit(p, 0xe8e2d6, 0.04, 0.5, 0.3, 0.4, -0.5, 1.6, 4).vel.addScaledVector(dir, 1.5 + i)
   }
   hit(p: Vec3, head: boolean) {
     // They light up for an instant, and a head rings like a bell.
@@ -155,16 +160,18 @@ export class Effects {
     this.light.intensity = this.calm ? 12 : 60
     this.light.distance = 14
     this.fade = 11
-    // A drawn burst in front of the first smoke, two colours deep. With less motion it is a soft glow instead.
-    const high = at.clone().setY(at.y + 0.7), turn = Math.random() * 6
-    if (this.calm) this.show({ shape: 'glow', at: high, colour: 0xffa050, alpha: 0.7, back: -1.4 }, 5, 5, 0.3)
-    else {
-      this.show({ shape: 'star', at: high, colour: 0xf0643c, alpha: 1, turn, back: -1.4 }, 2.4, 6.4, 0.26)
-      this.show({ shape: 'star', at: high, colour: 0xffd98a, alpha: 1, turn: turn + 0.4, back: -1.6 }, 1.4, 4, 0.2)
+    // A white-hot instant, then the fire below takes over.
+    const high = at.clone().setY(at.y + 0.7)
+    this.show({ shape: 'glow', at: high, colour: 0xffa050, alpha: this.calm ? 0.6 : 0.95, light: true, back: -1.4 }, 4, 7, 0.24)
+    if (!this.calm) this.show({ shape: 'glow', at: high, colour: 0xfff0d0, alpha: 1, light: true, back: -1.5 }, 2, 5, 0.12)
+    this.show({ shape: 'ring', at, colour: 0xfff0cf, alpha: 0.6, thick: 0.08, flat: true }, 1, 9.5, 0.3)
+    // A ball of fire that rolls up into smoke, a skirt of dust along the ground, and sparks.
+    for (let i = 0; i < 12; i++) this.puff.emit(at, i % 3 ? 0x6a625a : 0x90867a, 1.35, 1.6, 7, 2.6, -1.6, 0.8, 3.2, 0.75 + Math.random() * 0.5)
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2, b = this.puff.emit(p, 0xb5a68e, 0.75, 1.2, 1, 0.5, -0.2, 1.3, 3.6)
+      b.vel.x += Math.cos(a) * 9; b.vel.z += Math.sin(a) * 9
     }
-    for (let i = 0; i < 11; i++) this.glow.emit(p, i % 3 ? 0xff7a2e : 0xffc055, 0.5, 0.22, 9, 1.5, 0, 0.4, 4)
-    this.show({ shape: 'ring', at, colour: 0xfff0cf, alpha: 0.85, thick: 0.12, flat: true }, 1, 9.5, 0.3)
-    for (let i = 0; i < 9; i++) this.puff.emit(p, i % 3 ? 0x6d655b : 0x978d80, 0.75, 0.62, 5, 2.4, -1.4, 1, 3)
+    for (let i = 0; i < 16; i++) this.glow.emit(at, i % 3 ? 0xff7a2e : 0xffc055, 0.1, 0.55, 17, 5, 14, 0, 1.2)
     for (let i = 0; i < 20; i++) this.solid.emit(p, i % 2 ? 0x8a6444 : 0x3a3530, 0.12, 0.8, 14, 6, 20)
   }
   sparkle(p: Vec3, color: number) {
@@ -177,15 +184,15 @@ export class Effects {
     b.vel.addScaledVector(side, 1.8)
   }
   dust(p: Vec3, amount: number) {
-    for (let i = 0; i < amount; i++) this.puff.emit(p, 0xd8c8a8, 0.2, 0.42, 1.6, 0.8, -0.3, 1.4, 3)
+    for (let i = 0; i < amount; i++) this.puff.emit(p, 0xd8c8a8, 0.28, 0.6, 1.6, 0.8, -0.3, 1.4, 3)
   }
   /** A foot comes down at a run. */
-  tread(p: Vec3, fast: boolean) { for (let i = 0; i < (fast ? 2 : 1); i++) this.puff.emit(p, 0xcbb591, 0.07, 0.32, 0.9, 0.55, 0.6, 0.9, 3) }
+  tread(p: Vec3, fast: boolean) { for (let i = 0; i < (fast ? 2 : 1); i++) this.puff.emit(p, 0xcbb591, 0.11, 0.42, 0.9, 0.55, 0.6, 0.9, 3) }
   /** Feet hit the ground after a real drop: a low ring of dust. */
   land(p: Vec3, hard: number) {
     const n = Math.round(5 + hard * 7)
     for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2, b = this.puff.emit({ x: p.x + Math.cos(a) * 0.25, y: p.y + 0.06, z: p.z + Math.sin(a) * 0.25 }, 0xcbb591, 0.11, 0.38, 0.3, 0.25, 0.2, 1, 5)
+      const a = (i / n) * Math.PI * 2, b = this.puff.emit({ x: p.x + Math.cos(a) * 0.25, y: p.y + 0.06, z: p.z + Math.sin(a) * 0.25 }, 0xcbb591, 0.18, 0.5, 0.3, 0.25, 0.2, 1, 5)
       b.vel.x += Math.cos(a) * (2 + hard * 2.4)
       b.vel.z += Math.sin(a) * (2 + hard * 2.4)
     }
@@ -209,8 +216,9 @@ export class Effects {
       b.flat = 0.12
       b.spin = 6 + Math.random() * 12
     }
+    for (let i = 0; i < 12; i++) this.puff.emit({ x: p.x, y: p.y + 0.4, z: p.z }, [0xf2a48c, 0xf3e2c4, 0x8fcac2, 0xf0b6c2][i & 3], 0.8, 0.9, 8, 2.2, -0.8, 1, 3.4)
     const at = new THREE.Vector3(p.x, p.y + 0.1, p.z)
-    this.show({ shape: 'ring', at, colour: 0xfff3cf, alpha: 0.9, thick: 0.12, flat: true }, 1, 13, 0.5)
+    this.show({ shape: 'ring', at, colour: 0xfff3cf, alpha: 0.9, thick: 0.08, flat: true }, 1, 13, 0.5)
     this.show({ shape: 'star', at, colour: 0xf58fa8, alpha: 0.9, turn: 1 }, 1, 5, 0.22)
   }
   /** A gulp of air: rings that fly along a direction, or spread over the ground when it has none. */
@@ -221,11 +229,11 @@ export class Effects {
       const at = new THREE.Vector3(p.x, p.y, p.z).addScaledVector(d, along ? 0.8 + i * 1.5 : 0)
       this.show({ shape: 'ring', at, colour: 0xf4fbf6, alpha: 0.75 - i * 0.12, thick: 0.14, ...(along ? { along: d.clone() } : { flat: true }) }, 0.3 + i * 0.3, 1.6 + i * 1.1, 0.3 + i * 0.07)
     }
-    for (let i = 0; i < 12; i++) this.puff.emit(p, 0xf1ece0, 0.16, 0.5, 5, 0.5, -0.5, 1.5, 3).vel.addScaledVector(d, along ? 16 : 3)
+    for (let i = 0; i < 12; i++) this.puff.emit(p, 0xf1ece0, 0.26, 0.6, 5, 0.5, -0.5, 1.5, 3).vel.addScaledVector(d, along ? 16 : 3)
   }
   /** Something appears or goes with a puff. */
   poof(p: Vec3, colour = 0xece4d4, amount = 16) {
-    for (let i = 0; i < amount; i++) this.puff.emit({ x: p.x, y: p.y + 0.6, z: p.z }, colour, 0.3, 0.55, 4.5, 1, -0.6, 1.1, 3)
+    for (let i = 0; i < amount; i++) this.puff.emit({ x: p.x, y: p.y + 0.6, z: p.z }, colour, 0.5, 0.75, 4.5, 1, -0.6, 1.1, 3)
   }
   ability(cls: ClassId, p: Vec3) {
     const at = new THREE.Vector3(p.x, p.y + 0.15, p.z)
@@ -244,7 +252,7 @@ export class Effects {
   heal(p: Vec3) { this.glow.emit(p, 0x74e8ad, 0.14, 1.1, 0.2, 1.5, 0) }
   ember(p: Vec3) { this.glow.emit(p, 0xff7a2e, 0.13, 1.4, 1.2, 2.2, 0.4) }
   smoke(p: Vec3) {
-    this.puff.emit(p, 0xcfc8bc, 0.18, 0.5, 0.5, 0.4, -0.5, 2, 2)
+    this.puff.emit(p, 0xcfc8bc, 0.24, 0.8, 0.5, 0.4, -0.5, 2.2, 2, 0.45)
     this.glow.emit(p, 0xff9a3d, 0.22, 0.08, 0, 0, 0)
   }
 
@@ -270,8 +278,8 @@ export class Effects {
     this.tracers.update(dt)
     this.marks.update(dt)
     this.solid.update(dt)
-    this.puff.update(dt)
-    this.glow.update(dt)
+    this.puff.update(dt, camera)
+    this.glow.update(dt, camera)
     this.brass.update(dt)
     this.shows = this.shows.filter((s) => (s.life -= dt) > 0)
     for (const s of this.shows) {
