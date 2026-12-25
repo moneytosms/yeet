@@ -84,7 +84,7 @@ const tub = (b: Smooth) => {
   // Smooth round hollow cedar stave hot tub matching outer (r=1.63) and inner (r=1.18) solid rings
   for (let i = 0; i < 16; i++) {
     const a = (i + 0.5) * Math.PI / 8
-    b.box(p.warmY, Math.cos(a) * 1.405, 0, Math.sin(a) * 1.405, 0.46, 0.94, 0.68, { r: 0.025, turn: [0, -a, 0], whole: true, keep: true, upto: 1, tone: hash(i) })
+    b.box(p.warmY, Math.cos(a) * 1.39, 0, Math.sin(a) * 1.39, 0.42, 0.94, 0.65, { r: 0.025, turn: [0, -a, 0], whole: true, keep: true, upto: 1, tone: hash(i) })
   }
   b.cyl(p.warmY, 'y', 0, 0, 0, 1.63, 0.94, { n: 24, r: 0.02, far: true, keep: true })
   b.cyl(p.warmX, 'y', 0, 0.9, 0, 1.66, 0.08, { n: 24, r: 0.025, keep: true })
