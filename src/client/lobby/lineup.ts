@@ -1,5 +1,5 @@
 // Living 3D pedestal lineup for the room screen.
-// Every human player stands on their own bevelled pedestal in their real class model + weapon;
+// Every human player stands on their own wooden box in their real class model + weapon;
 // joining drops them spinning in, leaving YEETs them tumbling up and off-screen.
 import * as THREE from 'three'
 import { CLASSES } from '../../shared/constants.ts'
