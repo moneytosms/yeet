@@ -1,6 +1,6 @@
 // Touch: a stick that follows the thumb on the left, drag to look on the right, and action buttons with cooldown rings.
-import { Button } from '../../shared/types.ts'
-import { stick, touchLayout, type TouchButton } from './logic.ts'
+import { Button, type PieceKind } from '../../shared/types.ts'
+import { stick, touchLayout, type BuildButton, type TouchButton } from './logic.ts'
 
 const RADIUS = 66
 const RING_R = 28
@@ -21,7 +21,15 @@ const ICONS = {
   grapple: svg('<path d="M5 19L16 8"/><path d="M11 7h6v6"/><circle cx="5" cy="19" r="2"/>'),
   ability: svg('<path d="M12 3l2.6 5.5L20 11l-5.4 2.5L12 19l-2.6-5.5L4 11l5.4-2.5z"/>'),
   camera: svg('<path d="M4 8h4l2-3h4l2 3h4v11H4z"/><circle cx="12" cy="13" r="3.5"/>'),
+  build: svg('<path d="M4 9l5-5h6l3 3-4 1-2 2-3-3-2 2z"/><path d="M11 10l8 8-2.5 2.5L8.5 12.5"/>'),
+  wall: svg('<path d="M3 5h18v14H3zM3 9.7h18M3 14.3h18M9 5v4.7M15 9.7v4.6M9 14.3V19"/>'),
+  floor: svg('<path d="M12 6l10 6-10 6L2 12zM7 9l10 6M17 9L7 15"/>'),
+  ramp: svg('<path d="M2 19h20V6zM12 12.5V19"/>'),
+  turn: svg('<path d="M5 12a7 7 0 0 1 12.5-4.3"/><path d="M18 3v5h-5"/><path d="M19 12a7 7 0 0 1-12.5 4.3"/><path d="M6 21v-5h5"/>'),
 }
+const PIECES: Name[] = ['wall', 'floor', 'ramp']
+/** Out of the way while building. */
+const GUNNERY: Name[] = ['fire', 'aim', 'reload', 'use', 'weapon', 'ability']
 type Name = keyof typeof ICONS
 
 const LABELS: Partial<Record<Name, string>> = {
@@ -29,6 +37,7 @@ const LABELS: Partial<Record<Name, string>> = {
   grapple: 'Hook',
   ability: 'Skill',
   use: 'Use',
+  build: 'Build', wall: 'Wall', floor: 'Floor', ramp: 'Ramp',
 }
 
 const CSS = `
@@ -39,6 +48,8 @@ const CSS = `
 .touch button[data-b=grapple].cooling,.touch button[data-b=ability].cooling{background:rgb(23 38 31 / .62)}
 .touch button.on{background:#f6eedd;color:#17261f}
 .touch button[hidden]{display:none}
+.touch button[data-b=wall],.touch button[data-b=floor],.touch button[data-b=ramp]{background:rgb(60 120 113 / .9)}
+.touch.building [data-b=build]{background:#b0502f}
 .touch button,.touch i{opacity:var(--o,1)}
 .touch.pad button{opacity:.15}
 .touch [data-b=camera]{right:calc(12px + env(safe-area-inset-right));top:calc(62px + env(safe-area-inset-top));width:48px;height:48px}
@@ -72,6 +83,9 @@ const BITS = {
   use: Button.Use, weapon: Button.Next, grapple: Button.Grapple, ability: Button.Ability,
 }
 
+/** What the build buttons do. */
+export interface BuildTouch { toggle(): void; pick(kind: PieceKind): void; put(): void; turn(): void }
+
 interface Finger { kind: 'move' | 'look' | 'button'; name?: Name; x: number; y: number; startX: number; startY: number }
 
 export interface CooldownState {
@@ -101,7 +115,7 @@ export class TouchControls {
   private fingers = new Map<number, Finger>()
   private cdNodes = new Map<'grapple' | 'ability', { btn: HTMLButtonElement; fill: SVGCircleElement; num: HTMLElement; lbl: HTMLElement }>()
 
-  constructor(parent: HTMLElement, private on: { look(dx: number, dy: number): void; tap(button: number): void; camera(): void; used?(): void }) {
+  constructor(parent: HTMLElement, private on: { look(dx: number, dy: number): void; tap(button: number): void; camera(): void; used?(): void; build?: BuildTouch }) {
     this.root.className = 'touch'
     this.ring.className = 'ring'
     this.knob.className = 'knob'
@@ -114,6 +128,7 @@ export class TouchControls {
       b.type = 'button'
       b.dataset.b = name
       b.ariaLabel = name
+      if (PIECES.includes(name) || name === 'turn' || name === 'build') b.hidden = true
       const lbl = LABELS[name]
       if (lbl) b.classList.add('has-lbl')
       const extra = name === 'grapple' || name === 'ability' ? cdRing() : ''
@@ -147,12 +162,12 @@ export class TouchControls {
   }
 
   private arrange() {
-    const { scale, buttons } = touchLayout(innerHeight, this.size)
+    const { scale, buttons, pieces } = touchLayout(innerHeight, this.size)
     this.radius = RADIUS * scale
     this.ring.style.width = this.ring.style.height = `${this.radius * 2}px`
     const lefty = this.lefty, side = lefty ? 'left' : 'right', other = lefty ? 'right' : 'left'
-    for (const [name, at] of Object.entries(buttons)) {
-      const css = this.buttons.get(name as TouchButton)!.style
+    for (const [name, at] of [...Object.entries(buttons), ...Object.entries(pieces)]) {
+      const css = this.buttons.get(name as TouchButton | BuildButton)!.style
       css[side] = `calc(${(at.x - at.size / 2).toFixed(1)}px + env(safe-area-inset-${side}))`
       css[other] = 'auto'
       css.bottom = `calc(${(at.y - at.size / 2).toFixed(1)}px + env(safe-area-inset-bottom))`
@@ -176,7 +191,24 @@ export class TouchControls {
   }
 
   /** False hides the Use button; unknown leaves it up. */
-  set usable(on: boolean | undefined) { this.buttons.get('use' as Name)!.hidden = on === false }
+  set usable(on: boolean | undefined) { this.canUse = on !== false; this.arm() }
+  private canUse = true
+  private mode: 'none' | 'guns' | 'building' = 'none'
+  /** 'none' where nobody can build, 'guns' with the hammer to reach for, 'building' with the pieces out. */
+  set building(mode: 'none' | 'guns' | 'building') { if (mode !== this.mode) { this.mode = mode; this.arm() } }
+  private arm() {
+    const on = this.mode === 'building', show = (name: Name, up: boolean) => {
+      const b = this.buttons.get(name)!
+      if (b.hidden === !up) return
+      b.hidden = !up
+      // A finger on a button that goes away lets go of it.
+      if (!up) for (const [id, f] of [...this.fingers]) if (f.name === name) { this.lift(name); this.fingers.set(id, { ...f, kind: 'look', name: undefined }) }
+    }
+    this.root.classList.toggle('building', on)
+    for (const name of GUNNERY) show(name, !on && (name !== 'use' || this.canUse))
+    for (const name of [...PIECES, 'turn'] as Name[]) show(name, on)
+    show('build', this.mode !== 'none')
+  }
   /** Fades the buttons while a gamepad is in hand. */
   set faded(on: boolean) { this.root.classList.toggle('pad', on) }
 
@@ -234,11 +266,16 @@ export class TouchControls {
     }
     if (!name) return
     if (name === 'camera') this.on.camera()
+    else if (name === 'build') this.on.build?.toggle()
+    else if (name === 'turn') this.on.build?.turn()
+    // The piece shows while the thumb is down, and drags like the view: letting go puts it up.
+    else if (PIECES.includes(name)) { button!.classList.add('on'); this.on.build?.pick(name as PieceKind) }
     else if (name === 'aim') { this.aiming = !this.aiming; button!.classList.toggle('on', this.aiming); this.on.tap(0) }
     else {
       button!.classList.add('on')
-      this.on.tap(BITS[name])
-      if (name !== 'reload' && name !== 'weapon') this.held |= BITS[name]
+      const bit = BITS[name as keyof typeof BITS]
+      this.on.tap(bit)
+      if (name !== 'reload' && name !== 'weapon') this.held |= bit
     }
   }
 
@@ -269,7 +306,7 @@ export class TouchControls {
       this.lock.classList.toggle('locked', this.locked)
       const k = Math.min(1, r / (Math.hypot(ox, oy) || 1))
       this.place(this.knob, f.startX + ox * k, f.startY + oy * k)
-    } else if (f.kind === 'look' || f.name === 'fire' || f.name === 'aim') {
+    } else if (f.kind === 'look' || f.name === 'fire' || f.name === 'aim' || PIECES.includes(f.name!)) {
       // Dragging off the fire or scope button still turns, so one thumb aims and shoots.
       this.on.look(dx, dy)
       const ox = f.x - f.startX, oy = f.y - f.startY
@@ -290,9 +327,14 @@ export class TouchControls {
     } else if (f.name && f.name !== 'aim' && f.name !== 'camera') {
       // Another finger may still be on the same button.
       if ([...this.fingers.values()].some((o) => o.name === f.name)) return
-      this.buttons.get(f.name)?.classList.remove('on')
-      this.held &= ~BITS[f.name]
+      this.lift(f.name)
+      if (PIECES.includes(f.name) && e.type === 'pointerup') this.on.build?.put()
     }
+  }
+
+  private lift(name: Name) {
+    this.buttons.get(name)!.classList.remove('on')
+    this.held &= ~(BITS[name as keyof typeof BITS] ?? 0)
   }
 
   dispose() {

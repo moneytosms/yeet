@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { Layer } from '../../shared/build.ts'
 import { rayWorld } from '../input/logic.ts'
 import type { GameEvent, MapDef, Snapshot, Vec3, WeaponId } from '../../shared/types.ts'
 import type { CameraState, CreateRenderer, GameRenderer } from './api.ts'
@@ -10,6 +11,7 @@ import { Items, type Detail } from './items.ts'
 import { Library, modelsFor, type Models } from './models.ts'
 import { Near } from './near.ts'
 import { createPace } from './pace.ts'
+import { Pieces } from './pieces.ts'
 import { CASTER_LAYER, Pool } from './pool.ts'
 import { Quality } from './quality.ts'
 import { Routes } from './routes.ts'
@@ -30,7 +32,7 @@ const CASE: Partial<Record<WeaponId, number>> = { rifle: 0.012, smg: 0.01, lmg: 
 const NO_TRACER: WeaponId[] = ['rocket', 'duck', 'blower']
 
 /** Everything that belongs to one map. */
-interface Place { map: MapDef; world: World; items: Items; routes: Routes; pool: Pool; near: Near }
+interface Place { map: MapDef; world: World; items: Items; routes: Routes; pool: Pool; near: Near; pieces: Pieces; layer: Layer; /** The map with what players built on it. */ solid: MapDef }
 
 export const createRenderer: CreateRenderer = async (canvas, first, progress): Promise<GameRenderer> => {
   const gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
@@ -98,6 +100,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     place.items.dispose()
     place.routes.dispose()
     place.pool.dispose()
+    place.pieces.dispose()
     place = null
     fx.wipe()
   }
@@ -117,7 +120,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     const world = await World.create(scene, map, pace, (done) => tell(0.7 + done * 0.28))
     // Room for every prop, plus 8 players and as many decoys in pieces with two guns, buggies, pickups, gadgets and what flies.
     const pool = new Pool(scene, map.props.length + 16 * 13 + map.vehicleSpawns.length * 5 + map.pickups.length + map.pads.length + map.vents.length + map.ziplines.length * 2 + 68)
-    const next: Place = { map, world, pool, items: new Items(scene, map), routes: new Routes(scene, map), near: new Near(map, 40) }
+    const next: Place = { map, world, pool, items: new Items(scene, map), routes: new Routes(scene, map), near: new Near(map, 40), pieces: new Pieces(scene, map), layer: new Layer(), solid: map }
     // Usually all here by now. Swapping them in during play costs a slow frame, so wait a little, but not on a slow line.
     const whole = await Promise.race([rest, new Promise<null>((done) => setTimeout(done, 1000, null))])
     use(next, whole ?? models)
@@ -137,7 +140,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     ready = whole ? Promise.resolve() : rest.then((m) => { if (place === next) use(next, m) })
   }
   /** Compiles every shader and sends everything to the graphics card, behind the loading screen. */
-  const warm = async ({ map, world, routes, items, pool, near }: Place) => {
+  const warm = async ({ map, world, routes, items, pool, near, pieces }: Place) => {
     const { camera, focus } = rig, at = map.spawns[0]
     if (!at) return
     focus.set(at.pos.x, at.pos.y, at.pos.z)
@@ -154,6 +157,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     items.update(f)
     pool.warm(new THREE.Matrix4().setPosition(at.pos.x, at.pos.y, at.pos.z))
     pool.end()
+    pieces.warm(at.pos)
     fx.update(0, camera)
     world.update(camera, frustum, focus, 1, 0, 0)
     gl.info.reset()
@@ -183,6 +187,13 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     seen = view
     if (overview !== (angle !== null)) { overview = angle !== null; apply() }
     const { world, items, routes, pool, near } = place, { camera, focus } = rig
+    const solid = place.layer.of(place.map, view.pieces)
+    if (solid !== place.solid) {
+      place.solid = solid
+      near.set(solid)
+      rig.setSolids(solid)
+      actors.setSolids(solid)
+    }
     const self = view.players.find((p) => p.id === selfId)
     if (self?.alive) killer = null
     if (angle !== null) rig.overview(angle)
@@ -203,6 +214,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
     routes.update(f)
     items.update(f)
     pool.end()
+    place.pieces.update(view.pieces, angle === null ? cam.build?.plan ?? null : null, dt, camera.position, fx)
     const gun = hidden && !rig.scoped
     if (gun) viewModel.update(self!, cam, dt)
     fx.update(dt, camera)
@@ -325,7 +337,7 @@ export const createRenderer: CreateRenderer = async (canvas, first, progress): P
       ray.setFromCamera(new THREE.Vector2(x, y), rig.camera)
       const { origin: o, direction: d } = ray.ray
       if (!place) return null
-      const t = rayWorld(o, d, place.map, 400)
+      const t = rayWorld(o, d, place.solid, 400)
       return t >= 400 ? null : { x: o.x + d.x * t, z: o.z + d.z * t }
     },
     aim() {

@@ -18,6 +18,7 @@ export const ACTIONS = [
   { id: 'gun1', label: 'First gun', key: 'Digit1' },
   { id: 'gun2', label: 'Second gun', key: 'Digit2' },
   { id: 'gun3', label: 'Picked-up gun', key: 'Digit3' },
+  { id: 'build', label: 'Build', key: 'KeyB' },
   { id: 'camera', label: 'Camera', key: 'KeyV' },
   { id: 'shoulder', label: 'Swap shoulder', key: 'KeyX' },
 ] as const

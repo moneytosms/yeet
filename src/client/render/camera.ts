@@ -72,6 +72,9 @@ export class CameraRig {
     this.landed.depth = this.falling = 0
   }
 
+  /** What stands on the map has changed. */
+  setSolids(map: MapDef) { this.near.set(withHeaders(map)) }
+
   /** How much of the line from one point to another is open. */
   private sees(from: Vec3, to: Vec3): boolean {
     const d = { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z }

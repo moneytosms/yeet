@@ -679,6 +679,11 @@ export function createAudio() {
         }
       } else if (e.t === 'chaos') {
         startVoice(CHAOS_STING[e.kind], { gain: 0.62, priority: PRIO_SELF, ignoreChaos: true })
+      } else if (e.t === 'built') {
+        playWorldOrSelf('turret_build', e.pos, e.by === selfId, 0.5, listener, 5, 0.08, 50, 1.25, 0.06)
+        playWorldOrSelf('pad_boing', e.pos, e.by === selfId, 0.2, listener, 4, 0.1, 35, 1.5, 0.08)
+      } else if (e.t === 'broke') {
+        playWorldOrSelf('shield_thud', e.pos, false, 0.6, listener, 5, 0.08, 55, 0.85, 0.08)
       } else if (e.t === 'bounce') {
         const power = Math.max(0.1, Math.min(1, e.power))
         const pitch = 0.72 + power * 0.68

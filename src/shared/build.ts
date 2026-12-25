@@ -90,7 +90,7 @@ const line = (v: number) => Math.round(v / G) * G
 /** The spot a piece snaps to, from where a player stands and looks. */
 function aim(q: Site, p: Pick<Player, 'pos'>, yaw: number, pitch: number, kind: PieceKind, turn: number): Omit<Plan, 'why'> {
   const { map } = q, { pos } = p, facing = (Math.round(yaw / (Math.PI / 2)) & 3) as Piece['rot'], f = rotDir(facing), up = pitch > 0.55
-  const at = (x: number, y: number, z: number, rot: number) => ({ kind, rot: (rot & 3) as Piece['rot'], pos: { x, y: Math.round(y * 100) / 100, z } })
+  const at = (x: number, y: number, z: number, rot: number) => ({ kind, rot: (rot & 3) as Piece['rot'], pos: { x: x + 0, y: Math.round(y * 100) / 100 + 0, z: z + 0 } })
   /** Height of the grid here: that of a piece next to it, else of the ground, closest to our own feet. */
   const level = (x: number, z: number, points: number[][], want: number) => {
     let y = Math.min(...points.map(([i, j]) => floorUnder(map, x + i, pos.y + 0.6, z + j)))

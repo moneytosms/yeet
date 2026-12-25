@@ -1,6 +1,8 @@
 // Keyboard, mouse, trackpad, touch, gyro and gamepad, turned into one Input per tick.
+import { buttonsFor, canBuild, Layer, planPiece } from '../../shared/build.ts'
 import { CLASSES, HOOK } from '../../shared/constants.ts'
-import { Button, type Input, type MapDef, type Snapshot } from '../../shared/types.ts'
+import type { MovingPlayer } from '../../shared/sim.ts'
+import { Button, type Input, type MapDef, type PieceKind, type Snapshot } from '../../shared/types.ts'
 import type { CameraMode, CameraState, GameRenderer } from '../render/api.ts'
 import { bindings, CONTROL_DEFAULTS, type ActionId, type ControlSettings } from './keys.ts'
 import { aimAssist, aimPoint, aimSlow, eyeOf, gyroAim, lookAt, rebase, screenToYaw, Taps, Wheel } from './logic.ts'
@@ -45,6 +47,10 @@ const HELD: Partial<Record<ActionId, number>> = {
 const SLOTS = [Button.Slot1, Button.Slot2, Button.Slot3]
 const GUNS: Partial<Record<ActionId, number>> = { gun1: Button.Slot1, gun2: Button.Slot2, gun3: Button.Slot3 }
 const CAMERAS: CameraMode[] = ['third', 'first', 'top']
+/** What the gun keys pick while building. */
+const KINDS: Partial<Record<ActionId, PieceKind>> = { gun1: 'wall', gun2: 'floor', gun3: 'ramp' }
+/** Seconds a press waits for the last piece to go up, and how long to hold it for a row of them. */
+const PATIENCE = 0.25, REPEAT = 0.4
 const PITCH = 1.45
 /** Seconds without looking before a driver's camera swings back behind the buggy. */
 const FOLLOW_AFTER = 1
@@ -68,7 +74,15 @@ export function createControls(canvas: HTMLCanvasElement, ui: HTMLElement, map: 
   /** How much the crosshair over an enemy slows the look, on touch and gamepad. */
   let slow = 1
   let usable: boolean | undefined
-  let currentMap = map
+  /** The bare map, and the same with what stands on it. */
+  let bareMap = map, currentMap = map
+  const layer = new Layer()
+  /** Whether hands are free to build right now. */
+  let mayBuild = false
+  let lastKind: PieceKind = 'wall'
+  /** Seconds left in which a press may still place, and how long the button has been down. */
+  let wanted = 0, holdFor = 0
+  let mousePlace = false
   let mouseFire = false, mouseAim = false, mouseGrapple = false
   const cursor = { x: 0, y: 0.2 }
   let leftHanded = false
@@ -92,6 +106,23 @@ export function createControls(canvas: HTMLCanvasElement, ui: HTMLElement, map: 
   const swapShoulder = () => { camera.shoulder = camera.shoulder === 1 ? -1 : 1 }
   const toggleAim = () => { if (config.aimMode === 'toggle') aimOn = !aimOn }
 
+  const startBuild = (kind: PieceKind = lastKind) => {
+    if (!mayBuild) return
+    lastKind = kind
+    camera.build = { kind, turn: camera.build?.turn ?? 0, plan: null }
+    aimOn = mouseFire = false
+    if (touch) touch.building = 'building'
+  }
+  const stopBuild = () => {
+    camera.build = null
+    wanted = 0
+    mousePlace = false
+    if (touch) touch.building = mayBuild ? 'guns' : 'none'
+  }
+  const toggleBuild = () => camera.build ? stopBuild() : startBuild()
+  const turnPiece = () => { if (camera.build) camera.build.turn = (camera.build.turn + 1) & 3 }
+  const put = () => { wanted = PATIENCE }
+
   // Raw mouse movement where there is such a thing. Refused while the browser's own unlock cool-down runs; the next click works.
   const capture = () => {
     if (isTouch || camera.mode === 'top' || document.pointerLockElement === canvas) return
@@ -106,6 +137,7 @@ export function createControls(canvas: HTMLCanvasElement, ui: HTMLElement, map: 
     tap: (b) => { tap(b); buzz() },
     camera: () => { nextCamera(); buzz() },
     used: () => { device = 'touch'; if (config.gyro) askGyro() },
+    build: { toggle: () => { toggleBuild(); buzz() }, pick: startBuild, put: () => { put(); buzz() }, turn: () => { turnPiece(); buzz() } },
   }) : null
 
   // Gyro: how the back of the phone turns, added to the look.
@@ -131,7 +163,7 @@ export function createControls(canvas: HTMLCanvasElement, ui: HTMLElement, map: 
 
   const release = () => {
     keys.clear()
-    mouseFire = mouseAim = mouseGrapple = aimOn = false
+    mouseFire = mouseAim = mouseGrapple = aimOn = mousePlace = false
     taps.clear()
     touch?.release()
   }
@@ -148,6 +180,10 @@ export function createControls(canvas: HTMLCanvasElement, ui: HTMLElement, map: 
     if (!e.repeat && action) {
       if (action === 'camera') nextCamera()
       else if (action === 'shoulder') swapShoulder()
+      else if (action === 'build') toggleBuild()
+      else if (camera.build && KINDS[action]) startBuild(KINDS[action])
+      else if (camera.build && action === 'fire') put()
+      else if (camera.build && action === 'aim') turnPiece()
       else if (action === 'aim') toggleAim()
       else tap(GUNS[action] ?? HELD[action] ?? 0)
     }
@@ -160,7 +196,7 @@ export function createControls(canvas: HTMLCanvasElement, ui: HTMLElement, map: 
   }, { signal })
   addEventListener('blur', release, { signal })
   document.addEventListener('visibilitychange', () => { if (document.hidden) release() }, { signal })
-  document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement) mouseFire = mouseAim = mouseGrapple = false }, { signal })
+  document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement) mouseFire = mouseAim = mouseGrapple = mousePlace = false }, { signal })
   if (!isTouch) {
     canvas.addEventListener('mousedown', (e) => {
       device = 'mouse'
@@ -169,11 +205,16 @@ export function createControls(canvas: HTMLCanvasElement, ui: HTMLElement, map: 
         capture()
         return
       }
+      if (camera.build) {
+        if (e.button === 0) { mousePlace = true; put() }
+        if (e.button === 2) turnPiece()
+        return
+      }
       if (e.button === 0) { mouseFire = true; tap(Button.Fire) }
       if (e.button === 2) { mouseAim = true; toggleAim() }
     }, { signal })
     addEventListener('mouseup', (e) => {
-      if (e.button === 0) mouseFire = false
+      if (e.button === 0) mouseFire = mousePlace = false
       if (e.button === 2) mouseAim = false
       if (e.button === 3 || e.button === 4) mouseGrapple = false
     }, { signal })
@@ -188,7 +229,9 @@ export function createControls(canvas: HTMLCanvasElement, ui: HTMLElement, map: 
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault()
       const step = wheel.step(e.deltaY * (e.deltaMode ? 40 : 1), e.timeStamp)
-      if (step) tap(step > 0 ? Button.Next : Button.Prev)
+      // Back to the gun in hand first.
+      if (step && camera.build) stopBuild()
+      else if (step) tap(step > 0 ? Button.Next : Button.Prev)
     }, { signal, passive: false })
     canvas.addEventListener('contextmenu', (e) => e.preventDefault(), { signal })
   }
@@ -211,9 +254,19 @@ export function createControls(canvas: HTMLCanvasElement, ui: HTMLElement, map: 
     if (!pad) { padWas.clear(); return }
     if (padActive(pad)) device = 'pad'
     const pressed = (i: number) => pad!.down.has(i) && !padWas.has(i)
-    const edges = padBits(new Set([...pad.down].filter((i) => !padWas.has(i))))
-    if (edges) tap(edges)
-    if (pressed(PAD.down)) nextCamera()
+    const edges = new Set([...pad.down].filter((i) => !padWas.has(i)))
+    if (camera.build) {
+      if (pressed(PAD.y)) stopBuild()
+      if (pressed(PAD.left)) startBuild('wall')
+      if (pressed(PAD.up)) startBuild('floor')
+      if (pressed(PAD.right)) startBuild('ramp')
+      if (pressed(PAD.rt)) put()
+      if (pressed(PAD.lt)) turnPiece()
+      for (const i of [PAD.y, PAD.left, PAD.up, PAD.right, PAD.rt]) edges.delete(i)
+    }
+    if (edges.size) tap(padBits(edges))
+    if (pressed(PAD.down)) mayBuild ? toggleBuild() : nextCamera()
+    if (pressed(PAD.back)) nextCamera()
     if (pressed(PAD.r3)) swapShoulder()
     if (pressed(PAD.l3)) padSprint = true
     if (pad.move.y < 0.3) padSprint = false
@@ -243,17 +296,21 @@ export function createControls(canvas: HTMLCanvasElement, ui: HTMLElement, map: 
       bound = bindings(s.keys)
       touch?.style(s.buttonSize, s.buttonOpacity)
     },
-    slot(n) { tap(SLOTS[n - 1]); buzz() },
+    slot(n) { stopBuild(); tap(SLOTS[n - 1]); buzz() },
 
-    setMap(next) { currentMap = next },
+    setMap(next) { bareMap = currentMap = next },
     capture,
 
     frame(view, selfId, dt) {
-      readGamepad(dt)
       const self = view.players.find((p) => p.id === selfId)
+      currentMap = layer.of(bareMap, view.pieces)
+      mayBuild = !!self && canBuild({ ...view, map: currentMap }, self)
+      if (camera.build && !mayBuild) stopBuild()
+      if (touch) touch.building = camera.build ? 'building' : mayBuild ? 'guns' : 'none'
+      readGamepad(dt)
       if (self && !self.alive) { aimOn = false; touch?.calm() }
       const aimKey = config.aimMode === 'hold' && (mouseAim || holding('aim'))
-      camera.aiming = aimOn || aimKey || (touch?.aiming ?? false) || (pad?.aim ?? false)
+      camera.aiming = !camera.build && (aimOn || aimKey || (touch?.aiming ?? false) || (pad?.aim ?? false))
       if (touch) {
         touch.faded = device === 'pad'
         if (self) {
@@ -273,66 +330,26 @@ export function createControls(canvas: HTMLCanvasElement, ui: HTMLElement, map: 
       }
       slow = 1
       // The mouse gets no help.
-      if (device !== 'mouse' && self?.alive && camera.mode !== 'top') {
+      if (device !== 'mouse' && !camera.build && self?.alive && camera.mode !== 'top') {
         Object.assign(camera, aimAssist(camera.yaw, camera.pitch, view.players, self, currentMap, dt, config.assist))
         slow = aimSlow(camera.yaw, camera.pitch, view.players, self, currentMap, config.assist)
       }
     },
 
     sample(view, selfId, renderer) {
-      const self = view.players.find((p) => p.id === selfId)
-      let right = Number(holding('right')) - Number(holding('left'))
-      let up = Number(holding('forward')) - Number(holding('back'))
-      let held = 0
-      for (const k of keys) held |= HELD[bound.get(k)!] ?? 0
-      if (mouseFire) held |= Button.Fire
-      if (mouseGrapple) held |= Button.Grapple
-      if (touch) {
-        if (touch.move.x || touch.move.y) { right = touch.move.x; up = touch.move.y }
-        if (touch.move.sprint) held |= Button.Sprint
-        held |= touch.held
+      const i = shooting(view, selfId, renderer), { build } = camera, self: MovingPlayer | undefined = view.players.find((p) => p.id === selfId)
+      if (!build || !self) return i
+      i.buttons &= ~(Button.Fire | Button.Aim)
+      const site = { ...view, map: currentMap }
+      build.plan = planPiece(site, self, i.yaw, i.pitch, build.kind, build.turn)
+      const down = mousePlace || holding('fire') || (pad?.down.has(PAD.rt) ?? false)
+      holdFor = down ? holdFor + 1 / 30 : 0
+      wanted -= 1 / 30
+      if ((wanted > 0 || holdFor > REPEAT) && (self.move?.buildWait ?? 0) <= 1) {
+        i.buttons |= buttonsFor(build.kind, build.turn)
+        wanted = 0
       }
-      if (pad) {
-        if (pad.move.x || pad.move.y) { right = pad.move.x; up = pad.move.y }
-        if (padSprint) held |= Button.Sprint
-        // Use, reload and the guns act on the press alone.
-        held |= pad.held & ~(Button.Next | SLOTS[0] | SLOTS[1] | SLOTS[2])
-      }
-      if (camera.aiming) held |= Button.Aim
-      const buttons = taps.take(held, performance.now())
-      const len = Math.hypot(right, up)
-      if (len > 1) { right /= len; up /= len }
-
-      if (camera.mode === 'top') {
-        const stickAim = device === 'touch' ? touch?.aimDir ?? null : device === 'pad' && pad && (pad.look.x || pad.look.y) ? pad.look : null
-        if (self && device === 'mouse') {
-          const at = renderer.pick(cursor.x, cursor.y)
-          if (at) {
-            const want = lookAt(eyeOf(self), { x: at.x, y: Math.max(currentMap.heightAt(at.x, at.z), currentMap.waterY) + 1.1, z: at.z })
-            camera.yaw = want.yaw
-            camera.pitch = want.pitch
-          }
-        } else if (self) {
-          if (stickAim) camera.yaw = Math.atan2(-stickAim.x, -stickAim.y)
-          camera.pitch = 0
-          Object.assign(camera, aimAssist(camera.yaw, 0, view.players, self, currentMap, 1 / 30, config.assist))
-        }
-        // A driver steers with the keys as they are, whatever the camera.
-        const m = self && self.vehicle !== null && self.seat === 0 ? { moveX: right, moveZ: up } : screenToYaw(right, up, camera.yaw)
-        return { ...m, yaw: camera.yaw, pitch: camera.pitch, buttons }
-      }
-
-      let { yaw, pitch } = camera
-      let move = { moveX: right, moveZ: up }
-      // The third-person camera sits off the shoulder: point the player at what the crosshair covers.
-      if (self && self.alive && camera.mode === 'third') {
-        const { from, dir } = renderer.aim()
-        const eye = eyeOf(self)
-        const target = aimPoint(from, dir, eye, view.players, self, currentMap)
-        if (Math.hypot(target.x - eye.x, target.z - eye.z) > 1.5) ({ yaw, pitch } = lookAt(eye, target))
-        if (self.vehicle === null) move = rebase(right, up, camera.yaw, yaw)
-      }
-      return { ...move, yaw, pitch, buttons }
+      return i
     },
 
     dispose() {
@@ -340,6 +357,61 @@ export function createControls(canvas: HTMLCanvasElement, ui: HTMLElement, map: 
       off.abort()
       touch?.dispose()
     },
+  }
+  const shooting = (view: Snapshot, selfId: number, renderer: GameRenderer): Intent => {
+    const self = view.players.find((p) => p.id === selfId)
+    let right = Number(holding('right')) - Number(holding('left'))
+    let up = Number(holding('forward')) - Number(holding('back'))
+    let held = 0
+    for (const k of keys) held |= HELD[bound.get(k)!] ?? 0
+    if (mouseFire) held |= Button.Fire
+    if (mouseGrapple) held |= Button.Grapple
+    if (touch) {
+      if (touch.move.x || touch.move.y) { right = touch.move.x; up = touch.move.y }
+      if (touch.move.sprint) held |= Button.Sprint
+      held |= touch.held
+    }
+    if (pad) {
+      if (pad.move.x || pad.move.y) { right = pad.move.x; up = pad.move.y }
+      if (padSprint) held |= Button.Sprint
+      // Use, reload and the guns act on the press alone.
+      held |= pad.held & ~(Button.Next | SLOTS[0] | SLOTS[1] | SLOTS[2])
+    }
+    if (camera.aiming) held |= Button.Aim
+    const buttons = taps.take(held, performance.now())
+    const len = Math.hypot(right, up)
+    if (len > 1) { right /= len; up /= len }
+
+    if (camera.mode === 'top') {
+      const stickAim = device === 'touch' ? touch?.aimDir ?? null : device === 'pad' && pad && (pad.look.x || pad.look.y) ? pad.look : null
+      if (self && device === 'mouse') {
+        const at = renderer.pick(cursor.x, cursor.y)
+        if (at) {
+          const want = lookAt(eyeOf(self), { x: at.x, y: Math.max(currentMap.heightAt(at.x, at.z), currentMap.waterY) + 1.1, z: at.z })
+          camera.yaw = want.yaw
+          camera.pitch = want.pitch
+        }
+      } else if (self) {
+        if (stickAim) camera.yaw = Math.atan2(-stickAim.x, -stickAim.y)
+        camera.pitch = 0
+        Object.assign(camera, aimAssist(camera.yaw, 0, view.players, self, currentMap, 1 / 30, config.assist))
+      }
+      // A driver steers with the keys as they are, whatever the camera.
+      const m = self && self.vehicle !== null && self.seat === 0 ? { moveX: right, moveZ: up } : screenToYaw(right, up, camera.yaw)
+      return { ...m, yaw: camera.yaw, pitch: camera.pitch, buttons }
+    }
+
+    let { yaw, pitch } = camera
+    let move = { moveX: right, moveZ: up }
+    // The third-person camera sits off the shoulder: point the player at what the crosshair covers.
+    if (self && self.alive && camera.mode === 'third') {
+      const { from, dir } = renderer.aim()
+      const eye = eyeOf(self)
+      const target = aimPoint(from, dir, eye, view.players, self, currentMap)
+      if (Math.hypot(target.x - eye.x, target.z - eye.z) > 1.5) ({ yaw, pitch } = lookAt(eye, target))
+      if (self.vehicle === null) move = rebase(right, up, camera.yaw, yaw)
+    }
+    return { ...move, yaw, pitch, buttons }
   }
   watch()
   return controls

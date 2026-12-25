@@ -12,7 +12,7 @@ export function shape(x: number, y: number, curve = 1): { x: number; y: number }
 }
 
 /** Button indices of the standard layout. */
-export const PAD = { a: 0, b: 1, x: 2, y: 3, lb: 4, rb: 5, lt: 6, rt: 7, start: 9, l3: 10, r3: 11, up: 12, down: 13, left: 14, right: 15 } as const
+export const PAD = { a: 0, b: 1, x: 2, y: 3, lb: 4, rb: 5, lt: 6, rt: 7, back: 8, start: 9, l3: 10, r3: 11, up: 12, down: 13, left: 14, right: 15 } as const
 
 const BITS: [number, number][] = [
   [PAD.a, Button.Jump], [PAD.b, Button.Slide], [PAD.x, Button.Use | Button.Reload], [PAD.y, Button.Next],

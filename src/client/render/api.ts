@@ -1,8 +1,12 @@
-import type { GameEvent, MapDef, Snapshot } from '../../shared/types.ts'
+import type { Plan } from '../../shared/build.ts'
+import type { GameEvent, MapDef, PieceKind, Snapshot } from '../../shared/types.ts'
 
 export type CameraMode = 'third' | 'first' | 'top'
+/** Building instead of shooting: what the next press puts up, and where, once known. */
+export interface BuildState { kind: PieceKind; turn: number; plan: Plan | null }
 export interface CameraState { mode: CameraMode; yaw: number; pitch: number; aiming: boolean; /** Third person looks over the right (1) or left (-1) shoulder. */ shoulder?: 1 | -1
-  /** Set by the renderer while the view is through a scope. */ scoped?: boolean; /** Power picked on a scope that can change it. */ zoom?: number }
+  /** Set by the renderer while the view is through a scope. */ scoped?: boolean; /** Power picked on a scope that can change it. */ zoom?: number
+  /** Set by the controls while build mode is on. */ build?: BuildState | null }
 export interface GameRenderer {
   /** Draws one frame. */
   frame(view: Snapshot, selfId: number, cam: CameraState, dt: number): void
