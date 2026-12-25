@@ -25,7 +25,7 @@ export class Gadgets {
     return !!g
   }
 
-  update({ view, camera, frustum, focus, detail, pool, time, dt, fx, calm }: Frame) {
+  update({ view, selfId, camera, frustum, focus, detail, pool, time, dt, fx, calm }: Frame) {
     for (const g of view.gadgets) {
       if (g.kind === 'decoy') continue
       let s = this.seen.get(g.id)
@@ -55,7 +55,9 @@ export class Gadgets {
         if (g.left < 3 && Math.random() < dt * 8) fx.dust({ x: at.x, y: at.y + 0.9, z: at.z }, 1)
       } else if (g.kind === 'shield') {
         const shake = Math.sin(time * 70) * 0.05 * s.jolt
-        pool.add('shield', s.level, m.compose(at.setX(at.x + shake), spin, new THREE.Vector3(1.5, 1.18 * pop * (g.left < 1 ? 0.3 + g.left * 0.7 : 1), 1)), draw)
+        // Your own side's wall is seen through: it stands right in front of your face.
+        const ours = g.owner === selfId || (g.team !== 0 && g.team === view.players.find((p) => p.id === selfId)?.team)
+        pool.add('shield', s.level, m.compose(at.setX(at.x + shake), spin, new THREE.Vector3(1.5, 1.18 * pop * (g.left < 1 ? 0.3 + g.left * 0.7 : 1), 1)), { ...draw, solid: ours ? 0.3 : 1 })
       } else {
         pool.add('heal_ring', s.level, m.compose(at, spin, new THREE.Vector3(HEAL_RING.radius * pop, 1.5, HEAL_RING.radius * pop)), draw)
         const reach = HEAL_RING.radius * 2 * pop, low = { at: at.clone().setY(at.y + 0.08), flat: true, colour: 0x63dca3 } as const
