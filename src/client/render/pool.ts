@@ -5,7 +5,7 @@ import type { PropId } from '../../shared/types.ts'
 import type { Level } from './lod.ts'
 import { GUNS } from './models.ts'
 import { lit } from './shade.ts'
-import { classify, SURFACE_COLOUR, SURFACE_FRAGMENT, SURFACE_NORMAL, SURFACE_VERTEX, SURFACE_VERTEX_MAIN, SURFACES } from './grain.ts'
+import { classify, SPAN, SURFACE_COLOUR, SURFACE_FRAGMENT, SURFACE_NORMAL, SURFACE_VERTEX, SURFACE_VERTEX_MAIN, SURFACES } from './grain.ts'
 import { FADES } from './near.ts'
 
 /** Seen only by the shadow camera. */
