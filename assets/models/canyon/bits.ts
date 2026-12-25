@@ -1,83 +1,79 @@
-// Plants, signs and the two best-kept secrets in the canyon.
+// Plants, signs, small buildings and the two best-kept secrets in the canyon.
 import * as p from '../../palette.ts'
-import { B, bone, cactusGreen, clay, dark, enamel, far, goat, hash, iron, letters, model, noise, plankDryX, rust, sageLeaf, sheetPale, soot, tealDeep, textWidth, timber, timberPale, Vox, type Block, type Mat, type Part } from './lib.ts'
+import { CANYON_PROPS } from '../../../src/shared/props/canyon.ts'
+import { block, sign as letterOn } from '../../plan.ts'
+import { smooth, type Smooth, type V3 } from '../../smooth.ts'
+import { bone, cactusGreen, clay, dark, enamel, goat, hash, iron, letters, plankDry, plankDryX, rust, sageLeaf, sheet, sheetPale, soot, tealDeep, textWidth, timber, timberPale, type Mat } from './lib.ts'
 
-export function cactus(): Part {
-  const v = new Vox(14, 27, 8), arm = (x: number, y: number, top: number) => v.box(Math.min(x, 6), y, 3, Math.abs(x - 6) + 2, 2, 2, cactusGreen).box(x, y, 3, 3, top - y, 3, cactusGreen).box(x + 1, top, 4, 1, 1, 1, cactusGreen)
-  v.box(5, 0, 2, 5, 25, 5, cactusGreen).box(4, 1, 3, 7, 22, 3, cactusGreen).box(6, 25, 3, 3, 1, 3, cactusGreen).box(7, 26, 4, 1, 1, 1, p.bloomFlat)
-  arm(0, 9, 17); arm(11, 12, 21)
-  return model('cactus', v, { tol: 0.4 })
+const cactus = (b: Smooth) => {
+  const stem = (x: number, y: number, z: number, r: number, h: number, keep = false) => { b.cyl(cactusGreen, 'y', x, y, z, r, h - r * 0.5, { n: 9, r: 0.02, keep, tone: 0.2 }).ball(cactusGreen, x, y + h - r * 0.5, z, r, r * 0.9, r, { n: 1, tone: 0.9, keep }) }
+  stem(0, 0, 0, 0.3, 3.35, true)
+  for (const [s, y, top] of [[-1, 1.1, 2.4], [1, 1.5, 2.9]] as const) { b.cyl(cactusGreen, 'x', s > 0 ? 0.1 : -0.66, y + 0.2, 0, 0.19, 0.56, { n: 8, r: 0.02, tone: 0.2 }).ball(cactusGreen, s * 0.66, y + 0.2, 0, 0.2, 0.2, 0.2, { n: 1, tone: 0.2, upto: 1 }); stem(s * 0.66, y + 0.2, 0, 0.19, top - y - 0.2) }
+  // Ribs, and a flower it is rather proud of.
+  for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; b.box(cactusGreen, Math.cos(a) * 0.29, 0.1, Math.sin(a) * 0.29, 0.05, 2.9, 0.05, { r: 0, upto: 0, tone: 0.99, turn: [0, -a, 0] }) }
+  for (let i = 0; i < 5; i++) { const a = i * 1.256; b.ball(p.bloomFlat, Math.cos(a) * 0.1, 3.36, Math.sin(a) * 0.1, 0.09, 0.05, 0.09, { n: 0, upto: 0, thin: true }) }
 }
-export function sagebrush(): Part {
-  const v = new Vox(16, 9, 16)
-  v.fill(0, 0, 0, 16, 9, 16, (x, y, z) => { const d = Math.hypot(x - 8, z - 8) / 8 + (y / 9) ** 2 * 0.7; return d < 1.02 && noise(x / 1.7, y / 1.9, z / 1.7, 5) > 0.3 + d * 0.32 }, sageLeaf)
-  v.box(7, 0, 7, 2, 4, 2, timberPale).box(7, 7, 7, 3, 2, 2, sageLeaf)
-  return model('sagebrush', v, { size: 0.1, tol: 0.5 })
+const sagebrush = (b: Smooth) => {
+  for (let i = 0; i < 13; i++) { const a = i * 2.4, r = i ? 0.16 + (i / 13) * 0.36 : 0, s = 0.36 - (i / 13) * 0.14; b.rock(sageLeaf, Math.cos(a) * r, 0.02 + (1 - r) * 0.28 * hash(i, 2), Math.sin(a) * r, s * 1.5, s * 1.7, s * 1.5, { n: 1, seed: i, square: 0.1, rough: 0.35, band: 0.2, thin: true, upto: 1, keep: i < 4 }) }
+  b.rock(sageLeaf, 0, 0, 0, 1.45, 0.8, 1.45, { n: 2, square: 0.6, rough: 0.1, band: 0.2, far: true, thin: true })
+  for (let i = 0; i < 5; i++) { const a = i * 1.3; b.rod(timberPale, [0, 0, 0], [Math.cos(a) * 0.4, 0.4, Math.sin(a) * 0.4], 0.03, { upto: 0, thin: true }) }
 }
 
 /** The mayor of Upper Crust, at work. It was a landslide. */
-export function goatMayor(): Part {
-  const v = new Vox(42, 42, 36)
-  // Desk with papers, a nameplate and a bell.
-  v.box(2, 0, 19, 38, 14, 12, timber).box(1, 14, 18, 40, 2, 14, timberPale).box(5, 3, 31, 14, 9, 1, timberPale).box(23, 3, 31, 14, 9, 1, timberPale)
-  v.box(12, 16, 28, 18, 3, 1, enamel).box(6, 16, 22, 6, 1, 5, bone).box(33, 16, 23, 3, 3, 3, clay).box(26, 16, 21, 5, 1, 6, bone)
+const goatMayor = (b: Smooth) => {
+  b.box(timber, 0, 0, 0.6, 2.24, 0.9, 0.9, { r: 0.04, boards: ['u', 0.4], keep: true }).box(timberPale, 0, 0.9, 0.6, 2.44, 0.12, 1.06, { r: 0.04, keep: true }); for (const x of [-0.7, 0.7]) b.box(timberPale, x, 0.2, 1.06, 0.8, 0.52, 0.06, { r: 0.02, upto: 0 })
+  b.box(enamel, 0, 1.02, 0.98, 1, 0.22, 0.08, { r: 0.02, upto: 0 }); letterOn(b, soot, letters('MAYOR'), textWidth('MAYOR'), 0, 1.13, 1.03, 0.032)
+  b.box(bone, -0.75, 1.02, 0.6, 0.36, 0.05, 0.46, { r: 0.01, upto: 0, turn: [0, 0.2, 0] }).ball(clay, 0.85, 1.05, 0.7, 0.13, 0.13, 0.13, { n: 1, upto: 0 }).box(bone, 0.4, 1.02, 0.5, 0.3, 0.02, 0.4, { r: 0, upto: 0, turn: [0, -0.3, 0] })
   // Goat on its hind legs, hooves on the desk.
-  v.box(16, 0, 6, 3, 9, 4, goat).box(23, 0, 6, 3, 9, 4, goat).box(16, 0, 6, 3, 2, 4, dark).box(23, 0, 6, 3, 2, 4, dark)
-  v.box(15, 8, 4, 12, 15, 9, goat).box(15, 18, 12, 3, 3, 9, goat).box(24, 18, 12, 3, 3, 9, goat).box(15, 17, 20, 3, 2, 2, dark).box(24, 17, 20, 3, 2, 2, dark)
-  v.box(17, 23, 6, 8, 8, 8, goat).box(18, 23, 13, 6, 5, 6, goat).box(19, 19, 15, 4, 4, 2, bone).box(20, 26, 19, 2, 1, 1, dark)
-  for (const x of [16, 25]) v.box(x, 28, 10, 1, 2, 2, dark)
-  v.box(12, 27, 8, 5, 2, 2, goat).box(25, 27, 8, 5, 2, 2, goat)
-  // Pale muzzle and blaze, a long beard, and horns that sweep out from under the hat.
-  v.box(18, 23, 18, 6, 4, 1, bone).box(20, 27, 13, 2, 4, 1, bone).box(20, 16, 16, 2, 4, 2, bone)
-  for (const [a, b] of [[14, 12], [26, 28]] as const) v.box(a, 30, 6, 2, 3, 3, timberPale).box(b, 32, 4, 2, 5, 3, timberPale).box(b, 35, 1, 2, 2, 4, timberPale)
-  // Sash of office and a top hat.
-  for (let i = 0; i < 12; i++) v.box(15 + i, 21 - i, 13, 2, 3, 1, clay)
-  v.box(15, 31, 6, 12, 1, 9, dark).box(17, 32, 7, 8, 9, 7, dark).box(17, 33, 7, 8, 2, 7, clay)
-  return model('goat_mayor', v, { size: 0.0625, tol: 0.3, soft: 2.5 })
+  for (const s of [-1, 1]) { b.cyl(goat, 'y', s * 0.2, 0.1, -0.5, 0.1, 0.6, { n: 8, r2: 0.15, upto: 1 }).box(dark, s * 0.2, 0, -0.47, 0.2, 0.13, 0.26, { r: 0.03, upto: 0 }).rod(goat, [s * 0.26, 1.42, -0.3], [s * 0.3, 1.08, 0.32], 0.085, { n: 8, upto: 0 }).box(dark, s * 0.3, 1.01, 0.36, 0.17, 0.13, 0.2, { r: 0.03, upto: 0 }) }
+  b.ball(goat, 0, 0.98, -0.5, 0.42, 0.56, 0.38, { keep: true }).ball(goat, 0, 1.38, -0.42, 0.33, 0.36, 0.3, { n: 2 }).ball(goat, 0, 1.78, -0.28, 0.23, 0.26, 0.26, { keep: true }).ball(goat, 0, 1.68, 0, 0.16, 0.16, 0.26, { n: 2 }).ball(bone, 0, 1.64, 0.16, 0.13, 0.12, 0.13, { n: 1, upto: 1 })
+  b.cyl(bone, 'y', 0, 1.18, 0.06, 0.02, 0.4, { r2: 0.1, n: 6, upto: 0 }); for (const s of [-1, 1]) { b.ball(p.eyeWhite, s * 0.17, 1.86, -0.1, 0.06, 0.06, 0.05, { n: 1, upto: 0 }).ball(dark, s * 0.18, 1.86, -0.055, 0.035, 0.035, 0.03, { n: 0, upto: 0 }).ball(goat, s * 0.34, 1.8, -0.3, 0.17, 0.06, 0.08, { n: 1, upto: 0 }); b.rod(timberPale, [s * 0.14, 1.98, -0.3], [s * 0.32, 2.18, -0.42], 0.06, { upto: 1 }).rod(timberPale, [s * 0.32, 2.18, -0.42], [s * 0.4, 2.12, -0.62], 0.045, { upto: 0 }) }
+  b.cyl(dark, 'y', 0, 2, -0.32, 0.36, 0.05, { n: 14, keep: true }).cyl(dark, 'y', 0, 2.04, -0.32, 0.23, 0.56, { n: 14, r2: 0.26, keep: true }).cyl(clay, 'y', 0, 2.06, -0.32, 0.245, 0.12, { n: 14, upto: 0 })
+  b.box(clay, 0, 1.2, -0.2, 0.16, 0.9, 0.05, { r: 0.01, turn: [-0.2, 0, 0.75], upto: 0 })
 }
 /** Rust Bottom's seat of power. */
-export function throne(): Part {
-  const v = new Vox(38, 48, 38)
-  v.box(0, 0, 0, 38, 4, 38, p.stoneSmall).box(2, 4, 2, 34, 4, 34, p.stone)
-  v.cyl(1, 19, 8, 23, 5, 8, enamel).box(11, 8, 10, 16, 5, 12, enamel)
-  v.cyl(1, 19, 16, 23, 8, 6, enamel, 5).cyl(1, 19, 17, 23, 5, 1, p.glass).cyl(1, 19, 22, 23, 8.6, 1, timber, 5)
-  v.box(10, 21, 3, 18, 17, 7, enamel).box(9, 38, 2, 20, 2, 9, enamel).box(8, 32, 9, 3, 1, 3, iron).box(27, 38, 5, 2, 4, 2, rust)
-  // Crown rail of spanners, because someone cared.
-  for (let i = 0; i < 6; i++) v.box(10 + i * 3, 40, 5, 2, 3 + (i % 2) * 3 + (i === 2 || i === 3 ? 1 : 0), 2, i % 2 ? rust : iron)
-  for (const x of [4, 32]) v.box(x, 8, 6, 2, 18, 2, iron).box(x - 1, 26, 5, 4, 5, 4, p.warmGlass)
-  return model('throne', v, { size: 0.0625, tol: 0.3, soft: 2.5 })
+const throne = (b: Smooth) => {
+  b.box(p.stoneSmall, 0, 0, 0, 2.4, 0.25, 2.4, { r: 0.05, keep: true }).box(p.stone, 0, 0.25, 0, 2.1, 0.25, 2.1, { r: 0.05 })
+  b.cyl(enamel, 'y', 0, 0.5, 0.15, 0.26, 0.45, { n: 14, r2: 0.34 }).cyl(enamel, 'y', 0, 0.92, 0.15, 0.34, 0.34, { n: 18, r2: 0.5 }).cyl(timber, 'y', 0, 1.26, 0.15, 0.54, 0.08, { n: 18, upto: 1 }).cyl(p.glass, 'y', 0, 1.33, 0.18, 0.34, 0.015, { n: 16, r: 0, upto: 0 })
+  b.box(enamel, 0, 1.4, -0.82, 1.24, 1.06, 0.44, { r: 0.08, keep: true }).box(enamel, 0, 2.44, -0.82, 1.34, 0.14, 0.52, { r: 0.05, upto: 1 }).box(enamel, 0, 0.5, -0.82, 0.8, 0.95, 0.4, { r: 0.05 }).rod(p.brassy, [0.62, 2.3, -0.6], [0.92, 2.2, -0.5], 0.04, { upto: 0 })
+  // Crown of spanners, because someone cared.
+  for (let i = 0; i < 6; i++) { const x = -0.5 + i * 0.2, h = 0.3 + (i === 2 || i === 3 ? 0.22 : i % 2 * 0.12); b.box(i % 2 ? rust : p.steelPale, x, 2.56, -0.82, 0.07, h, 0.04, { r: 0.01, upto: 0 }).cyl(i % 2 ? rust : p.steelPale, 'z', x, 2.56 + h, -0.85, 0.075, 0.06, { n: 6, upto: 0, r: 0.01 }) }
+  for (const s of [-1, 1]) b.cyl(iron, 'y', s, 0.5, -0.85, 0.07, 1.6, { n: 8 }).cyl(iron, 'y', s, 0.5, -0.85, 0.18, 0.08, { n: 10, upto: 0 }).cyl(p.warmGlass, 'y', s, 2.12, -0.85, 0.12, 0.34, { n: 8, r2: 0.16 }).cyl(iron, 'y', s, 2.44, -0.85, 0.19, 0.1, { n: 8, r2: 0.05, upto: 0 })
 }
-
-export const goatFar = () => far('goat_mayor', [B(timber, 0, 0, 0.44, 2.5, 1, 0.88), B(goat, 0, 0, -0.45, 0.8, 1.9, 1.1), B(dark, 0, 1.9, -0.35, 0.6, 0.66, 0.5), B(timberPale, 0, 1.95, -0.6, 1.7, 0.3, 0.8)])
-export const throneFar = () => far('throne', [B(p.stone, 0, 0, 0, 2.38, 0.5, 2.38), B(enamel, 0, 0.5, 0.1, 1, 0.9, 1.1), B(enamel, 0, 1.3, -0.75, 1.2, 1.3, 0.45), B(rust, 0, 2.5, -0.8, 1.1, 0.4, 0.15)])
-export const sageFar = () => far('sagebrush', [B(sageLeaf, 0, 0, 0, 1.6, 0.4, 1, 'z'), B(sageLeaf, 0, 0, 0, 1, 0.4, 1.6), B(sageLeaf, 0, 0.4, 0, 0.9, 0.42, 0.9)])
+const outhouse = (b: Smooth) => {
+  const S = CANYON_PROPS.outhouse.solid
+  S.slice(0, 4).forEach((s) => block(b, plankDry, s, { r: 0.01, boards: ['u', 0.3], keep: true })); block(b, sheet, S[4]!, { r: 0.03, boards: ['x', 0.36], keep: true })
+  for (const s of [-1, 1]) b.box(timber, s * 1.2, 0, 1.22, 0.26, 3.3, 0.24, { r: 0.03, upto: 1 }); b.box(enamel, 0, 3.02, 1.34, 1.1, 0.5, 0.07, { r: 0.02, upto: 1 }); letterOn(b, clay, letters('WC'), textWidth('WC'), 0, 3.27, 1.38, 0.07)
+  // The door came off and nobody wanted to be the one to mend it.
+  b.box(timberPale, 1.28, 0.02, 0.15, 0.09, 2.5, 1.2, { r: 0.02, boards: ['u', 0.3], turn: [0, 0, 0.05], upto: 0 }).cyl(dark, 'x', 1.33, 1.95, 0.2, 0.14, 0.03, { n: 10, upto: 0, r: 0 }).cyl(iron, 'y', 0.9, 3.6, -0.9, 0.07, 0.55, { n: 8, upto: 1 }).box(enamel, -0.92, 1.1, -0.95, 0.16, 0.3, 0.3, { r: 0.05, upto: 0 })
+}
+const well = (b: Smooth) => {
+  const S = CANYON_PROPS.well.solid
+  for (const [n, s] of S.slice(0, 4).entries()) { block(b, p.stone, s, { r: 0.05, keep: true }); const [x, , z, w, , d] = s; for (let i = 0; i < 4; i++) b.box(p.stoneSmall, w > d ? x - w / 2 + (i + 0.5) * w / 4 : x, 0.05 + (i % 2) * 0.4, w > d ? z : z - d / 2 + (i + 0.5) * d / 4, w > d ? w / 4 - 0.05 : w + 0.06, 0.34, w > d ? d + 0.06 : d / 4 - 0.05, { r: 0.05, upto: 0, tone: hash(n, i) }) }
+  for (const i of [4, 5]) block(b, timber, S[i]!, { r: 0.04, keep: true }); block(b, timber, S[6]!, { r: 0.04 }); b.cyl(timberPale, 'x', -1.2, 1.9, -1.35, 0.11, 2.4, { n: 8 }).rod(iron, [1.5, 1.9, -1.35], [1.56, 2.2, -1.35], 0.03, { upto: 0 })
+  b.rod(p.ropeFlat, [-0.95, 1.9, -1.3], [-0.95, 0.98, -1.3], 0.025, { upto: 0 }).cyl(timberPale, 'y', -0.95, 0.8, -1.3, 0.16, 0.24, { n: 10, r2: 0.2, upto: 1 }).cyl(iron, 'y', -0.95, 0.9, -1.3, 0.19, 0.04, { n: 10, r: 0, upto: 0 })
+}
 
 interface Sign { lines: string[]; board: Mat; ink: Mat; rough: boolean }
 const posh = (...lines: string[]): Sign => ({ lines, board: enamel, ink: tealDeep, rough: false }), rough = (...lines: string[]): Sign => ({ lines, board: sheetPale, ink: soot, rough: true })
-export const SIGNS: Record<string, Sign> = {
+const SIGNS: Record<string, Sign> = {
   sign_posh_a: posh('WE CAN', 'SMELL YOU', 'FROM HERE'), sign_rust_a: rough('YOUR MAYOR', 'IS A GOAT'),
   sign_posh_b: posh('TOWN OF', 'THE YEAR', 'SAYS US'), sign_rust_b: rough('NICE HATS', 'SAID', 'NOBODY'),
   sign_posh_c: posh('WELCOME', 'WIPE YOUR', 'FEET'), sign_rust_c: rough('WELCOME', 'WIPE YOUR', 'NOSE'),
   sign_jump: { lines: ['LEAP OF', 'REGRET', 'TRY THE REST'], board: plankDryX, ink: soot, rough: true },
 }
-/** Where each line goes on a board 128 by 60 voxels: scale and lower left corner. */
-const lay = (s: Sign) => {
-  const n = s.lines.length, tall = n > 2 ? 3 : 4, room = 56 / n
-  return s.lines.map((t, i) => { const k = Math.min(tall, Math.floor(118 / textWidth(t))); return { t, k, x: Math.round(64 - (textWidth(t) * k) / 2), y: Math.round(28 + (n - 1 - i) * room + (room - 5 * k) / 2) } })
-}
-export const sign = (id: string) => (): Part => {
-  const s = SIGNS[id]!, v = new Vox(128, 90, 8, 4), post = s.rough ? timber : timberPale
-  for (const x of [13, 109]) v.box(x, 0, 1, 6, 88, 3, post)
-  v.box(0, 26, 2, 128, 60, 4, s.board)
-  if (s.rough) for (let i = 0; i < 9; i++) v.box(Math.floor(hash(i, 1) * 118), hash(i, 2) > 0.5 ? 84 : 26, 2, 4 + Math.floor(hash(i, 3) * 6), 2, 4, null)
-  else v.box(0, 26, 6, 128, 2, 1, tealDeep).box(0, 84, 6, 128, 2, 1, tealDeep).box(0, 26, 6, 2, 60, 1, tealDeep).box(126, 26, 6, 2, 60, 1, tealDeep)
-  for (const { t, k, x, y } of lay(s)) for (const [i, j, w, h] of letters(t)) v.box(x + i * k, y + j * k, 5, w * k, h * k, 1, s.ink)
+const board = (s: Sign) => (b: Smooth) => {
+  const post = s.rough ? timber : timberPale, n = s.lines.length, tall = n > 2 ? 0.19 : 0.25, room = 3.5 / n
+  for (const x of [-3, 3]) b.box(post, x, 0, -0.1, 0.4, 5.55, 0.24, { r: 0.04, keep: true })
+  if (s.rough) for (let i = 0; i < 6; i++) b.box(s.board, (hash(i, 5) - 0.5) * 0.12, 1.62 + i * 0.626, 0.02, 7.7 + hash(i, 6) * 0.14, 0.6, 0.22, { r: 0.03, tone: hash(i, 8), upto: 1 })
+  else { b.box(s.board, 0, 1.62, 0.02, 7.8, 3.76, 0.2, { r: 0.03, upto: 1 }); for (const y of [1.6, 5.26]) b.box(s.ink, 0, y, 0.04, 7.96, 0.13, 0.26, { r: 0.03, upto: 1 }); for (const x of [-3.92, 3.92]) b.box(s.ink, x, 1.6, 0.04, 0.13, 3.78, 0.26, { r: 0.03, upto: 1 }) }
+  b.box(s.board, 0, 1.62, 0.02, 7.9, 3.76, 0.22, { r: 0, far: true })
+  s.lines.forEach((t, i) => { const k = Math.min(tall, 7.3 / textWidth(t)); letterOn(b, s.ink, letters(t), textWidth(t), 0, 1.75 + (n - i - 0.5) * room, 0.14, k, 'Z', { keep: true }) })
   // Both towns also sign the back, for whoever is still reading.
-  const back = s.rough ? ['OUT OF', 'PAINT', 'SORRY'] : ['STOP', 'READING', 'THE BACK']
-  back.forEach((t, n) => { for (const [i, j, w, h] of letters(t)) v.box(64 + textWidth(t) - (i + w) * 2, 68 - n * 16 + j * 2, 1, w * 2, h * 2, 1, s.ink) })
-  return model(id, v, { size: 0.0625, tol: s.rough ? 0.42 : 0.2, soft: 10 })
+  ;(s.rough ? ['OUT OF', 'PAINT', 'SORRY'] : ['STOP', 'READING', 'THE BACK']).forEach((t, i) => letterOn(b, s.ink, letters(t), textWidth(t), 0, 4.6 - i, -0.12, 0.13, 'z', { upto: 0 }))
 }
-const board = (s: Sign): Block[] => [B(s.board, 0, 1.62, 0, 8, 3.76, 0.25), B(s.rough ? timber : timberPale, -3, 0, -0.1, 0.38, 5.6, 0.2), B(s.rough ? timber : timberPale, 3, 0, -0.1, 0.38, 5.6, 0.2)]
-/** Still readable across the canyon: every letter keeps its strokes as flat faces. */
-export const signFar1 = (id: string) => () => far(id, [...board(SIGNS[id]!), ...lay(SIGNS[id]!).flatMap(({ t, k, x, y }) => letters(t).map(([i, j, w, h]): Block => [(x + i * k) / 16 - 4, (y + j * k) / 16, 0.13, (w * k) / 16, (h * k) / 16, 0.02, SIGNS[id]!.ink, 'xXyYz']))])
-export const signFar2 = (id: string) => () => far(id, [...board(SIGNS[id]!)])
+export const BITS = {
+  cactus: smooth('cactus', cactus), sagebrush: smooth('sagebrush', sagebrush), goat_mayor: smooth('goat_mayor', goatMayor), throne: smooth('throne', throne), outhouse: smooth('outhouse', outhouse), well: smooth('well', well),
+  ...Object.fromEntries(Object.entries(SIGNS).map(([id, s]) => [id, smooth(id, board(s))])),
+}
+export type { V3 }

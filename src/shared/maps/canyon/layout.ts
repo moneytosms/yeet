@@ -14,7 +14,7 @@ const CAP = STREET_Y - 5.4
 
 const RUSTY: Partial<Record<PropId, PropId>> = {
   hotel_posh: 'hotel_rust', shop_posh: 'shop_rust', tank_posh: 'tank_rust', sign_posh_a: 'sign_rust_a', sign_posh_b: 'sign_rust_b', sign_posh_c: 'sign_rust_c',
-  goat_mayor: 'throne', house_b: 'container', lamp: 'lamp',
+  goat_mayor: 'throne', house_posh: 'house_rust', cottage_posh: 'cottage_rust', barn_posh: 'barn_rust',
 }
 
 const cap = (x: number, z: number, rot: Rot = 0, model: PropId = 'mine_cap', y = CAP): Item => [model, x, z, rot, y]
@@ -47,20 +47,25 @@ const CHAMBER: Item[] = [
 ]
 const TOWN: Item[] = [
   ['hotel_posh', -29, -14, 1], ['crane', -15.5, -6.2, 1, HIGH],
-  ['shop_posh', -29, 17.5, 3], ['shop_posh', -29, 45, 2], ['shop_posh', -53, -20, 1], ['shop_posh', -58, 21, 2], ['shop_posh', -56, 46, 2], ['shop_posh', -58, -52], ['shop_posh', -33, -50],
-  ['house_b', -52, 17.5, 1], ['house_b', -80, 23, 2], ['house_b', -42, 52, 2],
-  ['shop_posh', -82, -18, 0], ['tank_posh', -70, -20],
-  ['shop_posh', -79, 49, 1], ['house_b', -56, -70, 0], ['shop_posh', -34, 70, 2],
+  ['shop_posh', -29, 17.5, 3], ['house_posh', -29, 45, 2], ['shop_posh', -53, -20, 1], ['house_posh', -58, 21, 2], ['cottage_posh', -56, 46, 2], ['shop_posh', -58, -52], ['house_posh', -33, -50],
+  ['house_posh', -77, 23, 2], ['cottage_posh', -42, 52, 2],
+  ['barn_posh', -82, -18, 0], ['tank_posh', -70, -20],
+  ['shop_posh', -79, 49, 1], ['house_posh', -56, -70, 0], ['cottage_posh', -34, 70, 2],
   ['outhouse', -69.5, 32, 2], ['well', -76.5, 32], ['goat_mayor', -78, 30, 1, 4],
-  ['sign_posh_a', -21.6, 15.5, 1], ['sign_posh_b', -22, -46, 1], ['sign_posh_c', -83.5, 16, 3],
+  ['sign_posh_a', -21.6, 15.5, 1], ['sign_posh_b', -22, -46, 1], ['sign_posh_c', -62, 60, 2],
   // Street furniture and cover.
   ['cart', -46, -13], ['crate', -38, -8], ['crate', -38, -6.6], ['barrel', -47, 6], ['sandbags', -42.5, 6.6], ['sandbags', -42.5, -6.6], ['lamp', -47, -6], ['lamp', -38, 13],
-  ['cart', -37, 28.5, 1], ['crate', -45.5, 27], ['barrel', -45.5, 28.3], ['wall', -41, 40, 1], ['sandbags', -34, 20.6, 1], ['lamp', -47, 38],
-  ['barrel', -23.4, 27], ['barrel', -24.4, 27.4], ['crate', -23.6, 21], ['sandbags', -24.5, -27, 1], ['crate', -36, -26], ['barrel', -36, -24.8], ['cart', -30, -38, 1],
+  ['cart', -37, 28.5, 1], ['crate', -45.5, 27], ['barrel', -45.5, 28.3], ['wall', -41, 40, 1], ['sandbags', -35.6, 20.6, 1], ['lamp', -47, 38],
+  ['barrel', -23.4, 27], ['barrel', -24.4, 27.4], ['crate', -22.8, 21], ['sandbags', -24.5, -27, 1], ['crate', -36, -26], ['barrel', -36, -24.6], ['cart', -30, -38, 1],
   ['wall', -45, -46, 1], ['crate', -48, -51], ['sandbags', -43, -57], ['lamp', -40, -44], ['crate', -26, -58], ['wall', -34, -62],
   ['sandbags', -56, 5, 1], ['crate', -66, 12], ['crate', -66, 13.4], ['barrel', -67.2, 12.4], ['wall', -60, -9], ['cart', -66, 4, 0], ['wall', -68, 4, 1],
   ['crate', -64, -31], ['wall', -76, -30, 1], ['sandbags', -70, -9], ['barrel', -76, 5], ['cart', -78, 15], ['lamp', -73, 12], ['crate', -85, 2],
   ['wall', -66, 39], ['crate', -74, 39], ['barrel', -80, 38.5], ['sandbags', -65, 54], ['wall', -48, 60, 1], ['crate', -36, 61.5], ['wall', -74, -44], ['barrel', -64, -58],
+]
+/** Beams to swing from: across the streets, the back road and the canyon floor. */
+const SWING: Item[] = [
+  ['gantry', -42, 33], ['gantry', -42.5, -36], ['gantry', -68, -36, 1], ['gantry', -66, 47, 1], ['gantry', -100, -20], ['gantry', -101, -42], ['gantry', -7, -48], ['gantry', -60, 92, 1], ['gantry', -110, 5],
+  ['lost_pile', -106, 52],
 ]
 /** Ledges, shelves and the canyon floor. */
 const OUTSIDE: Item[] = [
@@ -68,7 +73,7 @@ const OUTSIDE: Item[] = [
   ['cart_spill', -8.5, 4.5], ['cart_spill', -7, -4.8, 2], ['boulder', -9.5, 17], ['boulder', -7, 28, 1], ['boulder', -11, 33], ['crate', -11.4, -25], ['boulder', -8, -31], ['boulder', -10.4, -42, 1], ['sandbags', -8, 42],
   ['boulder', -8, 53], ['boulder', -10, -53], ['boulder', -7.5, -64, 1], ['boulder', -8, 66], ['boulder', -12, 76, 1], ['boulder', -4, -78], ['boulder', -16, -108], ['boulder', -16, 104, 1],
   ['boulder', -17, -66, 1, MID], ['crate', -18, 77, 0, MID],
-  ['sign_jump', -34, -97, 0], ['boat', -112, 47], ['crate', -109, 43], ['house_b', -120, -8], ['cart', -117, -1], ['boulder', -94.6, 27.8], ['boulder', -91.5, 10.5, 1], ['boulder', -109, 86.4], ['boulder', -37, 125], ['hoodoo', -112, -88], ['hoodoo', -123, -70], ['hoodoo', -122, 72], ['boulder', -104, -68, 1], ['wall', -124, 6], ['wall', -112, -20, 1],
+  ['sign_jump', -34, -97, 0], ['boat', -112, 47], ['crate', -109, 43], ['cart', -115.5, 0], ['boulder', -94.6, 27.8], ['boulder', -91.5, 10.5, 1], ['boulder', -109, 86.4], ['boulder', -37, 125], ['hoodoo', -112, -88], ['hoodoo', -123, -70], ['hoodoo', -122, 72], ['boulder', -104, -68, 1], ['wall', -124, 6], ['wall', -112, -20, 1],
 ]
 const BOTH: Item[] = [
   ...[-12, -4, 4, 12].map((x): Item => ['rail_bridge', x, 0, 1, MID + 0.05 - 11.6]),
@@ -107,7 +112,7 @@ export function layOut(heightAt: (x: number, z: number) => number, keep: [x: num
   for (const i of BOTH) put(i)
   for (const z of [-24, 24]) { put(['rope_half', -10.5, z, 3, STREET_Y - 1.9]); put(['rope_half', 10.5, z, 1, STREET_Y - 1.9]) }
   for (const z of [-62, 62]) { put(['arch_half', -11, z, 3, STREET_Y - 8]); put(['arch_half', 11, z, 1, STREET_Y - 8]) }
-  both(TOWN); both(OUTSIDE)
+  both(TOWN); both(OUTSIDE); both(SWING)
 
   // Cover along the open ways and planting everywhere else. Darts, always the same ones.
   const taken: Box[] = [], rng = { rng: 1887 }

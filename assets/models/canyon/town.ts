@@ -1,176 +1,171 @@
 // Buildings of both towns. Same bones, very different ideas about upkeep: Upper Crust paints, Rust Bottom patches.
 import * as p from '../../palette.ts'
-import { awning, chip, door, lantern, window } from '../../kit.ts'
-import type { Side } from '../../voxel.ts'
-import { B, blend, bone, clay, dark, decal, decalX, enamel, far, farText, hash, iron, lampGlow, model, noise, plankDry, plankDryX, plankPale, rust, S, sageWall, sheet, sheetPale, soot, solids, solidVox, tealDeep, tealFaded, timber, timberPale, write, type Block, type Mat, type Part, type Vox } from './lib.ts'
+import { BARN, COTTAGE, HOTEL, HOUSE, SHOP } from '../../../src/shared/props/canyon.ts'
+import { CANYON_PROPS } from '../../../src/shared/props/canyon.ts'
+import { block, drawFloor, drawGable, drawStairs, drawWalls, pin, sign, type Skin } from '../../plan.ts'
+import { smooth, type Smooth } from '../../smooth.ts'
+import { bone, clay, enamel, hash, iron, lampGlow, letters, plankDry, plankPale, rust, sageWall, sheet, sheetPale, soot, tealDeep, tealFaded, textWidth, timber, timberPale, type Mat } from './lib.ts'
 
-interface Style { posh: boolean; wall: Mat; trim: Mat; roof: Mat; floor: Mat; stair: Mat }
-const POSH: Style = { posh: true, wall: tealFaded, trim: bone, roof: plankPale, floor: plankPale, stair: timberPale }
-const RUST: Style = { posh: false, wall: plankDry, trim: rust, roof: sheet, floor: plankDry, stair: timber }
-const SIDES: Side[] = ['front', 'back', 'left', 'right']
+interface Style { posh: boolean; wall: Mat; second: Mat; trim: Mat; roof: Mat; floor: Mat; stair: Mat; ink: Mat; board: Mat; cloth: Mat }
+const POSH: Style = { posh: true, wall: tealFaded, second: sageWall, trim: bone, roof: clay, floor: plankPale, stair: timberPale, ink: enamel, board: tealDeep, cloth: p.teal }
+const RUST: Style = { posh: false, wall: plankDry, second: sheetPale, trim: timber, roof: sheet, floor: plankDry, stair: timber, ink: soot, board: sheetPale, cloth: rust }
+const skin = (o: Style, wall = o.wall): Skin => ({ wall, boards: o.posh ? ['y', 0.42] : ['u', 0.55], trim: o.trim, ...(o.posh && { shutter: o.board, plinth: p.stone }), corner: o.trim })
+const words = (b: Smooth, m: Mat, t: string, x: number, y: number, z: number, k: number, face: 'x' | 'X' | 'z' | 'Z' = 'Z', far = false) => sign(b, m, letters(t), textWidth(t), x, y, z, k, face, far ? { keep: true } : {})
+
+/** Lamp on a bracket, hanging from a ceiling or a beam. */
+export function hang(b: Smooth, x: number, y: number, z: number, drop = 0.5) {
+  b.rod(iron, [x, y, z], [x, y - drop, z], 0.02, { upto: 0, thin: true }).cyl(iron, 'y', x, y - drop - 0.06, z, 0.2, 0.12, { r2: 0.05, n: 8, upto: 0, thin: true }).ball(lampGlow, x, y - drop - 0.12, z, 0.12, 0.13, 0.12, { n: 1, upto: 0, thin: true })
+}
+/** Striped awning on two arms. */
+function awning(b: Smooth, x: number, y: number, z: number, w: number, m: Mat) {
+  const n = Math.round(w / 0.36)
+  for (let i = 0; i < n; i++) b.box(i % 2 ? p.linen : m, x - w / 2 + (i + 0.5) * w / n, y - 0.03, z + 0.36, w / n, 0.05, 0.8, { r: 0, turn: [0.42, 0, 0], upto: 1, thin: true })
+}
+const crateOf = (b: Smooth, m: Mat, x: number, y: number, z: number, s: number) => { b.box(m, x, y, z, s, s, s, { boards: ['y', 0.2], r: 0.03, upto: 0 }) }
 /** Rust Bottom mends its walls with whatever blew in. */
-const patch = (v: Vox, s: Side, u: number, y: number, w: number, h: number, m: Mat) => {
-  const f = v.side(s)
-  for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) if (f.has(u + i, y + j, -1)) f.set(u + i, y + j, 0, m)
-  for (const [i, j] of [[0, 0], [w - 1, 0], [0, h - 1], [w - 1, h - 1]] as const) if (f.has(u + i, y + j, 0)) f.set(u + i, y + j, 0, iron)
-}
-/** Clapboard shadow lines every few courses. */
-const courses = (v: Vox, s: Side, y0: number, y1: number, m: Mat, gap = 6) => {
-  const f = v.side(s)
-  for (let y = y0; y < y1; y += gap) for (let u = 0; u < f.w; u++) if (f.has(u, y, -1)) f.set(u, y, 0, m)
+const patches = (b: Smooth, list: [Parameters<typeof pin>[2], number, number, number, number, Mat, number][]) => {
+  for (const [w, u, y, a, h, m, tilt] of list) { const out = Math.sign(w.at) * (w.t / 2 + 0.03); pin(b, m, w, u, y, out, a, h, 0.05, { r: 0.01, boards: ['u', 0.22], upto: 0, turn: w.along === 'x' ? [0, 0, tilt] : [tilt, 0, 0] }) }
 }
 
-function hotel(id: 'hotel_posh' | 'hotel_rust', o: Style): Part {
-  const floors = [11, 12, 13], roofs = [26, 27, 28]
-  const v = solidVox(id, (n) => (n >= 31 ? o.stair : floors.includes(n) ? o.floor : roofs.includes(n) ? o.roof : n >= 29 ? o.trim : o.wall), S, [12, 10.4, 10])
-  for (const s of SIDES) {
-    const f = v.side(s)
-    for (const [y, h] of [[34, 3], [68, 4]] as const) for (let u = 0; u < f.w; u++) if (f.has(u, y, -1)) f.box(u, y, 0, 1, h, 1, o.trim)
-    for (const u of [0, f.w - 4]) f.box(u, 0, 0, 4, 72, 1, o.trim)
-    if (o.posh) courses(v, s, 6, 68, tealDeep, 9)
-    else { patch(v, s, 8, 6, 16, 12, sheetPale); patch(v, s, f.w - 30, 44, 18, 10, sheet) }
+const hotel = (o: Style) => (b: Smooth) => {
+  const s = skin(o), T = HOTEL.things
+  drawWalls(b, HOTEL, s)
+  HOTEL.floors.forEach((f, i) => i < 3 ? drawFloor(b, o.floor, f) : i < 6 ? drawFloor(b, o.posh ? plankPale : sheet, f) : i === 8 ? drawFloor(b, o.floor, f, 'x', { upto: 1 }) : i === 9 ? undefined : block(b, o.trim, f, { r: 0.05, keep: i < 8 }))
+  // Balcony rail: a hand rail on slim posts.
+  b.span(o.trim, -4.62, 4.62, 5.4, 5.5, 6.22, 6.42, { r: 0.03, keep: true }).span(o.trim, -4.62, 4.62, 4.6, 4.68, 6.26, 6.38, { r: 0.02, upto: 0 })
+  for (let x = -4.5; x < 4.6; x += 0.5) b.box(o.trim, x, 4.66, 6.32, 0.09, 0.76, 0.07, { r: 0.015, upto: 0 })
+  b.span(o.trim, -4.6, 4.6, 4.66, 5.42, 6.3, 6.34, { r: 0, far: true })
+  // String courses and a cornice.
+  for (const z of [5.05, -5.05]) b.box(o.trim, 0, 4.24, z, 12.2, 0.32, 0.12, { r: 0.04, upto: 1 }).box(o.trim, 0, 8.5, z * 0.99, 12.3, 0.34, 0.28, { r: 0.06, upto: 1 })
+  for (const x of [6.05, -6.05]) b.box(o.trim, x, 4.24, 0, 0.12, 0.32, 10, { r: 0.04, upto: 1 }).box(o.trim, x * 0.992, 8.5, 0, 0.24, 0.34, 10, { r: 0.06, upto: 1 })
+  drawStairs(b, o.stair, timber, HOTEL.stairs)
+  // The name, over the balcony.
+  b.box(o.posh ? enamel : sheetPale, 0, 7.36, 5.04, 8.4, 1.08, 0.14, { r: 0.04, keep: true })
+  words(b, o.posh ? tealDeep : soot, o.posh ? 'HOTEL SMUG' : 'HOTEL-ISH', 0, 7.9, 5.125, 0.15, 'Z', true)
+  if (o.posh) for (const x of [-4, 4]) awning(b, x, 3.25, 5, 2.2, o.cloth)
+  else patches(b, [[HOTEL.walls[1]!, -2, 1, 2.2, 1.6, sheetPale, 0.05], [HOTEL.walls[1]!, 3.6, 0.4, 1.6, 2.1, sheet, -0.04], [HOTEL.walls[4]!, 0, 5.6, 1.8, 1.4, sheet, 0.06], [HOTEL.walls[6]!, -3, 5.2, 1.6, 1.8, sheetPale, -0.05]])
+  // Downstairs: a bar with stools and bottles. Upstairs: a bed, a wardrobe and a sofa nobody paid for.
+  block(b, o.posh ? tealDeep : timber, T.bar!, { r: 0.04, boards: ['u', 0.3] }); b.box(o.stair, -4.15, 1.11, 0.5, 1.06, 0.08, 4.36, { r: 0.03, upto: 0 })
+  block(b, o.stair, T.shelf!, { r: 0.03, upto: 1 })
+  for (let i = 0; i < 9; i++) b.cyl([p.teal, clay, p.greenPaint, bone][i % 4]!, 'y', -5.12, 0.7 + (i % 3) * 0.5, -2.6 + Math.floor(i / 3) * 0.5, 0.07, 0.3, { n: 6, r2: 0.04, upto: 0, thin: true })
+  for (const z of [-1, 0.4, 1.8]) b.cyl(o.posh ? clay : rust, 'y', -3.25, 0.62, z, 0.2, 0.1, { n: 10, upto: 0 }).cyl(iron, 'y', -3.25, 0, z, 0.05, 0.62, { n: 6, upto: 0 })
+  { const [x, , z, w, h, d] = T.table!; b.box(o.stair, x, h - 0.1, z, w, 0.1, d, { r: 0.03, upto: 1 }); for (const i of [-1, 1]) for (const k of [-1, 1]) b.box(o.stair, x + i * (w / 2 - 0.1), 0, z + k * (d / 2 - 0.1), 0.1, h - 0.1, 0.1, { r: 0.02, upto: 0 }); b.box(o.cloth, x, h - 0.005, z, w * 0.5, 0.012, d + 0.04, { r: 0, upto: 0 }).box(o.stair, x, 0.1, z, w * 0.8, 0.08, d * 0.8, { r: 0.02, upto: 0 }) }
+  block(b, o.stair, T.bed!, { r: 0.05, upto: 1 }); b.box(p.linen, 4.5, 5.08, -1.5, 2.06, 0.2, 1.66, { r: 0.08, upto: 0 }).box(o.cloth, 4.2, 5.14, -1.5, 1.4, 0.18, 1.72, { r: 0.07, upto: 0 }).box(o.stair, 5.56, 4.6, -1.5, 0.1, 1.3, 1.8, { r: 0.04, upto: 0 })
+  block(b, o.stair, T.wardrobe!, { r: 0.05, boards: ['u', 0.4], upto: 1 })
+  { const [x, y, z, w, h, d] = T.sofa!; b.box(o.cloth, x, y + 0.1, z + 0.05, w, h - 0.25, d - 0.1, { r: 0.08, upto: 1 }).box(o.cloth, x, y + 0.1, z - 0.36, w, 0.85, 0.22, { r: 0.08, upto: 0 }); for (const i of [-1, 1]) b.box(o.cloth, x + i * (w / 2 - 0.08), y, z, 0.24, 0.72, d, { r: 0.08, upto: 0 }) }
+  hang(b, 0.5, 4.2, 0.8); hang(b, -4, 4.2, 0.6); hang(b, 0.5, 8.6, 0.4); hang(b, 0, 4.28, 5.8, 0.35)
+  b.box(o.cloth, 0.4, 0, 1.6, 1.9, 0.025, 2.6, { r: 0.01, upto: 0 }).box(o.cloth, 0, 4.6, 0.8, 3, 0.025, 1.6, { r: 0.01, upto: 0 })
+}
+
+const shop = (o: Style) => (b: Smooth) => {
+  const s = skin(o, o.second), T = SHOP.things, F = SHOP.floors
+  drawWalls(b, SHOP, { ...s, shutter: undefined })
+  F.slice(0, 4).forEach((f) => drawFloor(b, o.posh ? plankPale : sheet, f))
+  // The false front, with the name on it, in a shape only its owner could love.
+  block(b, o.second, F[4]!, { r: 0.03, keep: true, ...(o.posh ? { boards: ['y', 0.34] as const } : { boards: ['u', 0.42] as const }) } as object)
+  for (const i of [5, 6]) block(b, o.trim, F[i]!, { r: 0.04 })
+  b.box(o.trim, -0.5, 6.34, 3.85, 9.3, 0.18, 0.46, { r: 0.05, keep: true }).box(o.trim, -0.5, 4.3, 4.04, 9.2, 0.16, 0.16, { r: 0.04, upto: 1 })
+  b.box(o.board, -0.5, 4.75, 4.05, 7.8, 1.24, 0.12, { r: 0.04, keep: true })
+  words(b, o.ink, o.posh ? 'TOO DEAR' : 'TOO CHEAP', -0.5, 5.37, 4.13, 0.19, 'Z', true)
+  if (o.posh) for (const x of [-3.5, 2.5]) awning(b, x, 3.35, 4, 2.3, o.cloth)
+  else { awning(b, -0.5, 3.35, 4, 3, o.cloth); patches(b, [[SHOP.walls[2]!, -2.2, 0.7, 1.7, 1.5, sheet, 0.05], [SHOP.walls[1]!, 1.4, 1.2, 2.4, 1.4, sheet, -0.04]]) }
+  drawStairs(b, o.stair, timber, SHOP.stairs)
+  // Hatch rim.
+  b.span(timber, 0.32, 0.46, 4.36, 4.5, -2.46, 0.06, { upto: 0 }).span(timber, 2.54, 2.68, 4.36, 4.5, -2.46, 0.06, { upto: 0 }).span(timber, 0.4, 2.6, 4.36, 4.5, -0.06, 0.08, { upto: 0 }).span(timber, 0.4, 2.6, 4.36, 4.5, -2.5, -2.36, { upto: 0 })
+  // Goods.
+  block(b, o.posh ? tealDeep : timber, T.counter!, { r: 0.04, boards: ['u', 0.35] }); b.box(o.stair, -0.5, 1.06, -1.3, 4.36, 0.08, 0.96, { r: 0.03, upto: 0 }).box(iron, 0.9, 1.12, -1.3, 0.34, 0.2, 0.3, { r: 0.04, upto: 0 }).box(p.lens, 0.9, 1.3, -1.36, 0.24, 0.1, 0.08, { r: 0.02, upto: 0 })
+  { const [x, , z, w, h] = T.shelf!; b.box(timber, x, 0, z - 0.2, w, h, 0.08, { r: 0.02, upto: 1 }); for (const y of [0.05, 0.8, 1.55, h - 0.07]) b.box(o.stair, x, y, z, w, 0.07, 0.5, { r: 0.015, upto: 1 }); for (const e of [-1, 0, 1]) b.box(o.stair, x + e * (w / 2 - 0.04), 0, z, 0.08, h, 0.5, { r: 0.015, upto: 0 })
+    for (let i = 0; i < 21; i++) { const y = [0.12, 0.87, 1.62][i % 3]!, u = x - w / 2 + 0.3 + Math.floor(i / 3) * 0.6, m = [tealFaded, clay, bone, p.greenPaint, rust][Math.floor(hash(i, 3) * 5)]!; if (hash(i, 9) > 0.6) b.box(m, u, y, z + 0.02, 0.34, 0.3 + hash(i, 4) * 0.2, 0.32, { upto: 0, r: 0.03 }); else b.cyl(m, 'y', u, y, z, 0.14, 0.34, { n: 8, r2: 0.1, upto: 0 }) } }
+  block(b, o.stair, T.chest!, { r: 0.05, boards: ['y', 0.3], upto: 1 }); for (const z of [1.6, 2.4]) b.box(iron, 3.1, 0, z, 1.03, 0.93, 0.09, { r: 0.02, upto: 0 })
+  hang(b, -2.2, 4, 0.6); hang(b, 2.4, 4, 1.2); hang(b, -0.5, 3.7, 4.3, 0.3)
+}
+
+const house = (o: Style) => (b: Smooth) => {
+  const wall = o.posh ? bone : plankDry, s: Skin = { ...skin(o, wall), ...(o.posh ? { shutter: clay } : {}), ...(o.posh && { trim: timberPale, corner: timberPale }) }, T = HOUSE.things, F = HOUSE.floors
+  drawWalls(b, HOUSE, s)
+  F.slice(0, 4).forEach((f) => drawFloor(b, o.floor, f))
+  // Balcony rail with turned posts.
+  for (const [x0, x1, z0, z1] of [[-3.66, 1.66, 4.84, 5.02], [-3.62, -3.44, 3.5, 5], [1.44, 1.62, 3.5, 5]] as const) {
+    b.span(s.trim, x0, x1, 4.7, 4.8, z0, z1, { r: 0.03 }); const wide = x1 - x0 > 1, n = Math.round((wide ? x1 - x0 : z1 - z0) / 0.42)
+    for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; b.box(s.trim, wide ? x0 + (x1 - x0) * t : (x0 + x1) / 2, 3.88, wide ? (z0 + z1) / 2 : z0 + (z1 - z0) * t, 0.08, 0.84, 0.08, { r: 0.015, upto: 0 }) }
+    b.span(s.trim, x0 + 0.06, x1 - 0.06, 3.9, 4.72, z0 + 0.06, z1 - 0.06, { r: 0, far: true })
   }
-  const F = v.side('front'), Bk = v.side('back')
-  // Name board across the upper front, between the tall windows and the parapet.
-  F.box(9, 58, 0, 78, 13, 1, o.posh ? enamel : sheetPale).box(8, 57, 0, 80, 1, 2, o.trim).box(8, 71, 0, 80, 1, 2, o.trim)
-  write(F, 48, 60, 1, o.posh ? 'HOTEL SMUG' : 'HOTEL-ISH', o.posh ? tealDeep : soot, 2)
-  // Frames round every opening that players use.
-  F.box(35, 0, 0, 3, 23, 2, o.trim).box(58, 0, 0, 3, 23, 2, o.trim).box(35, 23, 0, 26, 3, 2, o.trim)
-  for (const f of [F, Bk]) for (const u of [14, 67]) f.box(u - 2, 37, 0, 2, 20, 1, o.trim).box(u + 15, 37, 0, 2, 20, 1, o.trim).box(u - 2, 56, 0, 19, 2, 1, o.trim)
-  window(F, 9, 10, 14, 11, { frame: o.trim, ...(o.posh ? { shutter: tealDeep, slat: tealDeep } : { bars: true }) })
-  window(F, 73, 10, 14, 11, { frame: o.trim, ...(o.posh ? { shutter: tealDeep, slat: tealDeep } : { bars: true }) })
-  window(Bk, 40, 44, 14, 10, { frame: o.trim, bars: !o.posh })
-  for (const s of ['left', 'right'] as const) {
-    const f = v.side(s), u0 = s === 'right' ? 28 : 32
-    f.box(u0 - 2, 0, 0, 2, 23, 1, o.trim).box(u0 + 19, 0, 0, 2, 23, 1, o.trim).box(u0 - 2, 23, 0, 23, 2, 1, o.trim)
-    window(f, 12, 46, 9, 12, { frame: o.trim }); window(f, 58, 46, 9, 12, { frame: o.trim })
+  for (const i of [7, 8]) block(b, s.trim, F[i]!, { r: 0.03, keep: true })
+  drawStairs(b, o.stair, timber, HOUSE.stairs)
+  drawGable(b, o.roof, o.posh ? bone : rust, 'x', -4.3, 4.3, 3.9, 7.3, 2, 8, o.posh ? 0.46 : 1, wall)
+  // Chimney.
+  b.box(o.posh ? p.brick : p.stoneDark, 2.6, 8, -1.2, 0.7, 2.1, 0.7, { r: 0.03, keep: true }).box(p.stone, 2.6, 10.05, -1.2, 0.9, 0.16, 0.9, { r: 0.04, upto: 1 }).cyl(clay, 'y', 2.6, 10.18, -1.2, 0.18, 0.34, { n: 8, r2: 0.14, upto: 0 })
+  { const [x, , z, w, h, d] = T.table!; b.box(o.stair, x, h - 0.1, z, w, 0.1, d, { upto: 1 }).box(o.stair, x, 0, z, 0.3, h - 0.1, 0.3, { r: 0.05, upto: 0 }).box(o.stair, x, 0.08, z, w * 0.9, 0.36, d * 0.85, { r: 0.04, boards: ['y', 0.18], upto: 0 }).cyl(clay, 'y', x + 0.2, h, z, 0.16, 0.2, { n: 8, r2: 0.22, upto: 0 }) }
+  block(b, o.board, T.dresser!, { r: 0.04, boards: ['y', 0.48], upto: 1 }); for (const y of [0.5, 1, 1.4]) b.ball(enamel, 0.2, y, -2.68, 0.05, 0.05, 0.04, { n: 0, upto: 0 })
+  { const [x, y, z, w, , d] = T.bed!; b.box(o.stair, x, y, z, w, 0.4, d, { r: 0.05, upto: 1 }).box(p.linen, x, y + 0.36, z, w - 0.08, 0.22, d - 0.08, { r: 0.08, upto: 0 }).box(o.cloth, x + 0.3, y + 0.42, z, w - 0.7, 0.18, d, { r: 0.07, upto: 0 }).box(o.stair, x - w / 2 + 0.05, y, z, 0.1, 1.1, d, { r: 0.04, upto: 0 }) }
+  if (!o.posh) patches(b, [[HOUSE.walls[1]!, 1.6, 0.8, 2, 1.5, sheet, 0.05], [HOUSE.walls[3]!, -1.4, 0.6, 1.8, 2, sheetPale, -0.03]])
+  else for (const u of [-2]) { b.box(p.terracotta, u, 0.62, 3.66, 1.7, 0.24, 0.26, { r: 0.04, upto: 0 }); for (let i = 0; i < 8; i++) b.ball(i % 3 ? p.leaf : p.bloom, u - 0.7 + i * 0.2, 0.92, 3.68, 0.14, 0.14, 0.12, { n: 1, upto: 0, thin: true, tone: hash(i, 4) }) }
+  hang(b, 0, 3.6, 0); hang(b, 0, 7.3, 0.4)
+  b.box(o.cloth, 0.6, 0, 1, 1.7, 0.025, 2.4, { r: 0.01, upto: 0 })
+}
+
+const cottage = (o: Style) => (b: Smooth) => {
+  const wall = o.posh ? p.coral : sheet, s: Skin = { ...skin(o, wall), ...(o.posh ? { boards: undefined, shutter: tealDeep } : { boards: ['u', 0.3] }) }, T = COTTAGE.things, F = COTTAGE.floors
+  drawWalls(b, COTTAGE, s)
+  drawFloor(b, o.posh ? plankPale : sheet, F[0]!, 'z'); F.slice(1).forEach((f) => { block(b, o.trim, f, { r: 0.04, keep: true }); b.box(o.trim, f[0], 3.2, f[2], 0.4, 0.2, 0.34, { r: 0.05, upto: 0 }) })
+  b.span(o.trim, -4.44, 4.44, 3.36, 3.74, 4.8, 4.95, { r: 0.04 })
+  block(b, o.floor, COTTAGE.roof[0]!, { r: 0.02, boards: ['x', 0.3] })
+  drawGable(b, o.roof, o.posh ? bone : rust, 'x', -4.3, 4.3, 3.1, 3.7, 1.7, 7, o.posh ? 0.44 : 0.9, wall)
+  { const [x, , z, w, h, d] = T.stove!; b.box(iron, x, 0.12, z, w, h - 0.12, d, { r: 0.08, upto: 1 }).box(p.oven, x, 0.4, z + d / 2 + 0.005, 0.4, 0.28, 0.03, { r: 0.01, upto: 0 }).cyl(iron, 'y', x, h, z - 0.1, 0.11, 2.4, { n: 8, upto: 1 }); for (const i of [-1, 1]) for (const k of [-1, 1]) b.box(iron, x + i * 0.36, 0, z + k * 0.36, 0.1, 0.16, 0.1, { upto: 0 }) }
+  { const [x, y, z, w] = T.crate!; crateOf(b, o.stair, x, y, z, w); b.span(timber, x - 0.62, x + 0.62, 0, 0.14, z + 0.5, z + 0.58, { upto: 0 }).span(timber, x - 0.62, x + 0.62, 1.06, 1.2, z + 0.5, z + 0.58, { upto: 0 }) }
+  { const [x, , z, w, h, d] = T.bench!; b.box(o.stair, x, h - 0.1, z, w, 0.1, d, { upto: 1 }).box(o.cloth, x, h - 0.01, z, w - 0.1, 0.1, d - 0.1, { r: 0.04, upto: 0 }); for (const k of [-1, 1]) b.box(o.stair, x, 0, z + k * (d / 2 - 0.12), w - 0.1, h - 0.1, 0.12, { upto: 0 }) }
+  hang(b, 0.4, 3.4, 0.2); hang(b, 0, 3.4, 3.8, 0.35)
+  if (!o.posh) patches(b, [[COTTAGE.walls[1]!, -1.6, 0.8, 1.9, 1.6, sheetPale, 0.05]])
+}
+
+const barn = (o: Style) => (b: Smooth) => {
+  const wall = o.posh ? clay : plankDry, T = BARN.things, F = BARN.floors
+  drawWalls(b, BARN, { wall, boards: ['u', 0.5], trim: o.posh ? bone : timber })
+  drawFloor(b, o.floor, F[0]!, 'z'); for (const i of [1, 2]) block(b, timber, F[i]!, { r: 0.03 })
+  drawStairs(b, o.stair, timber, BARN.stairs)
+  BARN.roof.slice(0, 4).forEach((r) => block(b, timber, r, { r: 0.02, boards: ['z', 0.4] }))
+  for (const [z0, z1] of [[-6.3, -1], [1.2, 6.3]] as const) drawGable(b, o.roof, o.posh ? bone : rust, 'z', z0, z1, 5.3, 5.9, 2, 8, o.posh ? 0.6 : 1.1, wall)
+  // Rafters over the hole, and trusses below the ceiling.
+  for (const z of [-4, 4]) { b.span(timber, -4.7, 4.7, 5.3, 5.56, z - 0.12, z + 0.12, { upto: 0 }); for (const s of [-1, 1]) b.beam(timber, [s * 4.68, 4.95, z], [s * 4.2, 5.36, z], 0.16, 0.16, { upto: 0 }) }
+  // Doors folded back against the front and the back.
+  for (const z of [6.06, -6.06]) for (const s of [-1, 1]) {
+    b.box(o.posh ? bone : timberPale, s * 3.2, 0.1, z, 2, 3.6, 0.1, { r: 0.03, boards: ['u', 0.4], upto: 1 })
+    b.beam(o.posh ? clay : rust, [s * 3.2 - 0.9, 0.3, z * 1.012], [s * 3.2 + 0.9, 3.5, z * 1.012], 0.16, 0.06, { upto: 0 }); for (const y of [0.2, 1.8, 3.4]) b.box(o.posh ? clay : rust, s * 3.2, y, z * 1.012, 1.9, 0.16, 0.07, { upto: 0 })
   }
-  lantern(F, 31, 17); lantern(F, 64, 17)
-  if (o.posh) for (let u = 6; u < 92; u += 10) F.box(u, 76, 0, 4, 2, 1, tealDeep)
-  else { F.box(20, 73, 0, 26, 3, 1, timber); Bk.box(66, 0, 0, 2, 70, 2, rust) }
-  // Inside: a bar downstairs, a bed upstairs, lamps on both ceilings.
-  v.box(62, 0, 52, 5, 9, 16, o.stair).box(61, 9, 51, 7, 1, 18, o.trim)
-  v.box(76, 37, 12, 14, 4, 10, bone).box(76, 41, 12, 4, 2, 10, enamel).box(74, 37, 11, 2, 9, 12, o.stair)
-  for (const [y, x, z] of [[33, 48, 44], [68, 48, 34]] as const) v.box(x, y - 5, z, 1, 6, 1, iron).box(x - 1, y - 7, z - 1, 3, 2, 3, lampGlow)
-  return model(id, v, { tol: 0.34, soft: 7 }, (g) => { g.box(4, 2, 16, 88, 30, 20, dark) })
+  // Hay, in bales tied twice.
+  for (const k of ['hay', 'hay2', 'hay3']) { const [x, y, z, w, h, d] = T[k]!; b.box(p.canvas, x, y, z, w, h, d, { r: 0.1, boards: ['y', 0.22] }); for (const s of [-1, 1]) b.box(p.ropeFlat, x + s * w * 0.25, y, z, 0.06, h + 0.015, d + 0.03, { r: 0.01, upto: 0 }) }
+  { const [x, , z, w, h] = T.stall!; for (const y of [0.25, 0.7, 1.15]) b.box(o.stair, x, y, z, w, 0.24, 0.1, { r: 0.03, upto: 1 }); for (const s of [-1, 0, 1]) b.box(timber, x + s * (w / 2 - 0.1), 0, z, 0.18, h, 0.2, { r: 0.03, upto: 0 }) }
+  words(b, o.posh ? tealDeep : soot, o.posh ? 'PONIES' : 'NO PONIES', 0, 4.75, 6.05, 0.16, 'Z', true)
+  hang(b, 0, 5.6, 3, 0.9); hang(b, 0, 5.6, -3, 0.9)
 }
-export const hotelPosh = () => hotel('hotel_posh', POSH), hotelRust = () => hotel('hotel_rust', RUST)
-const hotelFar = (id: 'hotel_posh' | 'hotel_rust', o: Style, fine: boolean) => () => far(id, [
-  B(o.wall, 0, 0, 0, 12, 9, 10, 'Y'), B(o.roof, 0, 9, 0, 12, 0.02, 10, 'xXyzZ'), B(o.trim, -1.2, 9, 4.85, 9.5, 0.9, 0.3), B(o.trim, -1.2, 9, -4.85, 9.5, 0.9, 0.3), B(o.trim, 0, 4.25, 0, 12.25, 0.4, 10.25),
-  decal(o.posh ? enamel : sheetPale, 0, 7.25, 5.02, 9.75, 1.6), decal(dark, 0, 0, 5, 2.6, 2.8), ...[-5, 5].flatMap((z) => [-3.3, 3.3].map((x) => decal(dark, x, 4.65, z, 1.8, 2.35))),
-  ...[-6, 6].map((x) => decalX(dark, x, 0, 0.2, 2.8, 2.4)), ...[-4.1, 4.1].map((x) => decal(blend([p.glass, o.trim]), x, 1.25, 5, 1.75, 1.4)),
-  ...(fine ? [B(o.trim, 0, 8.5, 0, 12.25, 0.4, 10.25), ...farText(o.posh ? 'HOTEL SMUG' : 'HOTEL-ISH', o.posh ? tealDeep : soot, 48, 60, 5.14, 96, 2)] : []),
-])
-export const hotelPoshFar = [hotelFar('hotel_posh', POSH, true), hotelFar('hotel_posh', POSH, false)] as const
-export const hotelRustFar = [hotelFar('hotel_rust', RUST, true), hotelFar('hotel_rust', RUST, false)] as const
 
-function shop(id: 'shop_posh' | 'shop_rust', o: Style): Part {
-  const wall = o.posh ? sageWall : plankDry
-  const v = solidVox(id, (n) => (n === 6 ? o.roof : n === 7 ? (o.posh ? bone : sheet) : n > 7 ? o.stair : wall), S, [10.4, 6.6, 8])
-  const F = v.side('front'), Bk = v.side('back'), L = v.side('left'), R = v.side('right')
-  // False front: a grand face on a small shed. Building runs from u 2 to 74.
-  F.box(1, 34, 0, 74, 2, 2, o.trim).box(1, 50, 0, 74, 2, 2, o.trim).box(18, 52, -2, 40, 1, 3, o.trim)
-  F.box(5, 37, 0, 66, 12, 1, o.posh ? tealDeep : sheetPale)
-  write(F, 38, 38, 1, o.posh ? 'TOO DEAR' : 'TOO CHEAP', o.posh ? enamel : soot, 2)
-  for (const u of [2, 71]) F.box(u, 0, 0, 3, 34, 1, o.trim)
-  F.box(25, 0, 0, 3, 23, 1, o.trim).box(48, 0, 0, 3, 23, 1, o.trim).box(25, 23, 0, 26, 2, 1, o.trim)
-  window(F, 9, 10, 11, 11, { frame: o.trim, bars: !o.posh, box: o.posh }); window(F, 56, 10, 11, 11, { frame: o.trim, bars: !o.posh, box: o.posh })
-  if (o.posh) { awning(F, 6, 30, 18, 6, p.teal); awning(F, 53, 30, 18, 6, p.teal); chip(F, 2, 6, 72, 24, 5, 0.2, 2) }
-  else { F.box(5, 27, 0, 18, 1, 6, sheet).box(54, 27, 0, 16, 1, 6, sheet); patch(v, 'front', 30, 26, 14, 6, sheet); patch(v, 'left', 8, 5, 18, 14, sheetPale); patch(v, 'back', 38, 12, 20, 12, sheet) }
-  L.box(20, 11, -1, 12, 11, 1, null); L.box(20, 11, -2, 12, 11, 1, p.glass); L.box(19, 10, 0, 14, 1, 1, o.trim).box(19, 22, 0, 14, 1, 1, o.trim)
-  door(Bk, 30, 9, 17, { leaf: o.posh ? p.teal : rust, frame: o.trim })
-  // Roof clutter low enough to run over, and a chimney pipe.
-  v.box(4, 36, 5, 3, 6, 3, o.posh ? clay : rust)
-  // Stair stringer and handrail posts.
-  for (let i = 0; i < 9; i += 2) R.box(Math.round(63 - (3 - i * 0.7 + 4 - 0.4) * 8), 0, 0, 1, Math.round((i + 1) * 4), 1, o.stair)
-  // Inside: counter and shelves.
-  v.box(8, 0, 14, 30, 8, 5, o.stair).box(7, 8, 13, 32, 1, 7, o.trim)
-  for (const y of [12, 19]) { v.box(8, y, 3, 56, 1, 4, o.stair); for (let i = 0; i < 52; i += 4) if (hash(i, y, 7) > 0.35) v.box(10 + i, y + 1, 4, 2, 2 + Math.floor(hash(i, y, 8) * 3), 2, [tealFaded, clay, bone, p.greenPaint][Math.floor(hash(i, y, 9) * 4)]!) }
-  v.box(40, 24, 34, 1, 8, 1, iron).box(39, 22, 33, 3, 2, 3, lampGlow)
-  return model(id, v, { tol: 0.34, soft: 7 }, (g) => { g.box(6, 2, 10, 62, 28, 30, dark) })
-}
-export const shopPosh = () => shop('shop_posh', POSH), shopRust = () => shop('shop_rust', RUST)
-const shopFar = (id: 'shop_posh' | 'shop_rust', o: Style, fine: boolean) => () => {
-  const wall = o.posh ? sageWall : plankDry
-  return far(id, [
-    B(wall, -0.5, 0, 0, 9, 4.5, 8, 'Y'), B(o.roof, -0.5, 4.5, 0, 9, 0.02, 8, 'xXyzZ'), B(o.posh ? bone : sheet, -0.5, 4.3, 3.95, 9.2, 2.2, 0.4),
-    decal(dark, -0.5, 0, 4, 2.6, 2.8), decal(o.posh ? tealDeep : sheetPale, -0.5, 4.6, 4.15, 8.2, 1.5), ...[-3.8, 2.6].map((x) => decal(p.glass, x, 1.2, 4, 1.5, 1.4)), decalX(p.glass, -5, 1.4, 0.75, 1.4, 1.5),
-    ...(fine ? [
-      ...farText(o.posh ? 'TOO DEAR' : 'TOO CHEAP', o.posh ? enamel : soot, 38, 38, 4.2, 84, 2),
-      ...[-3.6, 2.4].map((x) => B(o.posh ? blend([p.teal, p.linen]) : sheet, x, 3.2, 4.4, 2.2, 0.35, 0.8)), ...[0, 1, 2].map((i) => B(o.stair, 4.6, 0, 1.95 - i * 2.1, 1.2, 1.5 + i * 1.5, 2.1)),
-    ] : [B(o.stair, 4.6, 0, -1.2, 1.2, 3, 4.2)]),
-  ])
-}
-export const shopPoshFar = [shopFar('shop_posh', POSH, true), shopFar('shop_posh', POSH, false)] as const
-export const shopRustFar = [shopFar('shop_rust', RUST, true), shopFar('shop_rust', RUST, false)] as const
-
-function tank(id: 'tank_posh' | 'tank_rust', o: Style): Part {
+const TOWER = CANYON_PROPS.tank_posh.solid
+const tank = (o: Style) => (b: Smooth) => {
   const body = o.posh ? bone : sheet, leg = o.posh ? timberPale : iron
-  const v = solidVox(id, (n) => (n < 4 ? leg : n < 28 ? o.stair : n === 28 ? o.floor : n === 29 ? null : o.trim))
-  // Round tank inside its square shadow, hooped, with a hat.
-  const cx = 33.6, cz = 40, skin = (x: number, y: number, z: number) => (o.posh ? (y > 116 && y < 122 ? tealDeep : body) : noise(x / 7, y / 9, z / 7, 21) > 0.55 ? sheetPale : body)
-  v.cyl(1, cx, 96, cz, 17.4, 35, skin)
-  for (const y of [98, 108, 127]) v.cyl(1, cx, y, cz, 18, 1, iron)
-  for (let i = 0; i < 5; i++) v.cyl(1, cx, 131 + i, cz, 18.6 - i * 3.4, 1, o.posh ? tealFaded : rust)
-  v.cyl(1, cx, 60, cz, 2.2, 33, iron)
-  // Bracing between the legs.
-  for (const [a, b] of [[4, 44], [46, 88]] as const) for (const z of [14, 52]) { v.line([15, a, z], [52, b, z], 0.6, leg); v.line([52, a, z], [15, b, z], 0.6, leg) }
-  // The town's name, or what is left of it.
-  for (const s of ['front', 'back', 'left', 'right'] as const) {
-    const g = v.side(s), d = s === 'front' ? -9 : s === 'back' ? -22 : s === 'left' ? -16 : -16
-    g.box(16, 109, d, 35, 16, 1, o.posh ? enamel : sheetPale)
-    write(g, 33.5, 118, d + 1, o.posh ? 'UPPER' : 'RUST', o.posh ? tealDeep : soot); write(g, 33.5, 111, d + 1, o.posh ? 'CRUST' : 'BOTTOM', o.posh ? tealDeep : soot)
+  TOWER.slice(0, 4).forEach((l) => block(b, leg, l, { r: 0.05, keep: true }))
+  // Stairs hang on a stringer, with a rail outside.
+  TOWER.slice(4, 28).forEach(([x, y, z, w, h, d], i) => { b.box(o.stair, x, y, z, w, h, d, { r: 0.04, boards: [w > d ? 'z' : 'x', 0.3] }); if (i % 8 === 7) b.box(leg, x, y + h, z, 0.12, 0.1, 0.12, { upto: 0 }) })
+  drawFloor(b, o.floor, TOWER[28]!)
+  for (const i of [35, 36, 37]) block(b, o.trim, TOWER[i]!, { r: 0.04 })
+  // Girts between the legs, and short braces under the deck.
+  TOWER.slice(38, 46).forEach((g) => block(b, leg, g, { r: 0.03 }))
+  for (const x of [-1, 1]) for (const z of [-1, 1]) for (const y of [4.9, 8.1, 10.9]) b.beam(leg, [x * 2.35, y, z * 2.4], [x * 1.65, y + 0.72, z * 2.4], 0.14, 0.14, { upto: 0 })
+  // Round tank in staves, hooped, with a hat.
+  b.cyl(body, 'y', 0, 12, 0.8, 2.4, 4.1, { n: 20, keep: true })
+  if (!o.posh) for (let i = 0; i < 5; i++) { const a = i * 1.3; b.box(sheetPale, Math.sin(a) * 2.36, 12.6 + (i % 3) * 1, 0.8 + Math.cos(a) * 2.36, 1, 0.9, 0.12, { r: 0.03, turn: [0, a, 0.05], upto: 0 }) }
+  for (const y of [12.2, 13.3, 15.7]) b.cyl(iron, 'y', 0, y, 0.8, 2.46, 0.12, { n: 20, r: 0.02, upto: 1 })
+  b.cyl(o.posh ? tealDeep : rust, 'y', 0, 16.1, 0.8, 2.6, 0.75, { n: 20, r2: 0.3, keep: true }).cyl(iron, 'y', 0, 8, 0.8, 0.25, 4, { n: 8 })
+  for (const [face, x, z] of [['Z', 0, 3.18], ['z', 0, -1.58], ['X', 2.38, 0.8], ['x', -2.38, 0.8]] as const) {
+    const wide = face.toLowerCase() === 'z', out = face < 'a' ? 0.1 : -0.1
+    b.box(o.posh ? enamel : sheetPale, x, 13.55, z, wide ? 3.1 : 0.16, 2, wide ? 0.16 : 3.1, { r: 0.04, keep: true })
+    for (const [t, y] of o.posh ? [['UPPER', 15.05], ['CRUST', 14.05]] as const : [['RUST', 15.05], ['BOTTOM', 14.05]] as const) words(b, o.posh ? tealDeep : soot, t, x + (wide ? 0 : out), y, z + (wide ? out : 0), 0.125, face, true)
   }
-  return model(id, v, { tol: 0.36, soft: 7 })
 }
-export const tankPosh = () => tank('tank_posh', POSH), tankRust = () => tank('tank_rust', RUST)
-const tankFar = (id: 'tank_posh' | 'tank_rust', o: Style, fine: boolean) => () => {
-  const body = o.posh ? bone : blend([sheet, sheetPale]), leg = o.posh ? timberPale : iron
-  const legs = (y: number): Block[] => [-2.4, 2.4].flatMap((x) => [-2.4, 2.4].map((z) => B(leg, x, 0, z, 0.5, y, 0.5, 'Y')))
-  return far(id, [
-    ...legs(11.6), B(o.floor, 0, 11.6, 0.7, 8.4, 0.4, 7), B(body, 0, 12, 0.8, 4.2, 4.4, 4.2), B(o.posh ? tealFaded : rust, 0, 16.4, 0.8, 3, 0.5, 3), B(o.trim, 0, 13.6, 0.8, 4.3, 1.9, 4.3, 'yY'),
-    ...(fine ? solids(id, (n) => (n >= 4 && n < 28 && n % 2 ? o.stair : null), () => 'xXzZ').map((b): Block => [b[0], b[1], b[2], b[3], b[4], b[5], b[6], 'y']) : [B(o.stair, 0, 2, 3.5, 7, 0.4, 1.2), B(o.stair, 3.5, 6, 0, 1.2, 0.4, 7), B(o.stair, 0, 10, -3.5, 7, 0.4, 1.2)]),
-  ])
-}
-export const tankPoshFar = [tankFar('tank_posh', POSH, true), tankFar('tank_posh', POSH, false)] as const
-export const tankRustFar = [tankFar('tank_rust', RUST, true), tankFar('tank_rust', RUST, false)] as const
 
-export function crane(): Part {
-  const v = solidVox('crane', (n) => (n === 0 || n === 2 ? plankPale : n === 7 ? rust : timber), S, [3.6, 14, 26])
-  // Boom rails and trusses under the walkway, stays from the masthead.
-  for (let z = 30; z < 200; z += 14) { v.line([10, 68, z], [10, 61, z + 7], 0.5, timber); v.line([10, 61, z + 7], [10, 68, z + 14], 0.5, timber); v.line([18, 68, z], [18, 61, z + 7], 0.5, timber); v.line([18, 61, z + 7], [18, 68, z + 14], 0.5, timber) }
-  for (const x of [9, 18]) v.box(x, 60, 32, 2, 2, 168, timber)
-  for (const x of [10, 18]) v.line([14, 107, 32], [x, 73, 196], 0.5, iron)
-  v.line([14, 107, 28], [14, 82, 6], 0.5, iron)
-  v.cyl(0, 11, 107, 32, 4, 7, rust).cyl(0, 11, 70, 200, 4, 7, rust)
-  // Hook block hanging from the tip. Nobody remembers what it was meant to lift.
-  v.box(14, 34, 200, 1, 34, 1, iron).box(11, 28, 198, 7, 6, 5, rust).box(13, 24, 200, 3, 4, 1, iron).box(15, 22, 200, 3, 2, 1, iron)
-  for (const y of [10, 38]) for (const z of [9, 34]) { v.line([1, y, z], [27, y + 24, z], 0.6, timberPale); v.line([27, y, z], [1, y + 24, z], 0.6, timberPale) }
-  return model('crane', v, { tol: 0.4, soft: 6, ground: false })
-}
-const craneFar = (fine: boolean) => () => far('crane', [
-  B(plankPale, 0, 8.7, -9.2, 3.6, 0.4, 3.6), B(timber, 0, 0, -9.2, 0.8, 13.5, 0.8), B(plankPale, 0, 8.6, 2.6, 1.4, 0.5, 20, 'z'), B(rust, 0, 9.1, -11.7, 1.8, 1.2, 1.4), B(timber, 0, 7.5, 2.4, 1.3, 0.25, 21), B(iron, 0, 3, 12.1, 0.8, 1.2, 0.6),
-  ...[-1.55, 1.55].flatMap((x) => [-10.75, -7.65].map((z) => B(timber, x, 0, z, 0.3, 8.7, 0.3, 'Y'))),
-  ...(fine ? [B(iron, 0, 4, 12.1, 0.12, 4.6, 0.12), ...[0, 1, 2, 3, 4, 5].map((i) => B(iron, 0, 12.6 - i * 0.66, -7 + i * 3.4, 0.14, 0.7, 3.4, 'xX')), ...[-2, 1, 4, 7, 10].map((z) => B(timber, 0, 7.6, z, 1.2, 1, 0.2, 'yY'))] : []),
-])
-export const craneFars = [craneFar(true), craneFar(false)] as const
-
-export function outhouse(): Part {
-  const v = solidVox('outhouse', (n) => (n === 3 ? sheet : plankDry)), F = v.side('front')
-  v.box(0, 24, 0, 21, 2, 21, sheet).box(0, 26, 0, 21, 1, 15, sheetPale)
-  F.box(1, 0, -1, 2, 24, 1, timber).box(18, 0, -1, 2, 24, 1, timber)
-  // A moon over the door that is no longer there, and a sign that should have been a warning.
-  F.box(5, 20, -1, 11, 6, 1, enamel); write(F, 10.5, 20, 0, 'WC', clay)
-  v.box(2, 9, 2, 1, 4, 3, enamel)
-  v.side('left').box(8, 15, -2, 5, 4, 2, null); v.side('right').box(8, 15, -2, 5, 4, 2, null)
-  return model('outhouse', v, { soft: 5 })
-}
-export function well(): Part {
-  const v = solidVox('well', () => p.stoneSmall)
-  v.box(1, 7, 1, 22, 1, 22, (x, y, z) => (v.has(x, y, z) ? timberPale : undefined))
-  for (const x of [2, 20]) v.box(x, 7, 11, 2, 18, 2, timber)
-  v.cyl(0, 3, 17, 12, 1.4, 18, timberPale)
-  for (let i = 0; i < 7; i++) v.box(0, 22 + i, 3 + i, 24, 1, 18 - i * 2, i % 2 ? clay : rust)
-  v.box(16, 9, 11, 1, 8, 1, bone).box(14, 6, 9, 5, 4, 5, plankDryX)
-  return model('well', v, { soft: 4 })
+/** Boards hide small errors in the shade, so walls need fewer faces. */
+const LIGHT = { tol: 0.22 }
+export const TOWN = {
+  hotel_posh: smooth('hotel_posh', hotel(POSH), LIGHT), hotel_rust: smooth('hotel_rust', hotel(RUST), LIGHT), shop_posh: smooth('shop_posh', shop(POSH), LIGHT), shop_rust: smooth('shop_rust', shop(RUST), LIGHT),
+  house_posh: smooth('house_posh', house(POSH), LIGHT), house_rust: smooth('house_rust', house(RUST), LIGHT), cottage_posh: smooth('cottage_posh', cottage(POSH), LIGHT), cottage_rust: smooth('cottage_rust', cottage(RUST), LIGHT),
+  barn_posh: smooth('barn_posh', barn(POSH), LIGHT), barn_rust: smooth('barn_rust', barn(RUST), LIGHT), tank_posh: smooth('tank_posh', tank(POSH), LIGHT), tank_rust: smooth('tank_rust', tank(RUST), LIGHT),
 }

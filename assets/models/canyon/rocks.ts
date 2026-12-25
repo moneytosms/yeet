@@ -1,58 +1,33 @@
 // Sandstone: arches, boulders, spires, and the lids that turn mine roofs into streets.
-import { B, far, bandDark, bandPale, flags, hash, model, noise, plankDryX, rock, rockTop, solids, solidVox, timber, Vox, type Block, type Part } from './lib.ts'
-import type { CanyonPropId } from '../../../src/shared/props/canyon.ts'
+import { archAt, CANYON_PROPS, type CanyonPropId } from '../../../src/shared/props/canyon.ts'
+import { smooth, type Smooth } from '../../smooth.ts'
+import { flags, hash, noise, plankDryX, rock, rockTop, timber } from './lib.ts'
 
-/** Paved on top, timbered underneath. The sides are mostly buried. */
-function lid(id: CanyonPropId): Part {
-  const v = solidVox(id, () => rock, 0.25), top = v.h, hole = id === 'mine_cap_hole'
-  v.box(0, top - 1, 0, v.w, 1, v.d, (x, y, z) => (v.has(x, y, z) ? flags : undefined))
-  if (hole) for (let k = 0; k < 10; k++) for (const [x, z] of [[9 + k, 11], [9 + k, 20], [9, 11 + k], [18, 11 + k]] as const) v.set(x, top - 1, z, timber)
-  // Beams and lagging hold the ceiling up.
-  v.box(0, 0, 0, v.w, 1, v.d, (x, y, z) => (v.has(x, y, z) ? plankDryX : undefined))
-  for (let z = 3; z < v.d; z += 8) v.box(1, 0, z, v.w - 2, 1, 2, (x, y, k) => (v.has(x, y, k) ? timber : undefined))
-  return model(id, v, { size: 0.25, ground: false, tol: 0.5, dark: 0.55 })
+/** Paved on top, timbered underneath, rock at the sides where one shows in a cliff. */
+const lid = (id: CanyonPropId) => (b: Smooth) => {
+  const S = CANYON_PROPS[id].solid, hole = S.length > 1, len = CANYON_PROPS[id].size[2]
+  for (const [x, , z, w, , d] of S) b.box(rock, x, 0.1, z, w, 5.18, d, { r: 0, boards: ['y', 0.62], keep: true }).box(plankDryX, x, 0, z, w, 0.12, d, { r: 0, boards: ['z', 0.44], upto: 1 }).box(flags, x, 5.27, z, w, 0.13, d, { r: 0, keep: true })
+  // Paving: big slabs with a joint between them, none quite level with its neighbour in tone.
+  for (let i = 0; i < 4; i++) for (let k = 0; k < Math.floor(len / 1.6); k++) { const x = -3.5 + 7 * (i + 0.5) / 4 + (k % 2 ? 0.4 : -0.4), z = -len / 2 + (k + 0.5) * 1.6; if (!hole || Math.abs(x) > 1.95 || Math.abs(z) > 1.85) if (Math.abs(x) < 2.68) b.box(flags, x, 5.35, z, 1.66, 0.055, 1.52, { r: 0.015, upto: 0, tone: hash(i, k, 3) }) }
+  for (let z = -len / 2 + 1; z < len / 2; z += 2) for (const [x, w] of hole && Math.abs(z) < 1.2 ? [[-2.2, 2.3], [2.2, 2.3]] as const : [[0, 6.9]] as const) b.box(timber, x, -0.1, z, w, 0.14, 0.34, { r: 0.03, upto: 1 })
+  if (hole) for (const s of [-1, 1]) b.box(timber, s * 1.08, 5.2, 0, 0.18, 0.24, 2.3, { r: 0.03, upto: 1 }).box(timber, 0, 5.2, s * 1.08, 2.3, 0.24, 0.18, { r: 0.03, upto: 1 })
 }
-export const cap = () => lid('mine_cap'), capShort = () => lid('mine_cap_short'), capHole = () => lid('mine_cap_hole')
-/** Where a lid shows in a cliff it carries on the bands of the rock. */
-export const capFar = (id: CanyonPropId) => far(id, id === 'mine_cap_hole' ? solids(id, () => flags) : solids(id, () => flags).flatMap(([x, , z, w, , d]): Block[] => [[x, 0, z, w, 1.7, d, bandPale, 'Y'], [x, 1.7, z, w, 1.6, d, bandDark, 'yY'], [x, 3.3, z, w, 2.1, d, flags, 'y'],
-  // Beams on the ceiling, or it goes blank just overhead.
-  ...Array.from({ length: d / 2 }, (_, i): Block => [x + 0.2, -0.06, z + 0.75 + i * 2, w - 0.4, 0.06, 0.5, timber, 'xXY'])]))
-
-export function archHalf(): Part {
-  const v = solidVox('arch_half', () => rock, 0.25)
-  for (let z = 0; z < v.d; z++) for (let x = 0; x < v.w; x++) {
-    let low = 0, high = v.h
-    while (low < v.h && !v.has(x, low, z)) low++
-    if (low === v.h) continue
-    while (!v.has(x, high, z)) high--
-    // Pale, trodden top over bitten flanks. The walkway itself stays whole.
-    v.set(x, high, z, rockTop)
-    const side = Math.min(x, v.w - 1 - x)
-    for (let y = low; y < high - 2; y++) if (side < 3 && noise(z / 7, y / 2.5, x > 14 ? 3 : 9, 41) > 0.55 + side * 0.1) v.set(x, y, z, null)
-    // Shaggy underside.
-    const drip = Math.floor(noise(Math.floor(x / 3) / 1.6, 1, Math.floor(z / 2) / 2.4, 43) * 6) - 2
-    if (side > 2) for (let y = Math.max(0, low - drip); y < low; y++) v.set(x, y, z, rock)
+const arch = (b: Smooth) => {
+  const n = 22
+  for (let i = 0; i < n; i++) {
+    const z0 = i - 11, z1 = z0 + 1, a = archAt(i / n), c = archAt((i + 1) / n), mid = archAt((i + 0.5) / n), wob = (k: number) => (noise(i / 3, k, 2, 41) - 0.5) * 0.16
+    // A core that follows the curve, and a trodden path on top.
+    b.prism(rock, 'x', -mid.half + 0.12 + wob(1), mid.half - 0.12 + wob(4), [[z0, a.low], [z1, c.low], [z1, c.top - 0.1], [z0, a.top - 0.1]], { keep: i % 3 === 0 })
+    b.prism(rockTop, 'x', -mid.half + 0.3, mid.half - 0.3, [[z0, a.top - 0.14], [z1, c.top - 0.14], [z1, c.top], [z0, a.top]], { upto: 1 })
+    // Beds of harder stone along the flanks.
+    for (const s of [-1, 1]) for (let k = 0; k < 3; k++) { const h = mid.top - mid.low, y = mid.low + h * (0.12 + k * 0.32); if (hash(i, k, s) > 0.25) b.box(rock, s * (mid.half - 0.18), y, z0 + 0.5, 0.42, h * 0.2, 1.04, { r: 0.08, upto: 0, tone: hash(k, 7) }) }
   }
-  return model('arch_half', v, { size: 0.25, ground: false, tol: 0.34, dark: 0.45, soft: 3 })
+  for (let i = 0; i < 4; i++) { const a = archAt(i / 4 + 0.02), c = archAt((i + 1) / 4), z0 = i * 5.5 - 11, z1 = z0 + 5.5; b.prism(rock, 'x', -a.half, a.half, [[z0, a.low], [z1, c.low], [z1, c.top], [z0, a.top]], { far: true }) }
 }
-const ARCH = [[0, 5.5, 12.8, 15], [5.5, 10, 11.2, 14.2], [10, 14, 9.3, 12.9], [14, 18, 6.2, 11.3], [18, 22, 0, 9.4]] as const
-export const archFar1 = () => far('arch_half', solids('arch_half', (n) => (n % 2 ? rock : null)).flatMap(([x, y, z, w, h, d]): Block[] => [[x, y, z - 1, w, h, d + 1, rock], [x, y + h - 0.02, z - 1, w, 0.03, d + 1, rockTop, 'xXyzZ']]))
-export const archFar2 = () => far('arch_half', ARCH.map(([a, b, lo, hi]) => B(rock, 0, lo, (a + b) / 2 - 11, 6.8, hi - lo, b - a)))
-
-/** Stacked ledges with chunky outlines. */
-function stack(name: string, w: number, h: number, d: number, size: number, seed: number, girth: (t: number) => number): Part {
-  const v = new Vox(w, h, d)
-  for (let y = 0, n = 0; y < h; n++) {
-    const high = Math.min(h - y, 2 + Math.floor(hash(n, 1, seed) * 3)), g = girth((y + high / 2) / h) + (hash(n, 2, seed) - 0.5) * 0.1
-    v.fill(0, y, 0, w, y + high, d, (x, _y, z) => {
-      const X = Math.floor(x / 2) * 2 + 1, Z = Math.floor(z / 2) * 2 + 1
-      return (Math.abs((X - w / 2) / (w / 2)) ** 3 + Math.abs((Z - d / 2) / (d / 2)) ** 3) ** (1 / 3) < g * (0.86 + noise(X / 6, n * 0.4, Z / 6, seed) * 0.24)
-    }, rock)
-    y += high
-  }
-  v.fill(0, 1, 0, w, h, d, (x, y, z) => v.has(x | 0, y | 0, z | 0) && !v.has(x | 0, (y | 0) + 1, z | 0) && y > h * 0.4, rockTop)
-  return model(name, v, { size, tol: 0.34, soft: 2 })
-}
-export const boulder = () => stack('boulder', 28, 18, 25, 0.128, 7, (t) => 1.02 - t ** 3 * 0.25)
+const boulder = (b: Smooth) => { b.rock(rock, 0, -0.15, 0, 3.55, 2.45, 3.1, { n: 2, seed: 7, square: 0.62, rough: 0.12, band: 0.45, cap: rockTop, keep: true }).rock(rock, 1.35, -0.1, 1.1, 0.8, 0.6, 0.8, { n: 1, seed: 3, upto: 0 }) }
 /** A cap of hard stone on a worn neck. */
-export const hoodoo = () => stack('hoodoo', 20, 43, 20, 0.17, 12, (t) => (t > 0.72 ? 1.02 - (t - 0.72) * 0.7 : 0.94 - t * 0.38))
+const hoodoo = (b: Smooth) => {
+  b.rock(rock, 0, -0.18, 0, 3.1, 2.1, 3.1, { n: 2, seed: 12, square: 0.5, rough: 0.1, band: 0.4, keep: true }).rock(rock, 0, 1, 0, 2.2, 4.6, 2.2, { n: 2, seed: 15, square: 0.65, rough: 0.1, band: 0.35, keep: true, upto: 1 }).box(rock, 0, 1.2, 0, 1.9, 4, 1.9, { r: 0, far: true })
+  b.rock(rock, 0, 4.85, 0, 3.5, 2.1, 3.4, { n: 2, seed: 21, square: 0.55, rough: 0.12, band: 0.4, cap: rockTop, keep: true }).rock(rock, 0.1, 6.5, 0.1, 1.5, 0.85, 1.3, { n: 1, seed: 24, square: 0.5, cap: rockTop, upto: 1, skip: 'y' })
+}
+export const ROCKS = { mine_cap: smooth('mine_cap', lid('mine_cap'), { ground: false, tol: 0.2 }), mine_cap_short: smooth('mine_cap_short', lid('mine_cap_short'), { ground: false, tol: 0.2 }), mine_cap_hole: smooth('mine_cap_hole', lid('mine_cap_hole'), { ground: false, tol: 0.2 }), arch_half: smooth('arch_half', arch, { ground: false, tol: 0.2 }), boulder: smooth('boulder', boulder), hoodoo: smooth('hoodoo', hoodoo) }

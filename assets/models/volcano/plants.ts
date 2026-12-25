@@ -1,62 +1,24 @@
 // Jungle and what the last eruption left of it.
-import { hash, noise, Vox, type Mat } from '../../voxel.ts'
-import type { Part } from '../../glb.ts'
 import * as p from '../../palette.ts'
-import { B, char, far, grid, hot, model } from './kit.ts'
+import { smooth, type Smooth, type V3 } from '../../smooth.ts'
+import { hash } from '../../voxel.ts'
+import { char } from './kit.ts'
 
 /** Broad flat crowns on a buttressed trunk, with creepers. */
-export function jungleTree(): Part {
-  const v = new Vox(32, 50, 32, 1), c = 16
-  v.box(14, 0, 14, 5, 38, 5, p.pineBark)
-  for (const [x, z, w, d] of [[11, 15, 11, 3], [15, 11, 3, 11]] as const) v.box(x, 0, z, w, 4, d, p.pineBark).box(x + (w > 5 ? 1 : 0), 4, z + (d > 5 ? 1 : 0), w - (w > 5 ? 2 : 0), 3, d - (d > 5 ? 2 : 0), p.pineBark)
-  v.line([16, 26, 16], [25, 35, 13], 1, p.pineBark).line([16, 28, 16], [7, 38, 20], 1, p.pineBark)
-  const crown = (x: number, y: number, z: number, r: number, h: number, seed: number, dark: Mat, light: Mat) => {
-    const edge = (i: number, k: number, by: number) => Math.hypot(Math.floor(i / 2) * 2 + 1 - x, Math.floor(k / 2) * 2 + 1 - z) < r * by * (0.86 + noise(Math.floor(i / 2) / 2, seed, Math.floor(k / 2) / 2, 5) * 0.32)
-    v.fill(0, y, 0, 32, y + 2, 32, (i, _j, k) => edge(i, k, 1), dark)
-    v.fill(0, y + 2, 0, 32, y + 2 + h, 32, (i, _j, k) => edge(i, k, 0.82), light)
-    v.fill(0, y + 2 + h, 0, 32, y + 3 + h, 32, (i, _j, k) => edge(i, k, 0.48), light)
-  }
-  crown(24, 32, 11, 8, 1, 1, p.leafC, p.leafA); crown(8, 36, 22, 8.5, 2, 2, p.leafC, p.leafA); crown(c, 41, 15, 14, 3, 3, p.leafC, p.leafA); crown(18, 46, 17, 8, 2, 4, p.leafA, p.leafB)
-  for (let n = 0; n < 9; n++) {
-    const a = hash(n, 1) * 6.3, x = Math.floor(c + Math.cos(a) * 9), z = Math.floor(c + Math.sin(a) * 9), len = 5 + Math.floor(hash(n, 2) * 10)
-    v.box(x, 41 - len, z, 1, len, 1, n % 3 ? p.frondDark : p.frondPale)
-    if (n % 3 === 0) v.box(x, 40 - len, z, 1, 1, 1, p.bloomFlat)
-  }
-  return model('jungle_tree', grid(v, 0.2, { dark: 0.45, tol: 0.45 }))
+const tree = (b: Smooth) => {
+  b.cyl(p.bark, 'y', 0, 0, 0, 0.5, 7.6, { n: 9, r2: 0.3, keep: true, skip: 'yY' }); for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.4; b.beam(p.barkDark, [Math.cos(a) * 0.62, 0, Math.sin(a) * 0.62], [Math.cos(a) * 0.3, 1.7, Math.sin(a) * 0.3], 0.2, 0.2, { r: 0, upto: 0 }) }
+  const crown = (x: number, y: number, z: number, r: number, h: number, i: number, keep = false) => b.rock([p.leaf, p.leafDark, p.leafPale][i % 3]!, x, y, z, r * 2, h, r * 2, { n: 1, seed: i + 40, square: 0.2, rough: 0.25, band: 0.5, keep, upto: 1, thin: true })
+  crown(0, 7.4, 0, 2.5, 2.6, 0, true); crown(1.5, 6.4, 0.9, 1.65, 1.6, 1, true); crown(-1.5, 6.8, -0.8, 1.6, 1.6, 0, true); crown(-0.7, 5.7, 1.6, 1.4, 1.2, 1); crown(0.8, 5.9, -1.7, 1.4, 1.2, 2)
+  b.ball(p.leaf, 0, 7.1, 0.1, 3.6, 1.5, 3.4, { n: 2, far: true, thin: true }).ball(p.leafPale, 0, 8.7, 0, 2.2, 1.4, 2.2, { n: 2, far: true, thin: true })
+  for (const [x, z] of [[1.3, 0.8], [-1.4, -0.7]] as const) b.rod(p.bark, [0, 5.4, 0], [x, 6.9, z], 0.13, { upto: 0, n: 5 }); for (const [x, z] of [[1.9, 1.3], [-0.9, 2]] as const) b.rod(p.frondDark, [x, 6.4, z], [x, 5.1, z], 0.03, { upto: 0, n: 3, thin: true })
 }
-
-export function fern(): Part {
-  const v = new Vox(20, 11, 20, 1), c = 10
-  for (let n = 0; n < 9; n++) {
-    const high = n % 3 === 0, a = (n / 9) * Math.PI * 2 + hash(n, 4) * 0.4, len = high ? 6 : 9.4, m = high ? p.frondPale : n % 2 ? p.frond : p.leafB
-    for (let i = 0; i <= len * 2; i++) {
-      const t = i / (len * 2), r = t * len, y = (high ? 10.4 : 7) * Math.sin(Math.min(1, t * 1.25) * Math.PI * 0.62) - (high ? 0 : 3.4) * t ** 3
-      v.box(Math.floor(c + Math.cos(a) * r), Math.floor(y), Math.floor(c + Math.sin(a) * r), t > 0.2 && t < 0.85 ? 2 : 1, 1, t > 0.2 && t < 0.85 ? 2 : 1, m)
-    }
-  }
-  return model('fern', grid(v, 0.1, { dark: 0.5, tol: 0.5 }))
+const fern = (b: Smooth) => {
+  for (let i = 0; i < 9; i++) { const a = i * 0.698 + hash(i) * 0.3, h = 0.6 + hash(i, 2) * 0.35, r = 0.95, c = Math.cos(a), s = Math.sin(a), m = [p.frond, p.frondPale, p.frondDark][i % 3]!, w = 0.17, at = (q: number, y: number, e: number): V3 => [c * q - s * e, y, s * q + c * e]
+    b.sheet(m, [at(0.05, 0.05, 0), at(r * 0.5, h, -w), at(r * 0.62, h, 0), at(r * 0.5, h, w)], { keep: i < 5 }).sheet(m, [at(r * 0.5, h, -w), at(r, h * 0.55, 0), at(r * 0.5, h, w)], { upto: 1 }) }
 }
-
-export function deadTree(): Part {
-  const v = new Vox(27, 48, 27, 1), c = 13
-  v.box(11, 0, 11, 5, 26, 5, char).box(9, 0, 12, 9, 3, 3, char).box(12, 0, 9, 3, 3, 9, char).box(12, 26, 12, 3, 15, 3, char).box(13, 41, 13, 2, 7, 2, char)
-  const arm = (y: number, x: number, z: number, up: number, tip: Mat) => {
-    const X = c + x, Z = c + z, sx = Math.sign(x), sz = Math.sign(z)
-    if (x) v.box(Math.min(c, X), y, 12, Math.abs(x) + 2, 2, 2, char)
-    if (z) v.box(X, y, Math.min(c, Z), 2, 2, Math.abs(z) + 2, char)
-    v.box(X, y, Z, 2, up, 2, char).box(X + sx, y + up - 2, Z + sz, 1, 4, 1, char).set(X + sx, y + up + 2, Z + sz, tip)
-  }
-  arm(20, 10, 0, 9, hot); arm(25, -9, 5, 8, char); arm(31, 3, -10, 7, hot); arm(16, -5, -7, 5, char); arm(36, -5, 0, 6, hot)
-  v.box(12, 6, 15, 1, 8, 1, hot).box(13, 11, 15, 1, 6, 1, hot).box(15, 3, 13, 1, 7, 1, hot)
-  return model('dead_tree', grid(v, 0.125, { dark: 0.45 }))
+const deadTree = (b: Smooth) => {
+  b.cyl(char, 'y', 0, 0, 0, 0.32, 5.3, { n: 7, skip: 'yY', r2: 0.14, keep: true }); const arm = (a: V3, c: V3, r: number, upto?: 0 | 1) => b.rod(char, a, c, r, { n: 4, keep: true, ...(upto !== undefined && { upto }) })
+  arm([0, 3, 0], [1.3, 3.75, 0], 0.13); arm([1.25, 3.7, 0], [1.55, 5, 0.2], 0.08, 1); arm([0, 3.9, 0], [-1.2, 4.5, 0], 0.12); arm([-1.15, 4.45, 0], [-1.4, 5.5, -0.3], 0.07, 1); arm([0, 4.9, 0], [0.4, 5.95, 0.6], 0.08, 1); arm([0, 4.6, 0], [-0.3, 5.5, -0.9], 0.07, 0)
+  for (let i = 0; i < 4; i++) b.box(p.ember, Math.cos(i * 1.6) * 0.27, 0.5 + i * 0.7, Math.sin(i * 1.6) * 0.27, 0.09, 0.32, 0.09, { r: 0, upto: 0 }); for (let i = 0; i < 4; i++) { const a = i * 1.57; b.rod(char, [0, 0.3, 0], [Math.cos(a) * 0.7, 0, Math.sin(a) * 0.7], 0.1, { upto: 0, n: 5 }) }
 }
-
-export const PLANTS: Record<string, () => Part> = { jungle_tree: jungleTree, fern, dead_tree: deadTree }
-export const PLANTS_FAR: Record<string, { lod1?: () => Part; lod2?: () => Part }> = {
-  jungle_tree: { lod2: () => far('jungle_tree', [B(p.pineBark, 0, 0, 0, 0.95, 8, 0.95, 'Y'), B(p.leafC, 0, 8.1, -0.1, 6, 0.5, 4), B(p.leafA, 0, 8.2, -0.1, 4, 0.6, 5.8), B(p.leafB, 0.3, 8.8, 0.1, 3, 1.1, 2.8, 'y'), B(p.leafA, 1.5, 6.4, -1, 3.2, 0.6, 3)]) },
-  fern: { lod2: () => far('fern', [B(p.frond, 0, 0, 0, 0.5, 0.7, 0.5)], [0, 1, 2, 3, 4, 5].map((n) => {
-    const a = n * 1.047 + 0.3, x = Math.cos(a), z = Math.sin(a), y = n % 2 ? 1.1 : 0.7
-    return { m: n % 2 ? p.frondPale : p.frond, pts: [[-z * 0.15, 0.35, x * 0.15], [x * 0.6 - z * 0.25, y, z * 0.6 + x * 0.25], [x * 0.95, y * 0.4, z * 0.9], [x * 0.6 + z * 0.25, y, z * 0.6 - x * 0.25]] }
-  })) },
-  dead_tree: { lod1: () => far('dead_tree', [B(char, 0, 0, 0, 0.6, 3.3, 0.6, 'Y'), B(char, 0, 3.3, 0, 0.35, 2.7, 0.35, 'y'), B(char, 0.75, 2.5, 0, 1.4, 0.25, 0.25), B(char, 1.35, 2.7, 0, 0.25, 1.2, 0.25), B(char, -0.6, 3.1, 0, 1.2, 0.25, 0.25), B(char, -1.1, 3.1, 0.6, 0.25, 1.1, 0.25), B(char, 0.4, 3.9, -0.6, 0.25, 0.25, 1.4), B(char, 0.4, 3.9, -1.25, 0.25, 1.1, 0.25)]), lod2: () => far('dead_tree', [B(char, 0, 0, 0, 0.6, 3.3, 0.6, 'Y'), B(char, 0, 3.3, 0, 0.35, 2.7, 0.35, 'y'), B(char, 0.75, 2.6, 0, 1.4, 0.25, 0.25), B(char, -0.65, 3.2, 0.6, 1.1, 0.25, 0.25), B(char, 0.4, 3.9, -0.7, 0.25, 0.8, 1.2)]) },
-}
+export const PLANTS = { jungle_tree: smooth('jungle_tree', tree), fern: smooth('fern', fern), dead_tree: smooth('dead_tree', deadTree) }
