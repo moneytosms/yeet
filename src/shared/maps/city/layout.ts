@@ -192,7 +192,7 @@ for (const s of [-1, 1]) { kerb(113.5 * s, -88, 88, true, 5.4, 11); kerb(113.5 *
 export const LAMPS: { x: number; z: number }[] = []
 for (const s of STREETS) for (let n = 0; n < 8; n++) for (const east of [true, false]) {
   const at = -88 + n * 25 + (east ? 0 : 6), side = n % 2 ? 4.9 : -4.9, [x, z] = east ? [at, s + side] : [s + side, at], y = heightAt(x, z)
-  if (y !== G || boxes.some(b => b.min.y < y + 6.4 && b.max.y > y && gap(b, x, z) < 0.6)) continue
+  if (y !== G || near(x, z, VENTS, 4) || near(x, z, PADS, 4) || boxes.some(b => b.min.y < y + 6.4 && b.max.y > y && gap(b, x, z) < 0.6)) continue
   // The arm reaches over the street.
   put('city_lamp', x, y, z, east ? (side > 0 ? 1 : 3) : side > 0 ? 2 : 0)
   LAMPS.push({ x: east ? x : x - Math.sign(side) * 1.4, z: east ? z - Math.sign(side) * 1.4 : z })

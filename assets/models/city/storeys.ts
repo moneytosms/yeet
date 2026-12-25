@@ -41,7 +41,7 @@ const picture = (s: Smooth, m: Mat, ink: Mat, x: number, z: number, yaw: number)
 const all = (...draws: Extra[]): Extra => (s) => draws.forEach((d) => d(s))
 const STREET = {
   city_shop: storey('city_shop', street(COATS.cream, '#4f7f78', c.coralFlat, c.creamFlat, floorOf('#d9cdb4', '#a9bcaa')), two, all(pipes, (s) => { sign(s, 'OPEN-ISH', c.warm, c.trim) })),
-  city_diner: storey('city_diner', street(COATS.mint, '#b9503a', c.red, c.creamFlat, floorOf('#e4d9c0', '#b9604c')), two, all(pipes, (s) => { sign(s, 'EGGS', c.red, c.creamFlat, -3.6, 0.13); sign(s, 'MAYBE', c.amber, c.trim, 3.6, 0.11) })),
+  city_diner: storey('city_diner', street(COATS.mint, '#b9503a', c.red, c.creamFlat, floorOf('#e4d9c0', '#b9604c')), two, all(pipes, (s) => { sign(s, 'EGGS', c.red, c.creamFlat, -3.6, 0.13); sign(s, 'MAYBE', c.amber, c.trim, 4.7, 0.11) })),
   city_wash: storey('city_wash', street(COATS.slate, '#93c0a8', c.mintFlat, c.creamFlat, floorOf('#d6ddcd', '#a9c4b4')), two, all(pipes, (s) => { sign(s, 'ONE SOCK', c.mintGlow, c.trim, -3.4) })),
   city_garage: storey('city_garage', street(COATS.clay, '#33403a', c.amberPaint, c.trim, floorOf('#8b8f85', '#82867c')), two, all(pipes, (s) => { sign(s, 'FIXED-ISH', c.amber, c.trim, 3.2, 0.1); s.mid(() => { for (const z of [-0.8, 4]) s.box(c.hazard, -2.2, 0.15, z, 3, 0.02, 0.15) }) })),
 }
