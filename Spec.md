@@ -1,6 +1,6 @@
 # Yeet: v1 spec
 
-Working title only; the user has not named the game. **V2 (from 25 Dec 2026): bigger, taller, sillier.** Map and decisions: https://github.com/moneytosms/game/issues/1
+Named Yeet by the user on 25 Dec 2026; the web link keeps its old name. **V2 (from 25 Dec 2026): bigger, taller, sillier.** Map and decisions: https://github.com/moneytosms/game/issues/1
 
 ## Goal
 
@@ -84,4 +84,13 @@ Target: a mid-range Android phone from 3 to 4 years ago at 60 fps, with 30 accep
 
 **Must work:** deployed link, create and join room, solo with bots, free-for-all and team deathmatch, rifle plus one more weapon, buggy, touch and keyboard controls, third and first person, finished-looking island and characters, sound effects.
 **Next:** other modes and weapons, top-down camera, Android APK, desktop apps.
-**Not in v1:** co-op missions, building, saved progress, accounts, voice chat, play with no internet, native iOS app.
+**Not in v1 (co-op missions, building and play with no internet came in 1.0, see below):** co-op missions, building, saved progress, accounts, voice chat, play with no internet, native iOS app.
+
+## Release 1.0 (25 Dec 2026)
+
+- **Modes:** free-for-all, team deathmatch, king of the hill, capture the flag, shrinking zone, gun game, infection, duck ball, and co-op missions (five stages, a boss per map).
+- **Rooms choose:** map, mode, 1 to 8 players (bots fill up), short/normal/long, bot skill, and building where `BUILD_MODES` allows it. Building is off unless a room turns it on.
+- **Look:** smooth, bevelled low-poly; voxel detail only as an accent. Most buildings can be entered. What looks solid is solid.
+- **Fair sides:** teams change ends every match.
+- **Where rooms run:** online in a Durable Object, or on a player's own device for one Wi-Fi or hotspot. Same `Match`, see `docs/apps.md`.
+- **Phone budget:** medium quality at about 100k triangles and 40 draw calls; first match downloads under 5 MB.
