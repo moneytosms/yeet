@@ -4,17 +4,17 @@ import { direction } from '../input/logic.ts'
 import { PLAYER, SCOPE, WEAPONS } from '../../shared/constants.ts'
 import type { Box, MapDef, Player, Snapshot, Vec3 } from '../../shared/types.ts'
 import type { CameraState } from './api.ts'
-import { lightBoxes, Near, sweep } from './near.ts'
+import { landAround, lightBoxes, Near, sweep } from './near.ts'
 
 const UP = new THREE.Vector3(0, 1, 0), FORWARD = new THREE.Vector3(0, 0, 1)
 /** Half the plain field of view, which sights narrow. */
 const BASE = (65 * Math.PI) / 360
 /** How close to the eye things are still drawn. The corners of the picture reach under 0.2 m, less than a head keeps from any ceiling. */
 const NEAR = 0.07
-/** Room the camera keeps on every side when it is not in your head. */
-const BALL = 0.24
+/** Room the camera must keep on every side when it is not in your head, and the room it likes: that is given up smoothly. */
+const BALL = 0.16, WIDE = 0.35
 /** Metres behind you in the open, under a roof and while aiming. */
-const OPEN = 3.7, ROOM = 2.1, AIM = 2, SHOULDER = 0.62
+const OPEN = 3.4, ROOM = 2.1, AIM = 2, SHOULDER = 0.62
 /** Places to watch a fall from: turned off the line from the killer, and height. */
 const PERCHES = [3, 5.5].flatMap((up) => [0, 0.6, -0.6, 1.3, -1.3, 2.2, -2.2, Math.PI].map((turn) => ({ turn, up })))
 
@@ -29,14 +29,15 @@ class Glide {
   private vel = new THREE.Vector3()
   private fresh = true
   reset() { this.fresh = true }
-  /** `flat` and `up` are how stiff the spring is. */
-  follow({ x, y, z }: Vec3, dt: number, flat: number, up: number): Vec3 {
+  /** `flat` and `up` are how stiff the spring is. With feet on the `ground` a sudden rise is a stair, which is climbed evenly. */
+  follow({ x, y, z }: Vec3, dt: number, flat: number, up: number, ground = false): Vec3 {
     const far = Math.hypot(x - this.at.x, y - this.at.y, z - this.at.z)
     if (this.fresh || far > 2.5 || dt > 0.25) {
       this.fresh = false
       this.off.set(0, 0, 0); this.speed.set(0, 0, 0); this.vel.set(0, 0, 0)
     } else if (dt > 0) {
-      const now = { x: (x - this.at.x) / dt, y: (y - this.at.y) / dt, z: (z - this.at.z) / dt }
+      const now = { x: (x - this.at.x) / dt, y: (y - this.at.y) / dt, z: (z - this.at.z) / dt }, steady = Math.max(0, this.vel.y)
+      if (ground && now.y > steady + 6) { this.off.y -= (now.y - steady) * dt; now.y = steady }
       for (const k of ['x', 'y', 'z'] as const) {
         const w = k === 'y' ? up : flat, e = Math.exp(-w * dt), v = this.speed[k] - (now[k] - this.vel[k]), pull = (v + w * this.off[k]) * dt
         this.off[k] = (this.off[k] + pull) * e
@@ -54,9 +55,12 @@ class Arm {
   now = 0
   private wait = 0
   set(to: number) { this.now = to; this.wait = 0 }
-  reach(want: number, room: number, dt: number): number {
-    if (room < this.now) { this.now = room; this.wait = 0.45 }
-    else if ((this.wait -= dt) <= 0 || want < this.now) this.now += (Math.min(want, room) - this.now) * (1 - Math.exp(-3.5 * dt))
+  /** `hard` is as far as there is room at all, `soft` as far as there is plenty. */
+  reach(want: number, soft: number, hard: number, dt: number): number {
+    const to = Math.min(want, soft)
+    if (to < this.now - 0.02) { this.now += (to - this.now) * (1 - Math.exp(-11 * dt)); if (soft < want) this.wait = 0.45 }
+    else if ((this.wait -= dt) <= 0) this.now += (to - this.now) * (1 - Math.exp(-3.5 * dt))
+    if (hard < this.now) { this.now = hard; this.wait = 0.45 }
     return this.now
   }
 }
@@ -80,13 +84,18 @@ export class CameraRig {
   private wide = 0
   private roll = 0
   private body = new Glide()
+  /** Height of the eyes, and how fast it changes: standing up and going down for a slide take a moment. */
+  private tall: number = PLAYER.eye
+  private rise = 0
   /** Behind you, and out to the side. */
   private back = new Arm()
   private side = new Arm()
+  private up = new Arm()
   private way = 1
   private dist = OPEN
   /** Seconds until the camera believes it is outside again. */
   private roofed = 0
+  private fell = new THREE.Vector3()
   private perch = { turn: 0, up: 3 }
 
   /** Looking through a sight: no body, no gun, a narrow view. */
@@ -104,22 +113,25 @@ export class CameraRig {
   /** Only what is near the player, and big enough, can be in the camera's way. */
   private near!: Near
   private map!: MapDef
+  /** The same with everything small as well, for the eye in your head. */
+  private all!: Near
   private light = new Set<Box>()
   setMap(map: MapDef) {
     this.light = lightBoxes(map)
     this.near = new Near(this.bulky(map), 24)
     this.map = this.near.map
+    this.all = new Near(map, 8)
     this.key = ''
     this.body.reset()
   }
 
   /** What stands on the map has changed. */
-  setSolids(map: MapDef) { this.near.set(this.bulky(map)) }
+  setSolids(map: MapDef) { this.near.set(this.bulky(map)); this.all.set(map) }
   private bulky(map: MapDef): MapDef { return { ...map, boxes: map.boxes.filter((b) => !this.light.has(b)) } }
 
   /** Moves from a safe point towards another, as far as there is room. */
-  private go(from: Vec3, to: Vec3, radius = BALL): THREE.Vector3 {
-    return new THREE.Vector3(from.x, from.y, from.z).lerp(new THREE.Vector3(to.x, to.y, to.z), sweep(this.map, from, to, radius))
+  private go(from: Vec3, to: Vec3, radius = BALL, map = this.map): THREE.Vector3 {
+    return new THREE.Vector3(from.x, from.y, from.z).lerp(new THREE.Vector3(to.x, to.y, to.z), sweep(map, from, to, radius))
   }
   private roofOver(x: number, y: number, z: number) { return sweep(this.map, { x, y, z }, { x, y: y + 5, z }, 0.05) < 1 }
 
@@ -170,7 +182,9 @@ export class CameraRig {
     let anchor: Vec3
 
     if (!self.alive) {
-      const feet = body ?? self.pos
+      // Whoever is thrown far is watched from where it began.
+      if (fresh) this.fell.set(self.pos.x, self.pos.y, self.pos.z)
+      const feet = new THREE.Vector3().subVectors((body ?? self.pos) as THREE.Vector3, this.fell).clampLength(0, 4).add(this.fell)
       this.map = this.near.follow(feet.x, feet.z)
       this.focus.set(feet.x, feet.y, feet.z)
       // A body under water is watched from above the surface.
@@ -189,8 +203,9 @@ export class CameraRig {
         }
         this.back.set(sweep(this.map, pivot, seat(this.perch), BALL))
       }
-      pos.copy(pivot).lerp(seat(this.perch) as THREE.Vector3, this.back.reach(1, sweep(this.map, pivot, seat(this.perch), BALL), dt))
+      pos.copy(pivot).lerp(seat(this.perch) as THREE.Vector3, this.back.reach(1, sweep(this.map, pivot, seat(this.perch), WIDE), sweep(this.map, pivot, seat(this.perch), BALL), dt))
       anchor = pivot
+      if (body) this.shown = this.fade(pos, body)
       const target = at ? new THREE.Vector3(at.x, at.y + 1, at.z) : new THREE.Vector3(pivot.x, pivot.y - 0.8, pivot.z)
       quat.setFromRotationMatrix(new THREE.Matrix4().lookAt(pos, target, UP))
       fov = 58
@@ -211,9 +226,9 @@ export class CameraRig {
       this.roofed = this.roofOver(pivot.x, pivot.y, pivot.z) ? 0.6 : this.roofed - dt
       const want = this.roofed > 0 ? 5 : 7.8
       this.dist = fresh ? want : this.dist + (want - this.dist) * (1 - Math.exp(-3 * dt))
-      const far = { x: pivot.x - fwd.x * want, y: pivot.y - fwd.y * want + 0.4, z: pivot.z - fwd.z * want }, room = sweep(this.map, pivot, far, 0.3) * want
+      const far = { x: pivot.x - fwd.x * want, y: pivot.y - fwd.y * want + 0.4, z: pivot.z - fwd.z * want }, room = sweep(this.map, pivot, far, 0.2) * want
       if (fresh) this.back.set(room)
-      pos.copy(pivot).lerp(far as THREE.Vector3, this.back.reach(this.dist, room, dt) / want)
+      pos.copy(pivot).lerp(far as THREE.Vector3, this.back.reach(this.dist, sweep(this.map, pivot, far, 0.7) * want, room, dt) / want)
       anchor = pivot
       look()
       fov = 70 + this.widen(Math.hypot(car.vel.x, car.vel.z) - 8, dt)
@@ -221,9 +236,12 @@ export class CameraRig {
       const feet = self.pos, first = cam.mode === 'first' || this.scoped, { x: vx, z: vz } = self.vel
       this.map = this.near.follow(feet.x, feet.z)
       this.focus.set(feet.x, feet.y, feet.z)
-      const tall = self.sliding ? 1 : PLAYER.eye, eye = { x: feet.x, y: Math.max(feet.y + tall, this.map.waterY + 0.3), z: feet.z }
-      const want = this.body.follow(eye, dt, 32, calm ? 45 : 21)
-      const head = this.go(eye, want, 0.18), speed = Math.hypot(vx, vz), right = { x: Math.cos(cam.yaw), z: -Math.sin(cam.yaw) }
+      const all = this.all.follow(feet.x, feet.z), low = (self.sliding ? 1 : PLAYER.eye) - this.tall
+      if (fresh || calm) { this.tall += low; this.rise = 0 }
+      else { this.rise += (low * 256 - this.rise * 32) * Math.min(dt, 0.03); this.tall += this.rise * Math.min(dt, 0.03) }
+      const eye = this.eye(feet, this.tall, all)
+      const want = this.body.follow(eye, dt, first ? 17 : 13, calm ? 45 : first ? 19 : 13, self.grounded)
+      const head = this.go(eye, want, 0.19, all), speed = Math.hypot(vx, vz), right = { x: Math.cos(cam.yaw), z: -Math.sin(cam.yaw) }
       const rush = cam.aiming ? 0 : Math.hypot(speed, self.hook || self.zip !== null ? self.vel.y : 0) - PLAYER.walk
       if (first) {
         pos.copy(head)
@@ -237,7 +255,7 @@ export class CameraRig {
         if (wall?.wallLeft && !self.grounded) lean = (wall.wall < 3 ? (wall.wall === 1 ? 1 : -1) * right.x : (wall.wall === 3 ? 1 : -1) * right.z) * 0.06
       } else {
         // One boom: up to the top of the head, out over the shoulder, and back.
-        const top = this.go(head, { x: head.x, y: head.y + (self.sliding ? 0.25 : 0.2), z: head.z })
+        const top = this.go(head, { x: head.x, y: head.y + 0.2, z: head.z })
         const way = cam.shoulder ?? 1
         if (way !== this.way) { this.way = way; this.side.now = -this.side.now }
         // Under a roof, or about to be, the camera rests closer and stays there.
@@ -245,14 +263,18 @@ export class CameraRig {
         this.roofed = this.roofOver(top.x, top.y, top.z) || this.roofOver(soon.x, soon.y, soon.z) ? 0.8 : this.roofed - dt
         const long = cam.aiming ? AIM : this.roofed > 0 ? ROOM : OPEN
         this.dist = fresh ? long : this.dist + (long - this.dist) * (1 - Math.exp(-(cam.aiming ? 12 : 3.5) * dt))
-        const beside = sweep(this.map, top, { x: top.x + right.x * way * SHOULDER, y: top.y, z: top.z + right.z * way * SHOULDER }, BALL) * SHOULDER
+        const edge = { x: top.x + right.x * way * SHOULDER, y: top.y, z: top.z + right.z * way * SHOULDER }, beside = sweep(this.map, top, edge, BALL) * SHOULDER
         if (fresh) this.side.set(beside)
-        const out = this.side.reach(SHOULDER, beside, dt) * way, pivot = { x: top.x + right.x * out, y: top.y, z: top.z + right.z * out }
-        const fwd = direction(cam.yaw, cam.pitch), far = { x: pivot.x - fwd.x * OPEN, y: pivot.y - fwd.y * OPEN, z: pivot.z - fwd.z * OPEN }
+        const out = this.side.reach(SHOULDER, sweep(this.map, top, edge, WIDE) * SHOULDER, beside, dt) * way, pivot = { x: top.x + right.x * out, y: top.y, z: top.z + right.z * out }
+        // Looking up, the camera sinks only a little: it would end up on the ground behind your heels.
+        const fwd = direction(cam.yaw, cam.pitch > 0.15 ? 0.15 + (cam.pitch - 0.15) * 0.3 : cam.pitch), far = { x: pivot.x - fwd.x * OPEN, y: pivot.y - fwd.y * OPEN, z: pivot.z - fwd.z * OPEN }
         const room = sweep(this.map, pivot, far, BALL) * OPEN
         if (fresh) this.back.set(Math.min(room, this.dist))
-        pos.copy(pivot as THREE.Vector3).lerp(far as THREE.Vector3, Math.min(this.dist, this.back.reach(this.dist, room, dt)) / OPEN)
-        this.shown = THREE.MathUtils.smoothstep(pos.distanceTo(head), 0.75, 1.5)
+        pos.copy(pivot as THREE.Vector3).lerp(far as THREE.Vector3, this.back.reach(this.dist, sweep(this.map, pivot, far, WIDE) * OPEN, room, dt) / OPEN)
+        // With a wall right behind, up and over the head instead of into the neck.
+        const over = this.up.reach(0.6, 0.6 * (1 - Math.min(1, pos.distanceTo(top) / 1.5)), 9, dt)
+        if (over > 0.01) pos.copy(this.go(pos, { x: pos.x, y: pos.y + over, z: pos.z }))
+        this.shown = this.fade(pos, head)
         anchor = head
         fov = cam.aiming ? Math.max(43, through) : 65 + this.widen(rush, dt) * 0.8
       }
@@ -281,7 +303,7 @@ export class CameraRig {
       f = this.fromFov + (this.fov - this.fromFov) * t
       // Not through walls on the way either.
       c.position.copy(this.go(anchor, c.position, 0.18))
-      if (this.key === 'third') this.shown = THREE.MathUtils.smoothstep(c.position.distanceTo(anchor as THREE.Vector3), 0.75, 1.5)
+      if (this.key === 'third') this.shown = this.fade(c.position, anchor)
     }
     this.subject.copy(anchor as THREE.Vector3)
     if (this.shake > 0.002 && !calm) {
@@ -296,6 +318,22 @@ export class CameraRig {
     c.updateProjectionMatrix()
     c.updateMatrixWorld()
   }
+
+  /** Where the eyes are: out of the water if there is room, and not in a cliff the body leans on. */
+  private eye(feet: Vec3, tall: number, map: MapDef): THREE.Vector3 {
+    const eye = new THREE.Vector3(feet.x, feet.y + tall, feet.z), sea = map.waterY + 0.3
+    if (eye.y < sea) eye.copy(this.go(eye, { x: eye.x, y: sea, z: eye.z }, 0.19, map))
+    for (let i = 0; i < 4 && landAround(map, eye.x, eye.z, 0.2) > eye.y - 0.12; i++) {
+      const dx = map.heightAt(eye.x - 0.3, eye.z) - map.heightAt(eye.x + 0.3, eye.z), dz = map.heightAt(eye.x, eye.z - 0.3) - map.heightAt(eye.x, eye.z + 0.3), d = Math.hypot(dx, dz)
+      if (d < 1e-3) break
+      eye.x += dx / d * 0.08
+      eye.z += dz / d * 0.08
+    }
+    return eye
+  }
+
+  /** How solid you are drawn from here. */
+  private fade(eye: THREE.Vector3, head: Vec3) { return THREE.MathUtils.smoothstep(eye.distanceTo(head as THREE.Vector3), 0.5, 1.15) }
 
   /** Begins a blend from the picture as it is, or a cut. */
   private start(blend: number) {

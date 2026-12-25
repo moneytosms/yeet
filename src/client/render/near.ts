@@ -2,11 +2,11 @@
 import { PROPS, propBoxes } from '../../shared/props.ts'
 import type { Box, MapDef, PropId, Vec3 } from '../../shared/types.ts'
 
-/** Things too small to push the camera about: trees, posts, crates, sofas. They turn to glass while they are in the way. */
+/** Things too small to push the camera about: trees, posts, crates, sofas, single rocks. They turn to glass while they are in the way. */
 export const FADES = new Set((Object.keys(PROPS) as PropId[]).filter((id) => {
   const { solid } = PROPS[id], reach = (k: 0 | 2) => Math.max(0, ...solid.map((p) => Math.abs(p[k]) + p[k + 3 as 3 | 5] / 2)) * 2
   const wide = Math.max(reach(0), reach(2)), tall = Math.max(0, ...solid.map((p) => p[1] + p[4]))
-  return wide <= 2.2 || (tall <= 1.7 && wide <= 4.5)
+  return wide <= 2.2 || (tall <= 2.6 && wide <= 3.6) || (tall <= 1.7 && wide <= 4.5)
 }))
 const keyOf = ({ min, max }: Box) => `${min.x},${min.y},${min.z},${max.x},${max.y},${max.z}`
 /** The boxes of a map that the camera goes through: whatever fades, and posts and rails that hide next to nothing. */
@@ -19,29 +19,39 @@ export function lightBoxes(map: MapDef): Set<Box> {
 }
 
 /**
- * How much of the way from `a` to `b`, 0 to 1, a ball of this radius can go. A ball that starts out closer to something than
- * that is as small as it has to be there, so it can slide along a wall or under a ceiling it already touches.
+ * How much of the way from `a` to `b`, 0 to 1, a ball of this radius can go. Where it starts out closer to something than that
+ * it is as flat as it has to be, so it slides along walls and under ceilings it already touches.
  */
 export function sweep(map: MapDef, a: Vec3, b: Vec3, radius: number): number {
   const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, len = Math.hypot(dx, dy, dz)
   if (len < 1e-4) return 1
-  let best = 1
-  for (const { min, max } of map.boxes) {
-    if (min.x - radius > Math.max(a.x, b.x) || max.x + radius < Math.min(a.x, b.x) || min.z - radius > Math.max(a.z, b.z) || max.z + radius < Math.min(a.z, b.z) || min.y - radius > Math.max(a.y, b.y) || max.y + radius < Math.min(a.y, b.y)) continue
-    const apart = Math.max(min.x - a.x, a.x - max.x, min.y - a.y, a.y - max.y, min.z - a.z, a.z - max.z)
+  const lo = (p: number, q: number) => Math.min(p, q) - radius, hi = (p: number, q: number) => Math.max(p, q) + radius
+  const x0 = lo(a.x, b.x), x1 = hi(a.x, b.x), y0 = lo(a.y, b.y), y1 = hi(a.y, b.y), z0 = lo(a.z, b.z), z1 = hi(a.z, b.z), near: Box[] = []
+  let flat = radius, tall = radius
+  for (const box of map.boxes) {
+    const { min, max } = box
+    if (min.x > x1 || max.x < x0 || min.z > z1 || max.z < z0 || min.y > y1 || max.y < y0) continue
+    const side = Math.max(min.x - a.x, a.x - max.x, min.z - a.z, a.z - max.z), over = Math.max(min.y - a.y, a.y - max.y)
     // Inside it already: nothing sensible to say.
-    if (apart < 0) continue
-    const r = Math.min(radius, Math.max(0, apart - 0.01))
+    if (Math.max(side, over) < 0) continue
+    near.push(box)
+    if (side >= over) flat = Math.min(flat, Math.max(0, side - 0.01))
+    else tall = Math.min(tall, Math.max(0, over - 0.01))
+  }
+  let best = 1
+  for (const { min, max } of near) {
     let from = 0, to = best
-    for (const [p, d, lo, hi] of [[a.x, dx, min.x, max.x], [a.y, dy, min.y, max.y], [a.z, dz, min.z, max.z]]) {
+    for (const [p, d, lo, hi, r] of [[a.x, dx, min.x, max.x, flat], [a.y, dy, min.y, max.y, tall], [a.z, dz, min.z, max.z, flat]]) {
       if (Math.abs(d) < 1e-9) { if (p < lo - r || p > hi + r) { from = 2; break } continue }
       const t = (lo - r - p) / d, u = (hi + r - p) / d
       from = Math.max(from, Math.min(t, u))
       to = Math.min(to, Math.max(t, u))
     }
-    if (from <= to) best = Math.min(best, from)
+    if (from <= to) best = from
   }
-  const ground = (t: number) => a.y + dy * t - Math.max(map.heightAt(a.x + dx * t, a.z + dz * t), map.waterY), start = Math.min(radius, Math.max(0.05, ground(0) - 0.01))
+  // Slopes rise beside the ball, not only under it. Water does not matter to whoever is in it already.
+  const sea = a.y > map.waterY ? map.waterY : -Infinity
+  const ground = (t: number) => a.y + dy * t - Math.max(landAround(map, a.x + dx * t, a.z + dz * t, radius), sea), start = Math.min(radius, ground(0) - 0.01)
   for (let t = 0, step = 0.25 / len; t < best; t += step) {
     if (ground(Math.min(best, t + step)) >= start) continue
     let lo = t, hi = Math.min(best, t + step)
@@ -49,6 +59,13 @@ export function sweep(map: MapDef, a: Vec3, b: Vec3, radius: number): number {
     return lo
   }
   return best
+}
+
+/** The highest land within reach of a point. */
+export function landAround(map: MapDef, x: number, z: number, r: number): number {
+  const d = r * 0.7
+  return Math.max(map.heightAt(x, z), map.heightAt(x + r, z), map.heightAt(x - r, z), map.heightAt(x, z + r), map.heightAt(x, z - r),
+    map.heightAt(x + d, z + d), map.heightAt(x - d, z + d), map.heightAt(x + d, z - d), map.heightAt(x - d, z - d))
 }
 
 export const boxesNear = (boxes: Box[], x: number, z: number, r: number) =>
