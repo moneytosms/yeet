@@ -20,9 +20,11 @@ export const CITY_PROPS = {
   city_base: mass(4), city_mass_a: mass(8),
   // One floor of the tower that will be finished someday: open sides, wide stairs and a lift shaft without a lift.
   city_frame: {
-    size: [20, 4, 20], stand: true, solid: [
+    size: [20, 5, 20], stand: true, solid: [
       ...[-9.5, 9.5].flatMap(x => [-9.5, 9.5].map(z => [x, 0, z, 1, H, 1] as Part)), ...treads(0, -8, 0.9, 4),
       [0, H, 2, 20, SLAB, 16], [-9.5, H, -8, 1, SLAB, 4], [-2.15, H, -8, 5.7, SLAB, 4], [8.15, H, -8, 3.7, SLAB, 4],
+      // Along the stairs, so nobody hops off half way and meets the flight above.
+      [3.05, 4, -5.9, 4.7, 1, 0.2],
     ],
   },
   // Car park floor. The ramp climbs along the front, wide enough for a buggy.
@@ -60,7 +62,7 @@ export const CITY_PROPS = {
   // Big enough to climb into. The steam does the rest.
   city_bowl: { size: [6, 3.6, 6], stand: true, solid: [[0, 0, 0, 4.4, 0.4, 4.4], ...Array.from({ length: 24 }, (_, n) => [Math.sin(n * Math.PI / 12) * 2.66, 0, Math.cos(n * Math.PI / 12) * 2.66, 0.62, 1.3, 0.62] as Part)], soft: [[0.8, 0.4, 2.3, 1.4, 3.3, 2]] },
   city_neon_a: neon, city_neon_b: neon, city_neon_c: neon,
-  city_lamp: { size: [2.4, 6.4, 0.6], stand: false, solid: [[-0.9, 0, 0, 0.3, 6.2, 0.3], [0.15, 6.05, 0, 2.1, 0.3, 0.4]] },
+  city_lamp: { size: [2.4, 6.4, 0.6], stand: false, solid: [[-0.9, 0, 0, 0.3, 6.2, 0.3]], soft: [[0.15, 6.05, 0, 2.1, 0.3, 0.4]] },
   city_ac: { size: [2.4, 1.4, 1.4], stand: true, solid: [[0, 0, 0, 2.4, 1.4, 1.4]] },
   city_tank: { size: [3.4, 6, 3.4], stand: true, solid: [[0, 1.8, 0, 3.1, 3.5, 1.5], [0, 1.8, 0, 1.5, 3.5, 3.1], [0, 1.8, 0, 2.4, 3.7, 2.4], [0, 5.4, 0, 1, 0.5, 1], ...[-1, 1].flatMap(x => [-1, 1].map(z => [x, 0, z, 0.24, 1.8, 0.24] as Part)), [0, 0.8, 0, 2.2, 0.2, 0.2], [0, 0.8, 0, 0.2, 0.2, 2.2]] },
   city_skylight: { size: [4, 1, 2.6], stand: true, solid: [[0, 0, 0, 4, 1, 2.6]] },

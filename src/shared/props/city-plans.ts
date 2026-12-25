@@ -34,15 +34,15 @@ export const CITY_PLANS = {
     [['car', -2.2, 1.6], ['pallet', 3.4, 3.6], ['counter', 3.2, -0.6], ['lockers', -6.2, 5.2, 1]]),
   // Flats
   city_flat_a: storey([front(win(-3.6, 3.2, 0.6), win(3.6, 3.2, 0.6)), left(win(1.4, 2.4)), right(win(1.4, 2.4)), back(win(4.6)), between({ x: 0 }, -2.4, 6.6, door(0.4, 2))],
-    [['couch', -3.4, 1], ['table', -3.4, 3.4], ['fridge', -6.1, -1.6, 1], ['bed', 4.8, 5, 2], ['shelf', 1.8, 6.2, 2], ['table', 3.8, -1.4]]),
+    [['couch', -3.4, 1], ['table', -3.4, 3.4], ['fridge', -6.1, -1.6, 1], ['bed', 5.4, 4.2, 3], ['shelf', 1.8, 6.2, 2], ['table', 3.8, -1.4]]),
   city_flat_b: storey([front(win(-4.4, 2.4, 0.6), win(0, 2.4, 0.6), win(4.4, 2.4, 0.6)), left(win(0.6, 3.6)), right(win(3.4, 2.4)), back(win(4.6)), between({ z: 1.4 }, -2.6, 6.6, door(1, 2))],
     [['sofa', -4.8, -1.4, 2], ['table', -4.4, 1.6, 1], ['bunk', 5.4, 4.6, 3], ['lockers', -1.2, 1.9], ['counter', 5, -1.6]]),
   city_flat_c: storey([front(win(-4.8, 1.8), door(0, 2.4), win(4.8, 1.8)), left(win(-0.4, 2.4)), right(win(-0.4, 2.4), win(4.4, 2)), back(win(4.6)), between({ z: 2 }, -6.6, 6.6, door(-2.6, 2.2), door(4, 2))],
-    [['couch', -5, 5.2, 1], ['table', 3.2, 4.4, 1], ['bed', -5.4, -0.2, 1], ['shelf', 0.6, 1.5, 2], ['bunk', 5.4, 0.2, 3]], BALCONY),
+    [['couch', -5, 5.2, 1], ['table', 3.2, 4.4, 1], ['bed', -5.4, -2.6, 1], ['shelf', 0.6, 1.5, 2], ['bunk', 5.4, -2.6, 3]], BALCONY),
   city_flat_d: {
     // A long open gallery across the front.
     ...storey([{ z: 4.2, from: -6.6, to: 6.6, h: H, out: 1, gaps: [win(-4.6, 2.2), door(0, 2.4), win(4.6, 2.2)] }, left(win(0, 2.4), { at: 5.4, w: 1.8, sill: 1 }), right(win(0, 2.4), { at: 5.4, w: 1.8, sill: 1 }), back(win(4.6))],
-      [['sofa', -4, 0.6, 1], ['table', -1.4, 0.8, 1], ['counter', 3.6, 1, 1], ['bed', 5.4, -1.4, 3], ['fridge', -6.1, -2, 1]]),
+      [['sofa', -4, 0.6, 1], ['table', -1.4, 0.8, 1], ['counter', 3.6, 1, 1], ['bed', 5.4, -2.5, 3], ['fridge', -6.1, -2, 1]]),
     posts: [[-6.8, 0, 6.8, 0.4, H, 0.4], [-2.3, 0, 6.8, 0.4, H, 0.4], [2.3, 0, 6.8, 0.4, H, 0.4], [6.8, 0, 6.8, 0.4, H, 0.4]], rails: [[0, 0, 6.85, 13.2, 1, 0.2]],
   },
   // Lofts and offices: open floors, cover in the middle
@@ -95,7 +95,7 @@ export const CITY_PLANS = {
     steps: flight('X', -4, -14, 0.9, 3), posts: [[-3.4, 0, 6, 0.7, H, 0.7], [3.4, 0, 6, 0.7, H, 0.7]],
     stuff: [
       ['bar', 0, -2.4], ['sofa', -2.6, 10.4, 1], ['sofa', 2.6, 10.4, 3], ['table', 0, 3.4], ...([-1, 1] as const).flatMap((s): Stuff[] => [
-        ['bed', 14.2 * s, 3, s > 0 ? 3 : 1], ['shelf', 9.4 * s, 6.4, 2], ['couch', 9.6 * s, 0.4], ['bed', 9.4 * s, 13.8, 2], ['lockers', 14.8 * s, 14.2, s > 0 ? 3 : 1], ['table', 13 * s, 10.4], ['shelf', 12.6 * s, -8, 1], ['pallet', 9 * s, -5.4]]),
+        ['bed', 14.2 * s, 0.1, s > 0 ? 3 : 1], ['shelf', 9.4 * s, 6.4, 2], ['couch', 9.6 * s, 0.4], ['bed', 9.4 * s, 8.5], ['lockers', 14.8 * s, 14.2, s > 0 ? 3 : 1], ['table', 13 * s, 10.4], ['shelf', 12.6 * s, -8, 1], ['pallet', 9 * s, -5.4]]),
     ],
   },
 } satisfies Record<string, Plan>

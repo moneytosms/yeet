@@ -123,7 +123,7 @@ const open = (s: Smooth, id: 'city_frame' | 'city_park', o: { slab: [Mat, Mat]; 
   }
 }
 const OPEN = {
-  city_frame: smooth('city_frame', 4, (s) => {
+  city_frame: smooth('city_frame', 5, (s) => {
     open(s, 'city_frame', { slab: [c.grey, c.greyPale], edge: c.amberPaint, column: c.concrete, band: c.trim, step: c.greyPale, size: 2.5 })
     for (const [x, z] of [[-5, 4], [5, 4], [5, -3]] as const) s.box(glow.amber, x, 3.5, z, 1, 0.1, 1)
   }),
