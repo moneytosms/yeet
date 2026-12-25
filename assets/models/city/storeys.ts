@@ -24,7 +24,7 @@ const COATS = {
 const street = (coat: Coat, foot: string, a: Mat, b: Mat, floor: [Mat, Mat]): Coat => ({ ...coat, foot: one(foot), awning: [a, b], floor, shutter: undefined })
 
 /** Framed name board over the door, facing the street, using clean rounded vector lettering. */
-const sign = (s: Smooth, text: string, ink: Mat, back: Mat, x = 0, h = 0.56, y = 3.06, z = 7) => {
+const sign = (s: Smooth, text: string, ink: Mat, back: Mat, x = 0, h = 0.56, y = 3.12, z = 7) => {
   const w = Math.max(2.2, textW(text, h) + 0.68), bh = h + 0.34
   s.box(back, x, y, z + 0.04, w, bh, 0.09, s.level ? 0 : 0.025)
   s.near(() => {
@@ -57,7 +57,7 @@ const all = (...draws: Extra[]): Extra => (s) => draws.forEach((d) => d(s))
 const STREET = {
   city_shop: storey('city_shop', street(COATS.cream, '#4f7f78', c.coralFlat, c.creamFlat, floorOf('#d9cdb4', '#a9bcaa')), two, all(pipes, (s) => {
     sign(s, 'OPEN-ISH', c.warm, c.trim)
-    wallArt(s, c.mintFlat, c.coralFlat, c.creamFlat, -6.59, 1.85, -1.6, 90, 1.3, 0.9)
+    wallArt(s, c.mintFlat, c.coralFlat, c.creamFlat, -6.59, 1.85, -4.4, 90, 1.3, 0.9)
     wallShelf(s, 3.2, 2.15, -6.58, 0, 1.8)
   })),
   city_diner: storey('city_diner', street(COATS.mint, '#b9503a', c.red, c.creamFlat, floorOf('#e4d9c0', '#b9604c')), two, all(pipes, (s) => {
@@ -68,12 +68,12 @@ const STREET = {
     rug(c.red, c.creamFlat, 1.4, 4.6, 2.4, 3.2, 0.15)(s)
   })),
   city_wash: storey('city_wash', street(COATS.slate, '#93c0a8', c.mintFlat, c.creamFlat, floorOf('#d6ddcd', '#a9c4b4')), two, all(pipes, (s) => {
-    sign(s, 'ONE SOCK', c.mintGlow, c.trim, -3.4, 0.52)
+    sign(s, 'ONE SOCK', c.mintGlow, c.trim, -3.4, 0.44, 3.16)
     wallShelf(s, -1.2, 2.2, -6.58, 0, 2.2)
-    wallArt(s, c.creamFlat, c.mintFlat, c.coralFlat, -6.59, 1.8, -1.8, 90, 1.2, 0.9)
+    wallArt(s, c.creamFlat, c.mintFlat, c.coralFlat, -6.59, 1.8, -4.4, 90, 1.2, 0.9)
   })),
   city_garage: storey('city_garage', street(COATS.clay, '#33403a', c.amberPaint, c.trim, floorOf('#8b8f85', '#82867c')), two, all(pipes, (s) => {
-    sign(s, 'FIXED-ISH', c.amber, c.trim, 3.2, 0.48)
+    sign(s, 'FIXED-ISH', c.amber, c.trim, 3.2, 0.44, 3.16)
     s.mid(() => { for (const z of [-0.8, 4]) s.box(c.hazard, -2.2, 0.15, z, 3, 0.02, 0.15, 0, { ghost: true }) })
     wallShelf(s, 3.2, 2.1, -6.58, 0, 2.0)
   })),
@@ -82,7 +82,7 @@ const ROOMS = {
   city_flat_a: storey('city_flat_a', COATS.coral, two, all(pipes, rug(one('#6f9aa0'), c.creamFlat, -3.4, 2.4, 3.6, 3.2), (s) => {
     picture(s, c.creamFlat, c.coralFlat, -6.59, -2.4, 90)
     picture(s, c.mintFlat, c.creamFlat, 6.59, 4.6, -90)
-    wallShelf(s, -3.2, 2.1, 6.58, 180, 1.7)
+    wallShelf(s, 0.0, 2.1, -6.58, 0, 1.7)
   })),
   city_flat_b: storey('city_flat_b', COATS.mint, [[-3.4, 0], [3.4, 0], [0, 4]], all(pipes, rug(c.coralFlat, c.creamFlat, -4.4, 0.4, 3, 3.4), (s) => {
     picture(s, c.creamFlat, c.red, 6.59, 0.2, -90)
@@ -97,14 +97,14 @@ const ROOMS = {
       s.box(c.brick, x, 0.6, 6.74, 2, 0.35, 0.26, s.level ? 0 : 0.02)
       s.near(() => {
         s.box(c.brick, x, 0.92, 6.74, 2.08, 0.07, 0.3, 0.015, { tone: 1.08 })
-        for (let n = 0; n < 5; n++) s.ball(n % 2 ? c.leaf : c.leafB, x - 0.8 + n * 0.4, 1.04, 6.78, 0.2, 0.17, 9)
+        for (let n = 0; n < 5; n++) s.ball(n % 2 ? c.leaf : c.leafB, x - 0.8 + n * 0.4, 0.98, 6.78, 0.17, 0.15, 9)
       })
     }
   }))),
   city_loft_a: storey('city_loft_a', COATS.cream, [[-3.4, 2.4], [3.4, 2.4], [0, -1.4]], all(pipes, (s) => s.near(() => {
     s.tube(c.rust, [[-6.4, 3.48, -3], [-6.4, 3.48, 6.4]], 0.09, 8)
     s.tube(c.rust, [[-6.2, 3.48, -2], [6.4, 3.48, -2]], 0.09, 8)
-    wallArt(s, c.coralFlat, c.creamFlat, c.amberPaint, -6.59, 1.75, 2.6, 90, 1.5, 1.0)
+    wallArt(s, c.coralFlat, c.creamFlat, c.amberPaint, -6.59, 1.75, -3.2, 90, 1.5, 1.0)
   }))),
   city_loft_b: storey('city_loft_b', { ...COATS.cream, wall: one('#c7a487'), inner: one('#5f8a80'), trim: one('#efe0c4') }, two, all(pipes, rug(c.red, c.amberPaint, 2.2, 3.2, 4.4, 2.6), (s) => s.mid(() => s.at(-1.86, 1.9, 4, 90, () => roundedText(s, c.red, 'HI', 0, 0, 0.02, 0.72, 0.025))))),
   city_office_a: storey('city_office_a', COATS.slate, [[-3.4, 0], [3.4, 0], [-3.4, 4], [3.4, 4]], all(pipes, (s) => s.near(() => s.at(6.59, 1.3, 5.6, -90, () => {
@@ -112,7 +112,7 @@ const ROOMS = {
     s.box(c.woodPale, 0, 0, 0.025, 1.74, 0.06, 0.06, 0.01)
     roundedText(s, c.red, 'WHY', 0, 0.3, 0.055, 0.44, 0.015)
   })))),
-  city_office_b: storey('city_office_b', { ...COATS.slate, wall: one('#8f9a88'), foot: one('#4d5a4d') }, two, all(pipes, rug(one('#4f7f78'), c.creamFlat, -3.2, 3.1, 3.4, 5), (s) => wallShelf(s, 3.6, 2.2, -6.58, 0, 1.8))),
+  city_office_b: storey('city_office_b', { ...COATS.slate, wall: one('#8f9a88'), foot: one('#4d5a4d') }, two, all(pipes, rug(one('#4f7f78'), c.creamFlat, -3.2, 3.1, 3.4, 5), (s) => wallShelf(s, 0.0, 2.2, -6.58, 0, 1.8))),
   city_flat_x: storey('city_flat_x', COATS.clay, [[-4, 1.6]], (s) => {
     s.near(() => { for (let n = 0; n < 5; n++) s.stone(n % 2 ? c.clay : c.grey, 0.2 + n * 1.1, 0, 5.4 + hash(n) * 1.1, 0.3, 0.16, 0.28, n + 3) })
   }),

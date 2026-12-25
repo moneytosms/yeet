@@ -138,7 +138,7 @@ const hoodoo = (b: Smooth) => {
   smoothRock(b, rock, 0, -0.18, 0, 3.1, 2.1, 3.1, { n: 2, seed: 12, square: 0.5, rough: 0.1, band: 0.4, keep: true })
   smoothRock(b, rock, 0, 1, 0, 2.2, 4.6, 2.2, { n: 2, seed: 15, square: 0.62, rough: 0.1, band: 0.35, keep: true, upto: 1 })
   b.box(rock, 0, 1.2, 0, 1.9, 4, 1.9, { r: 0, far: true })
-  smoothRock(b, rock, 0, 4.85, 0, 3.5, 2.1, 3.4, { n: 2, seed: 21, square: 0.55, rough: 0.12, band: 0.4, cap: rockTop, keep: true })
+  smoothRock(b, rock, 0, 4.85, 0, 3.52, 2.08, 3.36, { n: 2, seed: 21, square: 0.63, rough: 0.08, band: 0.4, cap: rockTop, keep: true })
   smoothRock(b, rock, 0.1, 6.5, 0.1, 1.5, 0.85, 1.3, { n: 1, seed: 24, square: 0.5, cap: rockTop, upto: 1 })
 }
 

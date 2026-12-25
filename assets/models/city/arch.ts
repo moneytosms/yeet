@@ -117,10 +117,10 @@ export function cityWall(s: Smooth, w: Wall, coat: Coat, awnings = false): void 
         }
       })
       if (g.look === 'roller') {
-        put(c.steel, g.at, top - 0.32, g.w + 0.12, 0.34, 0.2)
+        put(c.steel, g.at, top - 0.3, g.w + 0.12, 0.32, 0.12)
         s.near(() => {
-          for (let n = 0; n < 3; n++) put(c.trim, g.at, top - 0.27 + n * 0.1, g.w + 0.04, 0.025, 0.23)
-          for (const e of [-1, 1]) put(c.steel, g.at + e * (g.w / 2 + 0.04), low, 0.09, top - low, 0.14)
+          for (let n = 0; n < 3; n++) put(c.trim, g.at, top - 0.25 + n * 0.09, g.w + 0.04, 0.025, 0.15)
+          for (const e of [-1, 1]) put(c.steel, g.at + e * (g.w / 2 + 0.04), low, 0.09, top - low, 0.12)
         })
       }
     }
@@ -263,13 +263,8 @@ export function cityBuilding(s: Smooth, p: Plan, coat: Coat): void {
     if (steps.length >= 2) s.near(() => {
       const a = steps[0]!, b = steps[steps.length - 1]!
       if (a[3] < a[5]) {
-        const zSide = a[2] + a[5] / 2 - 0.08
-        const y0 = Math.min(4.05, a[1] + a[4] + 0.65), y1 = Math.min(4.05, b[1] + b[4] + 0.55)
-        s.tube(c.dark, [[a[0], a[1] + 0.1, zSide], [b[0], b[1] + 0.1, zSide]], 0.06, 5)
-        s.tube(c.steel, [[a[0], y0, zSide], [b[0], y1, zSide]], 0.032, 5)
-        for (const [st, ty] of [[a, y0], [b, y1]] as const) {
-          s.tube(c.dark, [[st[0], st[1] + st[4], zSide], [st[0], ty, zSide]], 0.028, 5)
-        }
+        const zSide = a[2] + a[5] / 2 - 0.12
+        s.tube(c.dark, [[a[0], a[1] + 0.08, zSide], [b[0], b[1] + 0.08, zSide]], 0.055, 5)
       }
     })
   }
@@ -309,22 +304,22 @@ export function cityBuilding(s: Smooth, p: Plan, coat: Coat): void {
 
 export function wallArt(s: Smooth, bg: Mat, a: Mat, b: Mat, x: number, y: number, z: number, yaw: number, w = 1.2, h = 0.95): void {
   s.near(() => s.at(x, y, z, yaw, () => {
-    s.box(c.woodPale, 0, 0, 0.03, w, h, 0.06, 0.015)
-    s.box(c.paper, 0, 0.07, 0.052, w - 0.14, h - 0.14, 0.025, 0)
-    s.box(bg, 0, 0.13, 0.065, w - 0.26, h - 0.26, 0.015, 0)
-    s.ball(a, -w * 0.12, h * 0.56, 0.072, w * 0.16, h * 0.18, 8)
-    s.box(b, w * 0.14, h * 0.24, 0.074, w * 0.26, h * 0.34, 0.01, 0)
+    s.box(c.woodPale, 0, 0, 0.015, w, h, 0.03, 0)
+    s.box(c.paper, 0, 0.07, 0.028, w - 0.14, h - 0.14, 0.015, 0)
+    s.box(bg, 0, 0.13, 0.035, w - 0.26, h - 0.26, 0.01, 0)
+    s.face(a, Array.from({ length: 10 }, (_, i) => { const ang = (i / 10) * Math.PI * 2; return [-w * 0.12 + Math.cos(ang) * w * 0.14, h * 0.54 + Math.sin(ang) * h * 0.16, 0.044] as P3 }))
+    s.box(b, w * 0.14, h * 0.24, 0.042, w * 0.26, h * 0.34, 0.008, 0)
   }))
 }
 
 export function wallShelf(s: Smooth, x: number, y: number, z: number, yaw: number, w = 1.8): void {
   s.near(() => s.at(x, y, z, yaw, () => {
-    s.box(c.woodPale, 0, 0, 0.13, w, 0.06, 0.24, 0)
-    for (const bx of [-w * 0.38, w * 0.38]) s.box(c.dark, bx, -0.14, 0.09, 0.05, 0.15, 0.16, 0)
+    s.box(c.woodPale, 0, 0, 0.06, w, 0.05, 0.12, 0)
+    for (const bx of [-w * 0.38, w * 0.38]) s.box(c.dark, bx, -0.1, 0.045, 0.05, 0.11, 0.09, 0)
     const colors = [c.coralFlat, c.mintFlat, c.amberPaint, c.paper, c.brick]
-    for (let i = 0; i < 3; i++) s.box(colors[i % 5]!, -w * 0.32 + i * 0.12, 0.06, 0.13, 0.09, 0.24 + (i % 2) * 0.06, 0.18, 0)
-    s.can(c.mintFlat, w * 0.18, 0.06, 0.14, 0.065, 0.19, 8, 0.05)
-    s.can(c.coralFlat, w * 0.34, 0.06, 0.14, 0.055, 0.13, 8)
+    for (let i = 0; i < 3; i++) s.box(colors[i % 5]!, -w * 0.32 + i * 0.12, 0.05, 0.06, 0.09, 0.22 + (i % 2) * 0.05, 0.1, 0)
+    s.can(c.mintFlat, w * 0.18, 0.05, 0.06, 0.048, 0.17, 8, 0.04)
+    s.can(c.coralFlat, w * 0.34, 0.05, 0.06, 0.044, 0.12, 8)
   }))
 }
 

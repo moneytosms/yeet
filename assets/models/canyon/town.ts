@@ -44,8 +44,8 @@ const hotel = (o: Style) => (b: Smooth) => {
   fauxWindow(b, -3.4, 1.15, -5.05, 1.4, 1.7, 'z', o.trim, o.posh ? o.board : undefined, true)
   fauxWindow(b, 3.4, 1.15, -5.05, 1.4, 1.7, 'z', o.trim, o.posh ? o.board : undefined, false)
   fauxWindow(b, 0, 5.3, -5.05, 1.6, 1.6, 'z', o.trim, o.posh ? o.board : undefined, false)
-  downspout(b, 5.82, 0.05, 8.5, -5.12)
-  downspout(b, -5.82, 0.05, 8.5, 5.12)
+  downspout(b, 5.88, 0.05, 8.5, -4.92)
+  downspout(b, -5.88, 0.05, 8.5, 4.92)
   drawStairs(b, o.stair, timber, HOTEL.stairs)
   // Signboard over the balcony with bevelled frame & crisp rounded vector lettering
   b.box(o.posh ? enamel : sheetPale, 0, 7.36, 5.04, 8.4, 1.1, 0.16, { r: 0.04, keep: true })
@@ -78,9 +78,9 @@ const shop = (o: Style) => (b: Smooth) => {
   b.box(o.board, -0.5, 4.75, 4.05, 7.8, 1.24, 0.14, { r: 0.04, keep: true })
   for (const y of [4.73, 5.93]) b.box(o.trim, -0.5, y, 4.11, 7.96, 0.08, 0.08, { r: 0.02, upto: 0 })
   words(b, o.ink, o.posh ? 'TOO DEAR' : 'TOO CHEAP', -0.5, 5.37, 4.135, 0.84, 'Z', true)
-  if (o.posh) for (const x of [-3.5, 2.5]) curvedAwning(b, x, 3.3, 4.02, 2.35, o.cloth, 0.85, 0.34)
+  if (o.posh) for (const x of [-3.5, 2.5]) curvedAwning(b, x, 3.22, 4.02, 2.35, o.cloth, 0.48, 0.18)
   else {
-    curvedAwning(b, -0.5, 3.3, 4.02, 3.05, o.cloth, 0.85, 0.34)
+    curvedAwning(b, -0.5, 3.22, 4.02, 3.05, o.cloth, 0.48, 0.18)
     patches(b, [[SHOP.walls[2]!, -2.2, 0.7, 1.7, 1.5, sheet, 0.05], [SHOP.walls[1]!, 1.4, 1.2, 2.4, 1.4, sheet, -0.04]])
   }
   downspout(b, 3.95, 0.05, 4.3, -2.55)
@@ -91,7 +91,6 @@ const shop = (o: Style) => (b: Smooth) => {
   { const [x, , z, w, h] = T.shelf!; b.box(timber, x, 0, z - 0.2, w, h, 0.08, { r: 0.02, upto: 1 }); for (const y of [0.05, 0.8, 1.55, h - 0.07]) b.box(o.stair, x, y, z, w, 0.07, 0.5, { r: 0.015, upto: 1 }); for (const e of [-1, 0, 1]) b.box(o.stair, x + e * (w / 2 - 0.04), 0, z, 0.08, h, 0.5, { r: 0.015, upto: 0 })
     for (let i = 0; i < 21; i++) { const y = [0.12, 0.87, 1.62][i % 3]!, u = x - w / 2 + 0.3 + Math.floor(i / 3) * 0.6, m = [tealFaded, clay, bone, p.greenPaint, rust][Math.floor(hash(i, 3) * 5)]!; if (hash(i, 9) > 0.6) b.box(m, u, y, z + 0.02, 0.34, 0.3 + hash(i, 4) * 0.2, 0.32, { upto: 0, r: 0.03 }); else b.cyl(m, 'y', u, y, z, 0.14, 0.34, { n: 10, r2: 0.1, upto: 0 }) } }
   block(b, o.stair, T.chest!, { r: 0.05, boards: ['y', 0.3], upto: 1 }); for (const z of [1.6, 2.4]) b.box(iron, 3.1, 0, z, 1.03, 0.93, 0.09, { r: 0.02, upto: 0 })
-  poster(b, -4.65, 1.55, 1.2, 'X', o.stair, bone, o.cloth)
   hang(b, -2.2, 4, 0.6); hang(b, 2.4, 4, 1.2); hang(b, -0.5, 3.7, 4.3, 0.3)
 }
 
@@ -117,7 +116,6 @@ const house = (o: Style) => (b: Smooth) => {
   if (!o.posh) patches(b, [[HOUSE.walls[1]!, 1.6, 0.8, 2, 1.5, sheet, 0.05], [HOUSE.walls[3]!, -1.4, 0.6, 1.8, 2, sheetPale, -0.03]])
   else for (const u of [-2]) { b.box(p.terracotta, u, 0.62, 3.66, 1.7, 0.24, 0.26, { r: 0.04, upto: 0 }); for (let i = 0; i < 8; i++) b.ball(i % 3 ? p.leaf : p.bloom, u - 0.7 + i * 0.2, 0.92, 3.68, 0.14, 0.14, 0.12, { n: 1, upto: 0, thin: true, tone: hash(i, 4) }) }
   hang(b, 0, 3.6, 0); hang(b, 0, 7.3, 0.4)
-  poster(b, -3.55, 1.5, -0.2, 'X', o.stair, bone, o.cloth)
   b.box(o.cloth, 0.6, 0, 1, 1.7, 0.025, 2.4, { r: 0.01, upto: 0 })
 }
 

@@ -26,18 +26,12 @@ const board = (id: CityPropId, paper: Mat, art: (s: Smooth) => void) => air(id, 
     // Frame lip around billboard border
     for (const y of [1.62, 6.72]) s.box(c.dark, 0, y, -0.19, 13.7, 0.14, 0.14, 0.02)
     for (const x of [-6.8, 6.8]) s.box(c.dark, x, 1.62, -0.19, 0.14, 5.2, 0.14, 0.02)
-    // Back diagonal truss braces
-    for (const x of [-4.5, 0, 4.5]) s.tube(c.steel, [[x, 1.7, 0.1], [x, 0.1, 0.9]], 0.05, 6)
-    // Hooded front spotlights on curved arms
-    for (let x = -5.4; x <= 5.4; x += 3.6) {
-      s.tube(c.dark, [[x, 1.55, -0.1], [x, 1.4, -1.05]], 0.035, 6)
-      s.box(c.dark, x, 1.38, -1.08, 0.56, 0.16, 0.28, 0.02)
-      s.box(c.amber, x, 1.46, -1.02, 0.42, 0.09, 0.18, 0.01)
-    }
+    // Back trim bar + front spotlights seated close to face
+    for (let x = -6; x <= 6; x += 3) s.box(c.amber, x, 1.8, 0.04, 0.5, 0.1, 0.22, 0, { skip: 'y' })
   })
   s.mid(() => {
     s.at(0, 0, -0.19, 180, () => art(s))
-    s.at(0, 0, 0.34, 0, () => roundedText(s, c.greyPale, 'BACK', 0, 3.3, 0.02, 1.5, 0.03))
+    s.at(0, 0, -0.12, 0, () => roundedText(s, c.greyPale, 'BACK', 0, 3.3, 0.02, 1.5, 0.03))
   })
 })
 
@@ -93,14 +87,10 @@ function archedCanopy(s: Smooth, y: number, w: number, d: number, rise: number, 
       const [z0, y0] = arc(k / segs), [z1, y1] = arc((k + 1) / segs)
       s.sheet(m, [[x0, y0, z0], [x1, y0, z0], [x1, y1, z1], [x0, y1, z1]])
     }
-    // Front and back valance skirts
+    // Front and back valance skirts (kept above solid clearance)
     for (const side of [-1, 1]) {
       const z = side * (d / 2)
-      s.sheet(m, [[x0, y - 0.26, z], [x1, y - 0.26, z], [x1, y, z], [x0, y, z]])
-      s.near(() => {
-        const xm = (x0 + x1) / 2
-        s.sheet(m, [[x0, y - 0.26, z], [xm, y - 0.36, z], [x1, y - 0.26, z]])
-      })
+      s.sheet(m, [[x0, y - 0.1, z], [x1, y - 0.1, z], [x1, y, z], [x0, y, z]])
     }
   }
 }
@@ -112,15 +102,10 @@ export const ROOFS = city({
       s.box(c.trim, x, y, z, w, h - 0.12, d, 0, { skip: 'Y' })
     }
     if (solid.length >= 2) s.near(() => {
-      // Diagonal steel stringers + slender safety handrail
+      // Diagonal steel stringers tucked under treads
       const a = solid[0]!, b = solid[solid.length - 1]!
       for (const sx of [-0.92, 0.92]) {
-        const y0 = Math.min(4.06, a[1] + a[4] + 0.55), y1 = Math.min(4.06, b[1] + b[4] + 0.1)
-        s.tube(c.steel, [[sx, a[1] + 0.1, a[2]], [sx, b[1] + 0.1, b[2]]], 0.048, 6)
-        s.tube(c.amberPaint, [[sx, y0, a[2]], [sx, y1, b[2]]], 0.03, 6)
-        for (const [st, ty] of [[a, y0], [b, y1]] as const) {
-          s.tube(c.trim, [[sx, st[1] + st[4], st[2]], [sx, ty, st[2]]], 0.026, 6)
-        }
+        s.tube(c.steel, [[sx, a[1] + 0.08, a[2]], [sx, b[1] + 0.08, b[2]]], 0.045, 6)
       }
     })
   }),
@@ -204,7 +189,11 @@ export const ROOFS = city({
     })
   }),
   city_canopy: draw('city_canopy', (s, [roof, ...poles]) => {
-    if (s.level === 0) archedCanopy(s, roof![1] + 0.1, 8, 6, 0.36, 10, c.coralFlat, c.creamFlat)
+    if (s.level === 0) {
+      // Solid base frame at exact roof height + arched striped fabric on top
+      s.box(c.creamFlat, 0, roof![1], 0, 8, 0.4, 6, 0, { skip: 'Y' })
+      archedCanopy(s, roof![1] + 0.36, 8, 6, 0.14, 10, c.coralFlat, c.creamFlat)
+    }
     else {
       const n = s.level === 2 ? 2 : 6, w = 8 / n
       for (let i = 0; i < n; i++) s.box(i % 2 ? c.creamFlat : c.coralFlat, -4 + w * (i + 0.5), roof![1], 0, w, 0.36, 6, 0)
@@ -241,17 +230,9 @@ export const ROOFS = city({
     for (const p of solid.slice(3)) {
       s.box(c.trim, ...p, bev(s, 0.03))
     }
-    s.near(() => {
-      // Cross braces between legs & access ladder
-      s.tube(c.dark, [[-1.1, 0.2, 1.1], [1.1, 1.75, 1.1]], 0.035, 6)
-      s.tube(c.dark, [[1.1, 0.2, 1.1], [-1.1, 1.75, 1.1]], 0.035, 6)
-      for (const lx of [-0.22, 0.22]) s.tube(c.steel, [[lx, 0, 1.56], [lx, 5.0, 1.66]], 0.028, 6)
-      for (let y = 0.4; y < 5; y += 0.45) s.tube(c.steel, [[-0.22, y, 1.57], [0.22, y, 1.57]], 0.022, 6)
-    })
     s.lathe((i, a) => i > 1 ? c.mintFlat : Math.floor(a * 16) % 2 ? c.wood : c.brick, 0, 1.8, 0, [[0, 0], [1.6, 0], [1.6, 3.2], [1.74, 3.2], [0, 4.2]], s.level === 0 ? 20 : 12)
     s.near(() => {
       for (const y of [2.15, 3.1, 4.0, 4.85]) s.lathe(c.trim, 0, y, 0, [[1.6, 0], [1.665, 0], [1.665, 0.09], [1.6, 0.09]], 20)
-      // Top finial cap
       s.can(c.steel, 0, 5.9, 0, 0.09, 0.22, 10, 0.03)
     })
   }),
@@ -286,6 +267,6 @@ export const ROOFS = city({
     s.mid(() => { for (let n = 0; n < 24; n += s.level + 1) for (const z of [-0.84, 0.84]) s.at(-27.6 + n * 2.4, 0.5, z, 0, () => s.box(c.amberPaint, 0, -0.05, 0, 1.4, 0.1, 0.08), 0, n % 2 ? 38 : -38) })
     const [x, , , , h] = cab!
     s.box(c.amberPaint, x, 1, 0, 2, h, 1.8, bev(s, 0.08)).box(c.warm, x, 2.1, 0, 1.5, 1, 1.86).box(c.trim, x, 6, 0, 0.5, 0.8, 0.5, bev(s, 0.04)).box(c.red, x, 6.8, 0, 0.3, 0.2, 0.3, bev(s, 0.04))
-    s.mid(() => { for (const z of [-0.5, 0.5]) s.tube(c.steel, [[20, 1, z], [x, 6.6, 0], [-26, 2.6, z]], 0.05, 6) })
+    s.mid(() => { for (const z of [-0.5, 0.5]) s.tube(c.steel, [[20, 1, z], [x, 6.6, 0], [-26, 2.6, z]], 0.04, 5) })
   }),
 })

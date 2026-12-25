@@ -13,23 +13,23 @@ const bev = (s: Smooth, b = 0.04) => (s.level ? 0 : b)
 
 /** Smooth duck, any size: higher-segment body, rounded wings, head, shiny eyes with highlight dot and curved bill. */
 const duckling = (s: Smooth, k: number, y: number, z: number, n = 22) => {
-  s.lathe(c.duck, 0, y, z - 0.4 * k, ([[0, 0], [2.2, 0], [2.75, 0.65], [2.95, 1.5], [2.88, 2.3], [2.45, 3.0], [1.7, 3.55], [0, 3.85]] as [number, number][]).map(([r, h]) => [r * k, h * k]), n, true)
-  s.ball(c.duck, 0, y + 5.38 * k, z + 1.18 * k, 1.98 * k, 2.06 * k, n)
+  s.lathe(c.duck, 0, y, z - 0.4 * k, ([[0, 0], [2.3, 0], [2.85, 0.8], [2.95, 1.7], [2.6, 2.7], [1.8, 3.4], [0, 3.8]] as [number, number][]).map(([r, h]) => [r * k, h * k]), n, true)
+  s.ball(c.duck, 0, y + 5.4 * k, z + 1.2 * k, 1.95 * k, 2.05 * k, Math.min(n, 14))
   // Smooth sculpted tail wedge
-  s.prism(c.duck, 'x', -0.9 * k, 0.9 * k, [[z - 2.2 * k, y + 2.2 * k], [z - 3.9 * k, y + 3.45 * k], [z - 2.05 * k, y + 3.35 * k]])
+  s.prism(c.duck, 'x', -0.9 * k, 0.9 * k, [[z - 2.2 * k, y + 2.2 * k], [z - 3.65 * k, y + 3.35 * k], [z - 2.0 * k, y + 3.3 * k]])
   // Rounded bill with upper/lower contour
-  s.lathe(c.bill, 0, y + 4.7 * k, z + 2.95 * k, [[0, 0], [0.95 * k, 0.08 * k], [1.14 * k, 0.34 * k], [0.95 * k, 0.6 * k], [0.55 * k, 0.72 * k], [0, 0.76 * k]], Math.max(10, Math.round(n * 0.7)), true)
+  s.lathe(c.bill, 0, y + 4.7 * k, z + 3.0 * k, [[0, 0], [0.95 * k, 0.1 * k], [1.1 * k, 0.35 * k], [0.8 * k, 0.65 * k], [0, 0.75 * k]], 10, true)
   s.mid(() => {
     for (const x of [-1, 1]) {
-      s.ball(c.duckShade, x * 2.52 * k, y + 1.92 * k, z - 0.58 * k, 0.44 * k, 0.92 * k, Math.max(8, Math.round(n * 0.6)))
-      s.ball(c.dark, x * 0.86 * k, y + 5.95 * k, z + 2.7 * k, 0.27 * k, 0.33 * k, 12)
+      s.ball(c.duckShade, x * 2.45 * k, y + 1.92 * k, z - 0.58 * k, 0.38 * k, 0.88 * k, Math.max(8, Math.round(n * 0.6)))
+      s.ball(c.dark, x * 0.85 * k, y + 5.95 * k, z + 2.68 * k, 0.26 * k, 0.32 * k, 12)
     }
   })
   s.near(() => {
     for (const x of [-1, 1]) {
       // Crisp specular glint dot on eyes + soft rosy cheek tint
-      s.ball(c.paper, x * 0.92 * k, y + 6.08 * k, z + 2.92 * k, 0.09 * k, 0.1 * k, 8)
-      s.ball(c.coralFlat, x * 1.48 * k, y + 5.25 * k, z + 2.22 * k, 0.26 * k, 0.16 * k, 8)
+      s.ball(c.paper, x * 0.9 * k, y + 6.06 * k, z + 2.86 * k, 0.08 * k, 0.09 * k, 8)
+      s.ball(c.coralFlat, x * 1.42 * k, y + 5.26 * k, z + 2.18 * k, 0.16 * k, 0.11 * k, 8)
     }
   })
 }
@@ -49,6 +49,7 @@ const stall = (id: CityPropId, cloth: Mat, sign: string, wares: (s: Smooth) => v
     }
     if (s.level === 0) {
       s.sheet(m, [[x0, roof![1] + 0.02, 1.5], [x1, roof![1] + 0.02, 1.5], [x1, roof![1] + 0.14, 1.5], [x0, roof![1] + 0.14, 1.5]])
+      s.sheet(c.creamFlat, [[x0, roof![1], -1.5], [x1, roof![1], -1.5], [x1, roof![1], 1.5], [x0, roof![1], 1.5]])
     }
   }
   for (const x of [-1.9, 1.9]) s.can(c.trim, x, 1.1, 1.3, 0.06, 1.55, 8)
@@ -59,10 +60,7 @@ const stall = (id: CityPropId, cloth: Mat, sign: string, wares: (s: Smooth) => v
     s.at(0, 1.04, -1.555, 180, () => roundedText(s, c.mintGlow, 'PSST', 0, 0, 0, 0.32, 0.02))
   })
   s.near(() => {
-    // Counter wood overhang lip + hanging warm lanterns + wares
-    s.box(c.woodPale, 0, 1.04, 0, table![3] + 0.12, 0.09, table![5] + 0.12, 0.025)
     for (const x of [-1.2, 0, 1.2]) {
-      s.tube(c.dark, [[x, roof![1] + 0.2, 1.2], [x, 2.62, 1.2]], 0.015, 4)
       s.ball(c.warm, x, 2.5, 1.2, 0.14, 0.14, 10)
     }
     wares(s)
@@ -79,7 +77,7 @@ const wheel = (s: Smooth, x: number, z: number, r: number) => s.at(x, r, z, 0, (
 }, 0, 90)
 
 export const THINGS = city({
-  city_duck: draw('city_duck', (s) => duckling(s, 1, 0, 0, s.level === 0 ? 18 : 12)),
+  city_duck: draw('city_duck', (s) => duckling(s, 1, 0, 0, s.level === 0 ? 14 : 12)),
   city_duckling: draw('city_duckling', (s) => duckling(s, 0.12, 0, 0, s.level === 0 ? 9 : 6)),
   city_idol: draw('city_idol', (s) => {
     s.box(c.slate, 0, 0, 0, 2.2, 0.3, 2.2, bev(s, 0.06)).box(c.concrete, 0, 0.3, 0, 2, 0.6, 2, bev(s, 0.06))
@@ -101,9 +99,9 @@ export const THINGS = city({
   }),
   city_stall_a: stall('city_stall_a', c.coralFlat, 'NOODLES', (s) => {
     for (const x of [-1.4, -0.7, 0.1]) {
-      s.lathe(c.paper, x, 1.13, 1.1, [[0.12, 0], [0.25, 0.18], [0.21, 0.18], [0, 0.12]], 14)
-      s.can(c.amberPaint, x, 1.22, 1.1, 0.19, 0.03, 12)
-      s.tube(c.woodPale, [[x + 0.05, 1.25, 1.0], [x + 0.26, 1.44, 1.2]], 0.015, 5)
+      s.lathe(c.paper, x, 1.1, 1.1, [[0.12, 0], [0.24, 0.16], [0.2, 0.16], [0, 0.12]], 14)
+      s.can(c.amberPaint, x, 1.19, 1.1, 0.18, 0.03, 12)
+      s.tube(c.woodPale, [[x + 0.05, 1.22, 1.0], [x + 0.24, 1.4, 1.18]], 0.014, 5)
     }
     s.can(c.steel, 1.2, 1.13, 1.05, 0.27, 0.16, 14)
   }),
