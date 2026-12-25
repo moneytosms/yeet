@@ -102,4 +102,4 @@ function health(g: Forge) {
 
 const DRAW: Record<string, (g: Forge) => void> = { buggy, health }
 export const KIT = Object.keys(DRAW)
-export function forgeKit(name: string, d: Detail): Forge { const g = new Forge(name, d); DRAW[name]!(g); return g }
+export function forgeKit(name: string, d: Detail): Forge { const g = new Forge(name, d); DRAW[name]!(g); return g.slim((name === 'buggy' ? 1.6 : 1) * [0.03, 0.012, 0.004, 0.002][d]!) }

@@ -2,12 +2,13 @@
 // A model is one drawing function, run once per detail level, so near and far versions always line up.
 import type { Part } from './glb.ts'
 import { blend } from './solids.ts'
-import { emptyMeshes, hash, type Mat, type Meshes } from './voxel.ts'
+import { emptyMeshes, type Mat, type Meshes } from './voxel.ts'
 
 export type P3 = [number, number, number]
 export type Level = 0 | 1 | 2
 type Box = { min: P3; max: P3; id: number }
-interface Face { pts: P3[]; nor: P3[]; m: Mat; tone: number; box: number }
+/** `tones` lightens single corners, and asks for soft shade at every distance. */
+interface Face { pts: P3[]; nor: P3[]; m: Mat; tone: number; box: number; tones?: number[] }
 /** One material, or one per side of a box. Sides: x X y Y z Z, capitals on the positive side. */
 export type Skin = Mat | Partial<Record<'x' | 'X' | 'y' | 'Y' | 'z' | 'Z' | 'all', Mat>>
 
@@ -57,9 +58,9 @@ export class Smooth {
     return p
   }
   /** Corners run anticlockwise seen from outside. */
-  face(m: Mat, pts: P3[], nor?: P3[], tone = 1, box = -1): this {
+  face(m: Mat, pts: P3[], nor?: P3[], tone = 1, box = -1, tones?: number[]): this {
     const p = pts.map((q) => this.spin(q, true)), flat = unit(cross(sub(p[1]!, p[0]!), sub(p[2]!, p[0]!)))
-    if (Number.isFinite(flat[0])) this.faces.push({ pts: p, nor: nor ? nor.map((n) => unit(this.spin(n, false))) : p.map(() => flat), m, tone, box })
+    if (Number.isFinite(flat[0])) this.faces.push({ pts: p, nor: nor ? nor.map((n) => unit(this.spin(n, false))) : p.map(() => flat), m, tone, box, tones })
     return this
   }
   /** Seen from both sides, lit from above: cloth and leaves. */
@@ -90,24 +91,26 @@ export class Smooth {
         const other = 'xXyYzZ'[u * 2 + w2]!, skinOf = ax === 1 ? side : u === 1 ? other : side
         const c = (on: boolean, j: number) => make((k) => k === ax ? (up ? hi[ax]! - (on ? 0 : b) : lo[ax]! + (on ? 0 : b)) : k === u ? (w2 ? hi[u]! - (on ? b : 0) : lo[u]! + (on ? b : 0)) : j ? hi[v]! - (cut(v, 1) ? b : 0) : lo[v]! + (cut(v, 0) ? b : 0))
         const q = [c(true, 0), c(false, 0), c(false, 1), c(true, 1)]
-        this.face(pick(skinOf), up === w2 ? q : q.reverse(), undefined, tone * 1.05, id)
+        // An edge shades from one face to the other, so it catches the light like a rounded one.
+        const na = make((k) => (k === ax ? up * 2 - 1 : 0)), nu = make((k) => (k === u ? w2 * 2 - 1 : 0)), nor = [na, nu, nu, na]
+        this.face(pick(skinOf), up === w2 ? q : q.reverse(), up === w2 ? nor : nor.reverse(), tone * 1.05, id)
       }
     }
     if (b) for (const i of [0, 1]) for (const j of [0, 1]) for (const k of [0, 1]) if (cut(0, i) && cut(1, j) && cut(2, k)) {
-      const c = (n: number) => make((a) => { const s = [i, j, k][a]!; return s ? hi[a]! - (a === n ? 0 : b) : lo[a]! + (a === n ? 0 : b) }), t = [c(0), c(1), c(2)]
-      this.face(pick(j ? 'Y' : 'y'), (i + j + k) % 2 ? t : t.reverse(), undefined, tone * 1.05, id)
+      const c = (n: number) => make((a) => { const s = [i, j, k][a]!; return s ? hi[a]! - (a === n ? 0 : b) : lo[a]! + (a === n ? 0 : b) }), t = [c(0), c(1), c(2)], nor: P3[] = [[i * 2 - 1, 0, 0], [0, j * 2 - 1, 0], [0, 0, k * 2 - 1]], even = (i + j + k) % 2
+      this.face(pick(j ? 'Y' : 'y'), even ? t : t.reverse(), even ? nor : nor.reverse(), tone * 1.05, id)
     }
     return this
   }
 
-  /** Turned about the Y axis: profile of [radius, height] from bottom to top. `soft` rounds the shading between rings. */
+  /** Turned about the Y axis: profile of [radius, height] from bottom to top. Gentle bends shade round, sharp ones stay edges unless `soft`. */
   lathe(m: Mat | ((ring: number, n: number) => Mat), x: number, y: number, z: number, profile: [number, number][], sides = 12, soft = false, phase = 0): this {
-    const n = Math.max(4, this.level === 0 ? sides : this.level === 1 ? Math.round(sides * 0.6) : Math.round(sides * 0.4)), rings = this.level === 2 && soft && profile.length > 4 ? profile.filter((_, i) => i % 2 === 0 || i === profile.length - 1) : profile
-    const slope = rings.slice(1).map(([r, h], i) => { const [q, g] = rings[i]!, dr = r - q, dh = h - g, l = Math.hypot(dr, dh) || 1; return [dh / l, -dr / l] as const })
+    const n = Math.max(4, this.level === 0 ? Math.round(sides * (sides < 7 ? 1 : 1.5)) : this.level === 1 ? Math.round(sides * 0.75) : Math.round(sides * 0.45)), rings = this.level === 2 && soft && profile.length > 4 ? profile.filter((_, i) => i % 2 === 0 || i === profile.length - 1) : profile
+    const slope = rings.slice(1).map(([r, h], i) => { const [q, g] = rings[i]!, dr = r - q, dh = h - g, l = Math.hypot(dr, dh) || 1; return [dh / l, -dr / l, l] as const })
     for (let i = 0; i < rings.length - 1; i++) for (let s = 0; s < n; s++) {
       const a0 = ((s + phase) / n) * Math.PI * 2, a1 = ((s + 1 + phase) / n) * Math.PI * 2, [r0, h0] = rings[i]!, [r1, h1] = rings[i + 1]!
       const at = (r: number, h: number, a: number): P3 => [x + Math.sin(a) * r, y + h, z + Math.cos(a) * r]
-      const nor = (ring: number, a: number): P3 => { const f = slope[i]!, g = soft ? slope[ring === 0 ? i - 1 : i + 1] ?? f : f; return unit([Math.sin(a) * (f[0] + g[0]), f[1] + g[1], Math.cos(a) * (f[0] + g[0])]) }
+      const nor = (ring: number, a: number): P3 => { const f = slope[i]!, o = slope[ring === 0 ? i - 1 : i + 1] ?? f, g = soft || o[0] * f[0] + o[1] * f[1] > 0.6 ? o : f, x = f[0] * f[2] + g[0] * g[2]; return unit([Math.sin(a) * x, f[1] * f[2] + g[1] * g[2], Math.cos(a) * x]) }
       const mat = typeof m === 'function' ? m(i, s / n) : m
       if (r0 < 1e-4) this.face(mat, [at(0, h0, a0), at(r1, h1, a1), at(r1, h1, a0)], [nor(0, (a0 + a1) / 2), nor(1, a1), nor(1, a0)])
       else if (r1 < 1e-4) this.face(mat, [at(r0, h0, a0), at(r0, h0, a1), at(0, h1, a0)], [nor(0, a0), nor(0, a1), nor(1, (a0 + a1) / 2)])
@@ -168,19 +171,57 @@ export class Smooth {
     })
     return this
   }
+  /** A closed grid of points, `n` round and `rows` up, shaded as one soft skin. `m` may change with the row. */
+  private skin(m: Mat | ((r: number, s: number) => Mat), rows: number, n: number, at: (r: number, s: number) => P3, tone: (r: number, s: number) => number = () => 1): this {
+    const p = Array.from({ length: rows }, (_, r) => Array.from({ length: n }, (_, s) => at(r, s))), nor = p.map((row) => row.map((): P3 => [0, 0, 0])), quads: [number, number][][] = []
+    for (let r = 0; r < rows - 1; r++) for (let s = 0; s < n; s++) quads.push([[r, s], [r, (s + 1) % n], [r + 1, (s + 1) % n], [r + 1, s]])
+    const of = (list: P3[][], [r, s]: [number, number]) => list[r]![s]!
+    for (const q of quads) { const [a, b, c, d] = q.map((k) => of(p, k)) as [P3, P3, P3, P3], f = cross(sub(c, a), sub(d, b)); for (const k of q) { const to = of(nor, k); for (const i of [0, 1, 2]) to[i]! += f[i]! } }
+    // Rows drawn to a point share one normal.
+    for (const r of [0, rows - 1]) if (Math.hypot(...sub(p[r]![0]!, p[r]![n >> 1]!)) < 1e-6) { const sum = nor[r]!.reduce<P3>((a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], [0, 0, 0]); nor[r] = nor[r]!.map(() => sum) }
+    for (const q of quads) {
+      const pts = q.map((k) => of(p, k)), ns = q.map((k) => unit(of(nor, k))), mt = typeof m === 'function' ? m(...q[0]!) : m, keep = [0, 1, 2, 3].filter((i) => Math.hypot(...sub(pts[i]!, pts[(i + 3) % 4]!)) > 1e-6)
+      if (keep.length > 2) this.face(mt, keep.map((i) => pts[i]!), keep.map((i) => ns[i]!), 1, -1, keep.map((i) => tone(...q[i]!)))
+    }
+    return this
+  }
   /** A rounded, lumpy stone filling w by h by d. */
   stone(m: Mat, x: number, y: number, z: number, w: number, h: number, d: number, seed = 1, rough = 0.09): this {
-    const n = this.level === 0 ? 9 : this.level === 1 ? 7 : 5, rows: [number, number][] = this.level === 2 ? [[1, 0], [1, 0.6], [0.66, 1]] : [[0.96, 0], [1.03, 0.3], [0.98, 0.68], [0.82, 0.92], [0.5, 1]]
+    const n = [15, 10, 6][this.level]!, rows: [number, number][] = this.level === 2 ? [[1, 0], [1, 0.6], [0.66, 1], [0, 1]] : [[0.97, 0], [1.02, 0.22], [1, 0.5], [0.94, 0.74], [0.78, 0.91], [0.45, 0.99], [0, 1]]
     const at = (r: number, s: number): P3 => {
-      const [k, t] = rows[r]!, a = (s % n) / n * Math.PI * 2, sx = Math.sin(a), cz = Math.cos(a), j = 1 + (hash(r, s % n, seed) - 0.5) * 2 * rough
+      const [k, t] = rows[r]!, a = (s / n) * Math.PI * 2, sx = Math.sin(a), cz = Math.cos(a), wave = (f: number, o: number) => Math.sin(a * f + o + t * 2.2) * 0.5, j = 1 + rough * (wave(2, seed) + wave(3, seed * 2.3) + wave(5, seed * 3.1) * 0.5)
       // Between a circle and a square, so it fills its box.
-      const q = 1 / (Math.abs(sx) ** 3.4 + Math.abs(cz) ** 3.4) ** (1 / 3.4)
-      return [x + sx * q * k * j * w / 2, y + (t - (r === rows.length - 1 ? hash(s % n, seed, 5) * 0.07 : 0)) * h, z + cz * q * k * j * d / 2]
+      const q = 1 / (Math.abs(sx) ** 3.2 + Math.abs(cz) ** 3.2) ** (1 / 3.2)
+      const p: P3 = [sx * q * k * j, t * (1 - (r > 2 && k ? rough * 0.9 * (0.5 + wave(1, seed * 1.7)) : 0)), cz * q * k * j]
+      // Broken faces: whatever stands out past a few leaning planes is shaved off.
+      for (let c = 0; c < 4; c++) { const b = c * 1.7 + seed * 1.3, up = 0.35 + 0.3 * Math.sin(seed * 2 + c * 2.1), nx = Math.sin(b), nz = Math.cos(b), over = p[0] * nx + p[2] * nz + p[1] * up - (0.98 + up * 0.52 - rough * 0.6); if (over > 0) { const l = 1 + up * up; p[0] -= nx * over / l; p[1] -= up * over / l; p[2] -= nz * over / l } }
+      return [x + p[0] * w / 2, y + p[1] * h, z + p[2] * d / 2]
     }
-    for (let r = 0; r < rows.length - 1; r++) for (let s = 0; s < n; s++) { const t = 0.95 + hash(r, s, seed + 9) * 0.1; this.face(m, [at(r, s), at(r, s + 1), at(r + 1, s + 1)], undefined, t); this.face(m, [at(r, s), at(r + 1, s + 1), at(r + 1, s)], undefined, t) }
-    const top = rows.length - 1, c: P3 = [x, y + h, z]
-    for (let s = 0; s < n; s++) this.face(m, [at(top, s), at(top, s + 1), c])
-    this.solid.push({ min: this.spin([x - w * 0.42, y, z - d * 0.42], true), max: this.spin([x + w * 0.42, y + h * 0.8, z + d * 0.42], true), id: 0 })
+    this.skin(m, rows.length, n, at, (r, s) => 0.88 + (r / rows.length) * 0.16 + 0.05 * Math.sin(s * 1.9 + r * 2.6 + seed))
+    this.solid.push({ min: this.spin([x - w * 0.32, y, z - d * 0.32], true), max: this.spin([x + w * 0.32, y + h * 0.6, z + d * 0.32], true), id: 0 })
+    return this
+  }
+  /** A soft clump of leaves: a lumpy ball that shades what grows beside it. */
+  puff(m: Mat, x: number, y: number, z: number, r: number, ry = r * 0.86, seed = 1, sides = 12): this {
+    const n = Math.max(5, Math.round(sides * [1, 0.7, 0.45][this.level]!)), rows = Math.max(4, Math.round(n * 0.55) + 1)
+    this.skin(m, rows, n, (i, s) => {
+      const b = (i / (rows - 1)) * Math.PI, a = ((s + (i % 2) * 0.5) / n) * Math.PI * 2, end = i === 0 || i === rows - 1
+      const k = end ? 1 : 1 + 0.07 * Math.sin(a * 3 + seed * 2.1 + b * 2) + 0.05 * Math.sin(a * 5 + seed * 4.3 - b * 3)
+      return [x + Math.sin(a) * Math.sin(b) * r * k, y - Math.cos(b) * ry * (end ? 1 : k), z + Math.cos(a) * Math.sin(b) * r * k]
+    }, (i) => 0.78 + (0.34 * i) / (rows - 1))
+    const c = this.spin([x, y, z], true)
+    this.solid.push({ min: [c[0] - r * 0.6, c[1] - ry * 0.6, c[2] - r * 0.6], max: [c[0] + r * 0.6, c[1] + ry * 0.6, c[2] + r * 0.6], id: 0 })
+    return this
+  }
+  /** One tier of a fir: a cone that swells, with a scalloped hem hanging down. */
+  skirt(m: Mat, x: number, y: number, z: number, r: number, h: number, seed = 1): this {
+    const n = [16, 8, 6][this.level]!, rows: [number, number][] = this.level === 2 ? [[0, 0.16], [1, 0], [0, 1]] : [[0, 0.2], [0.8, 0.09], [1, 0.02], [0.72, 0.3], [0.34, 0.64], [0, 1]]
+    this.skin(m, rows.length, n, (i, s) => {
+      const [k, t] = rows[i]!, a = ((s + seed * 0.37) / n) * Math.PI * 2, hem = i === 1 || i === 2, deep = this.level < 2 && s % 2 ? 1 : 0, j = 1 - (hem ? deep * 0.17 : i === 3 ? deep * 0.05 : 0) + 0.05 * Math.sin(a * 2 + seed * 3)
+      return [x + Math.sin(a) * k * r * j, y + t * h + (hem ? deep * 0.07 * h : 0), z + Math.cos(a) * k * r * j]
+    }, (i) => (i === 0 ? 0.62 : i === 1 && this.level < 2 ? 0.8 : 0.94 + i * 0.03))
+    const c = this.spin([x, y, z], true)
+    this.solid.push({ min: [c[0] - r * 0.5, c[1] + h * 0.1, c[2] - r * 0.5], max: [c[0] + r * 0.5, c[1] + h * 0.4, c[2] + r * 0.5], id: 0 })
     return this
   }
 
@@ -216,7 +257,15 @@ export class Smooth {
       // Pressed flat against another piece: never seen.
       if (ax >= 0 && f.box >= 0 && near.some((b) => b.id !== f.box && [0, 1, 2].every((k) => k === ax ? b.min[k]! < lo[k]! + n[k]! * 0.012 && b.max[k]! > lo[k]! + n[k]! * 0.012 : b.min[k]! <= lo[k]! + 1e-3 && b.max[k]! >= hi[k]! - 1e-3))) continue
       if (f.m.glow) { this.put(out, f, f.pts, f.nor, f.pts.map(() => 1), height); continue }
-      const shade = (p: P3, nor: P3) => dark + (1 - dark) * Math.min(1, this.open(p, nor, near) * 1.1)
+      // Thin trim does not darken a wall: a wall built of panels would show every joint.
+      const wall = ax >= 0 && Math.max(...hi.map((h, k) => h - lo[k]!)) > 1.4
+      const block = wall ? near.filter((b) => (n[ax]! > 0 ? b.max[ax]! - hi[ax]! : lo[ax]! - b.min[ax]!) > 0.16) : near
+      const shade = (p: P3, nor: P3) => dark + (1 - dark) * Math.min(1, this.open(p, nor, block) * 1.1)
+      if (f.tones) {
+        const l = f.pts.map((p, i) => shade(p, f.nor[i]!) * f.tones![i]!), k = l.length === 4 && Math.abs(l[0]! - l[2]!) > Math.abs(l[1]! - l[3]!) ? [1, 2, 3, 0] : l.map((_, i) => i)
+        this.put(out, f, k.map((i) => f.pts[i]!), k.map((i) => f.nor[i]!), k.map((i) => l[i]!), height)
+        continue
+      }
       if (f.pts.length === 3 || this.level) {
         // One even shade from afar, taken a little in from the corners.
         const c = f.pts.reduce<P3>((a, p) => [a[0] + p[0] / f.pts.length, a[1] + p[1] / f.pts.length, a[2] + p[2] / f.pts.length], [0, 0, 0])

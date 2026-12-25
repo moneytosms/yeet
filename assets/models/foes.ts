@@ -34,7 +34,7 @@ function duck(g: Forge, o: Look): { head: V3; r: number } {
   // Two halves of pressed tin, with the rim and rivets that hold them together.
   g.ball([0, by - 0.02 * k, 0], (bw + 0.018) * k, 0.035 * k, (bl + 0.018) * k, shade)
   if (g.d === 3) for (let i = 0; i < 22; i++) { const a = (i / 22) * Math.PI * 2, at = (d: number): V3 => [Math.cos(a) * (bw + d) * k, by + 0.045 * k, Math.sin(a) * (bl + d) * k]; g.sweep([at(0), at(0.026)], [0.017 * k, 0.009 * k], steel, { steps: 1, blunt: true, n: 7 }) }
-  if (o.belly) g.ball([0, by - 0.05 * k, bl * 0.2 * k], bw * 0.8 * k, bh * 0.86 * k, bl * 0.86 * k, linen)
+  if (o.belly) g.ball([0, by - 0.05 * k, bl * 0.42 * k], bw * 0.7 * k, bh * 0.72 * k, bl * 0.64 * k, linen)
   g.sweep([[0, by, -bl * 0.75 * k], [0, by + 0.05 * k, -bl * 1.08 * k], [0, by + 0.2 * k, -bl * 1.28 * k]], [0.2 * k, 0.14 * k, 0.035 * k], coat, { wide: [1.2, 1.1, 1.5] })
   g.sweep([[0, by + bh * 0.4 * k, hf * 0.75], [0, hy, hf]], [0.27 * k, r * 0.74], coat)
   for (const x of [-1, 1]) {
@@ -204,5 +204,5 @@ export const FOES: Record<string, Draw> = {
 export function forgeFoe(name: string, d: Detail): Forge {
   const g = new Forge(name, d)
   FOES[name]!(g)
-  return g
+  return g.slim((name === 'foe_boss' ? 3 : 1) * [0.02, 0.008, 0.003, 0.0025][d]!)
 }

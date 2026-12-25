@@ -135,10 +135,10 @@ export function wall(s: Smooth, w: Wall, c: Coat, awnings = false): void {
   s.mid(() => {
     for (const g of gaps) {
       const top = topOf(g), low = g.sill ?? 0, D = t + (out ? 0.12 : 0.08), y = w.y ?? 0
-      const put = (m: Mat, u: number, v: number, wide: number, tall: number, deep = D) => w.z !== undefined ? s.box(m, u, y + v, w.z, wide, tall, deep) : s.box(m, w.x!, y + v, u, deep, tall, wide)
+      const put = (m: Mat, u: number, v: number, wide: number, tall: number, deep = D, b = 0) => w.z !== undefined ? s.box(m, u, y + v, w.z, wide, tall, deep, b) : s.box(m, w.x!, y + v, u, deep, tall, wide, b)
       for (const e of [-1, 1]) put(c.frame, g.at + e * (g.w / 2), low, 0.14, top - low)
-      put(c.frame, g.at, top - 0.03, g.w + 0.26, 0.15, D + 0.02)
-      if (g.sill !== undefined) put(c.frame, g.at, low - 0.06, g.w + 0.3, 0.1, D + 0.12)
+      put(c.frame, g.at, top - 0.03, g.w + 0.3, 0.17, D + 0.06, 0.03)
+      if (g.sill !== undefined) put(c.frame, g.at, low - 0.06, g.w + 0.34, 0.12, D + 0.16, 0.035)
       if (g.w > 4 && g.look !== 'roller') s.near(() => { for (const e of [-1, 1]) put(c.frame, g.at + e * g.w / 6, top - 0.34, 0.07, 0.32, 0.08); put(c.frame, g.at, top - 0.36, g.w, 0.06, 0.08) })
       if (g.look === 'roller') { put(c.glass[0]!, g.at, top - 0.3, g.w, 0.3, 0.1); s.near(() => { for (let n = 0; n < 3; n++) put(c.trim, g.at, top - 0.27 + n * 0.1, g.w, 0.03, 0.14) }) }
     }
@@ -147,7 +147,7 @@ export function wall(s: Smooth, w: Wall, c: Coat, awnings = false): void {
     on(s, w, out, (X) => {
       const foot = 0.75, doors = gaps.filter((g) => (g.sill ?? 0) < foot).sort((a, b) => a.at - b.at)
       let from = w.from
-      const band = (a: number, b: number) => { if (b - a > 0.3) s.box(c.foot, X((a + b) / 2), 0, 0.02, b - a, foot, 0.05, 0, { skip: 'zy' }) }
+      const band = (a: number, b: number) => { if (b - a > 0.3) s.box(c.foot, X((a + b) / 2), 0, 0.02, b - a, foot, 0.09, 0.035, { skip: 'zyxX' }) }
       for (const g of doors) { band(from, g.at - g.w / 2 - 0.07); from = g.at + g.w / 2 + 0.07 }
       band(from, w.to)
       for (const g of gaps) {
@@ -155,7 +155,7 @@ export function wall(s: Smooth, w: Wall, c: Coat, awnings = false): void {
         const room = (e: number) => { const edge = g.at + e * (g.w / 2 + 0.75); return edge > w.from + 0.2 && edge < w.to - 0.2 && !gaps.some((o) => o !== g && Math.abs(edge - o.at) < o.w / 2 + 0.05) }
         if (c.shutter && g.sill !== undefined && g.w < 2.6) for (const e of [-1, 1]) if (room(e)) s.mid(() => {
           const x = X(g.at + e * (g.w / 2 + 0.42)), y = g.sill! + 0.02, h = topOf(g) - g.sill! - 0.04
-          s.box(c.shutter!, x, y, 0.05, 0.62, h, 0.07, 0, { skip: 'z' })
+          s.box(c.shutter!, x, y, 0.05, 0.62, h, 0.07, 0.02, { skip: 'z' })
           s.near(() => { for (let n = 0; n < 7; n++) { const q = (h - 0.2) / 7, v = y + 0.1 + n * q; s.face(c.shutter!, [[x - 0.24, v, 0.12], [x + 0.24, v, 0.12], [x + 0.24, v + q - 0.04, 0.09], [x - 0.24, v + q - 0.04, 0.09]], undefined, 1.14) } })
         })
         if (awnings && c.awning && g.sill === undefined && g.look !== 'roller') s.mid(() => {
@@ -208,7 +208,7 @@ export function building(s: Smooth, p: Plan, c: Coat): void {
     tiles(s, q, c.floor)
     // A cornice round the outside edge of every storey.
     if (!deep) s.mid(() => {
-      const b = 0, t = 0.1
+      const b = 0.035, t = 0.14
       if (z + d / 2 > Z - 0.3) s.box(c.trim, x, y - 0.04, z + d / 2 + 0.02, w + 0.1, h, t, b)
       if (z - d / 2 < -Z + 0.3) s.box(c.trim, x, y - 0.04, z - d / 2 - 0.02, w + 0.1, h, t, b)
       if (x + w / 2 > X - 0.3) s.box(c.trim, x + w / 2 + 0.02, y - 0.04, z, t, h, d + 0.1, b)
@@ -225,7 +225,7 @@ export function building(s: Smooth, p: Plan, c: Coat): void {
   for (const q of p.rails ?? []) rail(s, q, c.rail)
   if (!c.bare) s.mid(() => {
     const h = Math.max(...outer.map((w) => (w.y ?? 0) + w.h)), low = Math.min(...outer.map((w) => w.y ?? 0))
-    for (const i of [-1, 1]) for (const j of [-1, 1]) if (outer.some((w) => w.z !== undefined && Math.sign(w.z) === j && (i < 0 ? w.from : w.to) * i > X - 0.6 && Math.abs(w.z) > Z - 0.5)) s.box(c.trim, i * (X - 0.2), low, j * (Z - 0.2), 0.5, h - low, 0.5)
+    for (const i of [-1, 1]) for (const j of [-1, 1]) if (outer.some((w) => w.z !== undefined && Math.sign(w.z) === j && (i < 0 ? w.from : w.to) * i > X - 0.6 && Math.abs(w.z) > Z - 0.5)) s.box(c.trim, i * (X - 0.2), low, j * (Z - 0.2), 0.5, h - low, 0.5, 0.05, { skip: 'yY' })
   })
 }
 /** A railing filling a solid: top bar, posts and a panel. */
