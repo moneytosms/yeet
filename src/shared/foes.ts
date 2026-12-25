@@ -76,12 +76,12 @@ let planned = 0
 /** How hard the ducks are, by the room's bot level and how many players there are. */
 export function might(w: World) {
   const { tough } = MISSIONS[w.map.id], n = Math.max(1, w.players.length), level = w.skill === 'easy' ? 0 : w.skill === 'hard' ? 2 : 1
-  return { hurt: [1.2, 1.7, 1.7][level] * tough * (0.75 + n * 0.0625), wait: [1.2, 1, 0.85][level], life: [0.85, 1, 1.15][level] * (0.8 + n * 0.05), crowd: [0.9, 1.05, 1.15][level] * (0.4 + n * 0.15), level, n }
+  return { hurt: [1.4, 2.05, 1.95][level] * tough * (0.75 + n * 0.0625), wait: [1.2, 1, 0.85][level], life: [0.85, 1, 1.15][level] * (0.8 + n * 0.05), crowd: [0.9, 1.05, 1.15][level] * (0.4 + n * 0.15), level, n }
 }
 
 export function addFoe(w: World, kind: FoeKind, pos: Vec3): LiveFoe | null {
   if (w.foes.length >= MOST_FOES && kind !== 'boss' && kind !== 'nest') return null
-  const m = might(w), max = Math.round(FOES[kind].hp * m.life * (kind === 'boss' ? 1.4 + m.n * 0.9 : kind === 'nest' ? 1 + m.n * 0.35 : 1))
+  const m = might(w), max = Math.round(FOES[kind].hp * m.life * (kind === 'boss' ? 1.9 + m.n * 1.2 : kind === 'nest' ? 1.2 + m.n * 0.5 : 1))
   const f: LiveFoe = {
     id: w.nextFoe++, kind, pos: { ...pos }, yaw: random(w) * 6.28 - 3.14, hp: 1, act: 'walk', life: max, max, vel: { x: 0, y: 0, z: 0 }, hop: null, loose: false, by: null,
     path: [], planAt: 0, prey: 0, sees: false, until: 0, ready: w.tick + ticks(0.8 + random(w)), aim: { ...pos }, hits: [], fired: 0, spot: { ...pos }, since: w.tick,
@@ -191,7 +191,8 @@ export function strike(w: World, ev: GameEvent[], p: Player, amount: number, fro
 }
 function gnaw(w: World, amount: number) {
   const t = guarded(w)
-  if (t) t.hp = Math.max(0, t.hp - amount * might(w).hurt / GUARDED)
+  const s = MISSIONS[w.map.id].stages[(w.objective.mission?.stage ?? 1) - 1], sturdy = (s.kind === 'defend' && s.sturdy) || 1
+  if (t) t.hp = Math.max(0, t.hp - amount * might(w).hurt / (GUARDED * sturdy * (0.5 + might(w).n * 0.125)))
 }
 
 export const isFoeShot = (r: Shell): boolean => r.kind in SHOTS
