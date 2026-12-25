@@ -641,6 +641,8 @@
   transition: opacity .2s ease;
 }
 .key-strip.all-used { opacity: 0; }
+/* A narrow window has no room for it between the cooldowns and the guns. */
+@media (max-width: 1180px) { .key-strip { bottom: calc(var(--bottom) + 76px); max-width: calc(100vw - 40px); } }
 .ks-it {
   display: inline-flex; align-items: center; gap: 4px;
   padding: 1px 4px; white-space: nowrap;
