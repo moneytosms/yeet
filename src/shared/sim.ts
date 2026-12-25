@@ -249,6 +249,8 @@ export type MovingPlayer = Player & { move?: MoveState }
 const SPAWN_NEAR = 38
 function spawn(w: World, ev: GameEvent[], p: Player) {
   const spawns = RULES[w.mode].spawns?.(w) ?? w.map.spawns
+  // With flags to guard, people come back at their own end, however far the fight is.
+  const [own, pull] = w.mode === 'ctf' ? [80, 0] : [15, 0.4]
   let best = spawns[0], top = -Infinity
   for (const s of spawns) {
     let foe = 200, crowd = 0
@@ -258,9 +260,9 @@ function spawn(w: World, ev: GameEvent[], p: Player) {
       if (p.team === 0 || q.team !== p.team) foe = Math.min(foe, d)
       if (d < 1.5) crowd = 40
     }
-    const side = p.team === 0 || s.team === 0 ? 0 : s.team === p.team ? 15 : -15
+    const side = p.team === 0 || s.team === 0 ? 0 : s.team === p.team ? own : -own
     // A little chance keeps spawns from being predictable.
-    const score = (foe > SPAWN_NEAR ? SPAWN_NEAR - (foe - SPAWN_NEAR) * 0.4 : foe) + side - crowd + random(w) * 8
+    const score = (foe > SPAWN_NEAR ? SPAWN_NEAR - (foe - SPAWN_NEAR) * pull : foe) + side - crowd + random(w) * 8
     if (score > top) { top = score; best = s }
   }
   best = RULES[w.mode].spawnAt?.(w, p) ?? best
