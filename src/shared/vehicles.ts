@@ -5,16 +5,27 @@ import { blocked, cleanInput, keepInside, letGo } from './movement.ts'
 import type { World } from './sim.ts'
 import { ramPieces } from './build.ts'
 import { baseMap, boxesNear } from './space.ts'
-import type { ChaosKind, GameEvent, Input, MapDef, Player, Vehicle } from './types.ts'
+import type { Box, ChaosKind, GameEvent, Input, MapDef, Player, Vehicle } from './types.ts'
 
 const REVERSE = 9
-/** Boxes this much higher than the wheels are driven over. Enough for the steps of the ramp prop, less than a fence. */
-const CLIMB = 1.05
+/** Boxes this much higher than the wheels are driven over: one stair or ramp step, less than a fence. */
+const CLIMB = 0.65
 const AXLE = 1.3
+/** Places along the body, besides the axles, where the floor is felt for, and how far it may poke up into it. */
+const OVER = [1.75, 0.5, -0.5, -1.75]
+const SAG = 0.4
+const STAIR = 0.35
+const STEEPEST = 0.7
 const REACH = 3.2
 const RAM_GAP_TICKS = 15
-/** Walls are met by the body's own shape: circles this wide, this far fore and aft of the middle. */
-const BODY = { radius: 1, along: [1.1, 0, -1.1] }
+/** Walls are met by the outline that is drawn: half its width and half its length. */
+const BODY = { side: 1, end: 1.9 }
+/** A corner clipped by less than this is slid past sideways, this much more readily than the car is stopped. */
+const CORNER = 0.45, SIDESTEP = 0.3
+/** Obstacles no wider than this are posts, and metres a second the car works its way round one. */
+const POST = 1.2, CREEP = 1.8
+/** Turn per metre pushed out of a wall at a corner, which lets the car slide off instead of grinding. */
+const GLANCE = 0.4
 /** How far the wheels stand out from the middle line. */
 const TRACK = 0.8
 
@@ -28,43 +39,82 @@ function groundAt(map: MapDef, x: number, y: number, z: number): number {
 }
 
 /** Ground height under the buggy and its slope from rear to front axle. A wheel on a step carries its whole side. */
-function stance(v: Vehicle, map: MapDef) {
+export function stance(v: Vehicle, map: MapDef) {
   const fx = -Math.sin(v.yaw) * AXLE, fz = -Math.cos(v.yaw) * AXLE, sx = Math.cos(v.yaw) * TRACK, sz = -Math.sin(v.yaw) * TRACK, { x, y, z } = v.pos
-  const axle = (ax: number, az: number) => Math.max(groundAt(map, ax, y, az), groundAt(map, ax + sx, y, az + sz), groundAt(map, ax - sx, y, az - sz))
-  const front = axle(x + fx, z + fz), rear = axle(x - fx, z - fz)
-  return { height: Math.max((front + rear) / 2, groundAt(map, x, y, z)), slope: (front - rear) / (AXLE * 2) }
+  const axle = (ax: number, az: number, from = y) => Math.max(groundAt(map, ax, from, az), groundAt(map, ax + sx, from, az + sz), groundAt(map, ax - sx, from, az - sz))
+  const front = axle(x + fx, z + fz), rear = axle(x - fx, z - fz), slope = (front - rear) / (AXLE * 2)
+  let height = Math.max((front + rear) / 2, groundAt(map, x, y, z))
+  // Over a ledge the line between the wheels says nothing about stairs.
+  const lean = Math.max(-STEEPEST, Math.min(STEEPEST, slope))
+  // Stairs stand proud of the line from wheel to wheel: the body rides up rather than through them.
+  for (const a of OVER) {
+    // Walls are kept outside the outline, so whatever is under it may be taken from higher up than a wheel would.
+    height = Math.max(height, axle(x + fx / AXLE * a, z + fz / AXLE * a, y + STAIR) - lean * a - SAG)
+  }
+  return { height, slope }
 }
 
+/** The shortest way out of a box for the drawn outline, seen from above, and the corner that leads into it. */
+function overlap(v: Vehicle, { min, max }: Box) {
+  const { x, z } = v.pos, fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw), bx = (min.x + max.x) / 2, bz = (min.z + max.z) / 2, hx = (max.x - min.x) / 2, hz = (max.z - min.z) / 2
+  let depth = 0, best = Infinity, nx = 0, nz = 0
+  // Two rectangles miss each other when they do along either one's sides.
+  for (const [ax, az, keen] of [[1, 0, 1], [0, 1, 1], [fx, fz, 1], [-fz, fx, SIDESTEP]]) {
+    const apart = (x - bx) * ax + (z - bz) * az
+    const d = BODY.end * Math.abs(fx * ax + fz * az) + BODY.side * Math.abs(fx * az - fz * ax) + hx * Math.abs(ax) + hz * Math.abs(az) - Math.abs(apart)
+    if (d <= 1e-6) return null
+    const cost = d < CORNER ? d * keen : d
+    if (cost < best) { best = cost; depth = d; nx = apart < 0 ? -ax : ax; nz = apart < 0 ? -az : az }
+  }
+  return { depth, nx, nz }
+}
+
+/** Is this box a wall to the buggy, rather than something its wheels take? */
+function solid(v: Vehicle, map: MapDef, b: Box, built: boolean): boolean {
+  const { pos } = v
+  if (b.min.y >= pos.y + BUGGY.height || b.max.y <= pos.y + CLIMB) return false
+  const x = Math.min(b.max.x, Math.max(b.min.x, pos.x)), z = Math.min(b.max.z, Math.max(b.min.z, pos.z))
+  // Each end climbs from the floor under its own axle, so a ramp or stairs never stop the nose.
+  const end = Math.sign((pos.x - x) * Math.sin(v.yaw) + (pos.z - z) * Math.cos(v.yaw)) * AXLE
+  const base = Math.max(pos.y, groundAt(map, pos.x - Math.sin(v.yaw) * end, pos.y, pos.z - Math.cos(v.yaw) * end))
+  const d = Math.hypot(pos.x - x, pos.z - z)
+  // The steps of a built ramp are a slope to a buggy, however steep.
+  if (b.max.y <= base + CLIMB || (built && b.max.y <= pos.y + CLIMB + d)) return false
+  // The next stair up: there is a step to take it from, just before it.
+  if (b.max.y > base + CLIMB * 2) return true
+  const back = Math.min(1, 0.6 / Math.max(1e-6, d))
+  return d === 0 || groundAt(map, x + (pos.x - x) * back, b.max.y - CLIMB, z + (pos.z - z) * back) < b.max.y - CLIMB - 1e-3
+}
+
+/** Returns whether a wall pushed it. */
 function hitWalls(v: Vehicle, map: MapDef) {
-  const { pos, vel } = v, r = BODY.radius, own = baseMap(map).boxes.length
-  const fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw)
-  for (const along of BODY.along) {
-    // Each end climbs from the floor under its own axle, so a ramp or stairs never stop the nose.
-    const base = along ? Math.max(pos.y, groundAt(map, pos.x + fx * Math.sign(along) * AXLE, pos.y, pos.z + fz * Math.sign(along) * AXLE)) : pos.y
-    let near = boxesNear(map, pos.x + fx * along, pos.z + fz * along)
-    for (let k = 0; k < near.length; k++) {
-      const n = near[k], b = map.boxes[n]
-      if (b.max.y <= base + CLIMB || b.min.y >= pos.y + BUGGY.height) continue
-      const cx = pos.x + fx * along, cz = pos.z + fz * along
-      let nx = cx - Math.min(b.max.x, Math.max(b.min.x, cx)), nz = cz - Math.min(b.max.z, Math.max(b.min.z, cz))
-      let d = Math.hypot(nx, nz)
-      // The steps of a built ramp are a slope to a buggy.
-      if (d >= r || (n >= own && b.max.y <= pos.y + CLIMB + d)) continue
-      if (d > 1e-6) { nx /= d; nz /= d } else {
-        // Centre inside the box: leave through the closest side.
-        const sides: [number, number, number][] = [[cx - b.min.x, -1, 0], [b.max.x - cx, 1, 0], [cz - b.min.z, 0, -1], [b.max.z - cz, 0, 1]]
-        const [depth, sx, sz] = sides.reduce((a, c) => (c[0] < a[0] ? c : a))
-        d = -depth; nx = sx; nz = sz
-      }
-      pos.x += nx * (r - d); pos.z += nz * (r - d)
-      // Being pushed can bring other boxes near: carry on with the ones after this.
-      near = boxesNear(map, pos.x + fx * along, pos.z + fz * along)
-      const next = near.findIndex(m => m > n)
-      k = (next < 0 ? near.length : next) - 1
+  const { pos, vel } = v, own = baseMap(map).boxes.length
+  let pushed = false
+  // Twice, because leaving one wall can push into another.
+  for (let pass = 0; pass < 2; pass++) {
+    // The outline reaches further than one lookup does.
+    const near = new Set<number>()
+    for (const along of [1.1, -1.1]) for (const n of boxesNear(map, pos.x - Math.sin(v.yaw) * along, pos.z - Math.cos(v.yaw) * along)) near.add(n)
+    for (const n of [...near].sort((a, b) => a - b)) {
+      const b = map.boxes[n], hit = overlap(v, b)
+      if (!hit || !solid(v, map, b, n >= own)) continue
+      const { depth, nx, nz } = hit
+      pos.x += nx * depth; pos.z += nz * depth
+      pushed = true
       const into = vel.x * nx + vel.z * nz
-      if (into < 0) { vel.x -= nx * into * 1.2; vel.z -= nz * into * 1.2 }
+      if (into >= 0) continue
+      vel.x -= nx * into * 1.2; vel.z -= nz * into * 1.2
+      // A post dead ahead is crept round: the nose is not as square as all that.
+      if (Math.max(b.max.x - b.min.x, b.max.z - b.min.z) <= POST) {
+        const cos = Math.cos(v.yaw), sin = Math.sin(v.yaw), side = ((b.min.x + b.max.x) / 2 - pos.x) * cos - ((b.min.z + b.max.z) / 2 - pos.z) * sin, go = side > 0 ? -CREEP * DT : CREEP * DT
+        pos.x += cos * go; pos.z -= sin * go
+      }
+      // Hit off centre, the car swings away from it and slides off.
+      const off = (Math.min(b.max.x, Math.max(b.min.x, pos.x)) - pos.x) * Math.cos(v.yaw) - (Math.min(b.max.z, Math.max(b.min.z, pos.z)) - pos.z) * Math.sin(v.yaw)
+      v.yaw += Math.max(-1, Math.min(1, off)) * Math.min(0.08, -into * GLANCE * DT)
     }
   }
+  return pushed
 }
 
 /** How far the buggy can rise before its roof meets a box. */
@@ -107,10 +157,18 @@ export function driveBuggy(v: Vehicle, raw: Input | null, map: MapDef, chaos: Ch
 
   // Short parts, so no wall is skipped at any speed.
   const parts = Math.max(2, Math.ceil(Math.hypot(vel.x, vel.z) * DT / 0.5))
+  let against = false
+  const from = pos.y
   for (let n = 0; n < parts; n++) {
     pos.x += vel.x * DT / parts; pos.z += vel.z * DT / parts
-    hitWalls(v, map)
+    against = hitWalls(v, map) || against
+    // Up as it goes, so that the stair after next is in reach by the time the nose gets there.
+    if (onGround) pos.y = Math.max(pos.y, Math.min(stance(v, map).height, pos.y + CLIMB))
   }
+  // The climb was only for meeting walls: up and down are settled below.
+  pos.y = from
+  // Nose against something, the wheel still turns it, so nobody has to back out of a post.
+  if (against && gas && Math.abs(ahead) < 4) v.yaw -= steer * Math.sign(gas) * BUGGY.turn * 0.4 * DT
   keepInside(v, map)
   const floor = stance(v, map).height
   const rise = vel.y > 0 ? headroom(v, map, vel.y * DT) : vel.y * DT

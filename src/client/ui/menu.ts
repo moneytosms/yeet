@@ -1,9 +1,10 @@
-// Living YEET lobby: start screen, room screen, friends sheet (+ LAN slot),
-// class picker, loading screen, pause menu and tabbed settings.
+// Yeet lobby & menus: "Field day gone wrong" — printed event posters, stencilled crates,
+// painted plywood signs, canvas, tape and rubber stamps.
+// Home loads ONLY the active map image (zero hidden poster fetches). Match picker & class picker mount lazily.
 import './menu.css'
 import { renderSVG } from 'uqr'
 import { BUILD_MODES, CLASSES, GAME_NAME, LENGTH_MODES, MAX_PLAYERS, MODES } from '../../shared/constants.ts'
-import { MAPS, READY, type MapPick } from '../../shared/maps.ts'
+import { READY, type MapPick } from '../../shared/maps.ts'
 import { NAME_MAX } from '../../shared/protocol.ts'
 import type { BotSkill, ClassId, MapId, MatchLength, ModeId, Player, Rules } from '../../shared/types.ts'
 import { ACTIONS, RESERVED, bindings, boundKey, keyLabel, type ActionId, type ControlSettings, type Keys } from '../input/keys.ts'
@@ -28,6 +29,7 @@ import {
   cleanName,
   lengthSummary,
   mapPickLabel,
+  mapPickLine,
   parseCode,
   playersSummary,
   randomName,
@@ -36,10 +38,16 @@ import {
   stepMode,
 } from './logic.ts'
 
+// Studio art rendered from the game's 3D models under public/art/.
+const HAS_STUDIO_ART = true
+
 const BASE = () => import.meta.env.BASE_URL ?? '/'
-const mapSrc = (id: MapId) => `${BASE()}${MAP_THUMBS[id] ?? `maps/${id}.webp`}`
+const mapSrc = (id: MapId) => `${BASE()}${HAS_STUDIO_ART ? `art/map-${id}.webp` : (MAP_THUMBS[id] ?? `maps/${id}.webp`)}`
+const modePosterSrc = (id: ModeId): string | null => HAS_STUDIO_ART ? `${BASE()}art/mode-${id}.webp` : null
+const portraitSrc = (cls: ClassId) => `${BASE()}${HAS_STUDIO_ART ? `art/class-${cls}.webp` : `portraits/${cls}.webp`}`
+const gunSrc = (id: string): string | null => HAS_STUDIO_ART ? `${BASE()}art/gun-${id}.webp` : null
+const abilitySrc = (cls: ClassId): string | null => HAS_STUDIO_ART ? `${BASE()}art/ability-${cls}.webp` : null
 const mapPreviewStyle = (id: MapId) => `background-image:url("${MAP_PREVIEWS[id]}");background-size:cover;background-position:center`
-const portraitSrc = (cls: ClassId) => `${BASE()}portraits/${cls}.webp`
 
 export const button = (label: string, onclick: () => void, cls = '') =>
   h('button', { type: 'button', class: `btn ${cls}`, onclick }, label)
@@ -67,6 +75,7 @@ const ICONS = {
   reset: '<path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.7"/><path d="M4 4v4.7h4.7"/>',
   minus: '<path d="M6 12h12"/>',
   plus: '<path d="M12 6v12M6 12h12"/>',
+  edit: '<path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3z"/><path d="M13.5 6.5l4 4"/>',
 }
 
 /** Optional LAN discovery panel loader. Safe when ./lan.ts has not landed yet. */
@@ -106,7 +115,7 @@ async function mountLanSlot(slot: HTMLElement, divider: HTMLElement) {
   }
 }
 
-/** Add horizontal touch/pointer swipe stepping to a strip element. */
+/** Horizontal touch swipe stepping for poster strips. */
 function attachSwipe(el: HTMLElement, onStep: (by: -1 | 1) => void) {
   let sx = 0
   let sy = 0
@@ -127,7 +136,22 @@ function attachSwipe(el: HTMLElement, onStep: (by: -1 | 1) => void) {
   el.addEventListener('pointercancel', () => { active = false }, { passive: true })
 }
 
-/** Map picture card strip: four real 16:9 photos plus Shuffle collage. Zero description text. */
+/** Render a mode poster visual: studio webp when enabled, else full-bleed 16:9 SVG poster. */
+function makeModeMedia(id: ModeId): HTMLElement {
+  const wrap = h('span', { class: 'm-mode-art', 'aria-hidden': 'true' })
+  wrap.style.background = MODE_BG[id]
+  const src = modePosterSrc(id)
+  if (src) {
+    const img = h('img', { class: 'm-mode-img', src, alt: '', loading: 'lazy', decoding: 'async' }) as HTMLImageElement
+    img.addEventListener('error', () => { wrap.innerHTML = MODE_ART[id] })
+    wrap.appendChild(img)
+  } else {
+    wrap.innerHTML = MODE_ART[id]
+  }
+  return wrap
+}
+
+/** Big 16:9 map poster strip (used inside Match Picker and Room dock). */
 function mapCardStrip(initial: MapPick, onPick: (m: MapPick) => void, compact = false) {
   let pick = initial
   let locked = false
@@ -144,15 +168,15 @@ function mapCardStrip(initial: MapPick, onPick: (m: MapPick) => void, compact = 
   const cards = MAP_PICKS.map((id) => {
     const media = id === 'shuffle'
       ? h('div', { class: 'm-map-mosaic', 'aria-hidden': 'true' },
-          ...READY.map((rid) => h('img', { src: mapSrc(rid), style: mapPreviewStyle(rid), alt: '', loading: 'lazy', decoding: 'async' })))
-      : h('img', { class: 'm-map-img', src: mapSrc(id), style: mapPreviewStyle(id), alt: '', loading: 'lazy', decoding: 'async' })
+          ...READY.map((rid) => h('img', { src: mapSrc(rid), alt: '', loading: 'lazy', decoding: 'async' })))
+      : h('img', { class: 'm-map-img', src: mapSrc(id), alt: '', style: mapPreviewStyle(id), loading: 'lazy', decoding: 'async' })
 
     const btn = h('button', {
       type: 'button',
       class: 'm-map-card',
       'data-map': id,
-      style: id === 'shuffle' ? undefined : mapPreviewStyle(id),
       'aria-pressed': String(id === pick),
+      title: `${mapPickLabel(id)} — ${mapPickLine(id)}`,
       onclick: () => pickOne(id),
       onkeydown: (e: KeyboardEvent) => {
         if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); pickOne(stepMapPick(id, 1), true) }
@@ -161,9 +185,12 @@ function mapCardStrip(initial: MapPick, onPick: (m: MapPick) => void, compact = 
         else if (e.key === 'End') { e.preventDefault(); pickOne(MAP_PICKS[MAP_PICKS.length - 1], true) }
       },
     },
-    media,
-    id === 'shuffle' ? h('span', { class: 'm-shuffle-glyph', 'aria-hidden': 'true' }, icon(ICONS.shuffle, 'm-ico')) : null,
-    h('span', { class: 'm-map-label' }, mapPickLabel(id)),
+    h('span', { class: 'm-map-media' },
+      media,
+      id === 'shuffle' ? h('span', { class: 'm-shuffle-glyph', 'aria-hidden': 'true' }, icon(ICONS.shuffle, 'm-ico')) : null),
+    h('span', { class: 'm-map-cap' },
+      h('strong', {}, mapPickLabel(id)),
+      compact ? null : h('small', {}, mapPickLine(id))),
     h('span', { class: 'm-stamp', 'aria-hidden': 'true' }, icon(ICONS.check, 'm-ico')))
     buttons.set(id, btn)
     return btn
@@ -196,7 +223,7 @@ function mapCardStrip(initial: MapPick, onPick: (m: MapPick) => void, compact = 
   }
 }
 
-/** Mode picture card grid: custom illustrated SVG pictures in one shared palette. */
+/** Big 16:9 mode poster grid (used inside Match Picker and Room dock). */
 function modeCardStrip(initial: ModeId, onPick: (m: ModeId) => void, compact = false) {
   let mode = initial
   let locked = false
@@ -212,9 +239,6 @@ function modeCardStrip(initial: ModeId, onPick: (m: ModeId) => void, compact = f
 
   const cards = MODE_IDS.map((id) => {
     const def = MODES[id]
-    const art = h('span', { class: 'm-mode-art', 'aria-hidden': 'true' })
-    art.style.background = MODE_BG[id]
-    art.innerHTML = MODE_ART[id]
     const btn = h('button', {
       type: 'button',
       class: 'm-mode-card',
@@ -231,9 +255,11 @@ function modeCardStrip(initial: ModeId, onPick: (m: ModeId) => void, compact = f
         else if (e.key === 'End') { e.preventDefault(); pickOne(MODE_IDS[MODE_IDS.length - 1], true) }
       },
     },
-    art,
+    makeModeMedia(id),
     h('span', { class: 'm-mode-cap' },
-      h('strong', {}, def.name)))
+      h('strong', {}, def.name),
+      compact ? null : h('small', {}, MODE_LINES[id])),
+    h('span', { class: 'm-stamp', 'aria-hidden': 'true' }, icon(ICONS.check, 'm-ico')))
     buttons.set(id, btn)
     return btn
   })
@@ -266,7 +292,7 @@ function modeCardStrip(initial: ModeId, onPick: (m: ModeId) => void, compact = f
   }
 }
 
-/** Full match rules editor: players (1-8), length (short/normal/long), bot skill, build, and plain Reset.
+/** Compact rules strip: players (1-8), length, bot skill, build, and Reset.
  *  Hides controls that do not apply to the active mode or player count. */
 function rulesPanel(
   initial: Rules,
@@ -285,7 +311,6 @@ function rulesPanel(
     onChange(rules)
   }
 
-  // Players 1..8 stepper
   const minusBtn = h('button', {
     type: 'button',
     class: 'y-step-btn',
@@ -300,11 +325,10 @@ function rulesPanel(
     onclick: () => { if (!locked && rules.players < MAX_PLAYERS) emit({ ...rules, players: rules.players + 1 }) },
   }, icon(ICONS.plus, 'm-ico'))
   const playersNote = h('span', { class: 'y-rule-note' })
-  const playersGroup = h('div', { class: 'y-rule-card' },
-    h('div', { class: 'y-rule-top' }, h('span', { class: 'm-rule-lbl' }, 'Players'), playersNote),
+  const playersGroup = h('div', { class: 'y-rule-group' },
+    h('span', { class: 'y-rule-lbl' }, 'Players', playersNote),
     h('div', { class: 'y-stepper', role: 'group', 'aria-label': 'Players and bots' }, minusBtn, countVal, plusBtn))
 
-  // Match length (only for LENGTH_MODES)
   const lenOpts: [MatchLength, string][] = [['short', 'Short'], ['normal', 'Normal'], ['long', 'Long']]
   const lenBtns = lenOpts.map(([val, label]) =>
     h('button', {
@@ -313,11 +337,10 @@ function rulesPanel(
       onclick: () => { if (!locked) emit({ ...rules, length: val }) },
     }, label))
   const lenNote = h('span', { class: 'y-rule-note' })
-  const lenGroup = h('div', { class: 'y-rule-card' },
-    h('div', { class: 'y-rule-top' }, h('span', { class: 'm-rule-lbl' }, 'Length'), lenNote),
+  const lenGroup = h('div', { class: 'y-rule-group' },
+    h('span', { class: 'y-rule-lbl' }, 'Length', lenNote),
     h('div', { class: 'm-mini-seg', role: 'group', 'aria-label': 'Match length' }, ...lenBtns))
 
-  // Bot skill (hidden when players === 1 and no bots fill)
   const skillOpts: [BotSkill, string][] = [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]
   const skillBtns = skillOpts.map(([val, label]) =>
     h('button', {
@@ -325,19 +348,18 @@ function rulesPanel(
       'data-skill': val,
       onclick: () => { if (!locked) emit({ ...rules, skill: val }) },
     }, label))
-  const skillGroup = h('div', { class: 'y-rule-card' },
-    h('div', { class: 'y-rule-top' }, h('span', { class: 'm-rule-lbl' }, 'Bot skill')),
+  const skillGroup = h('div', { class: 'y-rule-group' },
+    h('span', { class: 'y-rule-lbl' }, 'Bot skill'),
     h('div', { class: 'm-mini-seg', role: 'group', 'aria-label': 'Bot skill' }, ...skillBtns))
 
-  // Building (only for BUILD_MODES)
   const buildBtn = h('button', {
     type: 'button',
     class: 'm-switch',
     onclick: () => { if (!locked) emit({ ...rules, build: !rules.build }) },
   }, h('span', { class: 'm-switch-track' }, h('b')), h('em', {}, 'Off'))
   const buildText = buildBtn.querySelector('em')!
-  const buildGroup = h('div', { class: 'y-rule-card y-rule-build' },
-    h('div', { class: 'y-rule-top' }, h('span', { class: 'm-rule-lbl' }, 'Building')),
+  const buildGroup = h('div', { class: 'y-rule-group y-rule-build' },
+    h('span', { class: 'y-rule-lbl' }, 'Build'),
     buildBtn)
 
   const resetBtn = h('button', {
@@ -359,13 +381,13 @@ function rulesPanel(
     const botsFill = rules.players > humans
 
     text(countVal, String(rules.players))
-    text(playersNote, playersSummary(rules.players, humans))
+    text(playersNote, opts.compact ? '' : playersSummary(rules.players, humans))
     minusBtn.disabled = locked || rules.players <= 1
     plusBtn.disabled = locked || rules.players >= MAX_PLAYERS
 
     lenGroup.hidden = !hasLength
     if (hasLength) {
-      text(lenNote, lengthSummary(mode, rules.length))
+      text(lenNote, opts.compact ? '' : lengthSummary(mode, rules.length))
       lenBtns.forEach((b, i) => {
         b.setAttribute('aria-pressed', String(lenOpts[i][0] === rules.length))
         b.disabled = locked
@@ -407,7 +429,6 @@ function rulesPanel(
   }
 }
 
-/** Short painted fill bar for class health/speed. */
 function statBar(label: string, ratio: number, word: string) {
   const pct = Math.max(12, Math.min(100, Math.round(ratio * 100)))
   const fill = h('i')
@@ -419,7 +440,7 @@ function statBar(label: string, ratio: number, word: string) {
 }
 
 // ---------------------------------------------------------------------------
-// Class picker (in-match / pre-spawn sheet, styled to match the lobby)
+// Class picker (athlete bib cards on plaster stock)
 // ---------------------------------------------------------------------------
 
 export interface ClassOptions {
@@ -438,14 +459,19 @@ export function classPanel(o: ClassOptions) {
       class: 'm-cc-portrait',
       src: portraitSrc(id),
       alt: '',
-      width: 146,
-      height: 168,
+      width: 160,
+      height: 184,
       decoding: 'async',
     }) as HTMLImageElement
     portrait.addEventListener('error', () => { portrait.hidden = true })
 
     const hpRatio = (def.hp - 70) / (135 - 70)
     const speedRatio = (def.speed - 0.78) / (1.16 - 0.78)
+
+    const gSrc = gunSrc(def.guns[0])
+    const aSrc = abilitySrc(id)
+    const gunThumb = gSrc ? (() => { const i = h('img', { class: 'm-cc-gun-img', src: gSrc, alt: '', loading: 'lazy', decoding: 'async' }) as HTMLImageElement; i.addEventListener('error', () => { i.hidden = true }); return i })() : null
+    const abilityThumb = aSrc ? (() => { const i = h('img', { class: 'm-cc-ab-img', src: aSrc, alt: '', loading: 'lazy', decoding: 'async' }) as HTMLImageElement; i.addEventListener('error', () => { i.hidden = true }); return i })() : null
 
     return h('button', {
       type: 'button',
@@ -459,12 +485,15 @@ export function classPanel(o: ClassOptions) {
         else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); cards[(idx + 3) % cards.length].focus() }
       },
     },
-    portrait,
-    h('span', { class: 'm-cc-num', 'aria-hidden': 'true' }, String(idx + 1)),
+    h('span', { class: 'm-cc-media' },
+      portrait,
+      h('span', { class: 'm-cc-num', 'aria-hidden': 'true' }, String(idx + 1))),
+    active ? h('span', { class: 'm-stamp m-cc-stamp', 'aria-hidden': 'true' }, icon(ICONS.check, 'm-ico')) : null,
     h('div', { class: 'm-cc-body' },
       h('strong', { class: 'm-cc-name' }, def.name),
-      h('p', { class: 'm-cc-guns' }, `${WEAPON_NAMES[def.guns[0]]}  +  ${WEAPON_NAMES[def.guns[1]]}`),
+      h('p', { class: 'm-cc-guns' }, gunThumb, `${WEAPON_NAMES[def.guns[0]]} · ${WEAPON_NAMES[def.guns[1]]}`),
       h('p', { class: 'm-cc-ability' },
+        abilityThumb,
         h('span', {}, def.ability),
         h('em', {}, abilityWaitText(id))),
       h('p', { class: 'm-cc-line' }, def.line),
@@ -476,7 +505,7 @@ export function classPanel(o: ClassOptions) {
   const section = h('section', { class: 'screen sheet m-class-sheet' },
     h('div', { class: 'slab m-class-slab' },
       h('div', { class: 'm-sheet-head' },
-        h('div', {},
+        h('div', { class: 'm-sheet-title' },
           h('h2', {}, o.firstSpawn ? 'Pick your class' : 'Switch class'),
           h('p', { class: 'm-sub' }, o.firstSpawn ? 'One tap drops you in.' : 'Applies at your next spawn.')),
         o.onBack ? button('Back', o.onBack, 'quiet') : null),
@@ -489,41 +518,7 @@ export function classPanel(o: ClassOptions) {
 }
 
 // ---------------------------------------------------------------------------
-// Map loading screen
-// ---------------------------------------------------------------------------
-
-export function loadingScreen(mapId: MapId) {
-  const info = MAPS[mapId]
-  const img = h('img', { class: 'm-load-img', src: mapSrc(mapId), style: mapPreviewStyle(mapId), alt: '', decoding: 'async' }) as HTMLImageElement
-  img.addEventListener('error', () => { img.hidden = true })
-  const title = h('h2', {}, info.name)
-  const line = h('p', {}, info.line)
-  const fill = h('b')
-  const el = h('section', { class: 'screen m-map-load', role: 'status', 'aria-live': 'polite', style: mapPreviewStyle(mapId) },
-    img,
-    h('div', { class: 'm-load-shade', 'aria-hidden': 'true' }),
-    h('div', { class: 'm-load-content' },
-      h('span', { class: 'm-load-kicker' }, 'DROPPING INTO'),
-      title,
-      line,
-      h('div', { class: 'm-load-bar' }, fill)))
-  return {
-    el,
-    set(nextMap: MapId, done: number) {
-      const m = MAPS[nextMap]
-      el.style.backgroundImage = `url("${MAP_PREVIEWS[nextMap]}")`
-      img.hidden = false
-      img.style.backgroundImage = `url("${MAP_PREVIEWS[nextMap]}")`
-      img.src = mapSrc(nextMap)
-      text(title, m.name)
-      text(line, m.line)
-      fill.style.width = `${Math.round(Math.max(0.05, Math.min(1, done)) * 100)}%`
-    },
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Play / living 3D start screen
+// Home screen (one match poster, huge PLAY, Friends, hero right + class switch)
 // ---------------------------------------------------------------------------
 
 export interface StartOptions {
@@ -533,12 +528,9 @@ export interface StartOptions {
   cls?: ClassId
   rules?: Rules
   touch?: boolean
-  /** True while the main 3D map renderer is still loading in the background. */
   backdropReady?: boolean
-  /** Set when the page was opened from an invite link. */
   invite: string | null
   error: string
-  /** Set after a dropped connection. */
   rejoin: string | null
   onMapChange?(map: MapPick): void
   onModeChange?(mode: ModeId): void
@@ -548,32 +540,33 @@ export interface StartOptions {
   onCreate(name: string, mode: ModeId, map: MapPick, rules: Rules): void
   onJoin(name: string, code: string): void
   onSettings(): void
-  /** Offer the short playable intro once on first visit (never during invite links). */
   intro?: boolean
   onIntro?(): void
   onIntroDismiss?(): void
 }
 
-type MobileTab = 'map' | 'mode' | 'rules'
+type PickerTab = 'modes' | 'maps' | 'rules'
+type RoomTab = 'map' | 'mode' | 'rules'
 
 export function startScreen(o: StartOptions) {
   let mode = o.mode
-  let map = o.map
+  let map: MapPick = o.map
   let cls: ClassId = o.cls ?? 'trooper'
   let rules: Rules = { ...(o.rules ?? DEFAULT_RULES) }
   let friendsOpen = false
-  let mobileTab: MobileTab = 'map'
+  let pickerOpen = false
+  let classOpen = false
   let liveBackdrop = o.backdropReady ?? !document.documentElement.classList.contains('preview')
 
   const error = h('p', { class: 'm-error', role: 'alert' }, o.error)
 
-  // Instant picture backdrop shown immediately before the live 3D map fades in.
+  // Only ONE map image fetched on Home!
   const initialMapId: MapId = map === 'shuffle' ? 'island' : map
   const previewBg = h('img', {
     class: 'm-preview-bg',
     src: mapSrc(initialMapId),
-    style: mapPreviewStyle(initialMapId),
     alt: '',
+    style: mapPreviewStyle(initialMapId),
     decoding: 'async',
   }) as HTMLImageElement
   previewBg.addEventListener('error', () => { previewBg.hidden = true })
@@ -581,14 +574,13 @@ export function startScreen(o: StartOptions) {
   // Diagonal wipe slash when switching maps.
   const mapWipe = h('div', { class: 'y-map-wipe', 'aria-hidden': 'true' })
   const triggerMapWipe = (nextMap: MapPick) => {
-    const accent = nextMap === 'volcano' ? '#d95f45' : nextMap === 'city' ? '#3c7871' : nextMap === 'canyon' ? '#c8714c' : '#4f7142'
-    mapWipe.style.setProperty('--wipe-col', accent)
+    mapWipe.style.setProperty('--wipe-col', nextMap === 'volcano' ? '#c84b31' : nextMap === 'city' ? '#2f5c5b' : nextMap === 'canyon' ? '#bd6a48' : '#4f7142')
     mapWipe.classList.remove('is-go')
     void mapWipe.offsetWidth
     mapWipe.classList.add('is-go')
   }
 
-  // Player name chip in top bar.
+  // Player name chip in top-right (first <input> in DOM for tools/play.mjs).
   const startName = o.name.trim() ? o.name : randomName()
   const nameInput = h('input', {
     class: 'm-name-input',
@@ -620,41 +612,183 @@ export function startScreen(o: StartOptions) {
     go(n)
   }
 
-  // Match summary pill displayed right beneath PLAY / FRIENDS.
-  const summaryEl = h('p', { class: 'y-match-summary', 'aria-live': 'polite' }, rulesSummary(mode, rules))
-  const refreshSummary = () => text(summaryEl, `${mapPickLabel(map)} · ${rulesSummary(mode, rules)}`)
+  // --- THE ONE BIG MATCH POSTER on Home ---
+  const posterImg = h('img', {
+    class: 'y-poster-img',
+    src: mapSrc(initialMapId),
+    alt: '',
+    style: mapPreviewStyle(initialMapId),
+    decoding: 'async',
+  }) as HTMLImageElement
+  posterImg.addEventListener('error', () => { posterImg.hidden = true })
+  const posterStamp = h('span', { class: 'y-poster-stamp' }, map === 'shuffle' ? 'Shuffle · 4 maps' : mapPickLabel(map))
+  const posterModeEl = h('strong', { class: 'y-poster-mode' }, MODES[mode].name)
+  const posterRulesEl = h('span', { class: 'y-poster-rules' }, rulesSummary(mode, rules))
 
-  // Map picker strip
-  const mapStrip = mapCardStrip(map, (m) => {
-    const changed = m !== map
-    map = m
-    if (m !== 'shuffle') {
-      previewBg.hidden = false
-      previewBg.style.backgroundImage = `url("${MAP_PREVIEWS[m]}")`
-      previewBg.src = mapSrc(m)
-      stage.setMap(m)
+  const matchPoster = h('button', {
+    type: 'button',
+    class: 'y-poster',
+    'aria-haspopup': 'dialog',
+    onclick: () => openPicker(),
+  },
+  h('span', { class: 'y-poster-tape', 'aria-hidden': 'true' }),
+  h('span', { class: 'y-poster-art' },
+    posterImg,
+    posterStamp,
+    h('span', { class: 'y-poster-edit', 'aria-hidden': 'true' }, icon(ICONS.edit, 'm-ico'), 'Change')),
+  h('span', { class: 'y-poster-body' },
+    posterModeEl,
+    posterRulesEl))
+
+  const refreshPoster = () => {
+    const shownMap: MapId = map === 'shuffle' ? 'island' : map
+    posterImg.hidden = false
+    posterImg.style.backgroundImage = `url("${MAP_PREVIEWS[shownMap]}")`
+    posterImg.src = mapSrc(shownMap)
+    previewBg.hidden = false
+    previewBg.style.backgroundImage = `url("${MAP_PREVIEWS[shownMap]}")`
+    previewBg.src = mapSrc(shownMap)
+    el.setAttribute('data-map', map)
+    text(posterStamp, map === 'shuffle' ? 'Shuffle · 4 maps' : mapPickLabel(map))
+    text(posterModeEl, MODES[mode].name)
+    text(posterRulesEl, rulesSummary(mode, rules))
+    if (pickerSummary) text(pickerSummary, `${mapPickLabel(map)} · ${MODES[mode].name} · ${rulesSummary(mode, rules)}`)
+    if (pickerFootSummary) text(pickerFootSummary, `${mapPickLabel(map)} · ${MODES[mode].name} · ${rulesSummary(mode, rules)}`)
+  }
+
+  // --- LAZY FULL-SCREEN MATCH PICKER (only fetches all posters when opened!) ---
+  const pickerHost = h('div', { class: 'y-picker-host' })
+  pickerHost.hidden = true
+  let pickerSummary: HTMLElement | null = null
+  let pickerFootSummary: HTMLElement | null = null
+  let pickerMapStrip: ReturnType<typeof mapCardStrip> | null = null
+  let pickerModeStrip: ReturnType<typeof modeCardStrip> | null = null
+  let pickerRules: ReturnType<typeof rulesPanel> | null = null
+  let cleanupPickerResize: (() => void) | null = null
+
+  const applyMapPick = (next: MapPick) => {
+    const changed = next !== map
+    map = next
+    if (next !== 'shuffle') stage.setMap(next)
+    if (changed) triggerMapWipe(next)
+    refreshPoster()
+    o.onMapChange?.(next)
+  }
+
+  const applyModePick = (next: ModeId) => {
+    mode = next
+    pickerRules?.showMode(next)
+    refreshPoster()
+    o.onModeChange?.(next)
+  }
+
+  const applyRules = (next: Rules) => {
+    rules = next
+    refreshPoster()
+    o.onRulesChange?.(next)
+  }
+
+  const launchPlay = named((n) => {
+    if (introOffer && !introOffer.hidden) { introOffer.hidden = true; o.onIntroDismiss?.() }
+    closePicker()
+    o.onSolo(n, mode, map, rules)
+  })
+
+  const closePicker = () => {
+    if (!pickerOpen) return
+    pickerOpen = false
+    pickerHost.hidden = true
+    matchPoster.focus()
+  }
+
+  const openPicker = () => {
+    if (!pickerHost.firstChild) {
+      let tab: PickerTab = 'modes'
+      pickerSummary = h('p', { class: 'y-pick-summary', 'aria-live': 'polite' })
+      pickerFootSummary = h('p', { class: 'y-pick-foot-summary' })
+      pickerModeStrip = modeCardStrip(mode, applyModePick)
+      pickerMapStrip = mapCardStrip(map, applyMapPick)
+      pickerRules = rulesPanel(rules, mode, applyRules, { compact: true })
+
+      const tabDefs: [PickerTab, string][] = [['modes', 'Modes'], ['maps', 'Maps'], ['rules', 'Rules']]
+      const tabBtns = tabDefs.map(([id, label]) =>
+        h('button', {
+          type: 'button',
+          role: 'tab',
+          class: 'y-pick-tab',
+          'data-ptab': id,
+          'aria-selected': String(id === tab),
+          onclick: () => { tab = id; syncTabs() },
+        }, label))
+      const tabsBar = h('div', { class: 'y-pick-tabs', role: 'tablist', 'aria-label': 'Match options' }, ...tabBtns)
+
+      const pickerEl = h('div', {
+        class: 'screen y-picker',
+        role: 'dialog',
+        'aria-modal': 'true',
+        'aria-label': 'Pick your match',
+        'data-ptab': tab,
+      },
+      h('header', { class: 'y-pick-head' },
+        button('Back', closePicker, 'quiet y-pick-back'),
+        h('div', { class: 'y-pick-title' },
+          h('h2', {}, 'Pick your match'),
+          pickerSummary),
+        tabsBar),
+      h('div', { class: 'y-pick-scroll' },
+        h('section', { class: 'y-pick-sec', 'data-psec': 'modes' },
+          h('div', { class: 'y-pick-sec-head' }, h('h3', {}, 'Mode'), h('span', {}, '9 ways to throw things')),
+          pickerModeStrip.el),
+        h('section', { class: 'y-pick-sec', 'data-psec': 'maps' },
+          h('div', { class: 'y-pick-sec-head' }, h('h3', {}, 'Map'), h('span', {}, '4 arenas or shuffle')),
+          pickerMapStrip.el),
+        h('section', { class: 'y-pick-sec y-pick-sec-rules', 'data-psec': 'rules' },
+          h('div', { class: 'y-pick-sec-head' }, h('h3', {}, 'Rules'), h('span', {}, 'Players, length & bots')),
+          pickerRules.el)),
+      h('footer', { class: 'y-pick-foot' },
+        pickerFootSummary,
+        pickerRules.el,
+        h('button', { type: 'button', class: 'btn primary y-pick-play', onclick: launchPlay },
+          icon(ICONS.play, 'm-ico'), h('span', {}, 'Play'))))
+
+      // On short screens, clone-free rules section vs footer: move rulesEl into active container on demand.
+      const secRules = pickerEl.querySelector('[data-psec="rules"]') as HTMLElement
+      const footEl = pickerEl.querySelector('.y-pick-foot') as HTMLElement
+      const rulesEl = pickerRules.el
+      const placeRules = () => {
+        const short = innerHeight <= 520
+        if (short) {
+          if (rulesEl.parentElement !== secRules) secRules.appendChild(rulesEl)
+        } else {
+          if (rulesEl.parentElement !== footEl) footEl.insertBefore(rulesEl, footEl.firstChild)
+        }
+      }
+      const syncTabs = () => {
+        pickerEl.setAttribute('data-ptab', tab)
+        tabBtns.forEach((b, i) => {
+          const on = tabDefs[i][0] === tab
+          b.classList.toggle('active', on)
+          b.setAttribute('aria-selected', String(on))
+        })
+      }
+      placeRules()
+      addEventListener('resize', placeRules)
+      cleanupPickerResize = () => removeEventListener('resize', placeRules)
+      pickerHost.appendChild(pickerEl)
+      pickerEl.addEventListener('click', (e) => { if (e.target === pickerEl) closePicker() })
+      syncTabs()
+    } else {
+      pickerModeStrip?.show(mode)
+      pickerMapStrip?.show(map)
+      pickerRules?.showMode(mode)
+      pickerRules?.show(rules)
     }
-    if (changed) triggerMapWipe(m)
-    refreshSummary()
-    o.onMapChange?.(m)
-  })
+    refreshPoster()
+    pickerOpen = true
+    pickerHost.hidden = false
+  }
 
-  // Mode picker grid with custom illustrated SVGs
-  const modeStrip = modeCardStrip(mode, (m) => {
-    mode = m
-    rulesControl.showMode(m)
-    refreshSummary()
-    o.onModeChange?.(m)
-  })
-
-  // Full inline Rules controls
-  const rulesControl = rulesPanel(rules, mode, (r) => {
-    rules = r
-    refreshSummary()
-    o.onRulesChange?.(r)
-  })
-
-  // Hero 3D stage (foreground character standing right over the live 3D map).
+  // --- HERO 3D STAGE (large at right) ---
   const fallbackImg = h('img', {
     class: 'y-hero-fallback',
     src: portraitSrc(cls),
@@ -682,19 +816,18 @@ export function startScreen(o: StartOptions) {
   const heroLoadoutEl = h('span', { class: 'y-hero-loadout' },
     `${WEAPON_NAMES[CLASSES[cls].guns[0]]} · ${CLASSES[cls].ability}`)
 
-  const classThumbs = new Map<ClassId, HTMLButtonElement>()
+  const classPips = new Map<ClassId, HTMLButtonElement>()
   const pickLobbyClass = (next: ClassId) => {
     if (next === cls) return
     cls = next
     heroCanvasHost.setAttribute('aria-label', `Selected class: ${CLASSES[cls].name}. Drag to spin.`)
     text(heroNameEl, CLASSES[cls].name)
     text(heroLoadoutEl, `${WEAPON_NAMES[CLASSES[cls].guns[0]]} · ${CLASSES[cls].ability}`)
-    for (const [id, btn] of classThumbs) {
+    for (const [id, btn] of classPips) {
       const on = id === cls
       btn.classList.toggle('active', on)
       btn.setAttribute('aria-pressed', String(on))
     }
-    // Animate CSS portrait fallback too for preview mode / slow devices.
     fallbackImg.classList.remove('is-yeet-in')
     void fallbackImg.offsetWidth
     fallbackImg.src = portraitSrc(cls)
@@ -709,42 +842,68 @@ export function startScreen(o: StartOptions) {
     pickLobbyClass(CLASS_IDS[(idx + by + CLASS_IDS.length) % CLASS_IDS.length])
   }
 
-  const classRow = h('div', { class: 'y-class-dock', role: 'group', 'aria-label': 'Choose your class' },
+  // Lazy Class Picker sheet opened from the hero nameplate.
+  const classHost = h('div', { class: 'y-class-host' })
+  classHost.hidden = true
+  const closeClassPicker = () => {
+    classOpen = false
+    classHost.hidden = true
+    classHost.replaceChildren()
+  }
+  const openClassPicker = () => {
+    classOpen = true
+    const panel = classPanel({
+      current: cls,
+      firstSpawn: false,
+      onPick: (next) => { pickLobbyClass(next); closeClassPicker() },
+      onBack: closeClassPicker,
+    })
+    panel.addEventListener('click', (e) => { if (e.target === panel) closeClassPicker() })
+    classHost.replaceChildren(panel)
+    classHost.hidden = false
+  }
+
+  const pipRow = h('div', { class: 'y-class-pips', role: 'group', 'aria-label': 'Choose your class' },
     ...CLASS_IDS.map((id) => {
-      const pic = h('img', { src: portraitSrc(id), alt: '', width: 48, height: 54, decoding: 'async' }) as HTMLImageElement
-      pic.addEventListener('error', () => { pic.hidden = true })
       const b = h('button', {
         type: 'button',
-        class: `y-class-chip${id === cls ? ' active' : ''}`,
+        class: `y-class-pip${id === cls ? ' active' : ''}`,
         'data-cls': id,
         'aria-pressed': String(id === cls),
-        'aria-label': `${CLASSES[id].name}: ${CLASSES[id].ability}`,
+        'aria-label': CLASSES[id].name,
         title: `${CLASSES[id].name} — ${CLASSES[id].ability}`,
         onclick: () => pickLobbyClass(id),
-      }, pic, h('span', { class: 'y-chip-name' }, CLASSES[id].name))
-      classThumbs.set(id, b)
+      }, h('img', { src: `${BASE()}portraits/${id}.webp`, alt: '', draggable: 'false' }))
+      classPips.set(id, b)
       return b
     }))
 
   const heroPanel = h('aside', { class: 'y-hero-stage' },
     heroCanvasHost,
-    h('div', { class: 'y-hero-meta' },
-      h('button', {
-        type: 'button',
-        class: 'y-hero-arrow',
-        'aria-label': 'Previous class',
-        onclick: () => stepClass(-1),
-      }, icon(ICONS.left, 'm-ico')),
-      h('div', { class: 'y-hero-title' }, heroNameEl, heroLoadoutEl),
-      h('button', {
-        type: 'button',
-        class: 'y-hero-arrow',
-        'aria-label': 'Next class',
-        onclick: () => stepClass(1),
-      }, icon(ICONS.right, 'm-ico'))),
-    classRow)
+    h('div', { class: 'y-hero-controls' },
+      h('div', { class: 'y-hero-meta' },
+        h('button', {
+          type: 'button',
+          class: 'y-hero-arrow',
+          'aria-label': 'Previous class',
+          onclick: () => stepClass(-1),
+        }, icon(ICONS.left, 'm-ico')),
+        h('button', {
+          type: 'button',
+          class: 'y-hero-title',
+          'aria-haspopup': 'dialog',
+          title: 'Open class picker',
+          onclick: openClassPicker,
+        }, heroNameEl, heroLoadoutEl),
+        h('button', {
+          type: 'button',
+          class: 'y-hero-arrow',
+          'aria-label': 'Next class',
+          onclick: () => stepClass(1),
+        }, icon(ICONS.right, 'm-ico'))),
+      pipRow))
 
-  // Friends sheet (Create room, Join by code, QR note, and <div data-slot="lan">).
+  // --- FRIENDS MODAL ---
   const codeInput = h('input', {
     class: 'text m-code-input',
     placeholder: '5-letter code',
@@ -755,7 +914,7 @@ export function startScreen(o: StartOptions) {
     spellcheck: 'false',
   }) as HTMLInputElement
   const friendsError = h('p', { class: 'm-error', role: 'alert' })
-  const lanDivider = h('div', { class: 'm-divider', hidden: true }, h('span', {}, 'NEARBY'))
+  const lanDivider = h('div', { class: 'm-divider', hidden: true }, h('span', {}, 'Nearby'))
   const lanSlot = h('div', { class: 'y-lan-slot', 'data-slot': 'lan', hidden: true })
   void mountLanSlot(lanSlot, lanDivider)
 
@@ -771,12 +930,13 @@ export function startScreen(o: StartOptions) {
 
   const friendsModal = h('div', { class: 'm-modal-wrap' },
     h('div', { class: 'slab m-friends-card', role: 'dialog', 'aria-label': 'Play with friends' },
+      h('span', { class: 'y-card-tape', 'aria-hidden': 'true' }),
       h('div', { class: 'm-pop-head' },
         h('h2', {}, 'Play with friends'),
-        h('button', { type: 'button', class: 'm-icon-btn', 'aria-label': 'Close', onclick: () => setFriends(false) }, icon(ICONS.close, 'm-ico'))),
+        h('button', { type: 'button', class: 'm-icon-btn m-close-btn', 'aria-label': 'Close', onclick: () => setFriends(false) }, icon(ICONS.close, 'm-ico'))),
       h('p', { class: 'm-sub y-friends-sub' }, ''),
       button('Create room', named((n) => o.onCreate(n, mode, map, rules)), 'primary m-full'),
-      h('p', { class: 'y-friends-note' }, 'Rooms give you a shareable link, 5-letter code and QR code.'),
+      h('p', { class: 'y-friends-note' }, 'Get a shareable link, 5-letter code and QR code.'),
       h('div', { class: 'm-divider' }, h('span', {}, 'or join with a code')),
       h('form', { class: 'm-join-form', onsubmit: (e: Event) => { e.preventDefault(); joinAction() } },
         codeInput,
@@ -796,12 +956,29 @@ export function startScreen(o: StartOptions) {
     friendsModal.hidden = !open
     if (open && !o.touch) codeInput.focus()
   }
+  friendsModal.addEventListener('click', (e) => { if (e.target === friendsModal) setFriends(false) })
 
-  friendsModal.addEventListener('click', (e) => {
-    if (e.target === friendsModal) setFriends(false)
-  })
+  // --- OPTIONAL FIRST-TIME INTRO TICKET (tucked neatly top-right, never blocks center) ---
+  let introOffer: HTMLElement | null = null
+  if (o.intro && !o.invite) {
+    introOffer = h('div', { class: 'y-intro-ticket', role: 'region', 'aria-label': 'Playable intro' },
+      h('div', { class: 'y-intro-text' },
+        h('strong', {}, 'New here?'),
+        h('span', {}, '75s practice')),
+      h('button', {
+        type: 'button',
+        class: 'btn second y-intro-go',
+        onclick: () => { if (introOffer) introOffer.hidden = true; o.onIntro?.() },
+      }, 'Try'),
+      h('button', {
+        type: 'button',
+        class: 'm-icon-btn y-intro-skip',
+        'aria-label': 'Dismiss intro',
+        onclick: () => { if (introOffer) introOffer.hidden = true; o.onIntroDismiss?.() },
+      }, icon(ICONS.close, 'm-ico')))
+  }
 
-  // Top bar: custom animated YEET logo left, identity + settings right.
+  // --- TOP BAR: logo left, name + settings right ---
   const topBar = h('header', { class: 'y-top-bar' },
     yeetLogo(),
     h('div', { class: 'y-top-right' },
@@ -812,37 +989,14 @@ export function startScreen(o: StartOptions) {
         'aria-label': 'Settings',
         title: 'Settings',
         onclick: o.onSettings,
-      }, icon(ICONS.gear, 'm-ico'), h('span', {}, 'Settings'))))
+      }, icon(ICONS.gear, 'm-ico'), h('span', { class: 'm-top-btn-lbl' }, 'Settings'))))
 
-  // Bold eye-catching intro offer for first-time players (sits cleanly over open sky, never blocks map center).
-  let introOffer: HTMLElement | null = null
-  if (o.intro && !o.invite) {
-    introOffer = h('div', { class: 'y-intro-callout', role: 'region', 'aria-label': 'Playable intro' },
-      h('div', { class: 'y-intro-text' },
-        h('strong', {}, 'NEW HERE?'),
-        h('span', {}, '75-SECOND PRACTICE · NO SHOOTING')),
-      h('button', {
-        type: 'button',
-        class: 'y-intro-go',
-        onclick: () => { if (introOffer) introOffer.hidden = true; o.onIntro?.() },
-      }, 'START INTRO'),
-      h('button', {
-        type: 'button',
-        class: 'y-intro-skip',
-        'aria-label': 'Dismiss intro',
-        onclick: () => { if (introOffer) introOffer.hidden = true; o.onIntroDismiss?.() },
-      }, icon(ICONS.close, 'm-ico')))
-  }
-
-  // Primary Play + Friends action bar (Play is always the biggest thing on screen!).
+  // --- LEFT FOCAL COLUMN: Match Poster, huge PLAY, Friends ---
   const playNowBtn = h('button', {
     type: 'button',
     class: 'btn primary y-cta-play',
-    onclick: named((n) => {
-      if (introOffer && !introOffer.hidden) { introOffer.hidden = true; o.onIntroDismiss?.() }
-      o.onSolo(n, mode, map, rules)
-    }),
-  }, icon(ICONS.play, 'm-ico'), h('span', {}, 'PLAY'))
+    onclick: launchPlay,
+  }, icon(ICONS.play, 'm-ico'), h('span', {}, 'Play'))
 
   const friendsBtn = h('button', {
     type: 'button',
@@ -853,85 +1007,56 @@ export function startScreen(o: StartOptions) {
     },
   }, icon(ICONS.friends, 'm-ico'), h('span', {}, 'Friends'))
 
-  // Mobile-only compact tab switcher so 667x375 stays super crisp while keeping everything clickable.
-  const tabDefs: [MobileTab, string][] = [['map', 'Map'], ['mode', 'Mode'], ['rules', 'Rules']]
-  const secMap = h('div', { class: 'y-cfg-sec', 'data-sec': 'map' },
-    h('span', { class: 'y-sec-lbl' }, 'Map'),
-    mapStrip.el)
-  const secMode = h('div', { class: 'y-cfg-sec', 'data-sec': 'mode' },
-    h('span', { class: 'y-sec-lbl' }, 'Mode'),
-    modeStrip.el)
-  const secRules = h('div', { class: 'y-cfg-sec', 'data-sec': 'rules' },
-    h('span', { class: 'y-sec-lbl' }, 'Rules'),
-    rulesControl.el)
-
-  const mobileTabBtns = tabDefs.map(([id, label]) =>
-    h('button', {
-      type: 'button',
-      class: 'y-mob-tab',
-      'data-mtab': id,
-      'aria-pressed': String(id === mobileTab),
-      onclick: () => { mobileTab = id; syncMobileTabs() },
-    }, label))
-
-  const mobileTabsBar = h('div', { class: 'y-mob-tabs', role: 'group', 'aria-label': 'Lobby options' }, ...mobileTabBtns)
-  const syncMobileTabs = () => {
-    rail.setAttribute('data-mtab', mobileTab)
-    mobileTabBtns.forEach((b, i) => {
-      const on = tabDefs[i][0] === mobileTab
-      b.classList.toggle('active', on)
-      b.setAttribute('aria-pressed', String(on))
-    })
-  }
-
-  const rail = h('div', { class: 'y-rail', 'data-mtab': mobileTab },
-    h('div', { class: 'y-play-bar' },
-      h('div', { class: 'y-cta-row' }, playNowBtn, friendsBtn),
-      summaryEl,
-      error),
-    mobileTabsBar,
-    h('div', { class: 'y-cfg-stack' }, secMap, secMode, secRules))
-  syncMobileTabs()
-
   const rejoinBar = o.rejoin
     ? button(`Rejoin ${o.rejoin}`, named((n) => o.onJoin(n, o.rejoin!)), 'second y-rejoin')
     : null
 
+  const homeCol = h('div', { class: 'y-home-col' },
+    rejoinBar,
+    matchPoster,
+    h('div', { class: 'y-cta-stack' },
+      playNowBtn,
+      friendsBtn),
+    error)
+
   const inviteCard = o.invite
     ? h('div', { class: 'y-invite-col' },
         h('div', { class: 'slab m-invite-card' },
+          h('span', { class: 'y-card-tape', 'aria-hidden': 'true' }),
           h('span', { class: 'm-invite-kicker' }, 'Room invite'),
           h('div', { class: 'm-invite-code' }, o.invite),
           h('div', { class: 'm-invite-actions' },
             button('Join game', named((n) => o.onJoin(n, o.invite!)), 'primary'),
-            button('Play solo', named((n) => o.onSolo(n, mode, map, rules)), 'quiet')),
+            button('Play solo', launchPlay, 'quiet')),
           error))
     : null
 
   const mainGrid = h('div', { class: `y-lobby-grid${o.invite ? ' is-invite' : ''}` },
-    o.invite ? inviteCard! : rail,
+    o.invite ? inviteCard! : homeCol,
     heroPanel)
 
-  const el = h('section', { class: `screen y-start${liveBackdrop ? ' has-3d' : ''}` },
+  const el = h('section', { class: `screen y-start${liveBackdrop ? ' has-3d' : ''}`, 'data-map': map },
     previewBg,
+    h('div', { class: 'y-scrim', 'aria-hidden': 'true' }),
     mapWipe,
     topBar,
     introOffer,
-    rejoinBar,
     mainGrid,
+    pickerHost,
+    classHost,
     friendsModal)
 
-  refreshSummary()
-
-  // Keyboard shortcuts: Enter plays, Escape closes friends modal.
+  // Keyboard shortcuts: Enter plays, Escape closes overlays.
   el.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
-      if (friendsOpen) { e.stopPropagation(); setFriends(false) }
+      if (classOpen) { e.stopPropagation(); closeClassPicker() }
+      else if (friendsOpen) { e.stopPropagation(); setFriends(false) }
+      else if (pickerOpen) { e.stopPropagation(); closePicker() }
     } else if (e.key === 'Enter') {
       const target = e.target as HTMLElement
-      if (friendsOpen || target.tagName === 'BUTTON' || target === codeInput) return
+      if (friendsOpen || pickerOpen || classOpen || target.tagName === 'BUTTON' || target === codeInput) return
       if (o.invite) named((n) => o.onJoin(n, o.invite!))()
-      else named((n) => o.onSolo(n, mode, map, rules))()
+      else launchPlay()
     }
   })
 
@@ -954,13 +1079,15 @@ export function startScreen(o: StartOptions) {
       if (on) { text(error, ''); text(friendsError, '') }
     },
     dispose() {
+      cleanupPickerResize?.()
+      cleanupPickerResize = null
       stage.dispose()
     },
   }
 }
 
 // ---------------------------------------------------------------------------
-// Room screen (same full rules + map/mode pictures + player roster + QR)
+// Room screen (living 3D pedestal lineup + room code stamp + bottom dock)
 // ---------------------------------------------------------------------------
 
 export interface RoomOptions {
@@ -984,12 +1111,11 @@ export function roomPanel(o: RoomOptions) {
   let curRules: Rules = { ...(o.rules ?? DEFAULT_RULES) }
   const initialMapId: MapId = curMap === 'shuffle' ? 'island' : curMap
 
-  // Picture fallback shown only in ?ui=room preview mode / before live 3D map orbits behind.
   const previewBg = h('img', {
     class: 'm-preview-bg',
     src: mapSrc(initialMapId),
-    style: mapPreviewStyle(initialMapId),
     alt: '',
+    style: mapPreviewStyle(initialMapId),
     decoding: 'async',
   }) as HTMLImageElement
   previewBg.addEventListener('error', () => { previewBg.hidden = true })
@@ -998,7 +1124,7 @@ export function roomPanel(o: RoomOptions) {
     type: 'button',
     class: 'btn second m-room-btn',
     onclick: () => {
-      const done = () => text(copyLabel, 'COPIED!')
+      const done = () => text(copyLabel, 'Copied!')
       const byHand = () => {
         const tmp = h('input', { value: o.link, style: 'position:fixed;opacity:0' }) as HTMLInputElement
         document.body.appendChild(tmp)
@@ -1008,13 +1134,13 @@ export function roomPanel(o: RoomOptions) {
       }
       navigator.clipboard ? navigator.clipboard.writeText(o.link).then(done, byHand) : byHand()
     },
-  }, icon(ICONS.copy, 'm-ico'), h('span', {}, 'COPY INVITE'))
+  }, icon(ICONS.copy, 'm-ico'), h('span', {}, 'Copy invite'))
   const copyLabel = copy.querySelector('span')!
 
   const qrSvg = h('div', { class: 'm-qr-box', role: 'img', 'aria-label': 'QR code of the invite link' })
   qrSvg.innerHTML = renderSVG(o.link, { border: 2, blackColor: '#17261f', whiteColor: '#f6eedd' })
   const qrPop = h('div', { class: 'slab m-qr-pop' },
-    h('span', { class: 'm-qr-kicker' }, 'SCAN TO JOIN'),
+    h('span', { class: 'm-qr-kicker' }, 'Scan to join'),
     qrSvg,
     h('b', { class: 'm-qr-code' }, o.code))
   qrPop.hidden = true
@@ -1035,10 +1161,10 @@ export function roomPanel(o: RoomOptions) {
     curMap = m
     if (m !== 'shuffle') {
       previewBg.hidden = false
-      previewBg.style.backgroundImage = `url("${MAP_PREVIEWS[m]}")`
       previewBg.src = mapSrc(m)
       lineup.setMap(m)
     }
+    el.setAttribute('data-map', m)
     o.onMap(m)
   }, true)
   const rulesControl = rulesPanel(curRules, curMode, (r) => {
@@ -1054,9 +1180,8 @@ export function roomPanel(o: RoomOptions) {
   }, true)
 
   const countEl = h('span', { class: 'm-room-count' }, `0 / ${curRules.players}`)
-  const hostBadge = h('span', { class: 'm-host-badge' }, icon(ICONS.lock, 'm-ico'), h('span', {}, 'HOST PICKS'))
+  const hostBadge = h('span', { class: 'm-host-badge' }, icon(ICONS.lock, 'm-ico'), h('span', {}, 'Host picks'))
 
-  // Living 3D pedestal lineup across the open sky above the bottom dock!
   const lineupLabels = h('ul', { class: 'y-lineup-labels', 'aria-label': 'Players in room' })
   const lineupHost = h('div', { class: 'y-lineup-stage' }, lineupLabels)
   const lineup = new RoomLineup({
@@ -1065,9 +1190,8 @@ export function roomPanel(o: RoomOptions) {
     onFallback: (active) => lineupHost.classList.toggle('is-fallback', active),
   })
 
-  // Room mobile tab switcher so 667x375 / 844x390 keep lineup + code + PLAY clearly visible!
-  let roomTab: MobileTab = 'map'
-  const rTabDefs: [MobileTab, string][] = [['map', 'MAP'], ['mode', 'MODE'], ['rules', 'RULES']]
+  let roomTab: RoomTab = 'map'
+  const rTabDefs: [RoomTab, string][] = [['map', 'Map'], ['mode', 'Mode'], ['rules', 'Rules']]
   const rSecMap = h('div', { class: 'y-rcfg-sec', 'data-rsec': 'map' }, maps.el)
   const rSecMode = h('div', { class: 'y-rcfg-sec', 'data-rsec': 'mode' }, modes.el)
   const rSecRules = h('div', { class: 'y-rcfg-sec', 'data-rsec': 'rules' }, rulesControl.el)
@@ -1081,11 +1205,12 @@ export function roomPanel(o: RoomOptions) {
     }, label))
   const rTabsBar = h('div', { class: 'y-room-mtabs', role: 'group', 'aria-label': 'Room options' }, ...rTabBtns)
   const dock = h('div', { class: 'y-room-dock', 'data-rtab': roomTab },
-    rTabsBar,
-    h('div', { class: 'y-room-cfg' }, rSecMap, rSecMode, rSecRules),
+    h('div', { class: 'y-room-dock-left' },
+      rTabsBar,
+      h('div', { class: 'y-room-cfg' }, rSecMap, rSecMode, rSecRules)),
     h('div', { class: 'y-room-actions' },
-      button('LEAVE', o.onLeave, 'quiet y-room-leave'),
-      button('PLAY', o.onPlay, 'primary y-room-play')))
+      button('Leave', o.onLeave, 'quiet y-room-leave'),
+      button('Play', o.onPlay, 'primary y-room-play')))
   const syncRoomTabs = () => {
     dock.setAttribute('data-rtab', roomTab)
     rTabBtns.forEach((b, i) => {
@@ -1097,11 +1222,12 @@ export function roomPanel(o: RoomOptions) {
   syncRoomTabs()
 
   let shownKey = ''
-  const el = h('section', { class: 'screen sheet y-room-screen' },
+  const el = h('section', { class: 'screen sheet y-room-screen', 'data-map': curMap },
     previewBg,
+    h('div', { class: 'y-room-scrim', 'aria-hidden': 'true' }),
     h('header', { class: 'y-room-top' },
       h('div', { class: 'y-room-id-card' },
-        h('span', { class: 'm-room-kicker' }, 'ROOM'),
+        h('span', { class: 'm-room-kicker' }, 'Room'),
         h('b', { class: 'y-room-code' }, o.code)),
       h('div', { class: 'm-room-invite' },
         copy,
@@ -1109,7 +1235,7 @@ export function roomPanel(o: RoomOptions) {
           type: 'button',
           class: 'btn m-room-btn',
           onclick: () => { navigator.share({ title: GAME_NAME, url: o.link }).catch(() => {}) },
-        }, icon(ICONS.share, 'm-ico'), h('span', {}, 'SHARE')) : null,
+        }, icon(ICONS.share, 'm-ico'), h('span', {}, 'Share')) : null,
         qrBtn),
       h('div', { class: 'y-room-status' },
         countEl,
@@ -1125,9 +1251,9 @@ export function roomPanel(o: RoomOptions) {
       curMode = mode
       if (map !== curMap) {
         curMap = map
+        el.setAttribute('data-map', map)
         if (map !== 'shuffle') {
           previewBg.hidden = false
-          previewBg.style.backgroundImage = `url("${MAP_PREVIEWS[map]}")`
           previewBg.src = mapSrc(map)
           lineup.setMap(map)
         }
@@ -1150,7 +1276,7 @@ export function roomPanel(o: RoomOptions) {
       if (key === shownKey) return
       shownKey = key
       const total = Math.max(people.length, curRules.players)
-      text(countEl, `${people.length} / ${total} IN ROOM`)
+      text(countEl, `${people.length} / ${total} in room`)
 
       lineup.syncPlayers(people)
 
@@ -1166,14 +1292,14 @@ export function roomPanel(o: RoomOptions) {
           pic,
           h('div', { class: 'y-lp-tag' },
             h('strong', {}, p.name),
-            h('small', {}, p.id === selfId ? `${CLASSES[p.cls].name} · YOU` : CLASSES[p.cls].name)))
+            h('small', {}, p.id === selfId ? `${CLASSES[p.cls].name} · You` : CLASSES[p.cls].name)))
       })
       const botCount = Math.max(0, curRules.players - people.length)
       if (botCount > 0) {
         cards.push(h('li', { class: 'y-lp-item is-bots', 'aria-hidden': 'true' },
           h('div', { class: 'y-lp-tag is-bots-tag' },
-            h('strong', {}, `+${botCount} ${botCount === 1 ? 'BOT' : 'BOTS'}`),
-            h('small', {}, 'AUTO-FILL'))))
+            h('strong', {}, `+${botCount} ${botCount === 1 ? 'bot' : 'bots'}`),
+            h('small', {}, 'Auto-fill'))))
       }
       lineupLabels.replaceChildren(...cards)
     },
@@ -1184,7 +1310,7 @@ export function roomPanel(o: RoomOptions) {
 }
 
 // ---------------------------------------------------------------------------
-// Pause menu
+// Pause menu (clean painted field card)
 // ---------------------------------------------------------------------------
 
 export interface PauseOptions {
@@ -1204,6 +1330,7 @@ export function pausePanel(o: PauseOptions) {
 
   return h('section', { class: 'screen sheet m-pause-sheet' },
     h('div', { class: 'slab m-pause' },
+      h('span', { class: 'y-card-tape', 'aria-hidden': 'true' }),
       h('h2', {}, o.solo ? 'Paused' : 'Menu'),
       button('Resume', o.onResume, 'primary'),
       h('button', { type: 'button', class: 'btn second m-pause-cls', onclick: o.onClass },
@@ -1212,11 +1339,12 @@ export function pausePanel(o: PauseOptions) {
       !o.solo ? button('Invite', o.onInvite) : null,
       o.onPractice ? button('Practice', o.onPractice) : null,
       button('Settings', o.onSettings),
+      h('div', { class: 'm-pause-sep', 'aria-hidden': 'true' }),
       button('Leave', o.onLeave, 'quiet')))
 }
 
 // ---------------------------------------------------------------------------
-// Settings (tabbed, declarative row list, interactive key remapper, live touch layout)
+// Settings (roomy, grouped, live preview where it exists, ZERO new settings)
 // ---------------------------------------------------------------------------
 
 export type SettingsTab = 'controls' | 'video' | 'sound'
@@ -1391,7 +1519,7 @@ function keyEditor(getKeys: () => Keys, onUpdate: (keys: Keys) => void) {
   }, 'Reset keys')
 
   const reservedChips = h('div', { class: 'm-reserved' },
-    h('span', { class: 'm-rule-lbl' }, 'Fixed'),
+    h('span', { class: 'm-group-lbl' }, 'Fixed'),
     ...RESERVED.map((code) => {
       const hint = code === 'Escape' ? 'Pause' : code === 'Tab' ? 'Scores' : 'Map'
       return h('span', { class: 'm-fixed-chip' }, h('kbd', {}, keyLabel(code)), ` ${hint}`)
@@ -1429,7 +1557,7 @@ function keyEditor(getKeys: () => Keys, onUpdate: (keys: Keys) => void) {
         taker ? h('em', { class: 'm-clash-tag' }, `-> ${taker}`) : null)
       })
       return h('div', { class: 'm-key-group' },
-        h('span', { class: 'm-rule-lbl' }, g.title),
+        h('span', { class: 'm-group-lbl' }, g.title),
         h('div', { class: 'm-key-row' }, ...tiles))
     })
     gridHost.replaceChildren(...groups)
@@ -1488,7 +1616,7 @@ export function settingsPanel(
   const renderPreview = () => {
     extraHost.replaceChildren(
       h('div', { class: 'm-preview-head' },
-        h('span', { class: 'm-rule-lbl' }, 'Live phone preview'),
+        h('span', { class: 'm-group-lbl' }, 'Live phone preview'),
         h('em', { class: 'm-preview-note' }, `${Math.round(s.buttonSize * 100)}% · ${Math.round(s.buttonOpacity * 100)}% opacity`)),
       touchDiagram(s))
   }
@@ -1509,7 +1637,7 @@ export function settingsPanel(
           text(out, row.format(val))
         },
       })
-      return h('label', { class: 'm-set-row' }, h('span', {}, row.label), input, out)
+      return h('label', { class: 'm-set-row' }, h('span', { class: 'm-set-lbl' }, row.label), input, out)
     }
     if (row.kind === 'bool') {
       const opts2: [boolean, string][] = [[false, row.offLabel], [true, row.onLabel]]
@@ -1522,7 +1650,7 @@ export function settingsPanel(
             set(row.key, val)
           },
         }, label))
-      return h('div', { class: 'm-set-row' }, h('span', {}, row.label), h('div', { class: 'm-seg' }, ...btns))
+      return h('div', { class: 'm-set-row' }, h('span', { class: 'm-set-lbl' }, row.label), h('div', { class: 'm-seg' }, ...btns))
     }
     const btns = row.options.map(([val, label]) =>
       h('button', {
@@ -1533,7 +1661,7 @@ export function settingsPanel(
           set(row.key, val as never)
         },
       }, label))
-    return h('div', { class: 'm-set-row' }, h('span', {}, row.label), h('div', { class: 'm-seg' }, ...btns))
+    return h('div', { class: 'm-set-row' }, h('span', { class: 'm-set-lbl' }, row.label), h('div', { class: 'm-seg' }, ...btns))
   }
 
   const render = () => {

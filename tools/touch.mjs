@@ -291,14 +291,24 @@ async function measureMenu(page, label, { checkNameClip = false, checkNoScrollSt
       let cur = el.parentElement
       while (cur && cur !== document.documentElement) {
         const st = getComputedStyle(cur)
-        const oy = st.overflowY
+        const oy = st.overflowY, ox = st.overflowX
         if ((oy === 'auto' || oy === 'scroll') && cur.scrollHeight > cur.clientHeight + 2) return cur
+        if ((ox === 'auto' || ox === 'scroll') && cur.scrollWidth > cur.clientWidth + 2) return cur
+        cur = cur.parentElement
+      }
+      return null
+    }
+    const hClipBox = (el) => {
+      let cur = el.parentElement
+      while (cur && cur !== document.documentElement) {
+        const st = getComputedStyle(cur)
+        if ((st.overflowX === 'auto' || st.overflowX === 'scroll') && cur.scrollWidth > cur.clientWidth + 2) return cur
         cur = cur.parentElement
       }
       return null
     }
     const insideModal = () => {
-      const m = [...root.querySelectorAll('.m-modal-wrap, .sheet, .results, .down')].find((el) => visible(el) && getComputedStyle(el).pointerEvents !== 'none')
+      const m = [...root.querySelectorAll('.y-picker, .m-modal-wrap, .sheet, .results, .down')].find((el) => visible(el) && getComputedStyle(el).pointerEvents !== 'none')
       return m || root
     }
     const scope = insideModal()
@@ -356,7 +366,10 @@ async function measureMenu(page, label, { checkNameClip = false, checkNoScrollSt
         const a = targets[i], b = targets[j]
         if (a.el.contains(b.el) || b.el.contains(a.el)) continue
         if (sameJoinedGroup(a.el, b.el)) continue
-        // Skip comparison when one is inside a different scrollable clipped box
+        // Skip comparison when one element is clipped inside a horizontal scroll strip
+        const ha = hClipBox(a.el), hb = hClipBox(b.el)
+        if (ha && ha !== hb) continue
+        if (hb && hb !== ha) continue
         const dx = Math.max(0, b.left - a.right, a.left - b.right)
         const dy = Math.max(0, a.top - b.bottom, b.top - a.bottom)
         if (dx === 0 && dy === 0) {
@@ -450,7 +463,7 @@ try {
     const saveKey = w === 734 || w === 568 || w === 658
     await runUiCase(`menu-map-${tag}`, [w, h], 'ui=menu&touch=1', {
       menu: true, checkNameClip: true, checkNoScrollStart: true,
-      checkSelectors: ['.m-map-card[data-map="canyon"]', '.m-map-card[data-map="shuffle"]', '.y-hero-arrow[aria-label="Previous class"]', '.y-hero-arrow[aria-label="Next class"]', '.y-cta-play'],
+      checkSelectors: ['.y-poster', '.y-hero-arrow[aria-label="Previous class"]', '.y-hero-arrow[aria-label="Next class"]', '.y-cta-play'],
       custom: () => {
         const inp = document.querySelector('.m-name-input')
         if (inp) inp.value = 'GrumpyBiscuit'
@@ -459,12 +472,18 @@ try {
     })
     await runUiCase(`menu-mode-${tag}`, [w, h], 'ui=menu&touch=1', {
       menu: true, checkNoScrollStart: true,
-      custom: () => document.querySelector('.y-mob-tab[data-mtab="mode"]')?.click(),
+      custom: () => {
+        document.querySelector('.y-poster')?.click()
+        document.querySelector('.y-pick-tab[data-ptab="modes"]')?.click()
+      },
       save: saveKey,
     })
     await runUiCase(`menu-rules-${tag}`, [w, h], 'ui=menu&touch=1', {
       menu: true, checkNoScrollStart: true,
-      custom: () => document.querySelector('.y-mob-tab[data-mtab="rules"]')?.click(),
+      custom: () => {
+        document.querySelector('.y-poster')?.click()
+        document.querySelector('.y-pick-tab[data-ptab="rules"]')?.click()
+      },
       save: saveKey,
     })
     await runUiCase(`menu-friends-${tag}`, [w, h], 'ui=menu&touch=1&friends=1', { menu: true, save: w === 734 || w === 568 })

@@ -91,7 +91,7 @@ export function lanInvite(room: HTMLElement, host: Hosting, open: boolean) {
   const chip = h('button', { type: 'button', class: 'btn lan-chip', onclick: () => toggle(true) }, addresses.length ? `Friends join at ${addresses[0]}` : 'No Wi-Fi yet')
   if (addresses.length) pick(addresses[0])
   toggle(open)
-  const foot = room.querySelector('.m-room-foot')
+  const foot = room.querySelector('.y-room-actions') ?? room.querySelector('.m-room-foot')
   if (foot) foot.insertBefore(chip, foot.lastElementChild)
   add(room, card, foot ? null : chip)
 }

@@ -2,6 +2,7 @@
 import * as THREE from 'three'
 import { MODES, PLAYER, ZIP } from '../../shared/constants.ts'
 import type { ClassId, Gadget, MapDef, Player, Snapshot, Vec3, Vehicle, WeaponId } from '../../shared/types.ts'
+import { stance } from '../../shared/vehicles.ts'
 import type { CameraState } from './api.ts'
 import { Body, MIDDLE } from './bodies.ts'
 import type { Effects } from './effects.ts'
@@ -200,7 +201,7 @@ export class Actors {
     const H = (dx: number, dz: number) => floorBelow(near.map, c.pos.x + dx, c.pos.y + 0.9, c.pos.z + dz)
     // Out of sight nobody sees how it leans, and looking for the floor under four corners is dear.
     const floor = seen ? H(0, 0) : -Infinity, grounded = c.pos.y - floor < 0.6
-    const slope = grounded ? Math.atan2(H(fx0 * 1.3, fz0 * 1.3) - H(-fx0 * 1.3, -fz0 * 1.3), 2.6) : THREE.MathUtils.clamp(c.vel.y * 0.03, -0.3, 0.3)
+    const slope = grounded ? Math.atan(stance(c, near.map).slope) : THREE.MathUtils.clamp(c.vel.y * 0.03, -0.3, 0.3)
     const side = grounded ? Math.atan2(H(-fz0, fx0) - H(fz0, -fx0), 2) : 0
     s.pitch += (THREE.MathUtils.clamp(slope + accel * 0.003, -0.5, 0.5) - s.pitch) * ease
     s.speed = speed
