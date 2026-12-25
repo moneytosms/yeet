@@ -6,6 +6,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { CLASSES, WEAPONS } from '../../shared/constants.ts'
 import type { ClassId, MapDef, WeaponId } from '../../shared/types.ts'
+import { FOE_PARTS, FOE_PARENT } from './foes.ts'
 import { standIn, type ModelName } from './standins.ts'
 
 export interface Joint { name: string; parent: string; pivot: THREE.Vector3; geo: THREE.BufferGeometry | null }
@@ -33,6 +34,9 @@ const rigOf = (name: ModelName): [string, string][] =>
     : name === 'buggy' ? [['chassis', ''], ...WHEELS, ['seat_0', ''], ['seat_1', '']]
     : name === 'turret' ? [['head', ''], ['muzzle', 'head']]
     : name === 'vent' ? [['blades', '']]
+    : name.startsWith('foe_') ? FOE_PARTS.map((p) => [p, FOE_PARENT[p] ?? ''])
+    : name.startsWith('hat_') ? [['hat', '']]
+    : name === 'generator' ? [['key', '']]
     : (GUNS as string[]).includes(name) ? [['muzzle', '']] : []
 /** A detail file that lacks one of these cannot be posed, so it is not used. */
 const needsOf = (name: ModelName): string[] =>
@@ -125,6 +129,10 @@ export function modelsFor(map: MapDef): ModelName[] {
     ...(map.pads.length ? ['pad' as const] : []), ...(map.vents.length ? ['vent' as const] : []), ...(map.ziplines.length ? ['zip_post' as const] : []),
   ])]
 }
+
+/** What only a mission shows; fetched when one starts. */
+export const missionModels = (map: MapDef): ModelName[] =>
+  ['foe_nipper', 'foe_gunner', 'foe_roller', 'foe_flyer', 'foe_nest', 'foe_boss', `hat_${map.id}`, 'generator', 'duck_cart', 'mission_key', 'cork_shell', 'egg_shell', 'magma_shell']
 
 /** Loaded models, kept while the map in play needs them. */
 export class Library {
