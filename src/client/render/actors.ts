@@ -332,11 +332,14 @@ export class Actors {
   private dress(p: Player, P: Pose, a: Actor, f: Frame, yaw: number, enemy: boolean) {
     const { focus, detail: d, pool } = f, x = this.m.root.elements[12], y = this.m.root.elements[13], z = this.m.root.elements[14]
     // A crowd close by is the dearest picture there is, so phones go to the plainer figure at half the distance.
-    a.level = levelOf(a.level, (f.camera.position.distanceTo(v.set(x, y + 1, z)) - 1) * (d.budget < 100_000 ? 2 : 1), d)
+    const far = f.camera.position.distanceTo(v.set(x, y + 1, z))
+    a.level = levelOf(a.level, (far - 1) * (d.budget < 100_000 ? 2 : 1), d)
     const casts = Math.hypot(x - focus.x, z - focus.z) < d.shadows
     if (p.vehicle === null && p.grounded) pool.blob(x, y, z, casts ? 0.42 : 0.65)
     const infected = f.view.mode === 'infection' && p.team === 1
-    this.figure(p.cls, P, a, a.weapon ?? p.weapon, p.guns, yaw, p.alive && !(p.vehicle !== null && p.seat === 0), { colour: infected ? INFECTED_COLOUR : colourOf(p), shadow: casts ? casterOf(a.level) : 0, outline: enemy || (infected && p.id !== f.selfId), solid: p.id === f.selfId && !enemy ? f.shown : 1, lit: a.flinch ** 2 * 0.55 }, pool)
+    // Your own body, your decoy and friends never fill the picture.
+    const solid = enemy ? 1 : Math.min(p.id === f.selfId ? f.shown : 1, THREE.MathUtils.smoothstep(far, 0.8, 1.9))
+    this.figure(p.cls, P, a, a.weapon ?? p.weapon, p.guns, yaw, p.alive && !(p.vehicle !== null && p.seat === 0), { colour: infected ? INFECTED_COLOUR : colourOf(p), shadow: casts ? casterOf(a.level) : 0, outline: enemy || (infected && p.id !== f.selfId), solid, lit: a.flinch ** 2 * 0.55 }, pool)
   }
 
   update(f: Frame) {

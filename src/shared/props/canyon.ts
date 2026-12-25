@@ -61,14 +61,14 @@ export const HOUSE: Plan = {
   walls: [
     { along: 'x', at: 3.35, from: -4, to: 4, y: 0, h: 3.6, t: 0.3, holes: [{ u: 1.2, w: 2, y: 0, h: 2.7 }, { u: -2, w: 1.7, y: 0.9, h: 1.9 }] },
     { along: 'x', at: -3.35, from: -4, to: 4, y: 0, h: 3.6, t: 0.3, holes: [{ u: -2.4, w: 1.8, y: 0, h: 2.7 }] },
-    ...[-3.85, 3.85].map((at): Plan['walls'][number] => ({ along: 'z', at, from: -3.2, to: 3.2, y: 0, h: 3.6, t: 0.3, ...(at < 0 && { holes: [{ u: 0.4, w: 1.6, y: 0.9, h: 1.9 }] }) })),
+    ...[-3.85, 3.85].map((at): Plan['walls'][number] => ({ along: 'z', at, from: -3.2, to: 3.2, y: 0, h: at < 0 ? 3.6 : 3.9, t: 0.3, ...(at < 0 && { holes: [{ u: 0.4, w: 1.6, y: 0.9, h: 1.9 }] }) })),
     { along: 'x', at: 3.35, from: -4, to: 4, y: 3.9, h: 3.4, t: 0.3, holes: [{ u: -1, w: 2, y: 0, h: 2.7 }] },
     { along: 'x', at: -3.35, from: -4, to: 4, y: 3.9, h: 3.4, t: 0.3, holes: [{ u: 0, w: 1.7, y: 0.8, h: 2 }] },
     ...[-3.85, 3.85].map((at): Plan['walls'][number] => ({ along: 'z', at, from: -3.2, to: 3.2, y: 3.9, h: 3.4, t: 0.3, holes: [{ u: 0, w: 1.7, y: 0.8, h: 2 }] })),
   ],
-  // Open above the stairs along the right wall.
+  // Open above the stairs along the right wall, which reaches up to the next storey.
   floors: [
-    box(-4, 2, 3.6, 3.9, -3.5, 3.5), box(2, 4, 3.6, 3.9, 1.9, 3.5), box(2, 4, 3.6, 3.9, -3.5, -2.9),
+    box(-4, 2, 3.6, 3.9, -3.5, 3.5), box(2, 3.7, 3.6, 3.9, 1.9, 3.5), box(2, 3.7, 3.6, 3.9, -3.5, -2.9),
     box(-3.6, 1.6, 3.65, 3.9, 3.5, 5), box(-3.6, 1.6, 3.9, 4.8, 4.86, 5), box(-3.6, -3.46, 3.9, 4.8, 3.5, 4.86), box(1.46, 1.6, 3.9, 4.8, 3.5, 4.86), ...[-3.4, 1.4].map(x => box(x - 0.11, x + 0.11, 0, 3.65, 4.7, 4.92)),
   ],
   stairs: stairs('z', -2.8, 1.8, 2.3, 3.7, 0, 3.6, 8, 0.8).map(([x, y, z, w, h, d]): Part => [x, y, -z - 0.6, w, h, d]),
