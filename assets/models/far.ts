@@ -8,7 +8,6 @@ import { ISLAND_MODELS } from './island.ts'
 import { FURNITURE_MODELS } from './rooms.ts'
 import type { Part } from '../glb.ts'
 import { blend, type Block } from '../solids.ts'
-import type { Mat } from '../voxel.ts'
 import * as p from '../palette.ts'
 
 type Level = 'lod1' | 'lod2'
@@ -45,25 +44,6 @@ function soldier(level: Level): Part {
   return { name: 'soldier', children: [body, leg(-1), leg(1)] }
 }
 
-// ---------- guns, in the voxel units of guns.ts: from z, length, bottom, height, width ----------
-
-const gun = (name: string, w: number, grip: [number, number], bore: number, list: [number, number, number, number, number, Mat, string?][]): Part => ({
-  name, solids: { unit: 0.02, origin: [w / 2, grip[0], grip[1]], blocks: list.map(([z, l, y, h, t, m, skip]) => [(w - t) / 2, y, z, t, h, l, m, skip]) },
-  children: [{ name: 'muzzle', at: [0, (bore - grip[0]) * 0.02, -grip[1] * 0.02] }],
-})
-const rifle = () => gun('rifle', 8, [4, 39], 11, [[0, 13, 9.7, 2.6, 2.6, p.steel, 'Z'], [12, 15, 8, 6, 5, p.tealGun], [27, 13, 7, 7.5, 4, p.gunmetal], [28, 7, 14.5, 5.5, 3.5, p.gunmetal, 'y'], [25, 5, -2, 9, 2, p.gunmetal, 'Y'], [41, 9, 5, 7.5, 3, p.woodGrip, 'z']])
-const smg = () => gun('smg', 10, [5, 24], 11, [[0, 12, 8.5, 5, 5, blend([p.cream2, p.orange], [3, 1])], [12, 16, 7.5, 6.5, 5, p.coralGun], [13, 15, 15, 7, 6, p.tank], [14, 4, -4, 11, 2, p.gunmetal, 'Y'], [23, 5, 1, 7, 2, p.woodGrip, 'Y'], [28, 12, 5, 8, 1.4, p.steel, 'z']])
-const lmg = () => gun('lmg', 14, [5, 44], 13, [[0, 9, 11.4, 3.2, 3.2, p.steel, 'Z'], [9, 17, 10, 6, 6, p.gunmetal], [26, 18, 9, 10, 6, p.oliveGun], [23, 15, -2, 10, 12, blend([p.coralGun, p.cream2], [2, 1])], [22, 14, 19, 3, 2, p.woodGrip], [44, 18, 5, 9, 4, p.woodGrip, 'z']])
-const burst = () => gun('burst', 10, [5, 25], 11, [[0, 10, 9, 5.6, 5.6, p.steel, 'Z'], [9, 38, 7.4, 8.6, 6, blend([p.cream2, p.sageGun], [3, 1])], [14, 18, 17.3, 4.6, 4.4, p.gunmetal], [33, 7, -1, 8, 4, p.sageGun, 'Y'], [25, 5, 1, 7, 3, p.woodGrip, 'Y']])
-const pistol = () => gun('pistol', 8, [4, 18], 12, [[0, 5, 9, 8, 6, p.tealGun], [5, 18, 8.4, 8, 4, p.gunmetal, 'z'], [16, 6, 0, 8.4, 4, p.woodGrip, 'Y']])
-const shotgun = () => gun('shotgun', 10, [5, 38], 12, [[0, 26, 10, 4, 6, p.gunmetal, 'Z'], [3, 2, 9, 6, 8, p.coralGun], [8, 12, 6, 5, 6, p.woodGrip], [26, 13, 7.4, 8, 6, blend([p.gunmetal, p.redPaint], [6, 1])], [39, 9, 3.5, 8, 4, p.woodGrip, 'z']])
-const sniper = () => gun('sniper', 12, [4, 53], 11, [[0, 28, 9.8, 2.6, 2.6, p.gunmetal, 'Z'], [26, 29, 7.4, 6.4, 4, p.greenGun], [22, 9, 14.6, 10, 10, blend([p.gunmetal, p.coralGun], [6, 1])], [31, 28, 17, 5, 5, p.gunmetal, 'z'], [55, 17, 5, 9, 4, p.greenGun, 'z']])
-const rocket = () => gun('rocket', 14, [5, 31], 14, [[-6, 8, 11.6, 4.8, 4.8, p.redPaint, 'Z'], [2, 51, 10.4, 7.4, 7.4, p.oliveGun], [26, 12, 9.6, 9, 9, p.woodGrip], [53, 7, 8.4, 11.4, 11.4, blend([p.iron, p.rust], [2, 1]), ''], [30, 4, 3, 7, 2, p.woodGrip, 'Y']])
-const duck = () => gun('duck', 18, [5, 39], 14, [[0, 23, 8.2, 11.6, 11.6, blend([p.cream2, p.tealGun], [6, 1])], [-1, 1, 10.5, 7.4, 7.4, p.lemon, 'Z'], [23, 11, 6, 16, 16, p.steel], [34, 9, 9, 9, 6, p.gunmetal, 'z'], [36, 4, 18, 6, 6, p.chrome, 'y'], [43, 13, 5, 10, 4, p.woodGrip, 'z']])
-const blower = () => gun('blower', 18, [2, 41], 13, [[0, 9, 9, 8, 12.6, blend([p.rubber, p.orange], [4, 1])], [9, 21, 9.2, 7.8, 7.8, p.rubber, 'zZ'], [29, 20, 5.4, 15.4, 15.4, blend([p.orangeGun, p.cream2], [6, 1])], [29, 18, 23.6, 2.6, 3, p.rubber], [40, 5, -2, 8, 4, p.woodGrip, 'Y']])
-const duckling = () => ({ ...gun('duck_shell', 16, [9, 12], 9, [[3, 19, 0.4, 9.4, 13, p.lemon], [2.6, 9, 10, 9.6, 8.6, p.lemon, 'y'], [0, 3, 13, 2, 4, p.bill, 'Z'], [19, 4, 9, 4, 5, p.lemon, 'y']].map((b) => { const [z, l, y, h, w, m, k] = b as [number, number, number, number, number, Mat, string?]; const u = 1.1; return [12 + (z - 12) * u, l * u, 9 + (y - 9) * u, h * u, w * u, m, k] })), children: [{ name: 'muzzle', at: [0, 0, -12 * 0.022] as [number, number, number] }] })
-const shell = () => gun('rocket_shell', 12, [6, 16], 6, [[0, 5, 4.5, 3, 3, p.redPaint, 'Z'], [5, 6, 3, 6, 6, p.redPaint], [11, 20, 4, 4, 4, blend([p.oliveGun, p.iron], [4, 1]), 'z'], [22, 7, 5.5, 1, 11, p.redPaint, 'z'], [22, 7, 0.5, 11, 1, p.redPaint, 'z']])
-
 // ---------- buggy, in the voxel units of gear.ts ----------
 
 function buggy(): Part {
@@ -97,5 +77,4 @@ export const FAR: Record<string, Partial<Record<Level, () => Part>>> = {
   ...CLASS_FAR, ...TOYS_FAR, ...volcano.FAR, ...canyon.FAR, ...Object.fromEntries(Object.entries(FURNITURE_MODELS).map(([n, d]) => [n, d.far])), ...city.FAR,
   ...Object.fromEntries(Object.entries(ISLAND_MODELS).map(([n, d]) => [n, d.far])),
   soldier: { lod1: () => soldier('lod1'), lod2: () => soldier('lod2') }, buggy: { lod2: buggy },
-  rifle: { lod2: rifle }, shotgun: { lod2: shotgun }, sniper: { lod2: sniper }, rocket: { lod2: rocket }, rocket_shell: { lod2: shell }, smg: { lod2: smg }, lmg: { lod2: lmg }, burst: { lod2: burst }, pistol: { lod2: pistol }, duck: { lod2: duck }, blower: { lod2: blower }, duck_shell: { lod2: duckling },
 }

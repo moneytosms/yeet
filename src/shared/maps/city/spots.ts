@@ -18,7 +18,7 @@ export const PICKUPS: [PickupKind, number, number, number][] = [
   // Toys, all somewhere you might regret: the tip of the crane, the karaoke stage, the shrine, the pool, two bare roofs
   ['rocket', 48, 40, -74.5], ['rocket', -4, 8, 47], ['duck', 3, 0, 37], ['duck', 39, 16.25, -51], ['blower', 0, 40, -84], ['blower', -49, 16, -38],
   ['sniper', -9, 32, -50], ['sniper', -34, 16, 57], ['sniper', 0, 1.05, 119],
-  ['shotgun', -53, 4.15, 9], ['shotgun', 53, 4.15, 9], ['shotgun', 0, 20, -80], ['shotgun', -20, 0, 21],
+  ['smg', -53, 4.15, 9], ['smg', 53, 4.15, 9], ['shotgun', 0, 20, -80], ['shotgun', -20, 0, 21], ['lmg', -41, 8, -45], ['burst', 6, 24, -34],
   ['health', -79, 4.15, -36], ['health', 79, 4.15, -36], ['health', -97, 4.15, 35], ['health', 97, 4.15, 35], ['health', -9, 12, -10], ['health', 9, 24, -34], ['health', 24, 0, 21], ['health', -44, 8, -46],
   ['health', 44, 8, -45], ['health', 0, 4, 83], ['health', -53, 4.15, -97], ['health', 53, 4.15, -97], ['health', 44, 1, 113],
 ]

@@ -7,13 +7,12 @@ import { ISLAND_MODELS } from './island.ts'
 import { soldier } from './soldier.ts'
 import { CLASSES } from './classes.ts'
 import { TOYS } from './toys.ts'
-import { blower, burst, duck, duckShell, lmg, pistol, rifle, rocket, rocketShell, shotgun, smg, sniper } from './guns.ts'
 import { buggy, flag, health } from './gear.ts'
 
 export const MODELS: Record<string, () => Part> = {
   ...Object.fromEntries(Object.entries(ISLAND_MODELS).map(([n, d]) => [n, d.full])),
   ...Object.fromEntries(Object.entries(FURNITURE_MODELS).map(([n, d]) => [n, d.full])),
-  soldier, ...CLASSES, rifle, shotgun, sniper, rocket, rocket_shell: rocketShell, smg, lmg, burst, pistol, duck, blower, duck_shell: duckShell, ...TOYS, buggy, health, flag,
+  soldier, ...CLASSES, ...TOYS, buggy, health, flag,
   ...volcano.MODELS, ...canyon.MODELS, ...city.MODELS,
 }
 
@@ -23,7 +22,7 @@ export const LOD = (name: string) => name !== 'health' && name !== 'flag' && nam
 export const COVER: Record<string, number> = {
   turret: 0.16, hook: 0.25, pad: 0.22, vent: 0.3, zip_post: 0.3, zip_handle: 0.2, shield: 0.3,
   soldier_trooper: 0.3, soldier_scout: 0.3, soldier_medic: 0.25, soldier_engineer: 0.3,
-  rifle: 0.2, shotgun: 0.25, sniper: 0.2, rocket: 0.35, smg: 0.25, lmg: 0.25, burst: 0.25, pistol: 0.25, duck: 0.3, blower: 0.3, buggy: 0.2, 
+  buggy: 0.2,
   ...volcano.COVER, ...canyon.COVER, ...city.COVER,
 }
 /** Triangles for lod1 where a fifth of the full model is not what is wanted. */

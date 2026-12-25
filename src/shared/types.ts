@@ -13,7 +13,7 @@ export type MapId = 'island' | 'volcano' | 'canyon' | 'city'
 /** rocket, duck and blower are power weapons: found on the map, never part of a class. `duck` lobs bouncing explosive ducks, `blower` is an air cannon that only shoves. `claws` is what the infected hit with: a mode hands it out. */
 export type WeaponId = 'rifle' | 'smg' | 'shotgun' | 'lmg' | 'burst' | 'sniper' | 'pistol' | 'rocket' | 'duck' | 'blower' | 'claws'
 export type ClassId = 'trooper' | 'scout' | 'sniper' | 'heavy' | 'engineer' | 'medic'
-export type PickupKind = 'health' | 'shotgun' | 'sniper' | 'rocket' | 'duck' | 'blower'
+export type PickupKind = 'health' | Exclude<WeaponId, 'claws'>
 /** What a class ability leaves in the world. `bomb` is the trooper's party bomb: it throws everyone, hurts little. */
 export type GadgetKind = 'bomb' | 'decoy' | 'shield' | 'turret' | 'heal'
 /** Short match-wide events. moon: low gravity. bigheads: heads and head hits are huge. bumper: every hit shoves hard. rockets: everyone holds one. speed: everyone runs far faster. */
@@ -98,9 +98,13 @@ export interface Player {
   hp: number
   alive: boolean
   weapon: WeaponId
-  /** Rounds in the magazine per owned weapon. A missing key means not owned. */
+  /** What is carried, in slot order: the class's two guns, then the one picked up. The sim fills it from `ammo` every tick. */
+  guns: WeaponId[]
+  /** Rounds in the magazine per owned weapon. A missing key means not owned. Keys stand in slot order. */
   ammo: Partial<Record<WeaponId, number>>
   reloading: boolean
+  /** Share of the reload done, 0 to 1. 0 when not reloading. */
+  reload: number
   vehicle: number | null
   /** 0 drives, 1 rides and shoots. */
   seat: 0 | 1
@@ -134,7 +138,8 @@ export interface Gadget {
   /** Seconds it still lasts. */
   left: number
 }
-export interface Pickup { id: number; kind: PickupKind; pos: Vec3; available: boolean }
+/** `rounds` is set on a gun somebody dropped: what is left in it. A gun that belongs to the map is full. */
+export interface Pickup { id: number; kind: PickupKind; pos: Vec3; available: boolean; rounds?: number }
 
 /** Mode data the client draws. Unused fields stay undefined. */
 export interface Objective {

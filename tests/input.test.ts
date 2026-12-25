@@ -7,7 +7,7 @@ const map: MapDef = { id: 'island', look: ISLAND.look, places: [], ziplines: [],
 const wall = { min: { x: -5, y: 0, z: -6 }, max: { x: 5, y: 4, z: -5 } }
 const player = (id: number, x: number, z: number, team: 0 | 1 | 2 = 0): Player => ({
   id, team, cls: 'trooper', hook: null, zip: null, hookWait: 0, abilityWait: 0, name: 'p', bot: false, pos: { x, y: 0, z }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, grounded: true, sliding: false,
-  hp: 100, alive: true, weapon: 'rifle', ammo: {}, reloading: false, vehicle: null, seat: 0, kills: 0, deaths: 0, score: 0, lastSeq: 0,
+  hp: 100, alive: true, weapon: 'rifle', guns: [], ammo: {}, reloading: false, reload: 0, vehicle: null, seat: 0, kills: 0, deaths: 0, score: 0, lastSeq: 0,
 })
 /** World movement of an input, using the contract's forward and right. */
 const world = (m: { moveX: number; moveZ: number }, yaw: number) => ({

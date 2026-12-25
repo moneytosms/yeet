@@ -5,6 +5,7 @@ import { damageGadget, dropBomb, isMine, rayGadget, shielded } from './gadgets.t
 import { RULES } from './modes/index.ts'
 import { letGo } from './movement.ts'
 import { random } from './rng.ts'
+import { dropGun, SWITCH_SECONDS, switched } from './guns.ts'
 import type { Secret, Shell, World } from './sim.ts'
 import { canSee, rayBox, rayWorld } from './space.ts'
 import { Button, type Gadget, type GameEvent, type Input, type MapDef, type Piece, type Player, type Projectile, type Vec3, type Vehicle, type WeaponId } from './types.ts'
@@ -15,8 +16,6 @@ type Cause = Extract<GameEvent, { t: 'kill' }>['weapon']
 /** Where something was at the end of a tick. `low` is a sliding player. */
 export interface Track { tick: number; x: number; y: number; z: number; yaw: number; low: boolean }
 
-const ORDER: WeaponId[] = ['rifle', 'smg', 'burst', 'lmg', 'shotgun', 'sniper', 'pistol', 'rocket', 'duck', 'blower', 'claws']
-const SWITCH_SECONDS = 0.3
 /** A click this long before the gun is ready still fires. */
 const CLICK_SECONDS = 0.2
 const REWIND_TICKS = REWIND_MS / 1000 * TICK_RATE
@@ -154,6 +153,7 @@ export function damage(w: World, ev: GameEvent[], to: Player, by: Player | null,
     launch(w, to, out.x * BUMP.out, BUMP.up, out.z * BUMP.out, by)
   }
   if (to.hp > 0) return true
+  dropGun(w, to)
   unseat(w, to)
   to.alive = false; to.reloading = false; to.sliding = false
   letGo(to)
@@ -394,10 +394,7 @@ export function useWeapon(w: World, ev: GameEvent[], p: Player, s: Secret, i: In
   // Leftover time below zero carries into the next shot, so the average rate is right at 30 ticks a second.
   s.wait = Math.max(-DT, s.wait - DT)
   s.click = pressed & Button.Fire ? CLICK_SECONDS : Math.max(0, s.click - DT)
-  if (pressed & Button.Next) {
-    const owned = ORDER.filter(k => p.ammo[k] !== undefined)
-    equip(p, s, owned[(owned.indexOf(p.weapon) + 1) % owned.length])
-  }
+  equip(p, s, switched(Object.keys(p.ammo) as WeaponId[], p.weapon, pressed))
   const def = WEAPONS[p.weapon]
   if (p.reloading && (s.reload -= DT) <= 1e-9) {
     p.reloading = false
