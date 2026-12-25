@@ -25,6 +25,19 @@ function cells(u: number, v: number, n: number, s: number): [number, number, num
   }
   return [a, b, id]
 }
+/** Short tapering strokes strewn about: how high the topmost one stands here, and which it is. */
+function blades(u: number, v: number, n: number, s: number): [number, number] {
+  const x = u * n, y = v * n, i = Math.floor(x), j = Math.floor(y)
+  let top = 0, id = 0.5
+  for (let q = -2; q <= 2; q++) for (let p = -2; p <= 2; p++) {
+    const ci = mod(i + p, n), cj = mod(j + q, n), turn = rnd(ci, cj, s) * Math.PI * 2, dx = x - i - p - rnd(ci, cj, s + 1), dy = y - j - q - rnd(ci, cj, s + 2)
+    const along = (dx * Math.cos(turn) + dy * Math.sin(turn)) / 1.5, off = Math.abs(dy * Math.cos(turn) - dx * Math.sin(turn))
+    if (along < 0 || along > 1) continue
+    const h = (0.35 + 0.65 * along) * (1 - ramp(0.5, 1, off / (0.3 * (1 - along * 0.8)))) * (0.6 + 0.4 * rnd(ci, cj, s + 3))
+    if (h > top) { top = h; id = rnd(ci, cj, s + 4) }
+  }
+  return [top, id]
+}
 const ramp = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t) }
 
 /** Height and tone, both about 0.5, for each material. */
@@ -46,11 +59,11 @@ const DRAW: ((u: number, v: number) => [number, number])[] = [
   // Stone and concrete: stains and pits.
   (u, v) => { const b = soft(u, v, 5, 5, 16), m = soft(u, v, 24, 24, 17), p = ramp(0.74, 0.86, soft(u, v, 48, 48, 18)); return [0.5 + (m - 0.5) * 0.4 - p * 0.35, 0.5 + (b - 0.5) * 0.6 + (m - 0.5) * 0.34 - p * 0.22] },
   // Leaves: overlapping dabs.
-  (u, v) => { const [a, b, id] = cells(u, v, 13, 20), [c, , jd] = cells(u + 0.37, v + 0.21, 22, 23); return [0.75 - a * 0.5, 0.5 + (id - 0.5) * 0.62 + (0.45 - a) * 0.42 + (jd - 0.5) * 0.2 - (1 - ramp(0, 0.14, b - a)) * 0.12 - c * 0.06] },
+  (u, v) => { const [a, b, id] = cells(u, v, 8, 20), [c, , jd] = cells(u + 0.37, v + 0.21, 15, 23); return [0.75 - a * 0.5, 0.5 + (id - 0.5) * 0.62 + (0.45 - a) * 0.42 + (jd - 0.5) * 0.2 - (1 - ramp(0, 0.14, b - a)) * 0.12 - c * 0.06] },
   // Rock: broken into plates.
   (u, v) => { const wu = u + soft(u, v, 9, 9, 28) * 0.03, wv = v + soft(u, v, 9, 9, 29) * 0.03, [, , id] = cells(wu, wv, 5, 26), [, , jd] = cells(wu, wv, 13, 30), m = soft(u, v, 7, 7, 32), f = soft(u, v, 50, 50, 31); return [0.3 + id * 0.3 + jd * 0.14 + m * 0.2, 0.5 + (id - 0.5) * 0.26 + (jd - 0.5) * 0.2 + (m - 0.5) * 0.3 + (f - 0.5) * 0.16] },
-  // Grass from above: short strokes in tufts.
-  (u, v) => { const [a, b, id] = cells(u + soft(u, v, 20, 20, 33) * 0.02, v, 26, 34), s = soft(u + v * 0.12, v, 30, 90, 35), m = soft(u, v, 6, 6, 36); return [0.7 - a * 0.45 + (s - 0.5) * 0.3, 0.5 + (id - 0.5) * 0.34 + (0.42 - a) * 0.4 + (s - 0.5) * 0.3 + (m - 0.5) * 0.34 - (1 - ramp(0, 0.2, b - a)) * 0.08] },
+  // Grass from above: blades lying every way over each other.
+  (u, v) => { const [a, s] = blades(u, v, 22, 34), [b, t] = blades(u + 0.31, v + 0.17, 34, 37), m = soft(u, v, 6, 6, 36), top = Math.max(a, b * 0.8); return [0.25 + top * 0.55, 0.42 + top * 0.3 + ((a >= b * 0.8 ? s : t) - 0.5) * 0.26 + (m - 0.5) * 0.3] },
   // Sand: ripples that come and go.
   (u, v) => { const w = Math.sin((v * 22 + soft(u, v, 4, 4, 38) * 3.2 + soft(u, v, 9, 9, 39)) * Math.PI * 2) * 0.5 + 0.5, m = ramp(0.35, 0.7, soft(u, v, 3, 3, 40)), g = soft(u, v, 110, 110, 41); return [0.4 + w * 0.3 * m + g * 0.12, 0.5 + (w - 0.5) * 0.18 * m + (g - 0.5) * 0.2 + (soft(u, v, 5, 5, 42) - 0.5) * 0.3] },
   // Trodden earth with small stones.
@@ -109,26 +122,26 @@ export function classify(kind: string, geo: THREE.BufferGeometry) {
   if (BARE.test(kind)) return
   const gun = !HOUSE.test(kind) && /^(rifle|smg|lmg|burst|shotgun|sniper|pistol|rocket|blower|claws|turret|buggy|pad|vent|zip)/.test(kind)
   // Triangles that share corners and a side are one face, and are judged as one.
-  const own = new Map<string, number>(), root: number[] = [], top = (i: number) => { while (root[i] !== i) i = root[i] = root[root[i]]; return i }
+  const own = new Map<string, number[]>(), root: number[] = [], hues: [number, number][] = [], top = (i: number) => { while (root[i] !== i) i = root[i] = root[root[i]]; return i }
   const id = Array.from({ length: P.count }, (_, i) => {
     const key = [P.getX(i), P.getY(i), P.getZ(i), N.getX(i), N.getY(i), N.getZ(i)].map((v) => Math.round(v * 200)).join()
-    let n = own.get(key)
-    if (n === undefined) { own.set(key, (n = root.length)); root.push(n) }
+    // Two paints can meet at one corner: those stay two faces. Shade alone does not part them.
+    const same = own.get(key) ?? own.set(key, []).get(key)!, sum = C.getX(i) + C.getY(i) + C.getZ(i) + 1e-4, r = C.getX(i) / sum, b = C.getZ(i) / sum
+    let n = same.find((o) => Math.abs(hues[o][0] - r) + Math.abs(hues[o][1] - b) < 0.08)
+    if (n === undefined) { same.push((n = root.length)); root.push(n); hues.push([r, b]) }
     return n
   })
   for (let t = 0; t < I.count; t += 3) { const a = top(id[I.getX(t)]); root[top(id[I.getX(t + 1)])] = a; root[top(id[I.getX(t + 2)])] = a }
-  const faces = new Map<number, THREE.Box3>(), at = new THREE.Vector3()
-  for (let i = 0; i < P.count; i++) { const f = top(id[i]); let box = faces.get(f); if (!box) faces.set(f, (box = new THREE.Box3())); box.expandByPoint(at.fromBufferAttribute(P, i)) }
+  // The brightest corner is the nearest to the colour as painted.
+  const faces = new Map<number, THREE.Box3>(), paint = new Map<number, number>(), at = new THREE.Vector3()
+  for (let i = 0; i < P.count; i++) { const f = top(id[i]); let box = faces.get(f); if (!box) faces.set(f, (box = new THREE.Box3())); box.expandByPoint(at.fromBufferAttribute(P, i)); const p = paint.get(f); if (p === undefined || C.getY(i) > C.getY(p)) paint.set(f, i) }
   for (let t = 0; t < I.count; t += 3) {
-    const v = [I.getX(t), I.getX(t + 1), I.getX(t + 2)], ext = faces.get(top(id[v[0]]))!.getSize(at).toArray()
+    const v = [I.getX(t), I.getX(t + 1), I.getX(t + 2)], face = top(id[v[0]]), ext = faces.get(face)!.getSize(at).toArray(), best = paint.get(face)!
     if (M.getX(v[0]) || M.getY(v[0])) continue
-    // The brightest corner is the nearest to the colour as painted.
-    let best = v[0]
-    for (const i of v) if (C.getY(i) > C.getY(best)) best = i
     tint.setRGB(C.getX(best), C.getY(best), C.getZ(best)).getHSL(hsl, THREE.SRGBColorSpace)
     const hue = hsl.h * 360, { s, l } = hsl, up = Math.abs(N.getY(v[0]))
     let layer: number = LAYER.plaster, show = 0.5, gloss = 0
-    if (hue > 60 && hue < 170 && GREEN.test(kind)) { layer = LAYER.leaves; show = 0.85 }
+    if (hue > 60 && hue < 170 && GREEN.test(kind)) { layer = LAYER.leaves; show = 0.55 }
     else if (ROCK.test(kind) && !(hue > 8 && s > 0.75)) { layer = LAYER.rock; show = 0.75 }
     else if (gun) { layer = LAYER.metal; show = 0.5; gloss = 0.35 }
     else if (hue > 160 && hue < 190 && l > 0.17 && l < 0.4 && s > 0.17 && s < 0.36) { layer = LAYER.metal; show = 0.2; gloss = 0.9 }

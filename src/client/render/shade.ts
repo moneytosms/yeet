@@ -44,7 +44,7 @@ export function setShade(map: MapDef, baked: Baked) {
   SHADE.uCells.value.set(nx, ny, nz)
   SHADE.uWarm.value.setRGB(1, 0.62, 0.32).multiplyScalar(look.night ? 9 : 4)
   SHADE.uCool.value.setRGB(0.3, 0.95, 0.8).multiplyScalar(look.night ? 7 : 3)
-  SHADE.uGloom.value.set(look.night ? 0x8a8470 : 0xd8b492).multiplyScalar(look.night ? 0.9 : 1.05)
+  SHADE.uGloom.value.set(look.night ? 0x8a8470 : 0xd2c2ae).multiplyScalar(look.night ? 0.9 : 1.15)
   SHADE.uSunDir.value.copy(sunDirection(look))
   const [low, high, glow] = MIST[map.id] ?? [0.1, 8, 0.4]
   hazeOf(look, SHADE.uHaze.value)
@@ -81,8 +81,13 @@ export const FIELD = /* glsl */`
   vec4 lightField(vec3 at) {
     vec3 g = clamp((at - uFrom) / vec3(${CELL}, ${STOREY}, ${CELL}), vec3(0.0), uCells - 1.0), i = min(floor(g), max(uCells - 2.0, 0.0)), f = g - i;
     ivec3 b = ivec3(i), r = ivec3(g + 0.5);
-    vec3 wall = vec3(texelFetch(uWalls, ivec3(b.x, r.z, r.y), 0).r, texelFetch(uWalls, ivec3(r.x, r.z, b.y), 0).g, texelFetch(uWalls, ivec3(r.x, b.z, r.y), 0).b);
-    f = mix(f, step(wall, f), step(wall, vec3(0.998)));
+    // Which storey first, then which side of the walls on that storey.
+    float wall = texelFetch(uWalls, ivec3(r.x, r.z, b.y), 0).g;
+    if (wall < 0.998) { f.y = step(wall, f.y); r.y = b.y + int(f.y); }
+    wall = texelFetch(uWalls, ivec3(b.x, r.z, r.y), 0).r;
+    if (wall < 0.998) { f.x = step(wall, f.x); r.x = b.x + int(f.x); }
+    wall = texelFetch(uWalls, ivec3(r.x, b.z, r.y), 0).b;
+    if (wall < 0.998) f.z = step(wall, f.z);
     return texture(uLight, ((i + f + 0.5) / uCells).xzy);
   }`
 

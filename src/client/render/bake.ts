@@ -62,6 +62,13 @@ export async function bakeLight(map: MapDef, lamps: Lamp[], pace: Pace): Promise
     if (!(++work & 63)) { const wait = pace.rest(); if (wait) await wait }
   }
   for (let a = 0; a < 3; a++) for (let id = 0; id < n; id++) if (most[id * 3 + a] < 255 * WALL) walls[id * 4 + a] = 255
+  // A window or the head of a door still parts inside from outside, or its edges would show as pale squares on the wall.
+  // Not at floor level: there the light runs on over the sill.
+  const own = walls.slice()
+  for (const a of [0, 2]) for (let id = floor; id < n - floor; id++) {
+    if (own[id * 4 + a] < 255 || cover[1][id - floor] > 100 || from.y + (((id / floor) | 0) - 1) * STOREY < land[id % floor]) continue
+    for (const s of [floor, -floor, step[2 - a], -step[2 - a]]) if (own[(id + s) * 4 + a] < 255 && (s !== floor || cover[1][id] < 100)) walls[id * 4 + a] = own[(id + s) * 4 + a]
+  }
   const open = (a: number, id: number) => 1 - cover[a][id] / 255
 
   // Straight down: what the sky sees.
@@ -77,7 +84,7 @@ export async function bakeLight(map: MapDef, lamps: Lamp[], pace: Pace): Promise
     }
   }
   // Then sideways, through doors and windows and off the walls, until it settles.
-  const sun = await sunlight(map, { nx, ny, nz, floor, n }, solid, open, pace), first = Float32Array.from(dim, (id) => Math.max(sky[id] * 0.75, sun[id] * 0.3))
+  const sun = await sunlight(map, { nx, ny, nz, floor, n }, solid, open, pace), first = Float32Array.from(dim, (id) => Math.max(sky[id] * 0.75, sun[id] * 0.6))
   const wall = 0.74, inner = dim.filter((id) => { const c = id % floor, i = c % nx, k = (c / nx) | 0, j = (id / floor) | 0; return i > 0 && i < nx - 1 && k > 0 && k < nz - 1 && j > 0 && j < ny - 1 })
   const base = new Float32Array(n)
   dim.forEach((id, q) => { base[id] = sky[id] = first[q] })

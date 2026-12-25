@@ -162,6 +162,15 @@ class Scatter {
   }
 }
 
+/** Three's own soft shadows are sprinkled with noise. These are a smooth tent five texels wide, in nine reads. */
+THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replace(/vec2 texelSize = vec2\( 1\.0 \) \/ shadowMapSize;[\s\S]*?\) \* 0\.2;/, `
+  vec2 at = shadowCoord.xy * shadowMapSize, base = floor(at + 0.5), f = at + 0.5 - base, px = 1.0 / shadowMapSize;
+  vec3 wx = vec3(4.0 - 3.0 * f.x, 7.0, 1.0 + 3.0 * f.x), wy = vec3(4.0 - 3.0 * f.y, 7.0, 1.0 + 3.0 * f.y);
+  vec3 ox = vec3((3.0 - 2.0 * f.x) / wx.x - 2.0, (3.0 + f.x) / 7.0, f.x / wx.z + 2.0), oy = vec3((3.0 - 2.0 * f.y) / wy.x - 2.0, (3.0 + f.y) / 7.0, f.y / wy.z + 2.0);
+  base -= 0.5; shadow = 0.0;
+  for (int j = 0; j < 3; j++) for (int i = 0; i < 3; i++) shadow += wx[i] * wy[j] * texture(shadowMap, vec3((base + vec2(ox[i], oy[j])) * px, shadowCoord.z));
+  shadow /= 144.0;`)
+
 /** One small colour grade: a touch more contrast and colour, warm lights over cool shade. It rides on the tone curve, so it costs no extra pass. */
 THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }', `
 vec3 CustomToneMapping( vec3 color ) {
@@ -259,7 +268,6 @@ export class World {
     s.camera.far = 190
     s.bias = -0.0005
     s.normalBias = 0.07
-    s.radius = 4
     this.lava = lava(map)
     this.air = air(map)
     this.pebbles = new Scatter(this.group, new THREE.IcosahedronGeometry(0.085, 0).scale(1.1, 0.6, 0.85).translate(0, 0.02, 0), 350)
