@@ -252,7 +252,7 @@ export type MovingPlayer = Player & { move?: MoveState }
 /** How far from the closest enemy people best come back: out of sight, but not out of the match. */
 const SPAWN_NEAR = 38
 function spawn(w: World, ev: GameEvent[], p: Player) {
-  const special = RULES[w.mode].spawns?.(w), spawns = special ?? w.map.spawns, turned = !special && w.swapped
+  const special = RULES[w.mode].spawns?.(w), spawns = special ?? w.map.spawns, turned = !special && w.swapped && !RULES[w.mode].team
   // With flags to guard, people come back at their own end, however far the fight is.
   const [own, pull] = w.mode === 'ctf' ? [80, 0] : [15, 0.4]
   let best = spawns[0], top = -Infinity
