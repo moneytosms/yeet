@@ -1,22 +1,65 @@
-/* Playing on one Wi-Fi: the part inside "Play with friends", and the host's card with the address. */
-.lan { display: flex; flex-direction: column; gap: 8px; }
-.lan h3 { font-size: 18px; }
-.lan-note { font-size: 15px; line-height: 1.25; color: #5b4b38; }
+/* Playing on one Wi-Fi: styled as part of the field-day plaster dispatch sheet. */
+.lan { display: flex; flex-direction: column; gap: 10px; }
+.lan h3 {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 16px;
+  letter-spacing: .04em;
+  color: var(--ink);
+}
+.lan-note { font-size: 15px; line-height: 1.3; color: var(--ink-soft); }
 .lan-typed { display: flex; gap: 8px; }
 .lan-typed .text { flex: 1; }
 .lan-games { list-style: none; display: flex; flex-direction: column; gap: 8px; }
-#ui .lan-game { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; }
+#ui .lan-game {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+}
 .lan-game strong { overflow: hidden; text-overflow: ellipsis; }
 
-.lan-over { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: var(--top) var(--right) var(--bottom) var(--left); background: rgb(23 38 31 / .58); pointer-events: auto; }
-.lan-card { display: flex; align-items: center; gap: 22px; width: min(620px, 100%); padding: 20px 22px; }
-.lan-qr { flex: none; width: min(230px, 34vw, 66vh); }
-.lan-qr svg { display: block; width: 100%; height: auto; border: 2px solid var(--ink); }
-.lan-how { display: flex; flex-direction: column; align-items: flex-start; gap: 9px; min-width: 0; }
-.lan-how p { line-height: 1.25; }
-.lan-address { font-size: clamp(28px, 5.4vw, 40px); line-height: 1; letter-spacing: .03em; color: var(--terracotta); user-select: text; -webkit-user-select: text; }
-.lan-how .btn { margin-top: 3px; }
-#ui .lan-other { padding: 6px 4px; border: 0; background: none; font-weight: 800; text-decoration: underline; }
-#ui .lan-chip { min-height: 44px; }
-.lan-ended { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; width: min(400px, 100%); padding: 20px 22px; }
-@media (max-width: 560px) and (orientation: portrait) { .lan-card { flex-direction: column; } .lan-qr { width: min(230px, 60vw); } }
+.lan-over {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: var(--top) var(--right) var(--bottom) var(--left);
+  background: rgb(23 38 31 / .62);
+  pointer-events: auto;
+}
+.lan-card {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  width: min(640px, 100%);
+  padding: 24px;
+  background-image: var(--paper-grain);
+}
+.lan-qr { flex: none; width: min(230px, 34vw, 62vh); }
+.lan-qr svg { display: block; width: 100%; height: auto; border: 3px solid var(--ink); border-radius: 4px; }
+.lan-how { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; min-width: 0; }
+.lan-how h2 { font-family: var(--font-display); font-weight: 400; font-size: clamp(22px, 3.6vw, 30px); line-height: 1.05; }
+.lan-how p { line-height: 1.3; }
+.lan-address {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(24px, 4.6vw, 36px);
+  line-height: 1.05;
+  letter-spacing: .02em;
+  color: var(--terracotta);
+  user-select: text;
+  -webkit-user-select: text;
+}
+.lan-how .btn { margin-top: 4px; }
+#ui .lan-other { min-height: 48px; padding: 6px 8px; border: 0; background: none; font-weight: 800; text-decoration: underline; }
+#ui .lan-chip { min-height: 48px; }
+.lan-ended { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; width: min(400px, 100%); padding: 24px; background-image: var(--paper-grain); }
+.lan-ended h2 { font-family: var(--font-display); font-weight: 400; font-size: 26px; }
+@media (max-width: 560px) and (orientation: portrait) {
+  .lan-card { flex-direction: column; padding: 20px; gap: 16px; }
+  .lan-qr { width: min(220px, 58vw); }
+}
