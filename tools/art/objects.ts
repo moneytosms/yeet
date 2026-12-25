@@ -54,7 +54,7 @@ const CLASS: Record<ClassId, Look> = {
   // Rifle upright beside him like a walking stick, chin up.
   sniper: { paint: PAINT.green, face: PI + 0.45, from: [0, 0, 1], pose: { at: [0.36, 0.22, -0.28], turn: [1.4, 0.4, 0], on_l: 0, left: [-0.42, 0.1, -0.05], body: [0.04, 0.1, 0], head: [0.14, -0.35, 0.05], leg_l: [0.05, 0, -0.16], leg_r: [0, 0, 0.2] } },
   heavy: { paint: PAINT.red, face: PI - 0.4, from: [0, -0.08, 1], pose: { at: [0.2, 0.2, -0.36], turn: [0.12, 0.75, 0], body: [0.08, 0.1, 0.05], head: [-0.06, 0.25, 0.1], leg_l: [0.25, 0, -0.3], leg_r: [-0.1, 0, 0.32], drop: 0.05 } },
-  engineer: { paint: PAINT.orange, face: PI + 0.3, from: [0, 0.03, 1], pose: { at: [0.3, 0.55, -0.3], turn: [0.95, 0.5, -0.3], on_l: 0, left: [-0.46, 0.06, -0.12], body: [0, -0.1, -0.1], head: [0, -0.15, 0.24], leg_l: [0.3, 0, -0.22], knee_l: 0.4, leg_r: [0, 0, 0.12] } },
+  engineer: { paint: PAINT.orange, face: PI + 0.3, from: [0, 0.03, 1], pose: { at: [0.44, 0.34, -0.3], turn: [1.1, 0.2, -0.45], on_l: 0, left: [-0.46, 0.06, -0.12], body: [0, -0.1, -0.1], head: [0, -0.15, 0.24], leg_l: [0.3, 0, -0.22], knee_l: 0.4, leg_r: [0, 0, 0.12] } },
   medic: { paint: PAINT.teal, face: PI - 0.3, from: [0, 0, 1], pose: { at: [0.24, 0.2, -0.3], turn: [0.3, 0.65, 0], on_l: 0, left: [-0.5, 1.02, -0.1], body: [0.05, 0, -0.1], head: [0.12, 0.2, -0.14], leg_l: [0.1, 0, -0.22], leg_r: [0.55, 0, 0.12], knee_r: 0.9 } },
 }
 export async function portrait(canvas: HTMLCanvasElement, cls: ClassId) {
@@ -89,6 +89,17 @@ export async function ability(canvas: HTMLCanvasElement, cls: ClassId) {
     m.castShadow = m.receiveShadow = true
     m.rotation.y = kind[1]
     g.add(m)
+    // The healing field is only a ring on the ground: smaller, with what it does in the middle.
+    if (cls === 'medic') {
+      await fetchModels(['health'])
+      const kit = new THREE.Mesh(flat(modelOf('health'))!, rimPaint(0xffffff)), size = new THREE.Box3().setFromObject(kit).getSize(new THREE.Vector3()).x, ring = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3()).x
+      m.scale.set(1, 5, 1)
+      kit.scale.setScalar((ring * 0.5) / size)
+      kit.position.y = ring * 0.08
+      kit.rotation.y = 0.5
+      kit.castShadow = kit.receiveShadow = true
+      g.add(kit)
+    }
   } else {
     // The scout is off, and the sniper's decoy is the sniper.
     await fetchModels([`soldier_${cls}`])

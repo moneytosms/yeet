@@ -76,3 +76,5 @@ All files in `public/audio/` are mono AAC (`.m4a`) clips trimmed, loudness-match
 | `public/audio/amb_volcano.m4a` | AKRICH_Antoine_2016_2017_CouleeDeLave.mp3 | iut_Paris8 | https://freesound.org/people/iut_Paris8/sounds/390463/ | CC0 1.0 |
 | `public/audio/amb_canyon.m4a` | Windy Canyon.wav | ciccarelli | https://freesound.org/people/ciccarelli/sounds/135447/ | CC0 1.0 |
 | `public/audio/amb_city.m4a` | Rain City Street Cars Mastered 200605_0002_01.wav | szegvari | https://freesound.org/people/szegvari/sounds/521243/ | CC0 1.0 |
+
+Everything in `public/art` is our own: rendered from the game's models by `npm run art`.
