@@ -366,7 +366,7 @@ export async function run(canvas: HTMLCanvasElement, ui: HTMLElement, query: URL
     requestAnimationFrame(loop)
   }
   // For measuring scripts, which stand in many places in turn.
-  Object.assign(window, { __demo: { view, self, cam: controls.camera, radius: map.radius, floor: (x: number, z: number) => floorBelow(map, x, 500, z) } })
+  Object.assign(window, { __demo: { view, self, cam: controls.camera, radius: map.radius, floor: (x: number, z: number) => floorBelow(map, x, 500, z), fire: (e: GameEvent) => renderer.events([e], self.id) } })
   requestAnimationFrame(loop)
 }
 

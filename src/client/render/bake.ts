@@ -21,7 +21,7 @@ export interface Baked {
   from: Vec3
   /** Sky, sun, warm lamplight, cool lamplight; a byte each, square rooted. */
   light: Uint8Array
-  /** Where on the way to the next cell along x, y and z a wall stands: 0 to 254, or 255 for none. */
+  /** Where on the way to the next cell along x, y and z a wall stands: 0 to 254, or 255 for none. Alpha: see lightField. */
   walls: Uint8Array
 }
 
@@ -63,11 +63,17 @@ export async function bakeLight(map: MapDef, lamps: Lamp[], pace: Pace): Promise
   }
   for (let a = 0; a < 3; a++) for (let id = 0; id < n; id++) if (most[id * 3 + a] < 255 * WALL) walls[id * 4 + a] = 255
   // A window or the head of a door still parts inside from outside, or its edges would show as pale squares on the wall.
-  // Not at floor level: there the light runs on over the sill.
+  // At floor level the light runs on over the sill, so there it goes in alpha, for upright faces only.
   const own = walls.slice()
   for (const a of [0, 2]) for (let id = floor; id < n - floor; id++) {
-    if (own[id * 4 + a] < 255 || cover[1][id - floor] > 100 || from.y + (((id / floor) | 0) - 1) * STOREY < land[id % floor]) continue
-    for (const s of [floor, -floor, step[2 - a], -step[2 - a]]) if (own[(id + s) * 4 + a] < 255 && (s !== floor || cover[1][id] < 100)) walls[id * 4 + a] = own[(id + s) * 4 + a]
+    if (own[id * 4 + a] < 255) continue
+    const low = cover[1][id - floor] > 100 || from.y + (((id / floor) | 0) - 1) * STOREY < land[id % floor]
+    for (const s of [floor, -floor, step[2 - a], -step[2 - a]]) {
+      const w = own[(id + s) * 4 + a]
+      if (w === 255 || (s === floor && cover[1][id] >= 100) || (s === -floor && low)) continue
+      if (!low) walls[id * 4 + a] = w
+      else { const four = Math.round((w / 255) * 14), old = walls[id * 4 + 3]; walls[id * 4 + 3] = a ? (old & 240) | four : (old & 15) | (four << 4) }
+    }
   }
   const open = (a: number, id: number) => 1 - cover[a][id] / 255
 

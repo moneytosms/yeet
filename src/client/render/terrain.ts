@@ -147,7 +147,7 @@ export const turfColours = ({ ground }: MapLook) => ({ groundA: colour(ground[0]
 const BEDS: Partial<Record<MapDef['id'], [number, number, number]>> = { canyon: [0.62, 2.6, 1], volcano: [0.5, 3.4, 0.7], island: [0.8, 1.6, 0.6], city: [1.1, 0, 0.8] }
 
 function groundMaterial(map: MapDef, mask: THREE.Texture, extent: number, time: { value: number }): THREE.MeshLambertMaterial {
-  const m = new THREE.MeshLambertMaterial({ vertexColors: true }), { look } = map, { shore, road, cliff, night } = look, [beds, wander, ledge] = BEDS[map.id] ?? [0.8, 1.6, 0.7]
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true }), hot = map.lava.length > 0, { look } = map, { shore, road, cliff, night } = look, [beds, wander, ledge] = BEDS[map.id] ?? [0.8, 1.6, 0.7]
   const n = (v: number) => v.toFixed(3), turfy = look.tufts > 0.5 ? LAYER.grass : LAYER.sand
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, {
@@ -159,7 +159,7 @@ function groundMaterial(map: MapDef, mask: THREE.Texture, extent: number, time: 
       precision highp sampler2DArray;
       uniform sampler2DArray uSurfaces; uniform sampler2D uMask; uniform float uTime; uniform vec3 shore, road, cliffA, cliffB, shallow;
       ${TURF}
-      float gRock, gWet; vec3 gSlope;
+      float gRock, gWet, gEmber = 0.0; vec3 gSlope;
       vec4 surface(vec2 q, float layer, float span, vec2 dx, vec2 dy) { return textureGrad(uSurfaces, vec3(q / span, layer), dx / span, dy / span); }
       ` + s.fragmentShader.replace('#include <color_fragment>', `
       vec2 q = vAt.xz, dx = dFdx(q), dy = dFdy(q);
@@ -169,12 +169,18 @@ function groundMaterial(map: MapDef, mask: THREE.Texture, extent: number, time: 
       vec4 g = surface(q, ${turfy}.0, ${n(SPAN[turfy])}, dx, dy), e = surface(q, ${night ? LAYER.asphalt : LAYER.dirt}.0, ${n(SPAN[night ? LAYER.asphalt : LAYER.dirt])}, dx, dy), d = surface(q, ${LAYER.sand}.0, ${n(SPAN[LAYER.sand])}, dx, dy);
       float rough = (mid - 0.5) * 0.5 + (clump - 0.5) * 0.35 + (g.a - e.a) * 0.5;
       float path = ${night ? '1.0' : 'smoothstep(0.4, 0.56, mask.r + rough * 0.42)'}, sand = 1.0 - smoothstep(1.08, 1.34, above + rough * 0.8);
-      gRock = 1.0 - smoothstep(0.62, 0.76, vN.y + (clump - 0.5) * 0.08);
+      gRock = 1.0 - smoothstep(0.6, 0.78, vN.y + (clump - 0.5) * 0.1 + (g.a - 0.5) * 0.12);
       // Far off, the same picture over and over would show as rows.
       vec3 base = turf(q) * (1.0 + (g.b - 0.5) * mix(1.15, 0.15, smoothstep(12.0, 50.0, distance(cameraPosition, vAt))));
       // Worn turf along the edge of a path.
       ${night ? '' : 'base = mix(base, mix(base, road, 0.45), smoothstep(0.12, 0.42, mask.r + rough * 0.4));'}
-      base = mix(base, ${night ? 'turf(q)' : 'road'} * (0.92 + 0.16 * mid) * (1.0 + (e.b - 0.5) * 0.9), path);
+      vec3 worn = ${night ? 'turf(q)' : 'road'};
+      ${hot ? `// Ash, rust and black sand by turns, with moss creeping in where nobody walks.
+      float drift = vnoise(q * 0.07 + 3.0) + (mid - 0.5) * 0.3, rusty = vnoise(q * 0.11 + 40.0) + (clump - 0.5) * 0.25;
+      worn = mix(worn, cliffB * 0.92, smoothstep(0.5, 0.72, drift) * 0.65);
+      worn = mix(worn, vec3(0.42, 0.2, 0.12), smoothstep(0.56, 0.8, rusty) * 0.5);
+      path *= 1.0 - smoothstep(0.6, 0.7, vnoise(q * 0.16 + 17.0) + rough * 0.3) * (1.0 - smoothstep(0.75, 1.0, mask.r - rough * 0.2) * 0.55);` : ''}
+      base = mix(base, worn * (0.92 + 0.16 * mid) * (1.0 + (e.b - 0.5) * 0.9), path);
       base = mix(base, shore * (0.94 + 0.12 * mid) * (1.0 + (d.b - 0.5) * 0.8), sand);
       gSlope = mix(mix(vec3(g.r - 0.5, 0.0, g.g - 0.5) * 0.9, vec3(e.r - 0.5, 0.0, e.g - 0.5) * 0.8, path), vec3(d.r - 0.5, 0.0, d.g - 0.5) * 0.8, sand);
       if (gRock > 0.01) {
@@ -184,7 +190,12 @@ function groundMaterial(map: MapDef, mask: THREE.Texture, extent: number, time: 
         float tone = mix(hash(vec2(bed, 1.0)), 0.5, far), fine = mix(hash(vec2(thinBed, 2.0)), 0.5, smoothstep(0.1, 0.35, wide));
         vec3 rock = mix(cliffA, cliffB, smoothstep(0.2, 0.8, tone * 0.8 + fine * 0.2)) * (0.88 + 0.24 * fine);
         float lip = smoothstep(0.86 - soft, 0.9 + soft, t) * (1.0 - far), seam = (1.0 - smoothstep(0.02, 0.1 + soft, t)) * (1.0 - far);
+        // Where the face lies back the beds run out: a seam there would be a broad black smear.
+        float steep = smoothstep(0.35, 0.95, gRock) * (1.0 - smoothstep(0.55, 0.7, vN.y));
+        lip *= steep; seam *= steep;
         rock *= 1.0 + (lip * 0.2 - seam * 0.42) * ${n(ledge)};
+        ${hot ? `// Here and there the mountain still glows between its beds.
+        gEmber = seam * smoothstep(0.74, 0.88, vnoise(q * 0.09 + 60.0) + (clump - 0.5) * 0.25) * smoothstep(0.35, 0.7, vnoise(vec2(q.x + q.y, vAt.y) * 0.6)) * (0.7 + 0.3 * sin(uTime * 1.3 + q.x * 0.3));` : ''}
         // Seen from two sides, so nothing stretches down a steep face.
         vec2 w = vN.xz * vN.xz; w *= w; w /= w.x + w.y + 0.0001;
         vec2 h = vec2(dFdx(vAt.y), dFdy(vAt.y));
@@ -207,7 +218,7 @@ function groundMaterial(map: MapDef, mask: THREE.Texture, extent: number, time: 
       // Rock breaks into facets.
       if (gRock > 0.01) normal = normalize(mix(normal, normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), gRock * 0.45));
       normal = normalize(normal + (viewMatrix * vec4(gSlope, 0.0)).xyz);`)
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vec3(1.0, 0.27, 0.06) * mask.g * mask.g * (0.5 + 0.3 * clump);')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vec3(1.0, 0.27, 0.06) * mask.g * mask.g * (0.5 + 0.3 * clump) + vec3(1.9, 0.42, 0.06) * gEmber;')
       .replace('#include <opaque_fragment>', `
       if (gWet > 0.02) {
         vec3 eye = normalize(cameraPosition - vAt), wn = normalize(vec3((vnoise(q * 3.0 + vec2(uTime * 0.7, uTime * 0.3)) - 0.5) * 0.16, 1.0, (vnoise(q * 3.0 - vec2(uTime * 0.4, uTime * 0.8)) - 0.5) * 0.16));
@@ -215,7 +226,7 @@ function groundMaterial(map: MapDef, mask: THREE.Texture, extent: number, time: 
         vec3 back = reflect(-eye, wn);
         outgoingLight += gWet * (uSkyGloss * open * (0.04 + shine * 0.6) + reflectedLight.directDiffuse * pow(max(dot(back, uSunDir), 0.0), 70.0) * 4.0);
         ${night ? `// Lamps and signs, drawn out along the wet street: the baked light met on the way.
-        vec4 a = lightField(vAt + back * vec3(2.5, 1.0, 2.5) + vec3(0.0, 0.6, 0.0)), b = lightField(vAt + back * 6.0 + vec3(0.0, 1.0, 0.0));
+        vec4 a = lightField(vAt + back * vec3(2.5, 1.0, 2.5) + vec3(0.0, 0.6, 0.0), false), b = lightField(vAt + back * 6.0 + vec3(0.0, 1.0, 0.0), false);
         a = a * a; b = b * b;
         outgoingLight += gWet * (0.05 + shine * 0.9) * (uWarm * (a.z * 0.6 + b.z) + uCool * (a.w * 0.6 + b.w)) * 0.5;` : ''}
       }

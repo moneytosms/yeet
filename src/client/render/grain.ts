@@ -56,12 +56,12 @@ const DRAW: ((u: number, v: number) => [number, number])[] = [
   (u, v) => { const y = v * 7, r = Math.floor(y), x = u * 6 + (r & 1) * 0.5, c = Math.floor(x), t = y - r, e = Math.min(x - c, 1 - x + c); return [0.2 + t * 0.5 + ramp(0, 0.1, e) * 0.2, 0.42 + (rnd(mod(c, 6), r, 13) - 0.5) * 0.42 + t * 0.2 - (1 - ramp(0, 0.05, e)) * 0.18 - (1 - ramp(0, 0.1, t)) * 0.3] },
   // Metal: rubbed, with a few long scratches.
   (u, v) => { const s = soft(u, v, 2, 120, 14), b = soft(u, v, 6, 6, 15); return [0.5 + (b - 0.5) * 0.25 + (s - 0.5) * 0.1, 0.5 + (b - 0.5) * 0.5 + (s - 0.5) * 0.28] },
-  // Stone and concrete: stains and pits.
-  (u, v) => { const b = soft(u, v, 5, 5, 16), m = soft(u, v, 24, 24, 17), p = ramp(0.74, 0.86, soft(u, v, 48, 48, 18)); return [0.5 + (m - 0.5) * 0.4 - p * 0.35, 0.5 + (b - 0.5) * 0.6 + (m - 0.5) * 0.34 - p * 0.22] },
+  // Stone and concrete: slow stains and fine grit.
+  (u, v) => { const b = soft(u, v, 4, 4, 16), m = soft(u, v, 11, 11, 17), g = soft(u, v, 100, 100, 18); return [0.5 + (g - 0.5) * 0.4 + (m - 0.5) * 0.12, 0.5 + (b - 0.5) * 0.26 + (m - 0.5) * 0.12 + (g - 0.5) * 0.16] },
   // Leaves: overlapping dabs.
-  (u, v) => { const [a, b, id] = cells(u, v, 8, 20), [c, , jd] = cells(u + 0.37, v + 0.21, 15, 23); return [0.75 - a * 0.5, 0.5 + (id - 0.5) * 0.62 + (0.45 - a) * 0.42 + (jd - 0.5) * 0.2 - (1 - ramp(0, 0.14, b - a)) * 0.12 - c * 0.06] },
+  (u, v) => { const [a, b, id] = cells(u, v, 15, 20), [c, , jd] = cells(u + 0.37, v + 0.21, 27, 23), m = soft(u, v, 4, 4, 24); return [0.7 - a * 0.4, 0.5 + (id - 0.5) * 0.18 + (0.45 - a) * 0.3 + (jd - 0.5) * 0.1 + (m - 0.5) * 0.3 - (1 - ramp(0, 0.2, b - a)) * 0.05 - c * 0.05] },
   // Rock: broken into plates.
-  (u, v) => { const wu = u + soft(u, v, 9, 9, 28) * 0.03, wv = v + soft(u, v, 9, 9, 29) * 0.03, [, , id] = cells(wu, wv, 5, 26), [, , jd] = cells(wu, wv, 13, 30), m = soft(u, v, 7, 7, 32), f = soft(u, v, 50, 50, 31); return [0.3 + id * 0.3 + jd * 0.14 + m * 0.2, 0.5 + (id - 0.5) * 0.26 + (jd - 0.5) * 0.2 + (m - 0.5) * 0.3 + (f - 0.5) * 0.16] },
+  (u, v) => { const wu = u + soft(u, v, 9, 9, 28) * 0.03, wv = v + soft(u, v, 9, 9, 29) * 0.03, [, , id] = cells(wu, wv, 5, 26), [, , jd] = cells(wu, wv, 13, 30), m = soft(u, v, 7, 7, 32), f = soft(u, v, 50, 50, 31); return [0.3 + id * 0.3 + jd * 0.14 + m * 0.2, 0.5 + (id - 0.5) * 0.1 + (jd - 0.5) * 0.09 + (m - 0.5) * 0.24 + (f - 0.5) * 0.18] },
   // Grass from above: blades lying every way over each other.
   (u, v) => { const [a, s] = blades(u, v, 22, 34), [b, t] = blades(u + 0.31, v + 0.17, 34, 37), m = soft(u, v, 6, 6, 36), top = Math.max(a, b * 0.8); return [0.25 + top * 0.55, 0.42 + top * 0.3 + ((a >= b * 0.8 ? s : t) - 0.5) * 0.26 + (m - 0.5) * 0.3] },
   // Sand: ripples that come and go.
@@ -135,6 +135,13 @@ export function classify(kind: string, geo: THREE.BufferGeometry) {
   // The brightest corner is the nearest to the colour as painted.
   const faces = new Map<number, THREE.Box3>(), paint = new Map<number, number>(), at = new THREE.Vector3()
   for (let i = 0; i < P.count; i++) { const f = top(id[i]); let box = faces.get(f); if (!box) faces.set(f, (box = new THREE.Box3())); box.expandByPoint(at.fromBufferAttribute(P, i)); const p = paint.get(f); if (p === undefined || C.getY(i) > C.getY(p)) paint.set(f, i) }
+  // A wall is put together from panels, each shaded on its own. Those in one plane and one paint are brought most of the way to one tone.
+  if (HOUSE.test(kind)) {
+    const plane = (i: number) => { const n = [N.getX(i), N.getY(i), N.getZ(i)], a = n.findIndex((v) => Math.abs(v) > 0.98); if (a < 0) return ''; const [r, b] = hues[id[i]]; return [a, n[a] > 0, Math.round([P.getX(i), P.getY(i), P.getZ(i)][a] * 20), Math.round(r * 24), Math.round(b * 24)].join() }
+    const keys = Array.from({ length: P.count }, (_, i) => plane(i)), top = new Map<string, number>(), sum = (i: number) => C.getX(i) + C.getY(i) + C.getZ(i)
+    keys.forEach((k, i) => { if (k) top.set(k, Math.max(top.get(k) ?? 0, sum(i))) })
+    keys.forEach((k, i) => { const now = sum(i), most = k ? top.get(k)! : now; if (now < most && now > most * 0.45) { const g = 1 + (most / now - 1) * 0.75; C.setXYZ(i, Math.min(1, C.getX(i) * g), Math.min(1, C.getY(i) * g), Math.min(1, C.getZ(i) * g)) } })
+  }
   for (let t = 0; t < I.count; t += 3) {
     const v = [I.getX(t), I.getX(t + 1), I.getX(t + 2)], face = top(id[v[0]]), ext = faces.get(face)!.getSize(at).toArray(), best = paint.get(face)!
     if (M.getX(v[0]) || M.getY(v[0])) continue
@@ -158,23 +165,24 @@ export function classify(kind: string, geo: THREE.BufferGeometry) {
     if (layer === LAYER.wood && up > 0.7 && Math.min(ext[0], ext[2]) > 2) show *= 0.5
     // Grain runs along the longer side.
     const flat = Math.abs(N.getX(v[0])) > 0.7 ? 0 : up > 0.7 ? 1 : 2, a = flat === 0 ? 2 : 0, b = flat === 1 ? 2 : 1, turn = ext[b] > ext[a] ? 1 : 0
-    for (const i of v) surf.set([layer, turn, 255 * show, 255 * gloss], i * 4)
+    const roof = HOUSE.test(kind) && N.getY(v[0]) > 0.9 && Math.min(ext[0], ext[2]) > 3 ? 2 : 0
+    for (const i of v) surf.set([layer, turn + roof, 255 * show, 255 * gloss], i * 4)
   }
 }
 
 /** Reads a face's surface in its own space, so the pattern goes where the thing goes. */
 export const SURFACE_VERTEX = /* glsl */`
-  attribute vec4 surf; flat varying vec4 vSurf; varying vec3 vOwn, vOwnN; flat varying vec3 vAxisX, vAxisZ;`
+  attribute vec4 surf; flat varying vec4 vSurf; varying vec3 vOwn, vOwnN; flat varying vec3 vAxisX, vAxisZ; flat varying float vOwnHue;`
 export const SURFACE_VERTEX_MAIN = /* glsl */`
   vSurf = vec4(surf.xy, surf.zw / 255.0); vOwn = position; vOwnN = normal;
   #ifdef USE_BATCHING
-    vAxisX = normalize(batchingMatrix[0].xyz); vAxisZ = normalize(batchingMatrix[2].xyz);
+    vAxisX = normalize(batchingMatrix[0].xyz); vAxisZ = normalize(batchingMatrix[2].xyz); vOwnHue = fract(sin(dot(floor(batchingMatrix[3].xz + 0.5), vec2(12.99, 78.23))) * 437.55);
   #else
-    vAxisX = vec3(1.0, 0.0, 0.0); vAxisZ = vec3(0.0, 0.0, 1.0);
+    vAxisX = vec3(1.0, 0.0, 0.0); vAxisZ = vec3(0.0, 0.0, 1.0); vOwnHue = 0.5;
   #endif`
 export const SURFACE_FRAGMENT = /* glsl */`
   precision highp sampler2DArray;
-  uniform sampler2DArray uSurfaces; flat varying vec4 vSurf; varying vec3 vOwn, vOwnN; flat varying vec3 vAxisX, vAxisZ; vec3 gSlope = vec3(0.0);
+  uniform sampler2DArray uSurfaces; flat varying vec4 vSurf; varying vec3 vOwn, vOwnN; flat varying vec3 vAxisX, vAxisZ; flat varying float vOwnHue; vec3 gSlope = vec3(0.0);
   const float SPAN[${SPAN.length}] = float[](${SPAN.map((v) => v.toFixed(2)).join()});`
 /** After the colour is known. Leaves the slope for the normal. */
 export const SURFACE_COLOUR = /* glsl */`
@@ -182,14 +190,17 @@ export const SURFACE_COLOUR = /* glsl */`
     vec3 side = abs(vOwnN);
     bool isX = side.x > side.y && side.x > side.z, isY = !isX && side.y > side.z;
     vec2 q = isX ? vOwn.zy : isY ? vOwn.xz : vOwn.xy;
-    if (vSurf.y > 0.5) q = q.yx;
+    float turned = mod(vSurf.y, 2.0);
+    // Every roof has its own cast, so that they stand apart from above.
+    if (vSurf.y > 1.5) { diffuseColor.rgb *= vOwnHue < 0.34 ? vec3(1.28, 0.86, 0.7) : vOwnHue < 0.67 ? vec3(0.72, 0.98, 1.0) : vec3(1.12, 1.08, 0.92); }
+    if (turned > 0.5) q = q.yx;
     int layer = int(vSurf.x + 0.5);
     vec4 t = texture(uSurfaces, vec3(q / SPAN[layer], float(layer)));
     diffuseColor.rgb *= 1.0 + (t.b - 0.5) * 1.1 * vSurf.z;
     gGloss = vSurf.w * (0.75 + (t.a - 0.5) * 0.8);
     if (uFine > 0.5) {
       vec2 w = (t.rg - 0.5) * vSurf.z;
-      if (vSurf.y > 0.5) w = w.yx;
+      if (turned > 0.5) w = w.yx;
       vec3 axisY = vec3(0.0, 1.0, 0.0);
       gSlope = isX ? vAxisZ * w.x + axisY * w.y : isY ? vAxisX * w.x + vAxisZ * w.y : vAxisX * w.x + axisY * w.y;
       // Edges are rubbed a little paler.

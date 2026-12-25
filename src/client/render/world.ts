@@ -184,6 +184,8 @@ vec3 CustomToneMapping( vec3 color ) {
 /** The hour and the weather of each map, over its own look: morning by the sea, embers at dusk, dry noon, neon after rain. */
 const MOODS: Partial<Record<MapDef['id'], Partial<MapLook>>> = {
   city: { skyTop: 0x0c2b30, skyLow: 0x2d6460, haze: 0x1c4442, sunColour: 0xcfe9dc, ambientSky: 0xa6cfc8, ambientGround: 0x7d7a68, ambientPower: 1.25, sunPower: 1.3 },
+  // Ash grey and moss under a cool sky, so that the low sun and the lava are what is warm.
+  volcano: { ambientSky: 0xcbd4cf, ambientGround: 0x9a7f6c, ground: [0x55803f, 0x7a9448, 0x3f6b45], road: 0x94877a, cliff: [0x82746c, 0x5e5a57], shore: 0x5a5452 },
 }
 export const moodOf = (map: MapDef): MapLook => ({ ...map.look, ...MOODS[map.id] })
 
@@ -263,6 +265,8 @@ export class World {
     const eye = adapt(look), g = grade(map)
     this.sun = new THREE.DirectionalLight(sunTint(look), look.sunPower * SUN_GAIN * eye * g.sun)
     const hemi = new THREE.HemisphereLight(look.ambientSky, bounce(look), look.ambientPower * eye * g.sky * (look.night ? NIGHT_GAIN : AMBIENT_GAIN))
+    SHADE.uSunLight.value.copy(this.sun.color).multiplyScalar(this.sun.intensity / Math.PI)
+    SHADE.uSkyLight.value.copy(hemi.color).lerp(hemi.groundColor, 0.35).multiplyScalar(hemi.intensity / Math.PI)
     const s = this.sun.shadow
     s.camera.near = 1
     s.camera.far = 190
