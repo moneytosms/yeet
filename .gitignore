@@ -6,3 +6,4 @@ release/
 .dev.vars
 .env*
 *.log
+site/play/

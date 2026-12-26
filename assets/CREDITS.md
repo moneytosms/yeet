@@ -78,3 +78,12 @@ All files in `public/audio/` are mono AAC (`.m4a`) clips trimmed, loudness-match
 | `public/audio/amb_city.m4a` | Rain City Street Cars Mastered 200605_0002_01.wav | szegvari | https://freesound.org/people/szegvari/sounds/521243/ | CC0 1.0 |
 
 Everything in `public/art` is our own: rendered from the game's models by `npm run art`.
+
+## Video music
+
+Used only in the videos on the website, not in the game.
+
+| Title | Author | Page URL | Licence |
+| --- | --- | --- | --- |
+| Punk Rock Circuit (album Incredible Kart Game) | Komiku | https://archive.org/details/komiku-incredible-kart-game | CC0 1.0 |
+| Space Cadet Training Montage | Zane Little Music | https://opengameart.org/content/space-cadet-training-montage | CC0 1.0 |

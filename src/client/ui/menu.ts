@@ -542,6 +542,8 @@ export interface StartOptions {
   invite: string | null
   error: string
   rejoin: string | null
+  /** False when there is no server for online rooms. */
+  online?: boolean
   onMapChange?(map: MapPick): void
   onModeChange?(mode: ModeId): void
   onClassChange?(cls: ClassId): void
@@ -953,12 +955,16 @@ export function startScreen(o: StartOptions) {
         h('h2', {}, 'Play with friends'),
         h('button', { type: 'button', class: 'm-icon-btn m-close-btn', 'aria-label': 'Close', onclick: () => setFriends(false) }, icon(ICONS.close, 'm-ico'))),
       h('p', { class: 'm-sub y-friends-sub' }, ''),
-      button('Create room', named((n) => o.onCreate(n, mode, map, rules)), 'primary m-full'),
-      h('p', { class: 'y-friends-note' }, 'Get a shareable link, 5-letter code and QR code.'),
-      h('div', { class: 'm-divider' }, h('span', {}, 'or join with a code')),
-      h('form', { class: 'm-join-form', onsubmit: (e: Event) => { e.preventDefault(); joinAction() } },
-        codeInput,
-        h('button', { type: 'submit', class: 'btn second' }, 'Join')),
+      ...(o.online === false
+        ? [h('p', { class: 'y-friends-note' }, 'This copy plays solo and on the same Wi-Fi. For online rooms, host your own server: github.com/moneytosms/yeet')]
+        : [
+            button('Create room', named((n) => o.onCreate(n, mode, map, rules)), 'primary m-full'),
+            h('p', { class: 'y-friends-note' }, 'Get a shareable link, 5-letter code and QR code.'),
+            h('div', { class: 'm-divider' }, h('span', {}, 'or join with a code')),
+            h('form', { class: 'm-join-form', onsubmit: (e: Event) => { e.preventDefault(); joinAction() } },
+              codeInput,
+              h('button', { type: 'submit', class: 'btn second' }, 'Join')),
+          ]),
       friendsError,
       lanDivider,
       lanSlot))

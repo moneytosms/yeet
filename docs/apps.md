@@ -30,14 +30,14 @@ Ports: TCP 7777, or the next free one up to 7786. UDP 47777 for announcing.
 
 ## Build
 
-`npm ci` first. Set `VITE_SERVER` to the address of the online server, or the app only plays solo and on the same Wi-Fi. The version is the one in `package.json`. Everything lands in `release/`.
+`npm ci` first. Set `VITE_SERVER` to the address of your own server (see the README), or the app only plays solo and on the same Wi-Fi. The apps on the releases page are built without one. `VITE_SOLO=1` does the same for the web build, which is what GitHub Pages serves. The version is the one in `package.json`. Everything lands in `release/`.
 
 | Command | Makes | Builds on |
 | --- | --- | --- |
-| `npm run app:android` | `Yeet-1.2.1.apk` | Linux, Mac or Windows with Java 21 and Android SDK platform 37 (`JAVA_HOME`, `ANDROID_HOME`) |
-| `npm run app:linux` | `Yeet-1.2.1-linux-x86_64.AppImage` | Linux |
-| `npm run app:win` | `Yeet-1.2.1-win-x64-setup.exe`, `-portable.exe` | Linux, Mac or Windows, no Wine needed |
-| `npm run app:mac` | `Yeet-1.2.1-mac-arm64.dmg`, `-x64.dmg` | a Mac only, either kind |
+| `npm run app:android` | `Yeet-1.2.2.apk` | Linux, Mac or Windows with Java 21 and Android SDK platform 37 (`JAVA_HOME`, `ANDROID_HOME`) |
+| `npm run app:linux` | `Yeet-1.2.2-linux-x86_64.AppImage` | Linux |
+| `npm run app:win` | `Yeet-1.2.2-win-x64-setup.exe`, `-portable.exe` | Linux, Mac or Windows, no Wine needed |
+| `npm run app:mac` | `Yeet-1.2.2-mac-arm64.dmg`, `-x64.dmg` | a Mac only, either kind |
 
 ### The Android key
 
