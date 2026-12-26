@@ -26,7 +26,7 @@ orca orchestration worker-start --task <task> --run <run> --on <server> \
   --agent codex
 ```
 
-For local workers omit `--on <server>` and use `--environment local`; select `--agent claude --model claude-sonnet-5-6`, `--agent codex --model gpt-6-luna`, or `--agent antigravity --model gemini-helium-high`. These are within the models allowed by issue 1; `agy models` locally lists `gemini-helium-high` as available. Verify provider model IDs on the execution host before dispatch. Give each a bounded task and its own worktree. [Issue 1](https://github.com/moneytosms/game/issues/1); [Orca guide](https://github.com/stablyai/orca/blob/main/docs/site/content/docs/cli/orchestration.mdx)
+For local workers omit `--on <server>` and use `--environment local`; select `--agent claude --model claude-sonnet-5-6`, `--agent codex --model gpt-6-luna`, or `--agent antigravity --model gemini-helium-high`. These are within the models allowed by issue 1; `agy models` locally lists `gemini-helium-high` as available. Verify provider model IDs on the execution host before dispatch. Give each a bounded task and its own worktree. [Issue 1](https://github.com/moneytosms/yeet/issues/1); [Orca guide](https://github.com/stablyai/orca/blob/main/docs/site/content/docs/cli/orchestration.mdx)
 
 ## Limits and recovery
 
