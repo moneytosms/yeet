@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Yeet. Throw your friends off a volcano.</title>
+  <meta name="description" content="A silly, fast, vertical 3D arena shooter for up to 8 friends, in the browser and as an app.">
+  <meta name="theme-color" content="#1f3b2f">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Yeet. Throw your friends off a volcano.">
+  <meta property="og:description" content="A silly, fast, vertical 3D arena shooter for up to 8 friends, in the browser and as an app.">
+  <meta property="og:image" content="https://moneytosms.github.io/yeet/media/og.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://moneytosms.github.io/yeet/media/og.jpg">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="preload" href="fonts/big-shoulders-800.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/big-shoulders-600.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip-link" href="#trailer">Skip to content</a>
+
+  <main>
+    <!-- 1. Hero -->
+    <section class="hero" id="top" aria-label="Yeet">
+      <h1 class="visually-hidden">Yeet</h1>
+
+      <div class="hero-stage">
+        <picture class="hero-still" aria-hidden="true">
+          <source media="(orientation: portrait)" srcset="media/hero-tall-last.webp">
+          <img src="media/hero-last.webp" alt="" width="1920" height="1080" decoding="sync" fetchpriority="high">
+        </picture>
+
+        <video
+          id="hero-video"
+          class="hero-video"
+          width="1920"
+          height="1080"
+          muted
+          playsinline
+          preload="none"
+          aria-hidden="true"
+        ></video>
+      </div>
+
+      <div class="hero-dock" id="hero-dock">
+        <div class="hero-dock-inner">
+          <p class="hero-line sign">Throw your friends off a volcano.</p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="play/">Play now</a>
+            <a class="btn btn-secondary" href="#download">Download</a>
+          </div>
+          <p class="hero-note">Free, in your browser, against bots. No account.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Trailer -->
+    <section class="band band-forest cut-angle-top trailer-section" id="trailer" aria-labelledby="trailer-heading">
+      <div class="wrap">
+        <h2 id="trailer-heading" class="visually-hidden">Trailer</h2>
+        <div class="player-frame" data-video-player data-src="media/trailer.mp4" data-title="Yeet trailer">
+          <button type="button" class="player-poster-btn" aria-label="Play Yeet trailer with sound, 58 seconds">
+            <img src="media/trailer.webp" alt="Trooper blowing a party horn next to a wooden crate" width="1600" height="900" loading="lazy">
+            <span class="player-play" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="28" height="28" focusable="false"><polygon points="6,4 20,12 6,20" fill="currentColor"></polygon></svg>
+              <span>Play 0:58</span>
+            </span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. The Cast -->
+    <section class="cut-torn-top cast-section" id="cast" aria-labelledby="cast-heading">
+      <div class="cast-stage" id="cast-stage">
+        <h2 id="cast-heading" class="cast-heading">Go on, throw one.</h2>
+        <p class="throw-record" id="throw-record" aria-live="polite" hidden>Longest throw: <strong id="throw-record-val">0.0 m</strong></p>
+        <div class="stage-ground" aria-hidden="true"></div>
+          <button type="button" class="fighter is-selected" data-class="trooper" aria-pressed="true" aria-label="Trooper. Tap to inspect or drag to throw.">
+            <img src="media/class-trooper.webp" alt="Trooper wearing a helmet with a rubber duck on top" width="640" height="800" draggable="false" loading="lazy">
+          </button>
+          <button type="button" class="fighter" data-class="scout" aria-pressed="false" aria-label="Scout. Tap to inspect or drag to throw.">
+            <img src="media/class-scout.webp" alt="Scout wearing swim goggles, snorkel, and running bib 22" width="640" height="800" draggable="false" loading="lazy">
+          </button>
+          <button type="button" class="fighter" data-class="sniper" aria-pressed="false" aria-label="Sniper. Tap to inspect or drag to throw.">
+            <img src="media/class-sniper.webp" alt="Sniper disguised as a potted bush with a bird nest on top" width="640" height="800" draggable="false" loading="lazy">
+          </button>
+          <button type="button" class="fighter" data-class="heavy" aria-pressed="false" aria-label="Heavy. Tap to inspect or drag to throw.">
+            <img src="media/class-heavy.webp" alt="Heavy wearing a mini fridge torso and a bowler hat" width="640" height="800" draggable="false" loading="lazy">
+          </button>
+          <button type="button" class="fighter" data-class="engineer" aria-pressed="false" aria-label="Engineer. Tap to inspect or drag to throw.">
+            <img src="media/class-engineer.webp" alt="Engineer wearing a hard hat with a plunger strapped on his back" width="640" height="800" draggable="false" loading="lazy">
+          </button>
+          <button type="button" class="fighter" data-class="medic" aria-pressed="false" aria-label="Medic. Tap to inspect or drag to throw.">
+            <img src="media/class-medic.webp" alt="Medic wearing a cone collar and carrying a green pack" width="640" height="800" draggable="false" loading="lazy">
+          </button>
+      </div>
+      <div class="cast-lower"><div class="wrap">
+        <article class="cast-panel" id="cast-panel" aria-live="polite">
+          <div class="cast-media">
+            <video
+              id="cast-video"
+              width="640"
+              height="360"
+              poster="media/trooper-poster.webp"
+              muted
+              loop
+              playsinline
+              preload="none"
+              data-src="media/trooper.mp4"
+              aria-label="Trooper gameplay clip"
+            ></video>
+          </div>
+          <div class="cast-info">
+            <div class="cast-title-row">
+              <h3 class="cast-name" id="cast-name">Trooper</h3>
+            </div>
+            <p class="cast-line" id="cast-line">Good at everything, best at parties.</p>
+            <div class="cast-ability">
+              <img id="cast-ability-img" src="media/ability-trooper.webp" alt="Party bomb disco grenade" width="160" height="160" loading="lazy">
+              <div class="cast-ability-copy">
+                <strong id="cast-ability-name">Party bomb</strong>
+                <p id="cast-ability-desc">Throws everyone nearby into the air, you too.</p>
+              </div>
+            </div>
+          </div>
+        </article>
+      </div></div>
+    </section>
+
+    <!-- 4. Four Maps -->
+    <section class="band-sand cut-angle-top maps-section" id="maps" aria-labelledby="maps-heading">
+      <div class="wrap maps-head"><h2 id="maps-heading" class="section-heading">Four maps</h2></div>
+      <div class="maps-wall">
+        <figure class="map-piece map-island">
+          <img src="media/map-island.webp" alt="Harbour Isle beach with boats, palm trees and a giant duck in sunglasses" width="1280" height="720" loading="lazy">
+          <video class="map-video" width="1280" height="720" muted playsinline preload="none" data-src="media/map-island.mp4" aria-hidden="true"></video>
+          <figcaption>
+            <h3 class="sign">Harbour Isle</h3>
+            <p>Small, sunny, no hiding places.</p>
+          </figcaption>
+        </figure>
+        <figure class="map-piece map-volcano">
+          <img src="media/map-volcano.webp" alt="Mount Grumble crater with cables high above glowing lava" width="1280" height="720" loading="lazy">
+          <video class="map-video" width="1280" height="720" muted playsinline preload="none" data-src="media/map-volcano.mp4" aria-hidden="true"></video>
+          <figcaption>
+            <h3 class="sign">Mount Grumble</h3>
+            <p>Climb it, then slide down a cable over the lava.</p>
+          </figcaption>
+        </figure>
+        <figure class="map-piece map-canyon">
+          <img src="media/map-canyon.webp" alt="Twin Gulch bridge and ziplines across a deep desert canyon" width="1280" height="720" loading="lazy">
+          <video class="map-video" width="1280" height="720" muted playsinline preload="none" data-src="media/map-canyon.mp4" aria-hidden="true"></video>
+          <figcaption>
+            <h3 class="sign">Twin Gulch</h3>
+            <p>Two cliff towns and a very long drop.</p>
+          </figcaption>
+        </figure>
+        <figure class="map-piece map-city">
+          <img src="media/map-city.webp" alt="Neon Heights rooftops in the rain, joined by cables" width="1280" height="720" loading="lazy">
+          <video class="map-video" width="1280" height="720" muted playsinline preload="none" data-src="media/map-city.mp4" aria-hidden="true"></video>
+          <figcaption>
+            <h3 class="sign">Neon Heights</h3>
+            <p>Night rooftops. Mind the gap.</p>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- 5. Every 75 seconds it gets worse. -->
+    <section class="band band-plaster paper-grain cut-torn-top chaos-section" id="chaos" aria-labelledby="chaos-heading">
+      <div class="wrap">
+        <div class="chaos-intro">
+          <h2 id="chaos-heading" class="section-heading">Every 75 seconds it gets worse.</h2>
+          <p class="chaos-sub">For 20 seconds the match goes silly.</p>
+        </div>
+      </div>
+
+      <ul class="chaos-list">
+        <li class="chaos-item chaos-moon">
+          <div class="wrap chaos-row">
+            <span class="chaos-title" aria-label="Moon gravity">
+              <span class="cw">Moon</span> <span class="cw">gravity</span>
+            </span>
+            <span class="chaos-desc">What goes up takes its time.</span>
+          </div>
+        </li>
+        <li class="chaos-item chaos-heads">
+          <div class="wrap chaos-row">
+            <span class="chaos-title" aria-label="Big heads">
+              <span class="cw">Big</span> <span class="cw">heads</span>
+            </span>
+            <span class="chaos-desc">Impossible to miss, impossible to hide.</span>
+          </div>
+        </li>
+        <li class="chaos-item chaos-bumper">
+          <div class="wrap chaos-row">
+            <span class="chaos-title" aria-label="Bumper cars">
+              <span class="cw cb-l">Bumper</span> <span class="cw cb-r">cars</span>
+            </span>
+            <span class="chaos-desc">Every hit sends people flying.</span>
+          </div>
+        </li>
+        <li class="chaos-item chaos-rockets">
+          <div class="wrap chaos-row">
+            <span class="chaos-title" aria-label="Rockets for all">
+              <span class="cw">Rockets</span> <span class="cw">for</span> <span class="cw">all</span>
+            </span>
+            <span class="chaos-desc">Mind the walls. And the floor.</span>
+          </div>
+        </li>
+        <li class="chaos-item chaos-coffee">
+          <div class="wrap chaos-row">
+            <span class="chaos-title" aria-label="Too much coffee">
+              <span class="cw">Too</span> <span class="cw">much</span> <span class="cw">coffee</span>
+            </span>
+            <span class="chaos-desc">Everyone is very, very fast.</span>
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <!-- 6. Built in 23 hours. -->
+    <section class="band band-forest cut-angle-top-rev evolution-section" id="evolution" aria-labelledby="evolution-heading">
+      <div class="wrap evolution-grid">
+        <div class="evolution-copy">
+          <h2 id="evolution-heading" class="section-heading on-dark">Built in 23 hours.</h2>
+          <p class="evolution-text">First prototype on 24 December at 23:38. Version 1.2.1 the next evening at 22:18. This is everything in between, in order.</p>
+        </div>
+        <div class="player-frame" data-video-player data-src="media/evolution.mp4" data-title="Yeet making-of video">
+          <button type="button" class="player-poster-btn" aria-label="Play Built in 23 hours video with sound, 42 seconds">
+            <img src="media/evolution.webp" alt="Harbour Isle from above in the finished game" width="1280" height="720" loading="lazy">
+            <span class="player-play" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="28" height="28" focusable="false"><polygon points="6,4 20,12 6,20" fill="currentColor"></polygon></svg>
+              <span>Play 0:42</span>
+            </span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. Download -->
+    <section class="band band-cream paper-grain cut-torn-top download-section" id="download" aria-labelledby="download-heading">
+      <div class="wrap">
+        <div class="download-top">
+          <h2 id="download-heading" class="section-heading">Download</h2>
+          <p class="download-version">Version <span id="yeet-version">1.2.2</span></p>
+        </div>
+
+        <div class="os-grid" id="os-grid">
+          <article class="os-card" data-os="windows">
+            <div class="os-card-head">
+              <h3>Windows</h3>
+              <span class="os-badge" hidden>Your system</span>
+            </div>
+            <div class="os-links">
+              <a class="btn btn-primary" data-file="win-x64-setup" href="https://github.com/moneytosms/yeet/releases/download/v1.2.2/Yeet-1.2.2-win-x64-setup.exe">Windows installer</a>
+              <a class="btn btn-light" data-file="win-x64-portable" href="https://github.com/moneytosms/yeet/releases/download/v1.2.2/Yeet-1.2.2-win-x64-portable.exe">Portable (no install)</a>
+            </div>
+            <p class="os-step">Windows will warn you because the app is not signed. Choose More info, then Run anyway.</p>
+          </article>
+
+          <article class="os-card" data-os="mac">
+            <div class="os-card-head">
+              <h3>Mac</h3>
+              <span class="os-badge" hidden>Your system</span>
+            </div>
+            <div class="os-links">
+              <a class="btn btn-primary" data-file="mac-arm64" href="https://github.com/moneytosms/yeet/releases/download/v1.2.2/Yeet-1.2.2-mac-arm64.dmg">Apple Silicon (.dmg)</a>
+              <a class="btn btn-light" data-file="mac-x64" href="https://github.com/moneytosms/yeet/releases/download/v1.2.2/Yeet-1.2.2-mac-x64.dmg">Intel (.dmg)</a>
+            </div>
+            <p class="os-step">Drag Yeet to Applications and open it once. Then System Settings, Privacy &amp; Security, Open Anyway.</p>
+          </article>
+
+          <article class="os-card" data-os="linux">
+            <div class="os-card-head">
+              <h3>Linux</h3>
+              <span class="os-badge" hidden>Your system</span>
+            </div>
+            <div class="os-links">
+              <a class="btn btn-primary" data-file="linux-appimage" href="https://github.com/moneytosms/yeet/releases/download/v1.2.2/Yeet-1.2.2-linux-x86_64.AppImage">AppImage (x86_64)</a>
+            </div>
+            <p class="os-step">Make the file executable (<code>chmod +x</code>), then run it.</p>
+          </article>
+
+          <article class="os-card" data-os="android">
+            <div class="os-card-head">
+              <h3>Android</h3>
+              <span class="os-badge" hidden>Your system</span>
+            </div>
+            <div class="os-links">
+              <a class="btn btn-primary" data-file="android-apk" href="https://github.com/moneytosms/yeet/releases/download/v1.2.2/Yeet-1.2.2.apk">Android (.apk)</a>
+            </div>
+            <p class="os-step">Open the file and allow the installation.</p>
+          </article>
+        </div>
+
+        <aside class="lan-box" aria-labelledby="lan-heading">
+          <h3 id="lan-heading">How to play with friends</h3>
+          <p class="lan-sub">Same Wi-Fi, free and without internet.</p>
+          <p class="lan-copy">One person opens the app, picks Friends, then Host on this Wi-Fi. Everyone else scans the QR code or types the address into a browser. No router? A phone hotspot works.</p>
+        </aside>
+      </div>
+    </section>
+
+    <!-- 8. Host your own -->
+    <section class="band band-forest cut-angle-top host-section" id="host" aria-labelledby="host-heading">
+      <div class="wrap host-wrap">
+        <div class="host-intro">
+          <h2 id="host-heading" class="section-heading on-dark">Host your own</h2>
+          <p class="host-copy">Online rooms need a small server. Yours runs free on Cloudflare: about 28 player-hours a day, so 8 friends for about 3.5 hours.</p>
+        </div>
+
+        <ol class="cmd-list">
+          <li class="cmd-row">
+            <pre><code id="cmd-clone">git clone https://github.com/moneytosms/yeet.git &amp;&amp; cd yeet</code></pre>
+            <span class="copy-wrap">
+              <button type="button" class="btn btn-copy" command="--copy" commandfor="cmd-clone" aria-label="Copy clone command">Copy</button>
+              <span class="copy-tip" role="status"></span>
+            </span>
+          </li>
+          <li class="cmd-row">
+            <pre><code id="cmd-build">npm ci &amp;&amp; npm run build</code></pre>
+            <span class="copy-wrap">
+              <button type="button" class="btn btn-copy" command="--copy" commandfor="cmd-build" aria-label="Copy build command">Copy</button>
+              <span class="copy-tip" role="status"></span>
+            </span>
+          </li>
+          <li class="cmd-row">
+            <pre><code id="cmd-login">npx wrangler login</code></pre>
+            <span class="copy-wrap">
+              <button type="button" class="btn btn-copy" command="--copy" commandfor="cmd-login" aria-label="Copy wrangler login command">Copy</button>
+              <span class="copy-tip" role="status"></span>
+            </span>
+          </li>
+          <li class="cmd-row">
+            <pre><code id="cmd-deploy">npx wrangler deploy</code></pre>
+            <span class="copy-wrap">
+              <button type="button" class="btn btn-copy" command="--copy" commandfor="cmd-deploy" aria-label="Copy wrangler deploy command">Copy</button>
+              <span class="copy-tip" role="status"></span>
+            </span>
+          </li>
+        </ol>
+
+        <div class="host-outro">
+          <p>Wrangler prints your address. Open it, create a room and send your friends the link.</p>
+          <a class="host-link" href="https://github.com/moneytosms/yeet/blob/main/docs/apps.md">Building your own apps</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 9. Footer -->
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <div class="footer-brand">
+        <a href="#top" class="footer-logo" aria-label="Yeet, back to top">
+          <img src="media/logo.webp" alt="Yeet" width="120" height="62" loading="lazy">
+        </a>
+        <nav class="footer-nav" aria-label="Footer">
+          <a href="play/">Play now</a>
+          <a href="https://github.com/moneytosms/yeet">GitHub</a>
+          <a href="https://github.com/moneytosms/yeet/blob/main/assets/CREDITS.md">Credits</a>
+        </nav>
+      </div>
+      <p class="footer-music">Trailer music: "Punk Rock Circuit" by Komiku, CC0. Making-of music: "Space Cadet Training Montage" by Zane Little Music, CC0.</p>
+    </div>
+  </footer>
+
+  <script src="main.js" defer></script>
+</body>
+</html>
