@@ -1,6 +1,6 @@
 # Yeet: v1 spec
 
-Named Yeet by the user on 25 Dec 2026; the web link keeps its old name. **V2 (from 25 Dec 2026): bigger, taller, sillier.** Map and decisions: https://github.com/moneytosms/game/issues/1
+Named Yeet by the user on 25 Dec 2026. **V2 (from 25 Dec 2026): bigger, taller, sillier.** Map and decisions: https://github.com/moneytosms/yeet/issues/1
 
 ## Goal
 
