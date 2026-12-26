@@ -260,7 +260,7 @@ export function createAudio() {
     const fetchFn = globalThis.fetch
     if (typeof fetchFn !== 'function') return
     try {
-      const res = await fetchFn(`/audio/${id}.m4a`)
+      const res = await fetchFn(`${import.meta.env.BASE_URL}audio/${id}.m4a`)
       if (!res || !res.ok) return
       const data = await res.arrayBuffer()
       if (!context || !data || data.byteLength === 0) return

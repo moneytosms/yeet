@@ -48,6 +48,8 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
 
   const root = document.getElementById('ui')!
   const home = serverAddress(inApp() ? import.meta.env.VITE_SERVER : undefined, location.origin)
+  /** False in public builds: solo and same Wi-Fi only. */
+  const hasServer = import.meta.env.VITE_SOLO ? false : !inApp() || !!import.meta.env.VITE_SERVER
   /** Where the current or last room is: home, or a device on this Wi-Fi. */
   let server = home
   const touch = params.has('touch') || matchMedia('(pointer: coarse)').matches
@@ -212,7 +214,7 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
     open('none', null)
     start?.dispose()
     start?.el.remove()
-    const inviteCode = rejoin ? null : parseCode(new URLSearchParams(location.search).get('room') ?? '')
+    const inviteCode = rejoin || !hasServer ? null : parseCode(new URLSearchParams(location.search).get('room') ?? '')
     if (inviteCode && introState === 'unseen') setOfferAfterInvite(true)
     const shouldOfferIntro = !inviteCode && introState === 'unseen' && (offerAfterInvite || !rejoin)
     start = startScreen({
@@ -222,6 +224,7 @@ export function startGame({ renderer, input, audio, sessions = online }: GameDep
       intro: shouldOfferIntro,
       onIntro: () => { setOfferAfterInvite(false); startIntro() },
       onIntroDismiss: () => { setOfferAfterInvite(false); if (introState === 'unseen') setIntroState('skipped') },
+      online: hasServer,
       onMapChange: (mp) => { mapPick = mp; write(local, 'map', mp); swapBackdrop(mp) },
       onModeChange: (m) => { mode = m; write(local, 'mode', m) },
       onClassChange: (c) => { chosenClass = c; write(local, 'cls', c) },
