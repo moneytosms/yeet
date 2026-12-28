@@ -7,8 +7,10 @@ let offline = false
 
 self.addEventListener('install', (e) => e.waitUntil((async () => {
   const cache = await caches.open(CACHE)
-  // In small groups, so that a game being played keeps its connection.
-  for (let i = 0; i < FILES.length; i += 20) await cache.addAll(FILES.slice(i, i + 20).map((f) => new Request(f, { cache: 'no-cache' })))
+  // Closing the game early stops this: the next visit goes on with what is missing.
+  const have = new Set((await cache.keys()).map((r) => r.url))
+  const missing = FILES.filter((f) => !have.has(new URL(f, self.location.href).href))
+  for (let i = 0; i < missing.length; i += 80) await cache.addAll(missing.slice(i, i + 80).map((f) => new Request(f, { cache: 'no-cache' })))
   await self.skipWaiting()
 })()))
 
