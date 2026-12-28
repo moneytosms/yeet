@@ -864,6 +864,7 @@
       const platform = (navigator.userAgentData?.platform || '').toLowerCase();
       const ua = (navigator.userAgent || '').toLowerCase();
       if (platform.includes('android') || ua.includes('android')) return 'android';
+      if (/iphone|ipad/.test(ua) || (ua.includes('mac os') && navigator.maxTouchPoints > 1)) return 'ios';
       if (platform.includes('win') || ua.includes('windows')) return 'windows';
       if (platform.includes('mac') || (ua.includes('mac os') && !ua.includes('iphone') && !ua.includes('ipad'))) return 'mac';
       if (platform.includes('linux') || ua.includes('linux')) return 'linux';

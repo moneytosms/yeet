@@ -27,6 +27,9 @@ Ports: TCP 7777, or the next free one up to 7786. UDP 47777 for announcing.
 - **Windows**: `-setup.exe` installs, `-portable.exe` just runs. Neither is signed: More info, then Run anyway.
 - **Mac**: open the `.dmg` (`arm64` for Apple Silicon, `x64` for Intel) and drag Yeet to Applications. It is not notarised, so the first start needs System Settings, Privacy & Security, Open Anyway.
 - **Linux**: make the `.AppImage` executable and run it.
+- **Web app**: open the game in a browser and press Install in the menu (Chrome, Edge). On an iPhone or iPad: Share, then Add to Home Screen. It opens without the address bar.
+
+The web game saves itself on the device the first time it is opened, about 16 MB. After that it starts without internet: solo against bots, or **Friends** and the address of a game on the same Wi-Fi. It cannot host, because a browser cannot open a server. `src/client/sw.js` does the saving; the build adds the list of files.
 
 ## Build
 

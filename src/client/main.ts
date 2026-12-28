@@ -1,3 +1,5 @@
+import { keepOffline } from './pwa.ts'
+
 declare global { interface Window { __ready?: boolean; __stats?: unknown; __again?: () => boolean } }
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!
@@ -38,6 +40,7 @@ async function start() {
   startGame({ renderer, input: createControls(canvas, ui, ISLAND), audio: createAudio() })
   setInterval(() => { window.__stats = renderer.stats() }, 500)
   window.__ready = true
+  keepOffline()
   try { sessionStorage.removeItem('again') } catch { /* private mode */ }
 }
 

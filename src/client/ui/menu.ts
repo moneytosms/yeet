@@ -11,6 +11,7 @@ import { ACTIONS, RESERVED, bindings, boundKey, keyLabel, type ActionId, type Co
 import { touchLayout, type TouchButton } from '../input/logic.ts'
 import { LobbyStage } from '../lobby/stage.ts'
 import { RoomLineup } from '../lobby/lineup.ts'
+import { installButton } from '../pwa.ts'
 import type { Settings } from './deps.ts'
 import { h, text } from './dom.ts'
 import { yeetLogo } from './logo.ts'
@@ -70,6 +71,7 @@ const ICONS = {
   copy: '<rect x="9" y="9" width="11" height="11" rx="1.5"/><path d="M5 15V5a1.5 1.5 0 0 1 1.5-1.5h10"/>',
   share: '<path d="M12 3v12M8 7l4-4 4 4M5 13v6a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19v-6"/>',
   qr: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM18 18h3v3h-3zM18 14h3M14 19h2"/>',
+  install: '<path d="M12 3v12M8 11l4 4 4-4M4 16v4.5h16V16"/>',
   left: '<path d="M15 5l-7 7 7 7"/>',
   right: '<path d="M9 5l7 7-7 7"/>',
   reset: '<path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.7"/><path d="M4 4v4.7h4.7"/>',
@@ -1007,6 +1009,7 @@ export function startScreen(o: StartOptions) {
     yeetLogo(),
     h('div', { class: 'y-top-right' },
       h('div', { class: 'm-name-chip' }, nameInput, rerollBtn),
+      installButton(icon(ICONS.install, 'm-ico'), h('span', { class: 'm-top-btn-lbl' }, 'Install')),
       h('button', {
         type: 'button',
         class: 'btn m-top-btn',
